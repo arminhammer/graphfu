@@ -1,0 +1,3 @@
+[submodule "assets/isometric/cloud-native-isometric-icons"]
+	path = assets/isometric/cloud-native-isometric-icons
+	url = https://github.com/fjudith/cloud-native-isometric-icons.git

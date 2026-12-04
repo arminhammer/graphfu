@@ -13,13 +13,19 @@
 //! # Ok::<(), graph_layout_client::ClientError>(())
 //! ```
 
+use std::collections::{BTreeMap, BTreeSet};
+
+pub use graph_layout_engine::IsoIcon;
 use graph_layout_engine::layout::RoutingStyle;
 use graph_layout_engine::{
-    LayoutConfig, LayoutEngine as _, LayoutError, LayoutResult, PortfolioEngine, SourceFormat,
-    StrategyKind, SvgRenderOptions, parse_graph, render_svg,
+    ContainerSpec, GraphDocument, IsoRenderOptions, LayoutConfig, LayoutEngine as _, LayoutError,
+    LayoutResult, NodeShape, NodeSpec, PortfolioEngine, SourceFormat, StrategyKind,
+    SvgRenderOptions, parse_graph, render_isometric_svg, render_svg,
 };
 use serde::{Deserialize, Serialize};
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod icons;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
 
@@ -109,6 +115,107 @@ pub struct LayoutOptions {
     pub octolinear: bool,
     /// SVG styling overrides (ignored by [`layout_geometry`]).
     pub svg: SvgOptions,
+    /// Flat 2D drawing or isometric 3D view.
+    pub projection: Projection,
+    /// Isometric settings (used when `projection` is [`Projection::Isometric`]).
+    pub iso: IsoOptions,
+}
+
+/// How the laid-out diagram is drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
+#[serde(rename_all = "kebab-case")]
+pub enum Projection {
+    /// Flat 2D diagram.
+    #[default]
+    Flat,
+    /// 30° isometric view: the layout becomes a floor plan and nodes stand up as blocks.
+    Isometric,
+}
+
+/// Default footprint side, in px, of a node in isometric mode.
+pub const DEFAULT_FOOTPRINT: f64 = 80.0;
+
+/// Isometric rendering settings. Unset fields keep the defaults.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct IsoOptions {
+    /// Side length in px of the square footprint given to nodes without an explicit size.
+    pub footprint: Option<f64>,
+    /// Block height as a fraction of the footprint side.
+    pub block_height_ratio: Option<f64>,
+    /// Paint soft floor shadows next to plain blocks.
+    pub shadows: Option<bool>,
+    /// Icon pack manifest; D2 `icon:` values are looked up in it.
+    pub icon_pack: Option<IconPack>,
+    /// Prefix joined to each icon's `file` to form the image URL (for example
+    /// `"/assets/cloud-native-isometric-icons/"`).
+    pub icon_base_url: Option<String>,
+}
+
+/// An isometric icon pack manifest, as written by `graph-layout-client --write-icon-pack`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct IconPack {
+    /// Pack name.
+    pub name: String,
+    /// Credit line required by the pack's license.
+    pub attribution: String,
+    /// Icons by key (path inside the pack's `svg/` directory, without extension).
+    pub icons: BTreeMap<String, IconEntry>,
+}
+
+/// One icon in an [`IconPack`].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IconEntry {
+    /// File path relative to the icon pack directory.
+    pub file: String,
+    /// The SVG's `viewBox` as `[x, y, width, height]`.
+    pub view_box: [f64; 4],
+    /// Footprint center on the floor, in `viewBox` units.
+    pub anchor: [f64; 2],
+    /// Distance between the footprint's left and right floor corners, in `viewBox` units.
+    pub footprint_width: f64,
+}
+
+impl IconPack {
+    /// Find the icon for a D2 `icon:` value: an exact key, or else the shortest key ending in
+    /// `/<name>` (so `icon: pod` finds `kubernetes/resources/pod`).
+    #[must_use]
+    pub fn lookup(&self, name: &str) -> Option<(&str, &IconEntry)> {
+        lookup_key(&self.icons, name)
+    }
+}
+
+impl IconEntry {
+    /// The renderer's view of this icon, drawn from `href`.
+    #[must_use]
+    pub fn to_iso_icon(&self, href: String) -> IsoIcon {
+        IsoIcon {
+            href,
+            view_box: self.view_box,
+            anchor: self.anchor,
+            footprint_width: self.footprint_width,
+        }
+    }
+}
+
+/// Icon lookup shared by manifests and icon directories: an exact key, or else the shortest key
+/// ending in `/<name>`.
+pub(crate) fn lookup_key<'a, V>(
+    map: &'a BTreeMap<String, V>,
+    name: &str,
+) -> Option<(&'a str, &'a V)> {
+    let name = name.trim();
+    if let Some((key, value)) = map.get_key_value(name) {
+        return Some((key.as_str(), value));
+    }
+    let suffix = format!("/{name}");
+    map.iter()
+        .filter(|(key, _)| key.ends_with(&suffix))
+        .min_by_key(|(key, _)| (key.len(), key.as_str()))
+        .map(|(key, value)| (key.as_str(), value))
 }
 
 impl LayoutOptions {
@@ -122,6 +229,24 @@ impl LayoutOptions {
             },
             strategy: self.strategy.into(),
             target_aspect_ratio: self.target_aspect_ratio.or(defaults.target_aspect_ratio),
+            ..self.iso_spacing(defaults)
+        }
+    }
+
+    /// Standing blocks hide the floor behind them, so isometric layouts need roomier spacing
+    /// than flat ones, scaled to the footprint, and must not race tighter spacing variants.
+    /// Container titles go on the front edge, so the top header reserve shrinks to padding.
+    fn iso_spacing(&self, defaults: LayoutConfig) -> LayoutConfig {
+        if self.projection != Projection::Isometric {
+            return defaults;
+        }
+        let side = self.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT);
+        LayoutConfig {
+            node_spacing: defaults.node_spacing.max(side * 0.8),
+            layer_spacing: defaults.layer_spacing.max(side * 1.1),
+            container_padding: 40.0,
+            container_header_height: 0.0,
+            spacing_scales: vec![1.0],
             ..defaults
         }
     }
@@ -129,22 +254,114 @@ impl LayoutOptions {
 
 /// Lay out D2 `source` and return the computed geometry.
 ///
+/// In isometric mode nodes without an explicit size get a square footprint first.
+///
 /// # Errors
 ///
 /// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_geometry(source: &str, options: &LayoutOptions) -> Result<LayoutResult, ClientError> {
-    let doc = parse_graph(SourceFormat::D2, source)?;
+    let mut doc = parse_graph(SourceFormat::D2, source)?;
+    if options.projection == Projection::Isometric {
+        square_footprints(&mut doc, options.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT));
+    }
     Ok(PortfolioEngine.layout(&doc, &options.to_config())?)
 }
 
 /// Lay out D2 `source` and render it as SVG text.
 ///
+/// Isometric icons link to `iso.iconBaseUrl` + the icon's file.
+///
 /// # Errors
 ///
 /// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_svg(source: &str, options: &LayoutOptions) -> Result<String, ClientError> {
+    let base = options.iso.icon_base_url.as_deref().unwrap_or_default();
+    let pack = options.iso.icon_pack.as_ref();
+    layout_svg_with_icons(source, options, &|name| {
+        let (_, entry) = pack?.lookup(name)?;
+        Some(entry.to_iso_icon(format!("{base}{}", entry.file)))
+    })
+}
+
+/// Like [`layout_svg`], but `resolve` supplies the icon for each distinct D2 `icon:` value
+/// (for example measured from an icon directory and inlined as a `data:` URI) instead of
+/// `iso.iconPack`. Returning `None` draws a plain block instead.
+///
+/// # Errors
+///
+/// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
+pub fn layout_svg_with_icons(
+    source: &str,
+    options: &LayoutOptions,
+    resolve: &dyn Fn(&str) -> Option<IsoIcon>,
+) -> Result<String, ClientError> {
     let layout = layout_geometry(source, options)?;
-    Ok(render_svg(&layout, &options.svg.to_render_options()))
+    let svg = options.svg.to_render_options();
+    if options.projection == Projection::Flat {
+        return Ok(render_svg(&layout, &svg));
+    }
+    let defaults = IsoRenderOptions::default();
+    let iso = IsoRenderOptions {
+        base: svg,
+        block_height_ratio: options
+            .iso
+            .block_height_ratio
+            .unwrap_or(defaults.block_height_ratio),
+        shadows: options.iso.shadows.unwrap_or(defaults.shadows),
+        icons: resolve_icons(&layout, resolve),
+    };
+    Ok(render_isometric_svg(&layout, &iso))
+}
+
+/// Icons for every distinct `icon:` value used in `layout` that `resolve` can place.
+fn resolve_icons(
+    layout: &LayoutResult,
+    resolve: &dyn Fn(&str) -> Option<IsoIcon>,
+) -> BTreeMap<String, IsoIcon> {
+    let used: BTreeSet<&str> = layout
+        .nodes
+        .iter()
+        .filter_map(|n| n.style.icon.as_deref())
+        .collect();
+    used.into_iter()
+        .filter_map(|name| Some((name.to_owned(), resolve(name)?)))
+        .collect()
+}
+
+/// Give every block-like leaf node without an explicit size a `side × side` footprint, so it
+/// stands on the isometric grid as a square block (labels go on the floor, not inside).
+fn square_footprints(doc: &mut GraphDocument, side: f64) {
+    fn fix(node: &mut NodeSpec, side: f64) {
+        if matches!(
+            node.shape,
+            NodeShape::Text | NodeShape::SqlTable | NodeShape::Class
+        ) {
+            return;
+        }
+        match (node.width, node.height) {
+            (None, None) => {
+                node.width = Some(side);
+                node.height = Some(side);
+            }
+            (Some(w), None) => node.height = Some(w),
+            (None, Some(h)) => node.width = Some(h),
+            (Some(_), Some(_)) => {}
+        }
+    }
+    fn walk(container: &mut ContainerSpec, side: f64) {
+        for node in &mut container.nodes {
+            fix(node, side);
+        }
+        for child in &mut container.containers {
+            walk(child, side);
+        }
+    }
+    for node in &mut doc.root_nodes {
+        fix(node, side);
+    }
+    for container in &mut doc.containers {
+        walk(container, side);
+    }
 }
 
 /// Crate version string.
@@ -154,7 +371,11 @@ pub const fn version() -> &'static str {
 }
 
 #[cfg(test)]
-#[expect(clippy::unwrap_used, reason = "test assertions")]
+#[expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "test assertions"
+)]
 mod tests {
     use super::*;
 
@@ -177,6 +398,85 @@ mod tests {
         assert_eq!(opts.strategy, Strategy::OrthoTree);
         assert_eq!(opts.target_aspect_ratio, Some(2.0));
         assert_eq!(opts.svg.edge_hops, Some(false));
+    }
+
+    fn pack() -> IconPack {
+        let entry = |file: &str| IconEntry {
+            file: file.to_owned(),
+            view_box: [0.0, 0.0, 100.0, 110.0],
+            anchor: [50.0, 80.0],
+            footprint_width: 100.0,
+        };
+        IconPack {
+            icons: [
+                (
+                    "kubernetes/resources/pod",
+                    "svg/kubernetes/resources/pod.svg",
+                ),
+                (
+                    "kubernetes/resources/v6/pod",
+                    "svg/kubernetes/resources/v6/pod.svg",
+                ),
+                (
+                    "kubernetes/resources/svc",
+                    "svg/kubernetes/resources/svc.svg",
+                ),
+            ]
+            .into_iter()
+            .map(|(k, f)| (k.to_owned(), entry(f)))
+            .collect(),
+            ..IconPack::default()
+        }
+    }
+
+    #[test]
+    fn icon_lookup_prefers_exact_then_shortest_suffix() {
+        let pack = pack();
+        assert_eq!(pack.lookup("pod").unwrap().0, "kubernetes/resources/pod");
+        assert_eq!(
+            pack.lookup("v6/pod").unwrap().0,
+            "kubernetes/resources/v6/pod"
+        );
+        assert_eq!(
+            pack.lookup("kubernetes/resources/svc").unwrap().0,
+            "kubernetes/resources/svc"
+        );
+        assert!(pack.lookup("od").is_none());
+    }
+
+    #[test]
+    fn isometric_mode_squares_footprints_and_links_icons() {
+        let options = LayoutOptions {
+            projection: Projection::Isometric,
+            iso: IsoOptions {
+                icon_pack: Some(pack()),
+                icon_base_url: Some("/icons/".to_owned()),
+                ..IsoOptions::default()
+            },
+            ..LayoutOptions::default()
+        };
+        let source =
+            "api: { icon: pod }\ndb: { shape: cylinder }\nnote: { shape: text }\napi -> db\n";
+        let geometry = layout_geometry(source, &options).unwrap();
+        let api = geometry.nodes.iter().find(|n| n.id == "api").unwrap();
+        assert!((api.bbox.width - DEFAULT_FOOTPRINT).abs() < 1e-9);
+        assert!((api.bbox.height - DEFAULT_FOOTPRINT).abs() < 1e-9);
+
+        let svg = layout_svg(source, &options).unwrap();
+        assert!(svg.contains(r#"data-projection="isometric""#));
+        assert!(svg.contains(r#"href="/icons/svg/kubernetes/resources/pod.svg""#));
+        assert!(svg.contains(r#"<g data-node-id="db">"#));
+        // Text nodes are floor labels, not blocks.
+        assert!(!svg.contains(r#"<g data-node-id="note">"#));
+    }
+
+    #[test]
+    fn manifest_json_deserializes() {
+        let pack: IconPack = serde_json::from_str(
+            r#"{"name":"p","icons":{"a/b":{"file":"svg/a/b.svg","viewBox":[0,0,10,12],"anchor":[5,9],"footprintWidth":10}}}"#,
+        )
+        .unwrap();
+        assert_eq!(pack.icons["a/b"].footprint_width, 10.0);
     }
 
     #[test]

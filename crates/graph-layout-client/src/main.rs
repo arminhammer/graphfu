@@ -6,15 +6,21 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod cli {
     use std::io::{Read as _, Write as _};
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use anyhow::{Context as _, Result};
+    use base64::Engine as _;
     use clap::{Parser, ValueEnum};
-    use graph_layout_client::{LayoutOptions, Strategy, SvgOptions, layout_geometry, layout_svg};
+    use graph_layout_client::icons::IconDir;
+    use graph_layout_client::{
+        IsoIcon, IsoOptions, LayoutOptions, Projection, Strategy, SvgOptions, layout_geometry,
+        layout_svg_with_icons,
+    };
 
     /// Lay out a D2 diagram and write SVG (or geometry JSON).
     #[derive(Debug, Parser)]
     #[command(name = "graph-layout-client", version, about)]
+    #[expect(clippy::struct_excessive_bools, reason = "independent CLI flags")]
     struct Cli {
         /// Input `.d2` file (`-` or omitted reads stdin).
         input: Option<PathBuf>,
@@ -42,6 +48,25 @@ mod cli {
         /// Hide port anchor dots.
         #[arg(long)]
         no_ports: bool,
+        /// Flat 2D drawing or isometric 3D view.
+        #[arg(long, value_enum, default_value_t = Projection::Flat)]
+        projection: Projection,
+        /// Isometric icon pack directory of SVG icons (for example
+        /// `assets/isometric/cloud-native-isometric-icons`). Used icons are measured and inlined
+        /// into the SVG.
+        #[arg(long)]
+        icon_pack: Option<PathBuf>,
+        /// Measure every icon of the `--icon-pack` directory, write the manifest JSON the wasm
+        /// module takes as `iso.iconPack` to this file, and exit. Icon `file` paths in it are
+        /// relative to the pack directory.
+        #[arg(long, requires = "icon_pack")]
+        write_icon_pack: Option<PathBuf>,
+        /// Isometric footprint side in px for nodes without an explicit size.
+        #[arg(long)]
+        footprint: Option<f64>,
+        /// Disable floor shadows in isometric mode.
+        #[arg(long)]
+        no_shadows: bool,
     }
 
     #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -80,9 +105,37 @@ mod cli {
         }
     }
 
+    /// The icon for a D2 `icon:` value, measured from the pack directory and inlined as a data
+    /// URI so the SVG is self-contained. Unreadable icons are reported and drawn as plain blocks.
+    fn resolve_icon(dir: &IconDir, name: &str) -> Option<IsoIcon> {
+        let (key, path) = dir.lookup(name)?;
+        let warn = |err: &dyn std::fmt::Display| eprintln!("warning: {err}");
+        let entry = dir.entry(key).map_err(|err| warn(&err)).ok()?;
+        let bytes = std::fs::read(path).map_err(|err| warn(&err)).ok()?;
+        let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+        Some(entry.to_iso_icon(format!("data:image/svg+xml;base64,{data}")))
+    }
+
+    fn write_icon_pack(pack_dir: &Path, out: &Path) -> Result<()> {
+        let dir = IconDir::open(pack_dir)?;
+        let (pack, skipped) = dir.to_pack();
+        for err in &skipped {
+            eprintln!("skipped: {err}");
+        }
+        let json = serde_json::to_string_pretty(&pack)?;
+        std::fs::write(out, json + "\n")
+            .with_context(|| format!("failed to write {}", out.display()))?;
+        eprintln!("wrote {} icons to {}", pack.icons.len(), out.display());
+        Ok(())
+    }
+
     pub fn main() -> Result<()> {
         let args = Cli::parse();
+        if let (Some(pack), Some(out)) = (&args.icon_pack, &args.write_icon_pack) {
+            return write_icon_pack(pack, out);
+        }
         let source = read_input(args.input.as_ref())?;
+        let icons = args.icon_pack.as_deref().map(IconDir::open).transpose()?;
         let options = LayoutOptions {
             strategy: args.strategy,
             target_aspect_ratio: args.target_ar,
@@ -93,9 +146,16 @@ mod cli {
                 render_ports: args.no_ports.then_some(false),
                 ..SvgOptions::default()
             },
+            projection: args.projection,
+            iso: IsoOptions {
+                footprint: args.footprint,
+                shadows: args.no_shadows.then_some(false),
+                ..IsoOptions::default()
+            },
         };
+        let resolve = |name: &str| resolve_icon(icons.as_ref()?, name);
         let text = match args.format {
-            OutputFormat::Svg => layout_svg(&source, &options)?,
+            OutputFormat::Svg => layout_svg_with_icons(&source, &options, &resolve)?,
             OutputFormat::Json => {
                 serde_json::to_string_pretty(&layout_geometry(&source, &options)?)?
             }

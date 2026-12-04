@@ -21,11 +21,36 @@ export interface SvgOptions {
   edgeHops?: boolean;
 }
 
+export type Projection = "flat" | "isometric";
+
+export interface IconEntry {
+  file: string;
+  viewBox: [number, number, number, number];
+  anchor: [number, number];
+  footprintWidth: number;
+}
+
+export interface IconPack {
+  name?: string;
+  attribution?: string;
+  icons: Record<string, IconEntry>;
+}
+
+export interface IsoOptions {
+  footprint?: number;
+  blockHeightRatio?: number;
+  shadows?: boolean;
+  iconPack?: IconPack;
+  iconBaseUrl?: string;
+}
+
 export interface LayoutOptions {
   strategy?: Strategy;
   targetAspectRatio?: number;
   octolinear?: boolean;
   svg?: SvgOptions;
+  projection?: Projection;
+  iso?: IsoOptions;
 }
 "#;
 

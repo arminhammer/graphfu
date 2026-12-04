@@ -1,6 +1,7 @@
 //! Pure-Rust standalone SVG emitter for [`LayoutResult`].
 
 mod attachments;
+pub mod iso;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
