@@ -1,0 +1,33 @@
+[package]
+name = "graph-layout-client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "D2 graph layout client usable as a native CLI or as a WebAssembly module imported from JavaScript"
+autoexamples = false
+
+[lib]
+# `cdylib` produces the `.wasm` module for wasm-pack; `rlib` lets the CLI binary link the library.
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "graph-layout-client"
+path = "src/main.rs"
+
+[dependencies]
+graph-layout-engine.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+serde-wasm-bindgen.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true
