@@ -1,0 +1,167 @@
+# id: 0011 | seed: 588829406276287889 | tier: small | archetype: data_schema | palette: theme_only
+direction: right
+
+title_note: "Diagram 0011 (small / data_schema)" {
+  near: top-center
+  shape: text
+  style.font-size: 18
+}
+
+n0: "users_0" {
+  shape: sql-table
+  id: uuid { constraint: primary-key }
+  code: text { constraint: unique }
+  status: text
+  amount: numeric
+}
+n1: "accounts_1" {
+  shape: sql-table
+  style.border-radius: 4
+  id: uuid { constraint: primary-key }
+  parent_id: uuid { constraint: foreign-key }
+  code: text { constraint: unique }
+  status: text
+  amount: numeric
+}
+
+c0: "Core Platform 0\n(zone)" {
+  style.stroke-dash: 3
+  style.border-radius: 12
+  style.double-border: true
+  n2: "EventDispatcher2" {
+    shape: class
+    -repo: Store
+    +execute(ctx): Result
+    +health(): bool
+  }
+  n3: "invoices_3" {
+    shape: sql-table
+    style.stroke-width: 3
+    style.font-size: 17
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+  }
+  n4: "payments_4" {
+    shape: sql-table
+    style.border-radius: 4
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+    amount: numeric
+  }
+}
+c1: "Edge Ingress 1\n(zone)" {
+  style.fill-pattern: grain
+  style.border-radius: 4
+  n5: "TokenValidator5" {
+    shape: class
+    style.fill-pattern: grain
+    style.opacity: 0.90
+    -repo: Store
+    +execute(ctx): Result
+    +health(): bool
+  }
+  n6: "audit_logs_6" {
+    shape: sql-table
+    style.font-size: 13
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+  }
+  n7: "products_7" {
+    shape: sql-table
+    style.stroke-width: 1
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+  }
+  n8: "shipments_8" {
+    shape: sql-table
+    style.stroke-dash: 5
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+  }
+}
+
+n1.parent_id -> n0.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke-dash: 3
+  style.animated: true
+}
+c0.n3.parent_id -> n0.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke-dash: 5
+  style.animated: true
+}
+c0.n4.parent_id -> c0.n3.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke-width: 3
+  style.stroke-dash: 3
+}
+c1.n6.parent_id -> n0.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c1.n7.parent_id -> c1.n6.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c1.n8.parent_id -> c1.n7.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c0.n2 -> c0.n3
+c1.n5 -> c1.n6
+n1 -> c0.n2: "verify token" {
+  style.stroke-width: 2
+}
+c0.n4 -> c1.n5: "replicate" {
+  style.stroke-width: 2
+  style.stroke-dash: 3
+}
+c1.n8 -- c1.n5 {
+  source-arrowhead: {
+    label: "1"
+  }
+}
+c1.n5 <-> n0: "consume"
+c0.n4 <- c0.n2: "replicate"
+c1.n7 -> c0.n2

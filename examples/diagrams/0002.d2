@@ -1,0 +1,35 @@
+# id: 0002 | seed: 13679457532755275413 | tier: tiny | archetype: multi_tier | palette: ocean
+direction: down
+
+title_note: "Diagram 0002 (tiny / multi_tier)" {
+  near: top-center
+  shape: text
+  style.font-size: 18
+}
+
+n0: "API Gateway 0" {
+  shape: queue
+  style.fill: "#dbeafe"
+  style.stroke: "#1d4ed8"
+  style.font-color: "#1e293b"
+  style.fill-pattern: lines
+  style.multiple: true
+}
+n1: "Auth Service 1" {
+  shape: hexagon
+  style.fill: "#e0f2fe"
+  style.stroke: "#0284c7"
+  style.font-color: "#0f172a"
+  style.stroke-width: 2
+}
+n2: "Order Engine 2" {
+  shape: rectangle
+  style.fill: "#ccfbf1"
+  style.stroke: "#0d9488"
+  style.font-color: "#134e4a"
+  style.italic: true
+}
+
+n0 -> n1: "gRPC"
+n1 -> n2: "verify token"
+n0 -> n2

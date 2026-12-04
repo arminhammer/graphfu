@@ -1,0 +1,244 @@
+{
+  "preferences": [
+    {
+      "a": "../../../out/corpus/0049_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0049_dagre.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../examples/svgs/0029_tala.svg",
+      "b": "../../../out/corpus/0029_graph_layout_engine.svg",
+      "winner": "tie",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0007_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0007_dagre.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0031_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0031_elk_layered.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0001_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0001_elk_layered.svg",
+      "winner": "b",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0024_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0024_dagre.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../examples/svgs/0023_tala.svg",
+      "b": "../../../out/corpus/0023_graph_layout_engine.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0027_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0027_dagre.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/tala-real-world/ross_overview_graph_layout_engine.svg",
+      "b": "../tala-layouts/ross_overview/elk.svg",
+      "winner": "b",
+      "note": ""
+    },
+    {
+      "a": "../../../examples/svgs/0037_tala.svg",
+      "b": "../../../out/corpus/0037_graph_layout_engine.svg",
+      "winner": "tie",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0024_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0024_elk_layered.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../examples/svgs/0013_tala.svg",
+      "b": "../../../out/corpus/0013_graph_layout_engine.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../examples/svgs/0022_tala.svg",
+      "b": "../../../out/corpus/0022_graph_layout_engine.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0041_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0041_dagre.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../examples/svgs/0035_tala.svg",
+      "b": "../../../out/corpus/0035_graph_layout_engine.svg",
+      "winner": "b",
+      "note": ""
+    },
+    {
+      "a": "../../../examples/svgs/0049_tala.svg",
+      "b": "../../../out/corpus/0049_graph_layout_engine.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0022_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0022_elk_layered.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../examples/svgs/0006_tala.svg",
+      "b": "../../../out/corpus/0006_graph_layout_engine.svg",
+      "winner": "b",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0005_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0005_elk_layered.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/tala-real-world/lion_reader_frontend_graph_layout_engine.svg",
+      "b": "../tala-layouts/lion_reader_frontend/tala.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../examples/svgs/0040_tala.svg",
+      "b": "../../../out/corpus/0040_graph_layout_engine.svg",
+      "winner": "tie",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0045_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0045_elk_layered.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/tala-real-world/ross_overview_graph_layout_engine.svg",
+      "b": "../tala-layouts/ross_overview/tala.svg",
+      "winner": "b",
+      "note": ""
+    },
+    {
+      "a": "../../../examples/svgs/0036_tala.svg",
+      "b": "../../../out/corpus/0036_graph_layout_engine.svg",
+      "winner": "tie",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0033_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0033_elk_layered.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../examples/svgs/0042_tala.svg",
+      "b": "../../../out/corpus/0042_graph_layout_engine.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0021_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0021_dagre.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0033_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0033_dagre.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0016_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0016_elk_layered.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0007_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0007_elk_layered.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0034_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0034_dagre.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/tala-real-world/mocha_soc_graph_layout_engine.svg",
+      "b": "../tala-layouts/mocha_soc/tala.svg",
+      "winner": "b",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0032_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0032_elk_layered.svg",
+      "winner": "tie",
+      "note": ""
+    },
+    {
+      "a": "../../../examples/svgs/0018_tala.svg",
+      "b": "../../../out/corpus/0018_graph_layout_engine.svg",
+      "winner": "b",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0031_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0031_dagre.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0016_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0016_dagre.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0013_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0013_elk_layered.svg",
+      "winner": "b",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0008_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0008_elk_layered.svg",
+      "winner": "b",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0010_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0010_elk_layered.svg",
+      "winner": "a",
+      "note": ""
+    },
+    {
+      "a": "../../../out/corpus/0032_graph_layout_engine.svg",
+      "b": "../../../examples/svgs/0032_dagre.svg",
+      "winner": "a",
+      "note": ""
+    }
+  ]
+}

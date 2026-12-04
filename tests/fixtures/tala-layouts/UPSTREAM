@@ -1,0 +1,6 @@
+Repository: https://github.com/d2lang/d2-docs
+Ref: master
+Commit: 8bd67782f3f22c39e575a6a45ae23133029f4220
+Source path: static/blog/tala-layouts
+Excluded files: positioning/*/source.zip, regenerate.py, positioning/regenerate.py
+Licenses: BSD-3-Clause (LICENSE-d2-docs.txt) and per-fixture MIT/Apache-2.0 licenses in real_world_licenses/ (documented in REAL_WORLD.md)

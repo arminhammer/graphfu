@@ -1,0 +1,59 @@
+# id: 0004 | seed: 6904877152625194467 | tier: tiny | archetype: data_schema | palette: plum
+direction: down
+
+n0: "users_0" {
+  shape: sql-table
+  style.fill: "#f3e8ff"
+  style.stroke: "#7e22ce"
+  style.font-color: "#3b0764"
+  id: uuid { constraint: primary-key }
+  code: text { constraint: unique }
+  status: text
+}
+n1: "accounts_1" {
+  shape: sql-table
+  style.fill: "#e0e7ff"
+  style.stroke: "#4338ca"
+  style.font-color: "#1e1b4b"
+  id: uuid { constraint: primary-key }
+  parent_id: uuid { constraint: foreign-key }
+  code: text { constraint: unique }
+  status: text
+}
+n2: "EventDispatcher2" {
+  shape: class
+  style.fill: "#fae8ff"
+  style.stroke: "#a21caf"
+  style.font-color: "#4a044e"
+  -repo: Store
+  +execute(ctx): Result
+  +health(): bool
+}
+n3: "LedgerRepo3" {
+  shape: class
+  style.fill: "#e0f2fe"
+  style.stroke: "#0369a1"
+  style.font-color: "#0c4a6e"
+  style.border-radius: 4
+  -repo: Store
+  +execute(ctx): Result
+  +health(): bool
+}
+
+n1.parent_id -> n0.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+n1 -> n2: "read replica" {
+  style.stroke: "#4338ca"
+  style.stroke-width: 2
+}
+n2 -> n3: "retry"
+n0 -> n3: "read replica" {
+  style.stroke: "#a21caf"
+}

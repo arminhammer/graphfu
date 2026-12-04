@@ -1,0 +1,1715 @@
+//! Compound-capable Sugiyama layered layout expert with Brandes-Kopf alignment.
+//!
+//! Pipeline:
+//! 1. Weakly connected component partitioning and AR-aware shelf packing.
+//! 2. Eades-Lin-Smyth greedy feedback-arc cycle breaking plus sifting local improvement.
+//! 3. Longest-path layering followed by multi-pass min-span layer tightening.
+//! 4. Virtual dummy chains + dual-seed barycenter/adjacent-swap/2-opt crossing minimization.
+//! 5. 4-bias Brandes-Kopf coordinate assignment with Type-1 conflict awareness.
+
+use std::collections::VecDeque;
+
+use crate::ir::{FlowDirection, Point};
+use crate::layout::layering;
+
+const DUMMY_WIDTH_PX: f64 = 18.0;
+
+/// Lightweight local item placed by layout experts.
+#[derive(Debug, Clone)]
+pub struct PlaceItem {
+    /// Width in pixels.
+    pub width: f64,
+    /// Height in pixels.
+    pub height: f64,
+}
+
+/// Local edge between two indices in `&[PlaceItem]`.
+#[derive(Debug, Clone, Copy)]
+pub struct PlaceEdge {
+    /// Source item index.
+    pub src: usize,
+    /// Target item index.
+    pub dst: usize,
+    /// Whether the edge has directional flow significance.
+    pub directed: bool,
+    /// Optional port ordering hint on the source side.
+    pub src_order: Option<i32>,
+    /// Optional port ordering hint on the target side.
+    pub dst_order: Option<i32>,
+}
+
+impl PlaceEdge {
+    /// Construct an edge without explicit port ordering hints.
+    #[must_use]
+    pub const fn new(src: usize, dst: usize, directed: bool) -> Self {
+        Self {
+            src,
+            dst,
+            directed,
+            src_order: None,
+            dst_order: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct LayeredEdge {
+    u: usize,
+    v: usize,
+    u_order: Option<i32>,
+    v_order: Option<i32>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct SegRef {
+    other: usize,
+    self_order: Option<i32>,
+    other_order: Option<i32>,
+}
+
+/// Lay out `items` orthogonally along `direction`, returning top-left `(x, y)` origins.
+#[must_use]
+pub fn layout_layered(
+    items: &[PlaceItem],
+    edges: &[PlaceEdge],
+    direction: FlowDirection,
+    node_gap: f64,
+    layer_gap: f64,
+    target_ar: Option<f64>,
+    simplex: bool,
+) -> Vec<Point> {
+    let n = items.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    if n == 1 {
+        return vec![Point::new(0.0, 0.0)];
+    }
+
+    let comps = split_components(n, edges);
+    if comps.len() > 1 {
+        return layout_components_shelf(
+            items, edges, &comps, direction, node_gap, layer_gap, target_ar, simplex,
+        );
+    }
+
+    layout_single_component(items, edges, direction, node_gap, layer_gap, simplex)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "component packing carries items, edges, components, direction, gaps, aspect ratio and layering mode"
+)]
+fn layout_components_shelf(
+    items: &[PlaceItem],
+    edges: &[PlaceEdge],
+    comps: &[Vec<usize>],
+    direction: FlowDirection,
+    node_gap: f64,
+    layer_gap: f64,
+    target_ar: Option<f64>,
+    simplex: bool,
+) -> Vec<Point> {
+    let n = items.len();
+    let mut remap = vec![usize::MAX; n];
+    let mut blocks: Vec<(Vec<usize>, Vec<Point>, f64, f64)> = Vec::with_capacity(comps.len());
+
+    for comp in comps {
+        let mut sub_items = Vec::with_capacity(comp.len());
+        for (local_i, &orig_i) in comp.iter().enumerate() {
+            if let Some(slot) = remap.get_mut(orig_i) {
+                *slot = local_i;
+            }
+            if let Some(it) = items.get(orig_i) {
+                sub_items.push(it.clone());
+            }
+        }
+        let sub_edges: Vec<PlaceEdge> = edges
+            .iter()
+            .filter_map(|e| {
+                let s = remap.get(e.src).copied().unwrap_or(usize::MAX);
+                let d = remap.get(e.dst).copied().unwrap_or(usize::MAX);
+                if s < comp.len() && d < comp.len() {
+                    Some(PlaceEdge {
+                        src: s,
+                        dst: d,
+                        directed: e.directed,
+                        src_order: e.src_order,
+                        dst_order: e.dst_order,
+                    })
+                } else {
+                    None
+                }
+            })
+            .collect();
+        for &orig_i in comp {
+            if let Some(slot) = remap.get_mut(orig_i) {
+                *slot = usize::MAX;
+            }
+        }
+
+        let sub_pos = layout_single_component(
+            &sub_items, &sub_edges, direction, node_gap, layer_gap, simplex,
+        );
+        let (mut bw, mut bh) = (0.0_f64, 0.0_f64);
+        for (it, pt) in sub_items.iter().zip(sub_pos.iter()) {
+            bw = bw.max(pt.x + it.width);
+            bh = bh.max(pt.y + it.height);
+        }
+        blocks.push((comp.clone(), sub_pos, bw, bh));
+    }
+
+    // Sort larger multi-node blocks first for tighter skyline & gap-tucking packing.
+    blocks.sort_by(|a, b| {
+        b.0.len()
+            .cmp(&a.0.len())
+            .then_with(|| (b.2 * b.3).total_cmp(&(a.2 * a.3)))
+    });
+    pack_component_blocks(&blocks, n, node_gap * 1.25, target_ar)
+}
+
+#[derive(Clone, Copy)]
+struct BlockPlacement {
+    b_idx: usize,
+    off_x: f64,
+    off_y: f64,
+}
+
+/// Pack independent component blocks `(indices, local_origins, width, height)` tightly with
+/// best-fit row tucking, AR-aware strip width selection, and balanced row centering.
+#[must_use]
+pub(crate) fn pack_component_blocks(
+    blocks: &[(Vec<usize>, Vec<Point>, f64, f64)],
+    total_items: usize,
+    comp_gap: f64,
+    target_ar: Option<f64>,
+) -> Vec<Point> {
+    let mut origins = vec![Point::new(0.0, 0.0); total_items];
+    if blocks.is_empty() {
+        return origins;
+    }
+
+    let total_area: f64 = blocks.iter().map(|b| b.2 * b.3).sum();
+    let max_single_w = blocks.iter().map(|b| b.2).fold(0.0_f64, f64::max);
+    let ar_goal = target_ar.unwrap_or(1.35).clamp(0.4, 3.0);
+    let ideal_w = (total_area * ar_goal).sqrt().max(max_single_w).max(220.0);
+
+    let candidates = [
+        (ideal_w * 0.85).max(max_single_w),
+        ideal_w,
+        (ideal_w * 1.20).max(max_single_w),
+        (ideal_w * 1.50).max(max_single_w),
+    ];
+
+    let mut best_placements: Option<(f64, Vec<BlockPlacement>)> = None;
+
+    for strip_w in candidates {
+        struct PackRow {
+            used_w: f64,
+            height: f64,
+            entries: Vec<(usize, f64, f64, f64)>,
+        }
+
+        let mut rows: Vec<PackRow> = Vec::new();
+        for (b_idx, (_, _, bw, bh)) in blocks.iter().enumerate() {
+            // Try best-fit open row first to tuck companion components beside shorter rows.
+            let existing = rows
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| {
+                    r.used_w + comp_gap + *bw <= strip_w + 1.0 && *bh <= r.height + 28.0
+                })
+                .min_by(|(_, a), (_, b)| {
+                    (strip_w - (a.used_w + comp_gap + *bw))
+                        .total_cmp(&(strip_w - (b.used_w + comp_gap + *bw)))
+                })
+                .map(|(idx, _)| idx);
+
+            if let Some(r_idx) = existing
+                && let Some(row) = rows.get_mut(r_idx)
+            {
+                let x = row.used_w + comp_gap;
+                row.entries.push((b_idx, x, *bw, *bh));
+                row.used_w = x + *bw;
+                row.height = row.height.max(*bh);
+            } else {
+                rows.push(PackRow {
+                    used_w: *bw,
+                    height: *bh,
+                    entries: vec![(b_idx, 0.0, *bw, *bh)],
+                });
+            }
+        }
+
+        let max_row_w = rows
+            .iter()
+            .map(|r| r.used_w)
+            .fold(0.0_f64, f64::max)
+            .max(1.0);
+        #[expect(clippy::cast_precision_loss, reason = "row count fits cleanly in f64")]
+        let row_gap_total = comp_gap * (rows.len().saturating_sub(1) as f64);
+        let total_h = rows.iter().map(|r| r.height).sum::<f64>() + row_gap_total;
+
+        let mut cur_y = 0.0_f64;
+        let mut placements = Vec::with_capacity(blocks.len());
+        for row in &rows {
+            let row_shift_x = ((max_row_w - row.used_w) * 0.5).max(0.0);
+            for &(b_idx, x, _, bh) in &row.entries {
+                let dy = ((row.height - bh) * 0.5).max(0.0);
+                placements.push(BlockPlacement {
+                    b_idx,
+                    off_x: x + row_shift_x,
+                    off_y: cur_y + dy,
+                });
+            }
+            cur_y += row.height + comp_gap;
+        }
+
+        let box_area = (max_row_w * total_h).max(1.0);
+        let ar = (max_row_w / total_h.max(1.0)).clamp(0.1, 10.0);
+        let ar_err = (ar / ar_goal).ln().abs();
+        let waste = (1.0 - (total_area / box_area)).clamp(0.0, 1.0);
+        let cost = ar_err * 1.4 + waste;
+
+        if best_placements
+            .as_ref()
+            .is_none_or(|(best_c, _)| cost < *best_c)
+        {
+            best_placements = Some((cost, placements));
+        }
+    }
+
+    if let Some((_, placements)) = best_placements {
+        for p in placements {
+            if let Some((comp, sub_pos, _, _)) = blocks.get(p.b_idx) {
+                for (&orig_i, pt) in comp.iter().zip(sub_pos.iter()) {
+                    if let Some(slot) = origins.get_mut(orig_i) {
+                        *slot = Point::new(p.off_x + pt.x, p.off_y + pt.y);
+                    }
+                }
+            }
+        }
+    }
+
+    origins
+}
+
+fn split_components(n: usize, edges: &[PlaceEdge]) -> Vec<Vec<usize>> {
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for e in edges {
+        if e.src >= n || e.dst >= n || e.src == e.dst {
+            continue;
+        }
+        if let Some(a) = adj.get_mut(e.src) {
+            a.push(e.dst);
+        }
+        if let Some(b) = adj.get_mut(e.dst) {
+            b.push(e.src);
+        }
+    }
+    let mut seen = vec![false; n];
+    let mut comps = Vec::new();
+    for start in 0..n {
+        if seen.get(start).copied().unwrap_or(true) {
+            continue;
+        }
+        if let Some(f) = seen.get_mut(start) {
+            *f = true;
+        }
+        let mut comp = Vec::new();
+        let mut queue = VecDeque::new();
+        queue.push_back(start);
+        while let Some(u) = queue.pop_front() {
+            comp.push(u);
+            if let Some(nbrs) = adj.get(u) {
+                for &v in nbrs {
+                    if !seen.get(v).copied().unwrap_or(true) {
+                        if let Some(f) = seen.get_mut(v) {
+                            *f = true;
+                        }
+                        queue.push_back(v);
+                    }
+                }
+            }
+        }
+        comp.sort_unstable();
+        comps.push(comp);
+    }
+    comps
+}
+
+fn layout_single_component(
+    items: &[PlaceItem],
+    edges: &[PlaceEdge],
+    direction: FlowDirection,
+    node_gap: f64,
+    layer_gap: f64,
+    simplex: bool,
+) -> Vec<Point> {
+    let n = items.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    if n == 1 {
+        return vec![Point::new(0.0, 0.0)];
+    }
+
+    let dag_edges = break_cycles_eades(n, edges);
+    let mut layers = assign_longest_path_layers(n, &dag_edges);
+    tighten_layers_min_span(n, &dag_edges, &mut layers);
+    let pairs: Vec<(usize, usize)> = dag_edges.iter().map(|e| (e.u, e.v)).collect();
+    if simplex {
+        let optimal = layering::network_simplex_layers(n, &pairs, &layers);
+        if total_span(&optimal, &pairs) <= total_span(&layers, &pairs) {
+            layers = optimal;
+        }
+    }
+
+    let horizontal_flow = matches!(direction, FlowDirection::Right | FlowDirection::Left);
+    let (layer_lists, expanded_edges, total_verts) =
+        minimize_crossings_with_dummies(n, &layers, &dag_edges);
+
+    let sec_coords = brandes_kopf_coordinates(
+        items,
+        n,
+        total_verts,
+        &layer_lists,
+        &expanded_edges,
+        horizontal_flow,
+        node_gap,
+    );
+
+    let raw_origins = assemble_origins(
+        items,
+        n,
+        &layer_lists,
+        &sec_coords,
+        horizontal_flow,
+        layer_gap,
+    );
+    orient_for_direction(items, &raw_origins, direction)
+}
+
+fn total_span(layers: &[usize], edges: &[(usize, usize)]) -> usize {
+    edges
+        .iter()
+        .map(|&(u, v)| {
+            layers
+                .get(v)
+                .copied()
+                .unwrap_or(0)
+                .saturating_sub(layers.get(u).copied().unwrap_or(0))
+        })
+        .sum()
+}
+
+fn break_cycles_eades(n: usize, edges: &[PlaceEdge]) -> Vec<LayeredEdge> {
+    let mut in_deg = vec![0_usize; n];
+    let mut out_deg = vec![0_usize; n];
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut rev: Vec<Vec<usize>> = vec![Vec::new(); n];
+
+    for edge in edges {
+        if edge.src >= n || edge.dst >= n || edge.src == edge.dst {
+            continue;
+        }
+        if let Some(a) = adj.get_mut(edge.src) {
+            a.push(edge.dst);
+        }
+        if let Some(r) = rev.get_mut(edge.dst) {
+            r.push(edge.src);
+        }
+        if let Some(d) = out_deg.get_mut(edge.src) {
+            *d += 1;
+        }
+        if let Some(d) = in_deg.get_mut(edge.dst) {
+            *d += 1;
+        }
+    }
+
+    let mut active = vec![true; n];
+    let mut left_seq = Vec::with_capacity(n);
+    let mut right_seq = Vec::new();
+    let mut remaining = n;
+
+    while remaining > 0 {
+        while let Some(sink) = (0..n).find(|&i| {
+            active.get(i).copied().unwrap_or(false) && out_deg.get(i).copied().unwrap_or(1) == 0
+        }) {
+            remove_vertex(sink, &mut active, &adj, &rev, &mut in_deg, &mut out_deg);
+            right_seq.push(sink);
+            remaining -= 1;
+        }
+        while let Some(source) = (0..n).find(|&i| {
+            active.get(i).copied().unwrap_or(false) && in_deg.get(i).copied().unwrap_or(1) == 0
+        }) {
+            remove_vertex(source, &mut active, &adj, &rev, &mut in_deg, &mut out_deg);
+            left_seq.push(source);
+            remaining -= 1;
+        }
+        if remaining > 0 {
+            let best = (0..n)
+                .filter(|&i| active.get(i).copied().unwrap_or(false))
+                // Ties go to the earliest declared vertex so authored order survives.
+                .max_by_key(|&i| {
+                    let o = out_deg.get(i).copied().unwrap_or(0).cast_signed();
+                    let d = in_deg.get(i).copied().unwrap_or(0).cast_signed();
+                    (o - d, std::cmp::Reverse(i))
+                })
+                .unwrap_or(0);
+            remove_vertex(best, &mut active, &adj, &rev, &mut in_deg, &mut out_deg);
+            left_seq.push(best);
+            remaining -= 1;
+        }
+    }
+
+    let mut order: Vec<usize> = left_seq
+        .into_iter()
+        .chain(right_seq.into_iter().rev())
+        .collect();
+    sift_feedback_order(&mut order, &adj, &rev);
+    let mut rank = vec![0_usize; n];
+    for (pos, v) in order.into_iter().enumerate() {
+        if let Some(slot) = rank.get_mut(v) {
+            *slot = pos;
+        }
+    }
+
+    let mut out = Vec::with_capacity(edges.len());
+    for edge in edges {
+        if edge.src >= n || edge.dst >= n || edge.src == edge.dst {
+            continue;
+        }
+        let r_s = rank.get(edge.src).copied().unwrap_or(0);
+        let r_d = rank.get(edge.dst).copied().unwrap_or(0);
+        if r_s < r_d {
+            out.push(LayeredEdge {
+                u: edge.src,
+                v: edge.dst,
+                u_order: edge.src_order,
+                v_order: edge.dst_order,
+            });
+        } else {
+            out.push(LayeredEdge {
+                u: edge.dst,
+                v: edge.src,
+                u_order: edge.dst_order,
+                v_order: edge.src_order,
+            });
+        }
+    }
+    out
+}
+
+/// Maximum sifting passes over the vertex order.
+const SIFT_PASSES: usize = 8;
+
+/// Local improvement of a greedy feedback-arc order (sifting): move each vertex to the position
+/// that minimises the backward edges incident to it, until no move helps. Only strict
+/// improvements move a vertex, so ties keep the greedy order.
+fn sift_feedback_order(order: &mut Vec<usize>, adj: &[Vec<usize>], rev: &[Vec<usize>]) {
+    let n = order.len();
+    if n < 3 {
+        return;
+    }
+    for _ in 0..SIFT_PASSES {
+        let mut improved = false;
+        for v in order.clone() {
+            let Some(cur) = order.iter().position(|&x| x == v) else {
+                continue;
+            };
+            order.remove(cur);
+            let mut pos = vec![usize::MAX; n];
+            for (i, &x) in order.iter().enumerate() {
+                if let Some(slot) = pos.get_mut(x) {
+                    *slot = i;
+                }
+            }
+            // Inserting at k puts v before order[k]. Backward edges incident to v: successors
+            // placed before k plus predecessors placed at or after k.
+            let succ: Vec<usize> = adj
+                .get(v)
+                .into_iter()
+                .flatten()
+                .filter_map(|&w| pos.get(w).copied().filter(|&p| p != usize::MAX))
+                .collect();
+            let pred: Vec<usize> = rev
+                .get(v)
+                .into_iter()
+                .flatten()
+                .filter_map(|&w| pos.get(w).copied().filter(|&p| p != usize::MAX))
+                .collect();
+            let cost = |k: usize| {
+                succ.iter().filter(|&&p| p < k).count() + pred.iter().filter(|&&p| p >= k).count()
+            };
+            let base = cost(cur);
+            let (best_k, best_cost) = (0..=order.len())
+                .map(|k| (k, cost(k)))
+                .min_by_key(|&(k, c)| (c, k.abs_diff(cur)))
+                .unwrap_or((cur, base));
+            let target = if best_cost < base { best_k } else { cur };
+            improved |= target != cur;
+            order.insert(target, v);
+        }
+        if !improved {
+            break;
+        }
+    }
+}
+
+fn remove_vertex(
+    v: usize,
+    active: &mut [bool],
+    adj: &[Vec<usize>],
+    rev: &[Vec<usize>],
+    in_deg: &mut [usize],
+    out_deg: &mut [usize],
+) {
+    if let Some(flag) = active.get_mut(v) {
+        *flag = false;
+    }
+    if let Some(nbrs) = adj.get(v) {
+        for &u in nbrs {
+            if active.get(u).copied().unwrap_or(false)
+                && let Some(d) = in_deg.get_mut(u)
+            {
+                *d = d.saturating_sub(1);
+            }
+        }
+    }
+    if let Some(preds) = rev.get(v) {
+        for &u in preds {
+            if active.get(u).copied().unwrap_or(false)
+                && let Some(d) = out_deg.get_mut(u)
+            {
+                *d = d.saturating_sub(1);
+            }
+        }
+    }
+}
+
+fn assign_longest_path_layers(n: usize, edges: &[LayeredEdge]) -> Vec<usize> {
+    let mut in_deg = vec![0_usize; n];
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for e in edges {
+        if let Some(a) = adj.get_mut(e.u) {
+            a.push(e.v);
+        }
+        if let Some(d) = in_deg.get_mut(e.v) {
+            *d += 1;
+        }
+    }
+
+    let mut queue = VecDeque::new();
+    for (idx, &deg) in in_deg.iter().enumerate() {
+        if deg == 0 {
+            queue.push_back(idx);
+        }
+    }
+
+    let mut layer = vec![0_usize; n];
+    while let Some(u) = queue.pop_front() {
+        let lu = layer.get(u).copied().unwrap_or(0);
+        if let Some(nbrs) = adj.get(u) {
+            for &v in nbrs {
+                if let Some(lv) = layer.get_mut(v) {
+                    *lv = (*lv).max(lu + 1);
+                }
+                if let Some(d) = in_deg.get_mut(v) {
+                    *d = d.saturating_sub(1);
+                    if *d == 0 {
+                        queue.push_back(v);
+                    }
+                }
+            }
+        }
+    }
+    layer
+}
+
+fn tighten_layers_min_span(n: usize, edges: &[LayeredEdge], layers: &mut [usize]) {
+    let mut preds: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut succs: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for e in edges {
+        if let Some(s) = succs.get_mut(e.u) {
+            s.push(e.v);
+        }
+        if let Some(p) = preds.get_mut(e.v) {
+            p.push(e.u);
+        }
+    }
+
+    for _pass in 0..6 {
+        let mut changed = false;
+        // Pull sources/high-slack nodes down close to their successors.
+        for u in (0..n).rev() {
+            let cur = layers.get(u).copied().unwrap_or(0);
+            let min_pred_ok = preds
+                .get(u)
+                .and_then(|p| p.iter().filter_map(|&x| layers.get(x).copied()).max())
+                .map_or(0, |m| m + 1);
+            let Some(max_succ_ok) = succs
+                .get(u)
+                .and_then(|s| s.iter().filter_map(|&v| layers.get(v).copied()).min())
+                .map(|m| m.saturating_sub(1))
+            else {
+                continue;
+            };
+            let lo = min_pred_ok;
+            let hi = max_succ_ok.max(lo);
+            let in_cnt = preds.get(u).map_or(0, Vec::len);
+            let out_cnt = succs.get(u).map_or(0, Vec::len);
+            if in_cnt == 0 && cur < hi {
+                if let Some(slot) = layers.get_mut(u) {
+                    *slot = hi;
+                    changed = true;
+                }
+            } else if out_cnt > in_cnt && cur < hi {
+                let target = hi;
+                if let Some(slot) = layers.get_mut(u)
+                    && *slot != target
+                {
+                    *slot = target;
+                    changed = true;
+                }
+            } else if in_cnt > out_cnt
+                && cur > lo
+                && let Some(slot) = layers.get_mut(u)
+            {
+                *slot = lo;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    let min_l = layers.iter().copied().min().unwrap_or(0);
+    if min_l > 0 {
+        for l in layers.iter_mut() {
+            *l = l.saturating_sub(min_l);
+        }
+    }
+}
+
+fn minimize_crossings_with_dummies(
+    n: usize,
+    layers: &[usize],
+    edges: &[LayeredEdge],
+) -> (Vec<Vec<usize>>, Vec<LayeredEdge>, usize) {
+    let max_layer = layers.iter().copied().max().unwrap_or(0);
+    let num_layers = max_layer + 1;
+
+    let mut base_lists: Vec<Vec<usize>> = vec![Vec::new(); num_layers];
+    for (v, &l) in layers.iter().enumerate() {
+        if let Some(list) = base_lists.get_mut(l) {
+            list.push(v);
+        }
+    }
+
+    let mut total_verts = n;
+    let mut expanded_edges: Vec<LayeredEdge> = Vec::with_capacity(edges.len() * 2);
+    for &e in edges {
+        let lu = layers.get(e.u).copied().unwrap_or(0);
+        let lv = layers.get(e.v).copied().unwrap_or(0);
+        if lv <= lu + 1 {
+            expanded_edges.push(e);
+            continue;
+        }
+        let mut prev = e.u;
+        let mut prev_order = e.u_order;
+        for l in (lu + 1)..lv {
+            let dummy = total_verts;
+            total_verts += 1;
+            if let Some(list) = base_lists.get_mut(l) {
+                list.push(dummy);
+            }
+            expanded_edges.push(LayeredEdge {
+                u: prev,
+                v: dummy,
+                u_order: prev_order,
+                v_order: None,
+            });
+            prev = dummy;
+            prev_order = None;
+        }
+        expanded_edges.push(LayeredEdge {
+            u: prev,
+            v: e.v,
+            u_order: None,
+            v_order: e.v_order,
+        });
+    }
+
+    let mut succs: Vec<Vec<SegRef>> = vec![Vec::new(); total_verts];
+    let mut preds: Vec<Vec<SegRef>> = vec![Vec::new(); total_verts];
+    for &e in &expanded_edges {
+        if let Some(s) = succs.get_mut(e.u) {
+            s.push(SegRef {
+                other: e.v,
+                self_order: e.u_order,
+                other_order: e.v_order,
+            });
+        }
+        if let Some(p) = preds.get_mut(e.v) {
+            p.push(SegRef {
+                other: e.u,
+                self_order: e.v_order,
+                other_order: e.u_order,
+            });
+        }
+    }
+
+    let decl_seed = base_lists.clone();
+    let bfs_seed = build_bfs_layer_seed(layers, &succs, num_layers, total_verts);
+
+    let mut best_lists = run_crossing_sweeps(decl_seed, &preds, &succs);
+    let mut best_cross = total_layered_crossings(&best_lists, &succs);
+
+    let alt_lists = run_crossing_sweeps(bfs_seed, &preds, &succs);
+    let alt_cross = total_layered_crossings(&alt_lists, &succs);
+    if alt_cross < best_cross {
+        best_cross = alt_cross;
+        best_lists = alt_lists;
+    }
+    let _ = best_cross;
+
+    (best_lists, expanded_edges, total_verts)
+}
+
+fn build_bfs_layer_seed(
+    layers: &[usize],
+    succs: &[Vec<SegRef>],
+    num_layers: usize,
+    total_verts: usize,
+) -> Vec<Vec<usize>> {
+    let mut seeded: Vec<Vec<usize>> = vec![Vec::new(); num_layers];
+    let mut visited = vec![false; total_verts];
+    let mut queue = VecDeque::new();
+
+    for (v, &l) in layers.iter().enumerate() {
+        if l == 0 && !visited.get(v).copied().unwrap_or(true) {
+            if let Some(flag) = visited.get_mut(v) {
+                *flag = true;
+            }
+            queue.push_back(v);
+        }
+    }
+
+    // Build vertex -> layer map including dummies.
+    let mut vert_layer = vec![0_usize; total_verts];
+    for (v, &l) in layers.iter().enumerate() {
+        if let Some(slot) = vert_layer.get_mut(v) {
+            *slot = l;
+        }
+    }
+    let mut stack_q: VecDeque<usize> = (0..layers.len()).collect();
+    while let Some(u) = stack_q.pop_front() {
+        let lu = vert_layer.get(u).copied().unwrap_or(0);
+        if let Some(nbrs) = succs.get(u) {
+            for seg in nbrs {
+                if seg.other >= layers.len() && vert_layer.get(seg.other).copied().unwrap_or(0) == 0
+                {
+                    if let Some(slot) = vert_layer.get_mut(seg.other) {
+                        *slot = lu + 1;
+                    }
+                    stack_q.push_back(seg.other);
+                }
+            }
+        }
+    }
+
+    while let Some(u) = queue.pop_front() {
+        let l = vert_layer.get(u).copied().unwrap_or(0);
+        if let Some(row) = seeded.get_mut(l) {
+            row.push(u);
+        }
+        if let Some(nbrs) = succs.get(u) {
+            for seg in nbrs {
+                if !visited.get(seg.other).copied().unwrap_or(true) {
+                    if let Some(flag) = visited.get_mut(seg.other) {
+                        *flag = true;
+                    }
+                    queue.push_back(seg.other);
+                }
+            }
+        }
+    }
+
+    for v in 0..total_verts {
+        if !visited.get(v).copied().unwrap_or(true) {
+            let l = vert_layer.get(v).copied().unwrap_or(0);
+            if let Some(row) = seeded.get_mut(l) {
+                row.push(v);
+            }
+        }
+    }
+    seeded
+}
+
+fn run_crossing_sweeps(
+    mut layer_lists: Vec<Vec<usize>>,
+    preds: &[Vec<SegRef>],
+    succs: &[Vec<SegRef>],
+) -> Vec<Vec<usize>> {
+    let num_layers = layer_lists.len();
+    let total_verts = preds.len();
+    let max_sweeps = if total_verts > 120 { 6 } else { 10 };
+    let mut best_lists = layer_lists.clone();
+    let mut best_cross = total_layered_crossings(&best_lists, succs);
+
+    for sweep in 0..max_sweeps {
+        for l in 1..num_layers {
+            sort_layer_by_barycenter(&mut layer_lists, l, l - 1, preds, sweep % 2 == 1);
+            adjacent_swap_reduce(
+                &mut layer_lists,
+                l,
+                Some(l - 1),
+                l.checked_add(1).filter(|&nl| nl < num_layers),
+                preds,
+                succs,
+            );
+            two_opt_layer_reduce(
+                &mut layer_lists,
+                l,
+                Some(l - 1),
+                l.checked_add(1).filter(|&nl| nl < num_layers),
+                preds,
+                succs,
+            );
+        }
+        let fwd_cross = total_layered_crossings(&layer_lists, succs);
+        if fwd_cross < best_cross {
+            best_cross = fwd_cross;
+            best_lists.clone_from(&layer_lists);
+        }
+
+        for l in (0..num_layers.saturating_sub(1)).rev() {
+            sort_layer_by_barycenter(&mut layer_lists, l, l + 1, succs, sweep % 2 == 1);
+            adjacent_swap_reduce(
+                &mut layer_lists,
+                l,
+                l.checked_sub(1),
+                Some(l + 1),
+                preds,
+                succs,
+            );
+            two_opt_layer_reduce(
+                &mut layer_lists,
+                l,
+                l.checked_sub(1),
+                Some(l + 1),
+                preds,
+                succs,
+            );
+        }
+        let bwd_cross = total_layered_crossings(&layer_lists, succs);
+        if bwd_cross < best_cross {
+            best_cross = bwd_cross;
+            best_lists.clone_from(&layer_lists);
+        }
+    }
+    best_lists
+}
+
+fn total_layered_crossings(layer_lists: &[Vec<usize>], succs: &[Vec<SegRef>]) -> usize {
+    let total_verts = succs.len();
+    let mut sum = 0_usize;
+    for l in 0..layer_lists.len().saturating_sub(1) {
+        let (Some(upper), Some(lower)) = (layer_lists.get(l), layer_lists.get(l + 1)) else {
+            continue;
+        };
+        let lower_pos = position_map(lower, total_verts);
+        for (i, &u1) in upper.iter().enumerate() {
+            for &u2 in upper.iter().skip(i + 1) {
+                sum += count_pair_crossings(u1, u2, succs, &lower_pos);
+            }
+        }
+    }
+    sum
+}
+
+fn position_map(layer: &[usize], total: usize) -> Vec<usize> {
+    let mut pos = vec![0_usize; total];
+    for (idx, &v) in layer.iter().enumerate() {
+        if let Some(slot) = pos.get_mut(v) {
+            *slot = idx;
+        }
+    }
+    pos
+}
+
+fn sort_layer_by_barycenter(
+    layer_lists: &mut [Vec<usize>],
+    target_l: usize,
+    ref_l: usize,
+    neighbors: &[Vec<SegRef>],
+    reverse_tie: bool,
+) {
+    let Some(ref_list) = layer_lists.get(ref_l) else {
+        return;
+    };
+    let ref_pos = position_map(ref_list, neighbors.len());
+    let Some(target_list) = layer_lists.get_mut(target_l) else {
+        return;
+    };
+    let mut keyed: Vec<(usize, f64, usize)> = target_list
+        .iter()
+        .enumerate()
+        .map(|(old_pos, &v)| {
+            (
+                v,
+                weighted_barycenter(v, neighbors, &ref_pos, old_pos),
+                old_pos,
+            )
+        })
+        .collect();
+
+    keyed.sort_by(|a, b| {
+        let cmp = a.1.total_cmp(&b.1);
+        if cmp.is_ne() {
+            return cmp;
+        }
+        if reverse_tie {
+            b.2.cmp(&a.2)
+        } else {
+            a.2.cmp(&b.2)
+        }
+    });
+    for (slot, (v, _, _)) in target_list.iter_mut().zip(keyed) {
+        *slot = v;
+    }
+}
+
+fn weighted_barycenter(
+    v: usize,
+    neighbors: &[Vec<SegRef>],
+    ref_pos: &[usize],
+    fallback: usize,
+) -> f64 {
+    let Some(nbrs) = neighbors.get(v) else {
+        #[expect(clippy::cast_precision_loss, reason = "index fits in f64")]
+        return fallback as f64;
+    };
+    if nbrs.is_empty() {
+        #[expect(clippy::cast_precision_loss, reason = "index fits in f64")]
+        return fallback as f64;
+    }
+    let mut vals: Vec<f64> = Vec::with_capacity(nbrs.len());
+    let mut sum = 0.0_f64;
+    for seg in nbrs {
+        #[expect(clippy::cast_precision_loss, reason = "position fits in f64")]
+        let base = (ref_pos.get(seg.other).copied().unwrap_or(0) as f64)
+            + seg.other_order.map_or(0.0, |o| f64::from(o) * 0.025)
+            - seg.self_order.map_or(0.0, |o| f64::from(o) * 0.005);
+        sum += base;
+        vals.push(base);
+    }
+    vals.sort_by(f64::total_cmp);
+    #[expect(clippy::cast_precision_loss, reason = "degree fits in f64")]
+    let mean = sum / (nbrs.len() as f64);
+    let mid = vals.len() / 2;
+    let median = if vals.len() % 2 == 1 {
+        vals.get(mid).copied().unwrap_or(mean)
+    } else {
+        let a = vals.get(mid.saturating_sub(1)).copied().unwrap_or(mean);
+        let b = vals.get(mid).copied().unwrap_or(mean);
+        f64::midpoint(a, b)
+    };
+    0.85 * mean + 0.15 * median
+}
+
+fn adjacent_swap_reduce(
+    layer_lists: &mut [Vec<usize>],
+    target_l: usize,
+    prev_l: Option<usize>,
+    next_l: Option<usize>,
+    preds: &[Vec<SegRef>],
+    succs: &[Vec<SegRef>],
+) {
+    let total = preds.len();
+    let prev_pos = prev_l
+        .and_then(|l| layer_lists.get(l))
+        .map(|r| position_map(r, total));
+    let next_pos = next_l
+        .and_then(|l| layer_lists.get(l))
+        .map(|r| position_map(r, total));
+    let Some(row) = layer_lists.get_mut(target_l) else {
+        return;
+    };
+    if row.len() < 2 {
+        return;
+    }
+
+    let passes = if row.len() > 32 { 4 } else { 8 };
+    for _pass in 0..passes {
+        let mut improved = false;
+        for i in 0..(row.len() - 1) {
+            let (Some(&a), Some(&b)) = (row.get(i), row.get(i + 1)) else {
+                continue;
+            };
+            let keep =
+                both_sides_crossings(a, b, preds, prev_pos.as_deref(), succs, next_pos.as_deref());
+            let swap =
+                both_sides_crossings(b, a, preds, prev_pos.as_deref(), succs, next_pos.as_deref());
+            if swap < keep {
+                row.swap(i, i + 1);
+                improved = true;
+            }
+        }
+        if !improved {
+            break;
+        }
+    }
+}
+
+fn two_opt_layer_reduce(
+    layer_lists: &mut [Vec<usize>],
+    target_l: usize,
+    prev_l: Option<usize>,
+    next_l: Option<usize>,
+    preds: &[Vec<SegRef>],
+    succs: &[Vec<SegRef>],
+) {
+    let total = preds.len();
+    let prev_pos = prev_l
+        .and_then(|l| layer_lists.get(l))
+        .map(|r| position_map(r, total));
+    let next_pos = next_l
+        .and_then(|l| layer_lists.get(l))
+        .map(|r| position_map(r, total));
+    let Some(row) = layer_lists.get_mut(target_l) else {
+        return;
+    };
+    if row.len() < 3 || row.len() > 64 {
+        return;
+    }
+    let window = if row.len() > 32 { 4 } else { 5 };
+
+    for _pass in 0..3 {
+        let mut improved = false;
+        for i in 0..row.len() {
+            let max_j = (i + window).min(row.len());
+            for j in (i + 2)..max_j {
+                let Some(&vi) = row.get(i) else { continue };
+                let Some(&vj) = row.get(j) else { continue };
+                let mut before = 0_usize;
+                let mut after = 0_usize;
+                for k in (i + 1)..j {
+                    if let Some(&vk) = row.get(k) {
+                        before += both_sides_crossings(
+                            vi,
+                            vk,
+                            preds,
+                            prev_pos.as_deref(),
+                            succs,
+                            next_pos.as_deref(),
+                        ) + both_sides_crossings(
+                            vk,
+                            vj,
+                            preds,
+                            prev_pos.as_deref(),
+                            succs,
+                            next_pos.as_deref(),
+                        );
+                        after += both_sides_crossings(
+                            vj,
+                            vk,
+                            preds,
+                            prev_pos.as_deref(),
+                            succs,
+                            next_pos.as_deref(),
+                        ) + both_sides_crossings(
+                            vk,
+                            vi,
+                            preds,
+                            prev_pos.as_deref(),
+                            succs,
+                            next_pos.as_deref(),
+                        );
+                    }
+                }
+                before += both_sides_crossings(
+                    vi,
+                    vj,
+                    preds,
+                    prev_pos.as_deref(),
+                    succs,
+                    next_pos.as_deref(),
+                );
+                after += both_sides_crossings(
+                    vj,
+                    vi,
+                    preds,
+                    prev_pos.as_deref(),
+                    succs,
+                    next_pos.as_deref(),
+                );
+                if after < before {
+                    row.swap(i, j);
+                    improved = true;
+                }
+            }
+        }
+        if !improved {
+            break;
+        }
+    }
+}
+
+fn both_sides_crossings(
+    left_v: usize,
+    right_v: usize,
+    preds: &[Vec<SegRef>],
+    prev_pos: Option<&[usize]>,
+    succs: &[Vec<SegRef>],
+    next_pos: Option<&[usize]>,
+) -> usize {
+    let mut c = 0_usize;
+    if let Some(pp) = prev_pos {
+        c += count_pair_crossings(left_v, right_v, preds, pp);
+    }
+    if let Some(np) = next_pos {
+        c += count_pair_crossings(left_v, right_v, succs, np);
+    }
+    c
+}
+
+fn count_pair_crossings(
+    left_v: usize,
+    right_v: usize,
+    neighbors: &[Vec<SegRef>],
+    ref_pos: &[usize],
+) -> usize {
+    let Some(la) = neighbors.get(left_v) else {
+        return 0;
+    };
+    let Some(rb) = neighbors.get(right_v) else {
+        return 0;
+    };
+    let mut count = 0_usize;
+    for pa in la {
+        let ra = ref_pos.get(pa.other).copied().unwrap_or(0);
+        for pb in rb {
+            let rb_pos = ref_pos.get(pb.other).copied().unwrap_or(0);
+            if ra > rb_pos {
+                count += 1;
+            } else if pa.other == pb.other
+                && let (Some(oa), Some(ob)) = (pa.other_order, pb.other_order)
+                && oa > ob
+            {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+fn brandes_kopf_coordinates(
+    items: &[PlaceItem],
+    n_real: usize,
+    total_verts: usize,
+    layer_lists: &[Vec<usize>],
+    expanded_edges: &[LayeredEdge],
+    horizontal_flow: bool,
+    node_gap: f64,
+) -> Vec<f64> {
+    let mut pos_in_layer = vec![0_usize; total_verts];
+    let mut layer_of = vec![0_usize; total_verts];
+    for (l_idx, row) in layer_lists.iter().enumerate() {
+        for (p_idx, &v) in row.iter().enumerate() {
+            if let Some(s) = pos_in_layer.get_mut(v) {
+                *s = p_idx;
+            }
+            if let Some(s) = layer_of.get_mut(v) {
+                *s = l_idx;
+            }
+        }
+    }
+
+    let conflicts = find_type1_conflicts(
+        n_real,
+        layer_lists,
+        expanded_edges,
+        &pos_in_layer,
+        &layer_of,
+    );
+
+    let mut preds: Vec<Vec<usize>> = vec![Vec::new(); total_verts];
+    let mut succs: Vec<Vec<usize>> = vec![Vec::new(); total_verts];
+    for &e in expanded_edges {
+        if let Some(s) = succs.get_mut(e.u) {
+            s.push(e.v);
+        }
+        if let Some(p) = preds.get_mut(e.v) {
+            p.push(e.u);
+        }
+    }
+    for row_preds in &mut preds {
+        row_preds.sort_by_key(|&u| pos_in_layer.get(u).copied().unwrap_or(0));
+    }
+    for row_succs in &mut succs {
+        row_succs.sort_by_key(|&v| pos_in_layer.get(v).copied().unwrap_or(0));
+    }
+
+    let sec_size = |v: usize| -> f64 {
+        items.get(v).map_or(DUMMY_WIDTH_PX, |it| {
+            if horizontal_flow { it.height } else { it.width }
+        })
+    };
+
+    let mut all_biases: Vec<(Vec<f64>, f64)> = Vec::with_capacity(4);
+    for down in [true, false] {
+        for left_to_right in [true, false] {
+            let (root, align) = vertical_alignment(
+                total_verts,
+                layer_lists,
+                &preds,
+                &succs,
+                &pos_in_layer,
+                &conflicts,
+                down,
+                left_to_right,
+            );
+            let coords = horizontal_compaction(
+                total_verts,
+                layer_lists,
+                &root,
+                &align,
+                &sec_size,
+                node_gap,
+                left_to_right,
+            );
+            let span = coords
+                .iter()
+                .enumerate()
+                .map(|(v, &c)| c + sec_size(v) * 0.5)
+                .fold(0.0_f64, f64::max);
+            all_biases.push((coords, span));
+        }
+    }
+
+    // Align all 4 biases relative to the narrowest bias width, then average median pair.
+    let min_span = all_biases
+        .iter()
+        .map(|(_, s)| *s)
+        .fold(f64::INFINITY, f64::min);
+    for (idx, (coords, span)) in all_biases.iter_mut().enumerate() {
+        let right_aligned = idx % 2 == 1;
+        if right_aligned {
+            let shift = min_span - *span;
+            for c in coords.iter_mut() {
+                *c += shift;
+            }
+        }
+    }
+
+    let mut merged = vec![0.0_f64; total_verts];
+    for v in 0..total_verts {
+        let mut vals = [0.0_f64; 4];
+        for (b, slot) in vals.iter_mut().enumerate() {
+            *slot = all_biases
+                .get(b)
+                .and_then(|(c, _)| c.get(v).copied())
+                .unwrap_or(0.0);
+        }
+        vals.sort_by(f64::total_cmp);
+        let mid = f64::midpoint(vals[1], vals[2]);
+        if let Some(slot) = merged.get_mut(v) {
+            *slot = mid;
+        }
+    }
+
+    enforce_layer_separations(layer_lists, &mut merged, &sec_size, node_gap);
+    let min_left = (0..total_verts)
+        .map(|v| merged.get(v).copied().unwrap_or(0.0) - sec_size(v) * 0.5)
+        .fold(f64::INFINITY, f64::min);
+    if min_left.is_finite() {
+        for c in &mut merged {
+            *c -= min_left;
+        }
+    }
+    merged
+}
+
+fn find_type1_conflicts(
+    n_real: usize,
+    layer_lists: &[Vec<usize>],
+    expanded_edges: &[LayeredEdge],
+    pos_in_layer: &[usize],
+    layer_of: &[usize],
+) -> Vec<(usize, usize)> {
+    // Store sorted conflicting `(u, v)` pairs where a non-inner edge crosses an inner segment.
+    let mut inner_by_layer: Vec<Vec<(usize, usize)>> = vec![Vec::new(); layer_lists.len()];
+    for &e in expanded_edges {
+        if e.u >= n_real && e.v >= n_real {
+            let lu = layer_of.get(e.u).copied().unwrap_or(0);
+            let pu = pos_in_layer.get(e.u).copied().unwrap_or(0);
+            let pv = pos_in_layer.get(e.v).copied().unwrap_or(0);
+            if let Some(bucket) = inner_by_layer.get_mut(lu) {
+                bucket.push((pu, pv));
+            }
+        }
+    }
+
+    let mut conflicts = Vec::new();
+    for &e in expanded_edges {
+        if e.u >= n_real && e.v >= n_real {
+            continue;
+        }
+        let lu = layer_of.get(e.u).copied().unwrap_or(0);
+        let Some(inners) = inner_by_layer.get(lu) else {
+            continue;
+        };
+        let pu = pos_in_layer.get(e.u).copied().unwrap_or(0);
+        let pv = pos_in_layer.get(e.v).copied().unwrap_or(0);
+        for &(iu, iv) in inners {
+            if (pu < iu && pv > iv) || (pu > iu && pv < iv) {
+                conflicts.push((e.u, e.v));
+                break;
+            }
+        }
+    }
+    conflicts.sort_unstable();
+    conflicts
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Brandes-Kopf vertical alignment pass uses directional state slices"
+)]
+fn vertical_alignment(
+    total_verts: usize,
+    layer_lists: &[Vec<usize>],
+    preds: &[Vec<usize>],
+    succs: &[Vec<usize>],
+    pos_in_layer: &[usize],
+    conflicts: &[(usize, usize)],
+    down: bool,
+    left_to_right: bool,
+) -> (Vec<usize>, Vec<usize>) {
+    let mut root: Vec<usize> = (0..total_verts).collect();
+    let mut align: Vec<usize> = (0..total_verts).collect();
+
+    let layer_indices: Vec<usize> = if down {
+        (0..layer_lists.len()).collect()
+    } else {
+        (0..layer_lists.len()).rev().collect()
+    };
+
+    for l_idx in layer_indices {
+        let Some(row) = layer_lists.get(l_idx) else {
+            continue;
+        };
+        let mut r_bound: isize = if left_to_right { -1 } else { isize::MAX };
+        let item_iter: Vec<usize> = if left_to_right {
+            row.clone()
+        } else {
+            row.iter().copied().rev().collect()
+        };
+
+        for v in item_iter {
+            let nbrs = if down {
+                preds.get(v).map_or(&[][..], Vec::as_slice)
+            } else {
+                succs.get(v).map_or(&[][..], Vec::as_slice)
+            };
+            if nbrs.is_empty() {
+                continue;
+            }
+            let d = nbrs.len();
+            let mid_lo = (d - 1) / 2;
+            let mid_hi = d / 2;
+            let medians: Vec<usize> = if mid_lo == mid_hi {
+                vec![mid_lo]
+            } else if left_to_right {
+                vec![mid_lo, mid_hi]
+            } else {
+                vec![mid_hi, mid_lo]
+            };
+
+            for m in medians {
+                let Some(&u) = nbrs.get(m) else {
+                    continue;
+                };
+                if align.get(v).copied().unwrap_or(v) != v {
+                    continue;
+                }
+                let edge_pair = if down { (u, v) } else { (v, u) };
+                if conflicts.binary_search(&edge_pair).is_ok() {
+                    continue;
+                }
+                let u_pos = pos_in_layer.get(u).copied().unwrap_or(0).cast_signed();
+                let monotonic_ok = if left_to_right {
+                    u_pos > r_bound
+                } else {
+                    u_pos < r_bound
+                };
+                if monotonic_ok {
+                    let ru = root.get(u).copied().unwrap_or(u);
+                    if let Some(s) = align.get_mut(u) {
+                        *s = v;
+                    }
+                    if let Some(s) = root.get_mut(v) {
+                        *s = ru;
+                    }
+                    if let Some(s) = align.get_mut(v) {
+                        *s = ru;
+                    }
+                    r_bound = u_pos;
+                }
+            }
+        }
+    }
+
+    (root, align)
+}
+
+fn horizontal_compaction<F: Fn(usize) -> f64>(
+    total_verts: usize,
+    layer_lists: &[Vec<usize>],
+    root: &[usize],
+    align: &[usize],
+    sec_size: &F,
+    node_gap: f64,
+    left_to_right: bool,
+) -> Vec<f64> {
+    // Build predecessor-on-same-layer map according to sweep orientation.
+    let mut layer_pred: Vec<Option<usize>> = vec![None; total_verts];
+    for row in layer_lists {
+        if left_to_right {
+            for win in row.windows(2) {
+                if let [p, cur] = *win
+                    && let Some(slot) = layer_pred.get_mut(cur)
+                {
+                    *slot = Some(p);
+                }
+            }
+        } else {
+            for win in row.windows(2) {
+                if let [cur, p] = *win
+                    && let Some(slot) = layer_pred.get_mut(cur)
+                {
+                    *slot = Some(p);
+                }
+            }
+        }
+    }
+
+    let mut sink: Vec<usize> = (0..total_verts).collect();
+    let mut shift = vec![f64::INFINITY; total_verts];
+    let mut x = vec![None; total_verts];
+
+    for v in 0..total_verts {
+        if root.get(v).copied().unwrap_or(v) == v {
+            place_block(
+                v,
+                root,
+                align,
+                &layer_pred,
+                sec_size,
+                node_gap,
+                left_to_right,
+                &mut sink,
+                &mut shift,
+                &mut x,
+            );
+        }
+    }
+
+    let mut coords = vec![0.0_f64; total_verts];
+    for v in 0..total_verts {
+        let rv = root.get(v).copied().unwrap_or(v);
+        let mut val = x.get(rv).copied().flatten().unwrap_or(0.0);
+        let sr = sink.get(rv).copied().unwrap_or(rv);
+        let sh = shift.get(sr).copied().unwrap_or(f64::INFINITY);
+        if sh.is_finite() {
+            val += sh;
+        }
+        if let Some(slot) = coords.get_mut(v) {
+            *slot = val;
+        }
+    }
+
+    if !left_to_right {
+        let max_c = coords.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        if max_c.is_finite() {
+            for c in &mut coords {
+                *c = max_c - *c;
+            }
+        }
+    }
+    coords
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Brandes-Kopf recursive block compactor carries sink, shift, and x arrays"
+)]
+fn place_block<F: Fn(usize) -> f64>(
+    v: usize,
+    root: &[usize],
+    align: &[usize],
+    layer_pred: &[Option<usize>],
+    sec_size: &F,
+    node_gap: f64,
+    left_to_right: bool,
+    sink: &mut [usize],
+    shift: &mut [f64],
+    x: &mut [Option<f64>],
+) {
+    if x.get(v).copied().flatten().is_some() {
+        return;
+    }
+    let _ = left_to_right;
+    if let Some(slot) = x.get_mut(v) {
+        *slot = Some(0.0);
+    }
+    let mut w = v;
+    let total = root.len();
+    for _guard in 0..=total {
+        if let Some(u) = layer_pred.get(w).copied().flatten() {
+            let ru = root.get(u).copied().unwrap_or(u);
+            place_block(
+                ru,
+                root,
+                align,
+                layer_pred,
+                sec_size,
+                node_gap,
+                left_to_right,
+                sink,
+                shift,
+                x,
+            );
+            let sv = sink.get(v).copied().unwrap_or(v);
+            if sv == v {
+                let sru = sink.get(ru).copied().unwrap_or(ru);
+                if let Some(slot) = sink.get_mut(v) {
+                    *slot = sru;
+                }
+            }
+            let delta = f64::midpoint(sec_size(u), sec_size(w)) + node_gap;
+            let x_ru = x.get(ru).copied().flatten().unwrap_or(0.0);
+            let x_v = x.get(v).copied().flatten().unwrap_or(0.0);
+            if sink.get(v).copied().unwrap_or(v) == sink.get(ru).copied().unwrap_or(ru) {
+                if let Some(slot) = x.get_mut(v) {
+                    *slot = Some(x_v.max(x_ru + delta));
+                }
+            } else {
+                let sru = sink.get(ru).copied().unwrap_or(ru);
+                if let Some(slot) = shift.get_mut(sru) {
+                    *slot = (*slot).min(x_v - x_ru - delta);
+                }
+            }
+        }
+        w = align.get(w).copied().unwrap_or(v);
+        if w == v {
+            break;
+        }
+    }
+}
+
+fn enforce_layer_separations<F: Fn(usize) -> f64>(
+    layer_lists: &[Vec<usize>],
+    coords: &mut [f64],
+    sec_size: &F,
+    node_gap: f64,
+) {
+    for row in layer_lists {
+        let mut min_right = f64::NEG_INFINITY;
+        for &v in row {
+            let half = sec_size(v) * 0.5;
+            let cur = coords.get(v).copied().unwrap_or(0.0);
+            let placed = if min_right.is_finite() {
+                cur.max(min_right + half)
+            } else {
+                cur
+            };
+            min_right = placed + half + node_gap;
+            if let Some(slot) = coords.get_mut(v) {
+                *slot = placed;
+            }
+        }
+    }
+}
+
+fn assemble_origins(
+    items: &[PlaceItem],
+    n_real: usize,
+    layer_lists: &[Vec<usize>],
+    sec_coords: &[f64],
+    horizontal_flow: bool,
+    layer_gap: f64,
+) -> Vec<Point> {
+    let mut origins = vec![Point::new(0.0, 0.0); n_real];
+    let mut primary_cursor = 0.0_f64;
+
+    for row in layer_lists {
+        let has_real = row.iter().any(|&v| v < n_real);
+        if !has_real {
+            primary_cursor += 14.0;
+            continue;
+        }
+        let mut depth = 0.0_f64;
+        for &v in row {
+            if let Some(it) = items.get(v) {
+                depth = depth.max(if horizontal_flow { it.width } else { it.height });
+            }
+        }
+        let layer_center = primary_cursor + depth * 0.5;
+        for &v in row {
+            if let Some(it) = items.get(v) {
+                let sec_c = sec_coords.get(v).copied().unwrap_or(0.0);
+                let pt = if horizontal_flow {
+                    Point::new(layer_center - it.width * 0.5, sec_c - it.height * 0.5)
+                } else {
+                    Point::new(sec_c - it.width * 0.5, layer_center - it.height * 0.5)
+                };
+                if let Some(slot) = origins.get_mut(v) {
+                    *slot = pt;
+                }
+            }
+        }
+        primary_cursor += depth + layer_gap;
+    }
+    origins
+}
+
+fn orient_for_direction(
+    items: &[PlaceItem],
+    origins: &[Point],
+    direction: FlowDirection,
+) -> Vec<Point> {
+    if origins.is_empty() {
+        return Vec::new();
+    }
+    let max_x = items
+        .iter()
+        .zip(origins.iter())
+        .map(|(it, p)| p.x + it.width)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let max_y = items
+        .iter()
+        .zip(origins.iter())
+        .map(|(it, p)| p.y + it.height)
+        .fold(f64::NEG_INFINITY, f64::max);
+
+    let mut adjusted = Vec::with_capacity(origins.len());
+    for (it, &pt) in items.iter().zip(origins.iter()) {
+        let flipped = match direction {
+            FlowDirection::Down | FlowDirection::Right => pt,
+            FlowDirection::Up => Point::new(pt.x, max_y - (pt.y + it.height)),
+            FlowDirection::Left => Point::new(max_x - (pt.x + it.width), pt.y),
+        };
+        adjusted.push(flipped);
+    }
+
+    let min_x = adjusted.iter().map(|p| p.x).fold(f64::INFINITY, f64::min);
+    let min_y = adjusted.iter().map(|p| p.y).fold(f64::INFINITY, f64::min);
+    adjusted
+        .into_iter()
+        .map(|p| Point::new(p.x - min_x, p.y - min_y))
+        .collect()
+}

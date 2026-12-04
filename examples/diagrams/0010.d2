@@ -1,0 +1,102 @@
+# id: 0010 | seed: 14737624668983934838 | tier: tiny | archetype: cyclic_workflow | palette: plum
+direction: left
+
+n0: "API Gateway 0" {
+  shape: diamond
+  style.fill: "#f3e8ff"
+  style.stroke: "#7e22ce"
+  style.font-color: "#3b0764"
+  style.opacity: 0.80
+}
+
+c0: "Core Platform 0" {
+  direction: right
+  style.fill: "#faf5ff"
+  style.stroke: "#7e22ce"
+  style.font-color: "#4c1d95"
+  style.border-radius: 4
+  n1: "Auth Service 1" {
+    shape: callout
+    style.fill: "#e0e7ff"
+    style.stroke: "#4338ca"
+    style.font-color: "#1e1b4b"
+    style.font-size: 15
+  }
+  n2: "n2: Order Engine" {
+    shape: callout
+    style.fill: "#fae8ff"
+    style.stroke: "#a21caf"
+    style.font-color: "#4a044e"
+    style.stroke-width: 1
+    style.italic: true
+  }
+  n3: "Ledger DB 3" {
+    shape: diamond
+    style.fill: "#e0f2fe"
+    style.stroke: "#0369a1"
+    style.font-color: "#0c4a6e"
+    style.border-radius: 12
+  }
+  n4: "Event Queue 4" {
+    shape: callout
+    style.fill: "#f3e8ff"
+    style.stroke: "#7e22ce"
+    style.font-color: "#3b0764"
+    style.stroke-width: 3
+    style.border-radius: 4
+    style.italic: true
+  }
+  n5: "Cache Store 5\n(v2)" {
+    shape: callout
+    style.fill: "#e0e7ff"
+    style.stroke: "#4338ca"
+    style.font-color: "#1e1b4b"
+    style.stroke-dash: 3
+  }
+  n6: "Batch Worker 6" {
+    shape: parallelogram
+    style.fill: "#fae8ff"
+    style.stroke: "#a21caf"
+    style.font-color: "#4a044e"
+    style.font-size: 13
+    style.opacity: 0.80
+  }
+  n7: "Search Index 7\n(v2)" {
+    shape: oval
+    style.fill: "#e0f2fe"
+    style.stroke: "#0369a1"
+    style.font-color: "#0c4a6e"
+    style.border-radius: 8
+  }
+}
+
+c0.n1 -> c0.n2: "emit event" {
+  style.stroke-width: 2
+}
+c0.n2 -> c0.n3: "gRPC"
+c0.n3 -> c0.n4 {
+  target-arrowhead: {
+    shape: diamond
+    style.filled: true
+    label: "N"
+  }
+  style.stroke: "#4338ca"
+}
+c0.n4 -> c0.n5: "dispatch"
+c0.n5 -> c0.n6: "batch sync\n(async)" {
+  style.stroke-dash: 5
+}
+c0.n6 -> c0.n7: "replicate" {
+  style.stroke: "#a21caf"
+}
+n0 -> c0.n1: "emit event"
+c0.n5 -> c0.n4: "read replica" {
+  style.stroke: "#4338ca"
+}
+c0.n7 -> c0.n5 {
+  style.stroke-dash: 3
+}
+c0.n6 -> c0.n6: "retry" {
+  style.stroke-dash: 3
+  style.animated: true
+}

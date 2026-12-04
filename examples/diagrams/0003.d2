@@ -1,0 +1,61 @@
+# id: 0003 | seed: 15664533255536094640 | tier: tiny | archetype: cyclic_workflow | palette: slate
+direction: down
+
+c0: "Core Platform 0" {
+  style.fill: "#f8fafc"
+  style.stroke: "#475569"
+  style.font-color: "#0f172a"
+  style.border-radius: 8
+  n0: "API Gateway 0" {
+    shape: oval
+    style.fill: "#e2e8f0"
+    style.stroke: "#334155"
+    style.font-color: "#0f172a"
+    style.fill-pattern: lines
+    style.shadow: true
+  }
+  n1: "Auth Service 1" {
+    shape: parallelogram
+    style.fill: "#dbeafe"
+    style.stroke: "#2563eb"
+    style.font-color: "#1e3a8a"
+    style.stroke-width: 3
+    style.bold: true
+  }
+  n2: "Order Engine 2" {
+    shape: parallelogram
+    style.fill: "#fef9c3"
+    style.stroke: "#ca8a04"
+    style.font-color: "#713f12"
+    style.stroke-width: 3
+  }
+  n3: "Ledger DB 3" {
+    shape: oval
+    style.fill: "#dcfce7"
+    style.stroke: "#16a34a"
+    style.font-color: "#14532d"
+    style.opacity: 0.90
+  }
+}
+
+c0.n0 -> c0.n1: "batch sync\n(async)" {
+  target-arrowhead: {
+    shape: circle
+  }
+  style.stroke: "#0f766e"
+}
+c0.n1 -> c0.n2 {
+  style.stroke: "#0f766e"
+}
+c0.n2 -> c0.n3 {
+  source-arrowhead: {
+    label: "1"
+  }
+  style.stroke-width: 2
+}
+c0.n1 -> c0.n3
+c0.n0 -> c0.n3
+c0.n0 -> c0.n0: "retry" {
+  style.stroke-dash: 3
+  style.animated: true
+}
