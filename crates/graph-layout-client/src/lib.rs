@@ -15,14 +15,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+pub use graph_layout_engine::IsoIcon;
 use graph_layout_engine::layout::RoutingStyle;
 use graph_layout_engine::{
-    ContainerSpec, GraphDocument, IsoIcon, IsoRenderOptions, LayoutConfig, LayoutEngine as _,
-    LayoutError, LayoutResult, NodeShape, NodeSpec, PortfolioEngine, SourceFormat, StrategyKind,
+    ContainerSpec, GraphDocument, IsoRenderOptions, LayoutConfig, LayoutEngine as _, LayoutError,
+    LayoutResult, NodeShape, NodeSpec, PortfolioEngine, SourceFormat, StrategyKind,
     SvgRenderOptions, parse_graph, render_isometric_svg, render_svg,
 };
 use serde::{Deserialize, Serialize};
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod icons;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
 
@@ -150,7 +153,7 @@ pub struct IsoOptions {
     pub icon_base_url: Option<String>,
 }
 
-/// An isometric icon pack manifest, as written by `scripts/iso_icon_manifest.py`.
+/// An isometric icon pack manifest, as written by `graph-layout-client --write-icon-pack`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct IconPack {
@@ -166,7 +169,7 @@ pub struct IconPack {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IconEntry {
-    /// File path relative to the pack directory.
+    /// File path relative to the icon pack directory.
     pub file: String,
     /// The SVG's `viewBox` as `[x, y, width, height]`.
     pub view_box: [f64; 4],
@@ -181,17 +184,38 @@ impl IconPack {
     /// `/<name>` (so `icon: pod` finds `kubernetes/resources/pod`).
     #[must_use]
     pub fn lookup(&self, name: &str) -> Option<(&str, &IconEntry)> {
-        let name = name.trim();
-        if let Some((key, entry)) = self.icons.get_key_value(name) {
-            return Some((key.as_str(), entry));
-        }
-        let suffix = format!("/{name}");
-        self.icons
-            .iter()
-            .filter(|(key, _)| key.ends_with(&suffix))
-            .min_by_key(|(key, _)| (key.len(), key.as_str()))
-            .map(|(key, entry)| (key.as_str(), entry))
+        lookup_key(&self.icons, name)
     }
+}
+
+impl IconEntry {
+    /// The renderer's view of this icon, drawn from `href`.
+    #[must_use]
+    pub fn to_iso_icon(&self, href: String) -> IsoIcon {
+        IsoIcon {
+            href,
+            view_box: self.view_box,
+            anchor: self.anchor,
+            footprint_width: self.footprint_width,
+        }
+    }
+}
+
+/// Icon lookup shared by manifests and icon directories: an exact key, or else the shortest key
+/// ending in `/<name>`.
+pub(crate) fn lookup_key<'a, V>(
+    map: &'a BTreeMap<String, V>,
+    name: &str,
+) -> Option<(&'a str, &'a V)> {
+    let name = name.trim();
+    if let Some((key, value)) = map.get_key_value(name) {
+        return Some((key.as_str(), value));
+    }
+    let suffix = format!("/{name}");
+    map.iter()
+        .filter(|(key, _)| key.ends_with(&suffix))
+        .min_by_key(|(key, _)| (key.len(), key.as_str()))
+        .map(|(key, value)| (key.as_str(), value))
 }
 
 impl LayoutOptions {
@@ -252,13 +276,16 @@ pub fn layout_geometry(source: &str, options: &LayoutOptions) -> Result<LayoutRe
 /// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_svg(source: &str, options: &LayoutOptions) -> Result<String, ClientError> {
     let base = options.iso.icon_base_url.as_deref().unwrap_or_default();
-    layout_svg_with_icons(source, options, &|entry| {
-        Some(format!("{base}{}", entry.file))
+    let pack = options.iso.icon_pack.as_ref();
+    layout_svg_with_icons(source, options, &|name| {
+        let (_, entry) = pack?.lookup(name)?;
+        Some(entry.to_iso_icon(format!("{base}{}", entry.file)))
     })
 }
 
-/// Like [`layout_svg`], but `href` chooses each used icon's image reference (for example a
-/// `data:` URI with the file inlined). Returning `None` draws a plain block instead.
+/// Like [`layout_svg`], but `resolve` supplies the icon for each distinct D2 `icon:` value
+/// (for example measured from an icon directory and inlined as a `data:` URI) instead of
+/// `iso.iconPack`. Returning `None` draws a plain block instead.
 ///
 /// # Errors
 ///
@@ -266,7 +293,7 @@ pub fn layout_svg(source: &str, options: &LayoutOptions) -> Result<String, Clien
 pub fn layout_svg_with_icons(
     source: &str,
     options: &LayoutOptions,
-    href: &dyn Fn(&IconEntry) -> Option<String>,
+    resolve: &dyn Fn(&str) -> Option<IsoIcon>,
 ) -> Result<String, ClientError> {
     let layout = layout_geometry(source, options)?;
     let svg = options.svg.to_render_options();
@@ -281,36 +308,23 @@ pub fn layout_svg_with_icons(
             .block_height_ratio
             .unwrap_or(defaults.block_height_ratio),
         shadows: options.iso.shadows.unwrap_or(defaults.shadows),
-        icons: resolve_icons(&layout, options.iso.icon_pack.as_ref(), href),
+        icons: resolve_icons(&layout, resolve),
     };
     Ok(render_isometric_svg(&layout, &iso))
 }
 
-/// Icons for every distinct `icon:` value used in `layout` that the pack can place.
+/// Icons for every distinct `icon:` value used in `layout` that `resolve` can place.
 fn resolve_icons(
     layout: &LayoutResult,
-    pack: Option<&IconPack>,
-    href: &dyn Fn(&IconEntry) -> Option<String>,
+    resolve: &dyn Fn(&str) -> Option<IsoIcon>,
 ) -> BTreeMap<String, IsoIcon> {
-    let Some(pack) = pack else {
-        return BTreeMap::new();
-    };
     let used: BTreeSet<&str> = layout
         .nodes
         .iter()
         .filter_map(|n| n.style.icon.as_deref())
         .collect();
     used.into_iter()
-        .filter_map(|name| {
-            let (_, entry) = pack.lookup(name)?;
-            let icon = IsoIcon {
-                href: href(entry)?,
-                view_box: entry.view_box,
-                anchor: entry.anchor,
-                footprint_width: entry.footprint_width,
-            };
-            Some((name.to_owned(), icon))
-        })
+        .filter_map(|name| Some((name.to_owned(), resolve(name)?)))
         .collect()
 }
 

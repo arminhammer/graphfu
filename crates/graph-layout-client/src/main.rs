@@ -6,13 +6,14 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod cli {
     use std::io::{Read as _, Write as _};
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use anyhow::{Context as _, Result};
     use base64::Engine as _;
     use clap::{Parser, ValueEnum};
+    use graph_layout_client::icons::IconDir;
     use graph_layout_client::{
-        IconPack, IsoOptions, LayoutOptions, Projection, Strategy, SvgOptions, layout_geometry,
+        IsoIcon, IsoOptions, LayoutOptions, Projection, Strategy, SvgOptions, layout_geometry,
         layout_svg_with_icons,
     };
 
@@ -50,10 +51,16 @@ mod cli {
         /// Flat 2D drawing or isometric 3D view.
         #[arg(long, value_enum, default_value_t = Projection::Flat)]
         projection: Projection,
-        /// Isometric icon pack manifest (for example `assets/isometric/cloud-native-isometric-icons.json`);
-        /// icon paths in it are relative to its directory. Used icons are inlined into the SVG.
+        /// Isometric icon pack directory of SVG icons (for example
+        /// `assets/isometric/cloud-native-isometric-icons`). Used icons are measured and inlined
+        /// into the SVG.
         #[arg(long)]
         icon_pack: Option<PathBuf>,
+        /// Measure every icon of the `--icon-pack` directory, write the manifest JSON the wasm
+        /// module takes as `iso.iconPack` to this file, and exit. Icon `file` paths in it are
+        /// relative to the pack directory.
+        #[arg(long, requires = "icon_pack")]
+        write_icon_pack: Option<PathBuf>,
         /// Isometric footprint side in px for nodes without an explicit size.
         #[arg(long)]
         footprint: Option<f64>,
@@ -98,22 +105,37 @@ mod cli {
         }
     }
 
-    fn read_icon_pack(path: &PathBuf) -> Result<IconPack> {
-        let text = std::fs::read_to_string(path)
-            .with_context(|| format!("failed to read {}", path.display()))?;
-        serde_json::from_str(&text).with_context(|| format!("invalid icon pack {}", path.display()))
+    /// The icon for a D2 `icon:` value, measured from the pack directory and inlined as a data
+    /// URI so the SVG is self-contained. Unreadable icons are reported and drawn as plain blocks.
+    fn resolve_icon(dir: &IconDir, name: &str) -> Option<IsoIcon> {
+        let (key, path) = dir.lookup(name)?;
+        let warn = |err: &dyn std::fmt::Display| eprintln!("warning: {err}");
+        let entry = dir.entry(key).map_err(|err| warn(&err)).ok()?;
+        let bytes = std::fs::read(path).map_err(|err| warn(&err)).ok()?;
+        let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+        Some(entry.to_iso_icon(format!("data:image/svg+xml;base64,{data}")))
+    }
+
+    fn write_icon_pack(pack_dir: &Path, out: &Path) -> Result<()> {
+        let dir = IconDir::open(pack_dir)?;
+        let (pack, skipped) = dir.to_pack();
+        for err in &skipped {
+            eprintln!("skipped: {err}");
+        }
+        let json = serde_json::to_string_pretty(&pack)?;
+        std::fs::write(out, json + "\n")
+            .with_context(|| format!("failed to write {}", out.display()))?;
+        eprintln!("wrote {} icons to {}", pack.icons.len(), out.display());
+        Ok(())
     }
 
     pub fn main() -> Result<()> {
         let args = Cli::parse();
+        if let (Some(pack), Some(out)) = (&args.icon_pack, &args.write_icon_pack) {
+            return write_icon_pack(pack, out);
+        }
         let source = read_input(args.input.as_ref())?;
-        let icon_pack = args.icon_pack.as_ref().map(read_icon_pack).transpose()?;
-        let pack_dir = args
-            .icon_pack
-            .as_ref()
-            .and_then(|p| p.parent())
-            .map(PathBuf::from)
-            .unwrap_or_default();
+        let icons = args.icon_pack.as_deref().map(IconDir::open).transpose()?;
         let options = LayoutOptions {
             strategy: args.strategy,
             target_aspect_ratio: args.target_ar,
@@ -128,18 +150,12 @@ mod cli {
             iso: IsoOptions {
                 footprint: args.footprint,
                 shadows: args.no_shadows.then_some(false),
-                icon_pack,
                 ..IsoOptions::default()
             },
         };
-        // Inline each used icon as a data URI so the SVG is self-contained.
-        let inline = |entry: &graph_layout_client::IconEntry| {
-            let bytes = std::fs::read(pack_dir.join(&entry.file)).ok()?;
-            let data = base64::engine::general_purpose::STANDARD.encode(bytes);
-            Some(format!("data:image/svg+xml;base64,{data}"))
-        };
+        let resolve = |name: &str| resolve_icon(icons.as_ref()?, name);
         let text = match args.format {
-            OutputFormat::Svg => layout_svg_with_icons(&source, &options, &inline)?,
+            OutputFormat::Svg => layout_svg_with_icons(&source, &options, &resolve)?,
             OutputFormat::Json => {
                 serde_json::to_string_pretty(&layout_geometry(&source, &options)?)?
             }
