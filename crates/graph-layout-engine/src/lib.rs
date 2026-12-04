@@ -31,4 +31,5 @@ pub use crate::layout::{
     EdgeLayout, LayoutConfig, LayoutEngine, LayoutResult, NodeLayout, PortLayout, PortfolioEngine,
     StrategyKind,
 };
+pub use crate::svg::iso::{IsoIcon, IsoRenderOptions, render_isometric_svg};
 pub use crate::svg::{SvgRenderOptions, render_svg};

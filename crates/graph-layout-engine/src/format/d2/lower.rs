@@ -491,6 +491,7 @@ fn apply_property(
         "constraint" => {
             props.constraint = scalar_text(vars, value);
         }
+        "icon" if path.len() == 1 => props.style.icon = scalar_text(vars, value),
         "style" => apply_style_path(
             vars,
             &mut props.style,
@@ -550,6 +551,12 @@ fn apply_style_path(
                 style.double_border = b;
             }
         }
+        "3d" => {
+            if let Some(b) = parse_bool(value) {
+                style.three_d = b;
+            }
+        }
+        "elevation" => style.elevation = parse_number(value),
         _ => {}
     }
 }
@@ -646,6 +653,13 @@ fn merge_style(dst: &mut VisualStyle, src: &VisualStyle) {
     dst.bold |= src.bold;
     dst.italic |= src.italic;
     dst.double_border |= src.double_border;
+    dst.three_d |= src.three_d;
+    if src.icon.is_some() {
+        dst.icon.clone_from(&src.icon);
+    }
+    if src.elevation.is_some() {
+        dst.elevation = src.elevation;
+    }
 }
 
 fn build_edges(ctx: &LowerCtx, root: &mut DraftScope) -> Vec<EdgeSpec> {

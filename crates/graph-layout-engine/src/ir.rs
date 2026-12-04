@@ -274,6 +274,10 @@ impl Default for GridSpec {
 
 /// Visual styling properties for a node or container.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent D2 style flags, not a state machine"
+)]
 pub struct VisualStyle {
     /// Fill CSS color.
     pub fill: Option<String>,
@@ -297,6 +301,15 @@ pub struct VisualStyle {
     pub italic: bool,
     /// Render double border outline.
     pub double_border: bool,
+    /// Icon reference (D2 `icon:`): a URL, or a key into an isometric icon pack.
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// Render as a raised block in isometric projection (D2 `style.3d`).
+    #[serde(default)]
+    pub three_d: bool,
+    /// Block height in px for isometric projection (D2 `style.elevation`); overrides the default.
+    #[serde(default)]
+    pub elevation: Option<f64>,
 }
 
 /// Visual styling properties for an edge.

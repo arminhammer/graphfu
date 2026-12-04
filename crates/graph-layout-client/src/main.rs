@@ -9,12 +9,17 @@ mod cli {
     use std::path::PathBuf;
 
     use anyhow::{Context as _, Result};
+    use base64::Engine as _;
     use clap::{Parser, ValueEnum};
-    use graph_layout_client::{LayoutOptions, Strategy, SvgOptions, layout_geometry, layout_svg};
+    use graph_layout_client::{
+        IconPack, IsoOptions, LayoutOptions, Projection, Strategy, SvgOptions, layout_geometry,
+        layout_svg_with_icons,
+    };
 
     /// Lay out a D2 diagram and write SVG (or geometry JSON).
     #[derive(Debug, Parser)]
     #[command(name = "graph-layout-client", version, about)]
+    #[expect(clippy::struct_excessive_bools, reason = "independent CLI flags")]
     struct Cli {
         /// Input `.d2` file (`-` or omitted reads stdin).
         input: Option<PathBuf>,
@@ -42,6 +47,19 @@ mod cli {
         /// Hide port anchor dots.
         #[arg(long)]
         no_ports: bool,
+        /// Flat 2D drawing or isometric 3D view.
+        #[arg(long, value_enum, default_value_t = Projection::Flat)]
+        projection: Projection,
+        /// Isometric icon pack manifest (for example `assets/isometric/cloud-native-isometric-icons.json`);
+        /// icon paths in it are relative to its directory. Used icons are inlined into the SVG.
+        #[arg(long)]
+        icon_pack: Option<PathBuf>,
+        /// Isometric footprint side in px for nodes without an explicit size.
+        #[arg(long)]
+        footprint: Option<f64>,
+        /// Disable floor shadows in isometric mode.
+        #[arg(long)]
+        no_shadows: bool,
     }
 
     #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -80,9 +98,22 @@ mod cli {
         }
     }
 
+    fn read_icon_pack(path: &PathBuf) -> Result<IconPack> {
+        let text = std::fs::read_to_string(path)
+            .with_context(|| format!("failed to read {}", path.display()))?;
+        serde_json::from_str(&text).with_context(|| format!("invalid icon pack {}", path.display()))
+    }
+
     pub fn main() -> Result<()> {
         let args = Cli::parse();
         let source = read_input(args.input.as_ref())?;
+        let icon_pack = args.icon_pack.as_ref().map(read_icon_pack).transpose()?;
+        let pack_dir = args
+            .icon_pack
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map(PathBuf::from)
+            .unwrap_or_default();
         let options = LayoutOptions {
             strategy: args.strategy,
             target_aspect_ratio: args.target_ar,
@@ -93,9 +124,22 @@ mod cli {
                 render_ports: args.no_ports.then_some(false),
                 ..SvgOptions::default()
             },
+            projection: args.projection,
+            iso: IsoOptions {
+                footprint: args.footprint,
+                shadows: args.no_shadows.then_some(false),
+                icon_pack,
+                ..IsoOptions::default()
+            },
+        };
+        // Inline each used icon as a data URI so the SVG is self-contained.
+        let inline = |entry: &graph_layout_client::IconEntry| {
+            let bytes = std::fs::read(pack_dir.join(&entry.file)).ok()?;
+            let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+            Some(format!("data:image/svg+xml;base64,{data}"))
         };
         let text = match args.format {
-            OutputFormat::Svg => layout_svg(&source, &options)?,
+            OutputFormat::Svg => layout_svg_with_icons(&source, &options, &inline)?,
             OutputFormat::Json => {
                 serde_json::to_string_pretty(&layout_geometry(&source, &options)?)?
             }
