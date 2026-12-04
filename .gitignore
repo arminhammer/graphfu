@@ -6,3 +6,7 @@
 
 # Local duplicate of tests/fixtures/preferences/preferences.json.
 /preferences.json
+
+# Generated isometric icon-pack manifests (regenerate with `scripts/iso_icon_manifest.py`).
+/assets/isometric/*.json
+!/assets/isometric/*.overrides.json

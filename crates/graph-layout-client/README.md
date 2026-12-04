@@ -23,7 +23,12 @@ printf 'a -> b\nb -> c\n' | graph-layout-client > diagram.svg
 standing on square footprints, containers become zones on the floor with a title ribbon along
 their front edge, and edges run along the floor with a direction badge at their midpoint.
 
+The icon pack is a git submodule, and its manifest is generated locally (see
+`assets/isometric/README.md`):
+
 ```sh
+git submodule update --init
+scripts/iso_icon_manifest.py assets/isometric/cloud-native-isometric-icons
 cargo run -p graph-layout-client -- crates/graph-layout-client/examples/argo-isometric.d2 \
   --projection isometric \
   --icon-pack assets/isometric/cloud-native-isometric-icons.json -o argo.svg
