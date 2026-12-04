@@ -1,0 +1,92 @@
+# id: 0009 | seed: 12985122760672971203 | tier: tiny | archetype: multi_tier | palette: forest
+direction: right
+
+n0: "API Gateway 0" {
+  shape: hexagon
+  style.fill: "#dcfce7"
+  style.stroke: "#15803d"
+  style.font-color: "#14532d"
+  style.stroke-width: 3
+}
+n1: "Auth Service 1\n(v2)" {
+  shape: cylinder
+  style.fill: "#d1fae5"
+  style.stroke: "#059669"
+  style.font-color: "#064e3b"
+  style.border-radius: 8
+}
+n2: "Order Engine 2" {
+  shape: hexagon
+  style.fill: "#fef3c7"
+  style.stroke: "#d97706"
+  style.font-color: "#78350f"
+  style.stroke-width: 2
+  style.font: mono
+}
+n3: "Ledger DB 3" {
+  shape: cylinder
+  style.fill: "#ecfccb"
+  style.stroke: "#65a30d"
+  style.font-color: "#365314"
+  style.fill-pattern: lines
+  style.font-size: 13
+  style.italic: true
+}
+n4: "Event Queue 4" {
+  shape: queue
+  style.fill: "#dcfce7"
+  style.stroke: "#15803d"
+  style.font-color: "#14532d"
+  style.fill-pattern: dots
+  style.font-size: 13
+}
+n5: "n5: Cache Store" {
+  shape: person
+  style.fill: "#d1fae5"
+  style.stroke: "#059669"
+  style.font-color: "#064e3b"
+  style.stroke-width: 2
+  style.border-radius: 8
+}
+n6: "n6: Batch Worker" {
+  shape: cylinder
+  style.fill: "#fef3c7"
+  style.stroke: "#d97706"
+  style.font-color: "#78350f"
+}
+
+n0 -> n1: "cache lookup" {
+  style.stroke: "#15803d"
+}
+n1 -> n2 {
+  style.stroke: "#b45309"
+}
+n2 -> n3 {
+  style.stroke: "#b45309"
+}
+n3 -> n4: "SQL query" {
+  target-arrowhead: {
+    shape: box
+    label: "1"
+  }
+}
+n4 -> n5: "publish" {
+  style.stroke: "#059669"
+}
+n5 -> n6: "SQL query" {
+  style.stroke: "#059669"
+  style.stroke-dash: 3
+}
+n1 <-> n3: "gRPC" {
+  style.stroke-width: 2
+}
+n1 -> n5: "emit event" {
+  target-arrowhead: {
+    shape: triangle
+  }
+  style.stroke: "#059669"
+  style.stroke-width: 2
+}
+n4 -> n6 {
+  style.stroke: "#15803d"
+}

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Layout review</title>
+<style>
+:root{font:16px/1.4 system-ui,sans-serif;color:#172b37;background:#f6f8fa}
+body{max-width:1500px;margin:auto;padding:1rem}header,footer,.row{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+header{justify-content:space-between}h1{font-size:1.4rem}h2{font-size:1.1rem}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,32rem),1fr));gap:.8rem}
+article,#trace{background:white;border:1px solid #c6d1d6;border-radius:.5rem;padding:.75rem}
+article img{display:block;width:100%;height:40vh;object-fit:contain}.row{justify-content:space-between}
+button,select,input{font:inherit;padding:.4rem}footer{margin:1rem 0}footer label{flex:1}footer input{width:75%}
+#trace img{display:block;width:100%;max-height:65vh;object-fit:contain}a{color:#155989}#message{color:#8c3414}
+</style>
+<header><h1>Layout review</h1><span id="progress"></span><button id="export">Export judgments</button></header>
+<main id="panel"><p>Rank the drawings you would use. Give your favorite rank 1. Equal ranks mean a tie.</p>
+<div id="cards"></div><footer><label>Reason (optional) <input id="note"></label><button id="back">Previous</button><button id="save">Save ranking</button></footer></main>
+<section id="trace" hidden></section><p role="status" id="message"></p>
+<script>
+const groups=/*GROUPS*/, version="/*VERSION*/", storageKey="candidate-review-"+version;
+const $=id=>document.getElementById(id);
+let state={version,answers:{},traces:{},index:0};
+try{const saved=JSON.parse(localStorage.getItem(storageKey));if(saved?.version===version)state=saved}catch{}
+function persist(){try{localStorage.setItem(storageKey,JSON.stringify(state))}catch{$("message").textContent="Browser storage is unavailable. Export before closing."}}
+function element(tag,text){const item=document.createElement(tag);if(text!==undefined)item.textContent=text;return item}
+function zoom(src,label){const link=element("a",label);link.href=src;link.target="_blank";link.rel="noopener";return link}
+function render(){
+  $("trace").hidden=true;$("panel").hidden=false;$("cards").replaceChildren();$("message").textContent="";
+  const g=groups[state.index];
+  $("progress").textContent=g?"Diagram "+(state.index+1)+" of "+groups.length:"Review complete";
+  $("back").disabled=state.index===0;
+  if(!g){$("panel").hidden=true;$("trace").hidden=false;$("trace").replaceChildren(element("p","Your rankings are saved. Export judgments to finish."));
+    const prev=element("button","Review last ranking");prev.onclick=()=>{state.index=groups.length-1;render()};$("trace").append(prev);return}
+  $("note").value=state.answers[g.id]?.note||"";
+  g.assets.forEach((src,i)=>{
+    const card=element("article"),label=String.fromCharCode(65+i),link=zoom(src,""),img=element("img");
+    img.src=src;img.alt="Drawing "+label;img.onerror=()=>{$("message").textContent="Drawing "+label+" could not load. Reload before ranking."};link.append(img);
+    const row=element("div");row.className="row";const select=element("select");select.dataset.src=src;select.setAttribute("aria-label","Rank drawing "+label);
+    select.add(new Option("Choose rank",""));g.assets.forEach((_,j)=>select.add(new Option(String(j+1),String(j+1))));
+    select.value=state.answers[g.id]?.ranks[src]||"";
+    row.append(element("b","Drawing "+label),zoom(src,"Open full size"),select);card.append(row,link);$("cards").append(card)
+  });
+}
+function next(){state.index++;persist();render()}
+function trace(g){
+  $("panel").hidden=true;const box=$("trace");box.hidden=false;box.replaceChildren(element("h2","Optional path-tracing task"));
+  const start=element("button","Start task"),skip=element("button","Skip");skip.onclick=next;box.append(start,skip);
+  start.onclick=()=>{
+    const img=element("img"), task=g.trace;const link=zoom(task.asset,"");link.append(img);img.alt="Drawing for path tracing";
+    box.replaceChildren(element("p","Loading drawing…"));
+    img.onload=()=>{
+      const began=performance.now(),choices=element("div");choices.className="row";
+      for(const answer of task.options){const button=element("button",answer);button.onclick=()=>{
+        state.traces[g.id]={answer,asset:task.asset,seconds:(performance.now()-began)/1000};next()};choices.append(button)}
+      box.replaceChildren(element("h2","Follow the outgoing arrow from “"+task.source+"”. Which node does it reach?"),link,choices,skip)
+    };img.onerror=()=>box.replaceChildren(element("p","Drawing could not load."),skip);img.src=task.asset;
+  }
+}
+$("save").onclick=()=>{
+  const g=groups[state.index],ranks={};
+  for(const select of $("cards").querySelectorAll("select")){
+    if(!select.value){$("message").textContent="Choose a rank for every drawing.";select.focus();return}
+    ranks[select.dataset.src]=Number(select.value)
+  }
+  if(Math.min(...Object.values(ranks))!==1){$("message").textContent="Give at least one drawing rank 1.";return}
+  state.answers[g.id]={ranks,note:$("note").value};persist();
+  if(g.trace&&!state.traces[g.id])trace(g);else next()
+};
+$("back").onclick=()=>{state.index=Math.max(0,state.index-1);persist();render()};
+$("export").onclick=()=>{
+  const blob=new Blob([JSON.stringify({version,answers:state.answers,traces:state.traces},null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob),a=element("a");a.href=url;a.download="candidate-judgments.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+};
+render();
+</script></html>

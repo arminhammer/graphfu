@@ -1,0 +1,79 @@
+# id: 0005 | seed: 6349198060258255764 | tier: tiny | archetype: clustered_mesh | palette: plum
+direction: up
+
+c0: "Core Platform 0\n(zone)" {
+  style.fill: "#faf5ff"
+  style.stroke: "#7e22ce"
+  style.font-color: "#4c1d95"
+  style.stroke-dash: 5
+  style.border-radius: 12
+  n0: "API Gateway 0" {
+    shape: square
+    style.fill: "#f3e8ff"
+    style.stroke: "#7e22ce"
+    style.font-color: "#3b0764"
+    style.stroke-width: 2
+    style.border-radius: 4
+  }
+  n1: "Auth Service 1\n(v2)" {
+    shape: rectangle
+    width: 170
+    height: 76
+    style.fill: "#e0e7ff"
+    style.stroke: "#4338ca"
+    style.font-color: "#1e1b4b"
+    style.border-radius: 8
+    style.opacity: 0.90
+  }
+  n2: "Order Engine 2" {
+    shape: rectangle
+    style.fill: "#fae8ff"
+    style.stroke: "#a21caf"
+    style.font-color: "#4a044e"
+    style.fill-pattern: grain
+    style.bold: true
+  }
+  n3: "Ledger DB 3" {
+    shape: square
+    style.fill: "#e0f2fe"
+    style.stroke: "#0369a1"
+    style.font-color: "#0c4a6e"
+    style.stroke-width: 3
+  }
+  n4: "n4: Event Queue" {
+    shape: square
+    style.fill: "#f3e8ff"
+    style.stroke: "#7e22ce"
+    style.font-color: "#3b0764"
+  }
+}
+
+c0.n0 -> c0.n1: "dispatch" {
+  style.stroke: "#7e22ce"
+  style.stroke-dash: 5
+  style.animated: true
+}
+c0.n1 -> c0.n2 {
+  style.stroke-width: 3
+}
+c0.n2 -> c0.n3 {
+  style.stroke: "#7e22ce"
+  style.stroke-width: 3
+}
+c0.n3 -> c0.n4 {
+  target-arrowhead: {
+    shape: diamond
+    style.filled: true
+  }
+}
+c0.n4 -> c0.n2: "replicate" {
+  target-arrowhead: {
+    shape: diamond
+    style.filled: true
+    label: "1"
+  }
+  style.stroke-width: 3
+}
+c0.n1 <-> c0.n4: "emit event" {
+  style.stroke: "#7e22ce"
+}

@@ -1,0 +1,217 @@
+# id: 0014 | seed: 9470486766231111398 | tier: small | archetype: layered_dag | palette: ocean
+direction: right
+
+title_note: "Diagram 0014 (small / layered_dag)" {
+  near: top-center
+  shape: text
+  style.font-size: 18
+}
+
+n0: "API Gateway 0\n(v2)" {
+  shape: step
+  style.fill: "#dbeafe"
+  style.stroke: "#1d4ed8"
+  style.font-color: "#1e293b"
+  style.multiple: true
+}
+n1: "Auth Service 1" {
+  shape: rectangle
+  style.fill: "#e0f2fe"
+  style.stroke: "#0284c7"
+  style.font-color: "#0f172a"
+  style.border-radius: 4
+  style.font-size: 15
+  style.opacity: 0.90
+}
+
+c0: "Core Platform 0" {
+  grid-columns: 3
+  grid-gap: 16
+  style.fill: "#eff6ff"
+  style.stroke: "#2563eb"
+  style.font-color: "#1e3a8a"
+  style.border-radius: 4
+  n2: "Order Engine 2" {
+    shape: step
+    style.fill: "#ccfbf1"
+    style.stroke: "#0d9488"
+    style.font-color: "#134e4a"
+    style.stroke-width: 3
+  }
+  n3: "Ledger DB 3" {
+    shape: rectangle
+    style.fill: "#f1f5f9"
+    style.stroke: "#475569"
+    style.font-color: "#0f172a"
+    style.stroke-dash: 5
+    style.border-radius: 8
+    style.font-size: 15
+  }
+  n4: "Event Queue 4" {
+    shape: rectangle
+    style.fill: "#dbeafe"
+    style.stroke: "#1d4ed8"
+    style.font-color: "#1e293b"
+    style.border-radius: 4
+    style.italic: true
+  }
+  n5: "Cache Store 5" {
+    shape: step
+    style.fill: "#e0f2fe"
+    style.stroke: "#0284c7"
+    style.font-color: "#0f172a"
+    style.fill-pattern: grain
+    style.italic: true
+  }
+  n6: "Batch Worker 6" {
+    shape: rectangle
+    style.fill: "#ccfbf1"
+    style.stroke: "#0d9488"
+    style.font-color: "#134e4a"
+    style.border-radius: 12
+  }
+}
+c1: "Edge Ingress 1" {
+  style.fill: "#eff6ff"
+  style.stroke: "#2563eb"
+  style.font-color: "#1e3a8a"
+  style.stroke-dash: 3
+  style.border-radius: 8
+  n7: "Search Index 7" {
+    shape: stored-data
+    style.fill: "#f1f5f9"
+    style.stroke: "#475569"
+    style.font-color: "#0f172a"
+    style.bold: true
+  }
+  n8: "Webhook Relay 8" {
+    shape: step
+    style.fill: "#dbeafe"
+    style.stroke: "#1d4ed8"
+    style.font-color: "#1e293b"
+    style.stroke-dash: 3
+    style.font: mono
+  }
+  n9: "Policy Guard 9\n(v2)" {
+    shape: queue
+    style.fill: "#e0f2fe"
+    style.stroke: "#0284c7"
+    style.font-color: "#0f172a"
+    style.stroke-width: 2
+    style.font-size: 13
+    style.multiple: true
+  }
+  n10: "Metrics Sink 10" {
+    shape: stored-data
+    style.fill: "#ccfbf1"
+    style.stroke: "#0d9488"
+    style.font-color: "#134e4a"
+    style.stroke-width: 3
+    style.font-size: 13
+    style.opacity: 0.90
+  }
+  n11: "Blob Archive 11" {
+    shape: rectangle
+    style.fill: "#f1f5f9"
+    style.stroke: "#475569"
+    style.font-color: "#0f172a"
+    style.stroke-width: 1
+    style.border-radius: 4
+  }
+}
+c2: "Data Plane 2" {
+  style.fill: "#eff6ff"
+  style.stroke: "#2563eb"
+  style.font-color: "#1e3a8a"
+  style.border-radius: 8
+  n12: "Scheduler 12" {
+    shape: step
+    style.fill: "#dbeafe"
+    style.stroke: "#1d4ed8"
+    style.font-color: "#1e293b"
+    style.opacity: 0.90
+  }
+  n13: "Billing API 13\n(v2)" {
+    shape: queue
+    style.fill: "#e0f2fe"
+    style.stroke: "#0284c7"
+    style.font-color: "#0f172a"
+    style.border-radius: 8
+  }
+}
+
+n0 -> n1 {
+  style.stroke-dash: 5
+}
+c0.n2 -> c0.n3: "verify token" {
+  style.stroke: "#0d9488"
+}
+c0.n3 -> c0.n4 {
+  style.stroke: "#0d9488"
+}
+c0.n4 -> c0.n5 {
+  style.stroke-dash: 5
+  style.animated: true
+}
+c0.n5 -> c0.n6: "read replica" {
+  style.stroke: "#1d4ed8"
+}
+c1.n7 -> c1.n8: "replicate"
+c1.n8 -> c1.n9: "emit event" {
+  source-arrowhead: {
+    label: "1"
+  }
+}
+c1.n9 -> c1.n10 {
+  target-arrowhead: {
+    shape: circle
+    label: "1"
+  }
+  style.stroke-width: 2
+  style.stroke-dash: 3
+}
+c1.n10 -> c1.n11
+c2.n12 -> c2.n13: "batch sync\n(async)" {
+  style.stroke: "#0284c7"
+}
+n1 -> c0.n2 {
+  target-arrowhead: {
+    shape: box
+  }
+}
+c0.n6 -> c1.n7 {
+  style.stroke-width: 2
+}
+c1.n11 -> c2.n12 {
+  target-arrowhead: {
+    shape: circle
+  }
+  style.stroke: "#0284c7"
+}
+c0.n6 -> c1.n10: "consume"
+c0.n4 -> c2.n12 {
+  target-arrowhead: {
+    shape: diamond
+    style.filled: true
+  }
+  style.stroke: "#1d4ed8"
+  style.stroke-dash: 3
+  style.animated: true
+}
+n1 -> c0.n4: "gRPC" {
+  style.stroke-width: 2
+}
+c0.n5 -> c1.n10: "replicate" {
+  target-arrowhead: {
+    shape: triangle
+  }
+}
+c1.n8 -> c1.n11 {
+  source-arrowhead: {
+    label: "1"
+  }
+  style.stroke-dash: 3
+  style.animated: true
+}
+c1.n9 -> c1.n11
+n1 -> c2.n12

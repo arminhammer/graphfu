@@ -1,0 +1,1448 @@
+# id: 0032 | seed: 10011307370603127878 | tier: large | archetype: data_schema | palette: slate
+direction: down
+
+title_note: "Diagram 0032 (large / data_schema)" {
+  near: top-center
+  shape: text
+  style.font-size: 18
+}
+legend_note: "Auto-generated representative layout" {
+  near: bottom-right
+  shape: text
+  style.font-size: 13
+}
+
+n0: "users_0" {
+  shape: sql-table
+  style.fill: "#e2e8f0"
+  style.stroke: "#334155"
+  style.font-color: "#0f172a"
+  style.fill-pattern: dots
+  style.stroke-width: 3
+  style.italic: true
+  id: uuid { constraint: primary-key }
+  code: text { constraint: unique }
+}
+n1: "accounts_1" {
+  shape: sql-table
+  style.fill: "#dbeafe"
+  style.stroke: "#2563eb"
+  style.font-color: "#1e3a8a"
+  style.border-radius: 4
+  style.font-size: 17
+  style.italic: true
+  id: uuid { constraint: primary-key }
+  parent_id: uuid { constraint: foreign-key }
+  code: text { constraint: unique }
+  status: text
+}
+n2: "EventDispatcher2" {
+  shape: class
+  style.fill: "#fef9c3"
+  style.stroke: "#ca8a04"
+  style.font-color: "#713f12"
+  -repo: Store
+  +execute(ctx): Result
+  +health(): bool
+}
+
+c0: "Core Platform 0\n(zone)" {
+  style.fill: "#f8fafc"
+  style.stroke: "#475569"
+  style.font-color: "#0f172a"
+  style.border-radius: 12
+  c1: "Edge Ingress 1" {
+    style.fill: "#f1f5f9"
+    style.stroke: "#475569"
+    style.font-color: "#0f172a"
+    style.border-radius: 8
+    n3: "invoices_3" {
+      shape: sql-table
+      style.fill: "#dcfce7"
+      style.stroke: "#16a34a"
+      style.font-color: "#14532d"
+      id: uuid { constraint: primary-key }
+      code: text { constraint: unique }
+    }
+    n4: "RetryPolicy4" {
+      shape: class
+      style.fill: "#e2e8f0"
+      style.stroke: "#334155"
+      style.font-color: "#0f172a"
+      -repo: Store
+      +execute(ctx): Result
+      +health(): bool
+    }
+    n5: "TokenValidator5" {
+      shape: class
+      style.fill: "#dbeafe"
+      style.stroke: "#2563eb"
+      style.font-color: "#1e3a8a"
+      -repo: Store
+      +execute(ctx): Result
+      +health(): bool
+    }
+    c2: "Data Plane 2" {
+      direction: down
+      style.fill: "#e2e8f0"
+      style.stroke: "#475569"
+      style.font-color: "#0f172a"
+      style.border-radius: 12
+      n6: "audit_logs_6" {
+        shape: sql-table
+        style.fill: "#fef9c3"
+        style.stroke: "#ca8a04"
+        style.font-color: "#713f12"
+        id: uuid { constraint: primary-key }
+        parent_id: uuid { constraint: foreign-key }
+        code: text { constraint: unique }
+      }
+      n7: "products_7" {
+        shape: sql-table
+        style.fill: "#dcfce7"
+        style.stroke: "#16a34a"
+        style.font-color: "#14532d"
+        style.border-radius: 8
+        id: uuid { constraint: primary-key }
+        parent_id: uuid { constraint: foreign-key }
+        code: text { constraint: unique }
+        status: text
+        amount: numeric
+      }
+      n8: "OrderService8" {
+        shape: class
+        style.fill: "#e2e8f0"
+        style.stroke: "#334155"
+        style.font-color: "#0f172a"
+        style.font: mono
+        -repo: Store
+        +execute(ctx): Result
+        +health(): bool
+      }
+      n9: "webhooks_9" {
+        shape: sql-table
+        style.fill: "#dbeafe"
+        style.stroke: "#2563eb"
+        style.font-color: "#1e3a8a"
+        id: uuid { constraint: primary-key }
+        parent_id: uuid { constraint: foreign-key }
+        code: text { constraint: unique }
+        status: text
+        amount: numeric
+      }
+      n10: "api_keys_10" {
+        shape: sql-table
+        style.fill: "#fef9c3"
+        style.stroke: "#ca8a04"
+        style.font-color: "#713f12"
+        style.border-radius: 4
+        style.opacity: 0.90
+        style.font: mono
+        id: uuid { constraint: primary-key }
+        code: text { constraint: unique }
+        status: text
+      }
+      n11: "LedgerRepo11" {
+        shape: class
+        style.fill: "#dcfce7"
+        style.stroke: "#16a34a"
+        style.font-color: "#14532d"
+        style.stroke-width: 3
+        style.border-radius: 8
+        -repo: Store
+        +execute(ctx): Result
+        +health(): bool
+      }
+      n12: "users_12" {
+        shape: sql-table
+        style.fill: "#e2e8f0"
+        style.stroke: "#334155"
+        style.font-color: "#0f172a"
+        id: uuid { constraint: primary-key }
+        code: text { constraint: unique }
+        status: text
+      }
+      n13: "accounts_13" {
+        shape: sql-table
+        style.fill: "#dbeafe"
+        style.stroke: "#2563eb"
+        style.font-color: "#1e3a8a"
+        style.stroke-dash: 5
+        style.border-radius: 8
+        style.opacity: 0.90
+        id: uuid { constraint: primary-key }
+        parent_id: uuid { constraint: foreign-key }
+        code: text { constraint: unique }
+        status: text
+        amount: numeric
+      }
+      n14: "orders_14" {
+        shape: sql-table
+        style.fill: "#fef9c3"
+        style.stroke: "#ca8a04"
+        style.font-color: "#713f12"
+        id: uuid { constraint: primary-key }
+        parent_id: uuid { constraint: foreign-key }
+        code: text { constraint: unique }
+        status: text
+        amount: numeric
+      }
+      n15: "Client Portal 15" {
+        shape: cylinder
+        style.fill: "#dcfce7"
+        style.stroke: "#16a34a"
+        style.font-color: "#14532d"
+        style.border-radius: 8
+        style.font-size: 13
+        style.opacity: 0.80
+      }
+      n16: "payments_16" {
+        shape: sql-table
+        style.fill: "#e2e8f0"
+        style.stroke: "#334155"
+        style.font-color: "#0f172a"
+        style.stroke-width: 2
+        style.bold: true
+        id: uuid { constraint: primary-key }
+        parent_id: uuid { constraint: foreign-key }
+        code: text { constraint: unique }
+        status: text
+      }
+      n17: "sessions_17" {
+        shape: sql-table
+        style.fill: "#dbeafe"
+        style.stroke: "#2563eb"
+        style.font-color: "#1e3a8a"
+        id: uuid { constraint: primary-key }
+        code: text { constraint: unique }
+      }
+      n18: "audit_logs_18" {
+        shape: sql-table
+        style.fill: "#fef9c3"
+        style.stroke: "#ca8a04"
+        style.font-color: "#713f12"
+        style.border-radius: 4
+        style.bold: true
+        id: uuid { constraint: primary-key }
+        parent_id: uuid { constraint: foreign-key }
+        code: text { constraint: unique }
+      }
+    }
+  }
+}
+c3: "Async Workers 3" {
+  style.fill: "#f8fafc"
+  style.stroke: "#475569"
+  style.font-color: "#0f172a"
+  style.fill-pattern: grain
+  style.border-radius: 4
+  c4: "Billing Domain 4\n(zone)" {
+    style.fill: "#f1f5f9"
+    style.stroke: "#475569"
+    style.font-color: "#0f172a"
+    style.fill-pattern: grain
+    style.border-radius: 12
+    n19: "products_19" {
+      shape: sql-table
+      style.fill: "#dcfce7"
+      style.stroke: "#16a34a"
+      style.font-color: "#14532d"
+      style.border-radius: 8
+      id: uuid { constraint: primary-key }
+      code: text { constraint: unique }
+    }
+    n20: "shipments_20" {
+      shape: sql-table
+      style.fill: "#e2e8f0"
+      style.stroke: "#334155"
+      style.font-color: "#0f172a"
+      id: uuid { constraint: primary-key }
+      parent_id: uuid { constraint: foreign-key }
+      code: text { constraint: unique }
+    }
+    n21: "webhooks_21" {
+      shape: sql-table
+      style.fill: "#dbeafe"
+      style.stroke: "#2563eb"
+      style.font-color: "#1e3a8a"
+      style.font-size: 15
+      id: uuid { constraint: primary-key }
+      code: text { constraint: unique }
+      status: text
+    }
+    n22: "api_keys_22" {
+      shape: sql-table
+      style.fill: "#fef9c3"
+      style.stroke: "#ca8a04"
+      style.font-color: "#713f12"
+      id: uuid { constraint: primary-key }
+      parent_id: uuid { constraint: foreign-key }
+      code: text { constraint: unique }
+      status: text
+      amount: numeric
+    }
+    n23: "Search Index 23" {
+      shape: cylinder
+      style.fill: "#dcfce7"
+      style.stroke: "#16a34a"
+      style.font-color: "#14532d"
+      style.opacity: 0.90
+    }
+    n24: "users_24" {
+      shape: sql-table
+      style.fill: "#e2e8f0"
+      style.stroke: "#334155"
+      style.font-color: "#0f172a"
+      style.stroke-width: 1
+      style.stroke-dash: 5
+      style.border-radius: 4
+      id: uuid { constraint: primary-key }
+      parent_id: uuid { constraint: foreign-key }
+      code: text { constraint: unique }
+      status: text
+    }
+    n25: "accounts_25" {
+      shape: sql-table
+      style.fill: "#dbeafe"
+      style.stroke: "#2563eb"
+      style.font-color: "#1e3a8a"
+      style.fill-pattern: grain
+      id: uuid { constraint: primary-key }
+      parent_id: uuid { constraint: foreign-key }
+      code: text { constraint: unique }
+      status: text
+    }
+    n26: "Metrics Sink 26" {
+      shape: stored-data
+      style.fill: "#fef9c3"
+      style.stroke: "#ca8a04"
+      style.font-color: "#713f12"
+      style.font: mono
+    }
+    n27: "invoices_27" {
+      shape: sql-table
+      style.fill: "#dcfce7"
+      style.stroke: "#16a34a"
+      style.font-color: "#14532d"
+      id: uuid { constraint: primary-key }
+      parent_id: uuid { constraint: foreign-key }
+      code: text { constraint: unique }
+    }
+    n28: "payments_28" {
+      shape: sql-table
+      style.fill: "#e2e8f0"
+      style.stroke: "#334155"
+      style.font-color: "#0f172a"
+      style.border-radius: 8
+      id: uuid { constraint: primary-key }
+      parent_id: uuid { constraint: foreign-key }
+      code: text { constraint: unique }
+      status: text
+      amount: numeric
+    }
+    n29: "sessions_29" {
+      shape: sql-table
+      style.fill: "#dbeafe"
+      style.stroke: "#2563eb"
+      style.font-color: "#1e3a8a"
+      id: uuid { constraint: primary-key }
+      parent_id: uuid { constraint: foreign-key }
+      code: text { constraint: unique }
+    }
+    n30: "CacheClient30" {
+      shape: class
+      style.fill: "#fef9c3"
+      style.stroke: "#ca8a04"
+      style.font-color: "#713f12"
+      -repo: Store
+      +execute(ctx): Result
+      +health(): bool
+    }
+    n31: "products_31" {
+      shape: sql-table
+      style.fill: "#dcfce7"
+      style.stroke: "#16a34a"
+      style.font-color: "#14532d"
+      style.font-size: 13
+      id: uuid { constraint: primary-key }
+      parent_id: uuid { constraint: foreign-key }
+      code: text { constraint: unique }
+      status: text
+    }
+    n32: "shipments_32" {
+      shape: sql-table
+      style.fill: "#e2e8f0"
+      style.stroke: "#334155"
+      style.font-color: "#0f172a"
+      style.stroke-width: 2
+      id: uuid { constraint: primary-key }
+      parent_id: uuid { constraint: foreign-key }
+      code: text { constraint: unique }
+      status: text
+    }
+  }
+  c5: "Identity Mesh 5\n(zone)" {
+    style.fill: "#f1f5f9"
+    style.stroke: "#475569"
+    style.font-color: "#0f172a"
+    style.fill-pattern: grain
+    style.stroke-dash: 5
+    style.border-radius: 4
+    n33: "webhooks_33" {
+      shape: sql-table
+      style.fill: "#dbeafe"
+      style.stroke: "#2563eb"
+      style.font-color: "#1e3a8a"
+      style.stroke-width: 3
+      style.font-size: 17
+      id: uuid { constraint: primary-key }
+      parent_id: uuid { constraint: foreign-key }
+      code: text { constraint: unique }
+      status: text
+      amount: numeric
+    }
+    c6: "Analytics Hub 6" {
+      style.fill: "#e2e8f0"
+      style.stroke: "#475569"
+      style.font-color: "#0f172a"
+      style.border-radius: 4
+      n34: "EventDispatcher34" {
+        shape: class
+        style.fill: "#fef9c3"
+        style.stroke: "#ca8a04"
+        style.font-color: "#713f12"
+        -repo: Store
+        +execute(ctx): Result
+        +health(): bool
+      }
+      n35: "LedgerRepo35" {
+        shape: class
+        style.fill: "#dcfce7"
+        style.stroke: "#16a34a"
+        style.font-color: "#14532d"
+        -repo: Store
+        +execute(ctx): Result
+        +health(): bool
+      }
+      n36: "users_36" {
+        shape: sql-table
+        style.fill: "#e2e8f0"
+        style.stroke: "#334155"
+        style.font-color: "#0f172a"
+        id: uuid { constraint: primary-key }
+        parent_id: uuid { constraint: foreign-key }
+        code: text { constraint: unique }
+      }
+      n37: "accounts_37" {
+        shape: sql-table
+        style.fill: "#dbeafe"
+        style.stroke: "#2563eb"
+        style.font-color: "#1e3a8a"
+        style.border-radius: 8
+        id: uuid { constraint: primary-key }
+        parent_id: uuid { constraint: foreign-key }
+        code: text { constraint: unique }
+      }
+      n38: "orders_38" {
+        shape: sql-table
+        style.fill: "#fef9c3"
+        style.stroke: "#ca8a04"
+        style.font-color: "#713f12"
+        style.font-size: 15
+        id: uuid { constraint: primary-key }
+        parent_id: uuid { constraint: foreign-key }
+        code: text { constraint: unique }
+        status: text
+      }
+      n39: "invoices_39" {
+        shape: sql-table
+        style.fill: "#dcfce7"
+        style.stroke: "#16a34a"
+        style.font-color: "#14532d"
+        id: uuid { constraint: primary-key }
+        parent_id: uuid { constraint: foreign-key }
+        code: text { constraint: unique }
+        status: text
+      }
+      n40: "Webhook Relay 40" {
+        shape: stored-data
+        style.fill: "#e2e8f0"
+        style.stroke: "#334155"
+        style.font-color: "#0f172a"
+        style.border-radius: 12
+      }
+      n41: "sessions_41" {
+        shape: sql-table
+        style.fill: "#dbeafe"
+        style.stroke: "#2563eb"
+        style.font-color: "#1e3a8a"
+        style.stroke-width: 1
+        style.italic: true
+        id: uuid { constraint: primary-key }
+        parent_id: uuid { constraint: foreign-key }
+        code: text { constraint: unique }
+        status: text
+        amount: numeric
+      }
+      n42: "EventDispatcher42" {
+        shape: class
+        style.fill: "#fef9c3"
+        style.stroke: "#ca8a04"
+        style.font-color: "#713f12"
+        style.fill-pattern: lines
+        -repo: Store
+        +execute(ctx): Result
+        +health(): bool
+      }
+      n43: "Blob Archive 43" {
+        shape: cylinder
+        style.fill: "#dcfce7"
+        style.stroke: "#16a34a"
+        style.font-color: "#14532d"
+        style.fill-pattern: grain
+      }
+      n44: "RetryPolicy44" {
+        shape: class
+        style.fill: "#e2e8f0"
+        style.stroke: "#334155"
+        style.font-color: "#0f172a"
+        style.border-radius: 8
+        style.font: mono
+        -repo: Store
+        +execute(ctx): Result
+        +health(): bool
+      }
+    }
+  }
+}
+c7: "Storage Tier 7" {
+  style.fill: "#f8fafc"
+  style.stroke: "#475569"
+  style.font-color: "#0f172a"
+  style.border-radius: 8
+  n45: "TokenValidator45" {
+    shape: class
+    style.fill: "#dbeafe"
+    style.stroke: "#2563eb"
+    style.font-color: "#1e3a8a"
+    style.stroke-width: 3
+    style.font-size: 13
+    style.bold: true
+    -repo: Store
+    +execute(ctx): Result
+    +health(): bool
+  }
+  n46: "api_keys_46" {
+    shape: sql-table
+    style.fill: "#fef9c3"
+    style.stroke: "#ca8a04"
+    style.font-color: "#713f12"
+    style.bold: true
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+  }
+  n47: "events_47" {
+    shape: sql-table
+    style.fill: "#dcfce7"
+    style.stroke: "#16a34a"
+    style.font-color: "#14532d"
+    style.stroke-width: 3
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+  }
+  n48: "users_48" {
+    shape: sql-table
+    style.fill: "#e2e8f0"
+    style.stroke: "#334155"
+    style.font-color: "#0f172a"
+    style.fill-pattern: lines
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+  }
+  n49: "accounts_49" {
+    shape: sql-table
+    style.fill: "#dbeafe"
+    style.stroke: "#2563eb"
+    style.font-color: "#1e3a8a"
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+  }
+  n50: "orders_50" {
+    shape: sql-table
+    style.fill: "#fef9c3"
+    style.stroke: "#ca8a04"
+    style.font-color: "#713f12"
+    style.stroke-width: 1
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+  }
+  n51: "invoices_51" {
+    shape: sql-table
+    style.fill: "#dcfce7"
+    style.stroke: "#16a34a"
+    style.font-color: "#14532d"
+    style.fill-pattern: grain
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+  }
+  n52: "payments_52" {
+    shape: sql-table
+    style.fill: "#e2e8f0"
+    style.stroke: "#334155"
+    style.font-color: "#0f172a"
+    style.stroke-width: 2
+    id: uuid { constraint: primary-key }
+    code: text { constraint: unique }
+    status: text
+    amount: numeric
+  }
+  n53: "sessions_53" {
+    shape: sql-table
+    style.fill: "#dbeafe"
+    style.stroke: "#2563eb"
+    style.font-color: "#1e3a8a"
+    style.fill-pattern: grain
+    style.opacity: 0.80
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+  }
+  n54: "CacheClient54" {
+    shape: class
+    style.fill: "#fef9c3"
+    style.stroke: "#ca8a04"
+    style.font-color: "#713f12"
+    style.stroke-width: 2
+    -repo: Store
+    +execute(ctx): Result
+    +health(): bool
+  }
+  n55: "products_55" {
+    shape: sql-table
+    style.fill: "#dcfce7"
+    style.stroke: "#16a34a"
+    style.font-color: "#14532d"
+    style.font-size: 15
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+    amount: numeric
+  }
+  n56: "OrderService56" {
+    shape: class
+    style.fill: "#e2e8f0"
+    style.stroke: "#334155"
+    style.font-color: "#0f172a"
+    -repo: Store
+    +execute(ctx): Result
+    +health(): bool
+  }
+  n57: "Policy Guard 57" {
+    shape: cylinder
+    style.fill: "#dbeafe"
+    style.stroke: "#2563eb"
+    style.font-color: "#1e3a8a"
+  }
+  n58: "api_keys_58" {
+    shape: sql-table
+    style.fill: "#fef9c3"
+    style.stroke: "#ca8a04"
+    style.font-color: "#713f12"
+    style.font-size: 17
+    style.bold: true
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+    amount: numeric
+  }
+}
+c8: "Control Plane 8\n(zone)" {
+  style.fill: "#f8fafc"
+  style.stroke: "#475569"
+  style.font-color: "#0f172a"
+  style.border-radius: 8
+  n59: "events_59" {
+    shape: sql-table
+    style.fill: "#dcfce7"
+    style.stroke: "#16a34a"
+    style.font-color: "#14532d"
+    style.font-size: 17
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+    amount: numeric
+  }
+  n60: "users_60" {
+    shape: sql-table
+    style.fill: "#e2e8f0"
+    style.stroke: "#334155"
+    style.font-color: "#0f172a"
+    style.stroke-dash: 5
+    style.italic: true
+    id: uuid { constraint: primary-key }
+    code: text { constraint: unique }
+    status: text
+  }
+  n61: "accounts_61" {
+    shape: sql-table
+    style.fill: "#dbeafe"
+    style.stroke: "#2563eb"
+    style.font-color: "#1e3a8a"
+    style.stroke-width: 1
+    style.font: mono
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+  }
+  n62: "orders_62" {
+    shape: sql-table
+    style.fill: "#fef9c3"
+    style.stroke: "#ca8a04"
+    style.font-color: "#713f12"
+    style.opacity: 0.90
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+  }
+  n63: "MetricsCollector63" {
+    shape: class
+    style.fill: "#dcfce7"
+    style.stroke: "#16a34a"
+    style.font-color: "#14532d"
+    style.border-radius: 12
+    -repo: Store
+    +execute(ctx): Result
+    +health(): bool
+  }
+  n64: "payments_64" {
+    shape: sql-table
+    style.fill: "#e2e8f0"
+    style.stroke: "#334155"
+    style.font-color: "#0f172a"
+    id: uuid { constraint: primary-key }
+    code: text { constraint: unique }
+    status: text
+  }
+  n65: "sessions_65" {
+    shape: sql-table
+    style.fill: "#dbeafe"
+    style.stroke: "#2563eb"
+    style.font-color: "#1e3a8a"
+    style.stroke-width: 3
+    style.font-size: 17
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+    amount: numeric
+  }
+  n66: "audit_logs_66" {
+    shape: sql-table
+    style.fill: "#fef9c3"
+    style.stroke: "#ca8a04"
+    style.font-color: "#713f12"
+    style.border-radius: 8
+    style.font: mono
+    id: uuid { constraint: primary-key }
+    code: text { constraint: unique }
+  }
+  n67: "products_67" {
+    shape: sql-table
+    style.fill: "#dcfce7"
+    style.stroke: "#16a34a"
+    style.font-color: "#14532d"
+    style.bold: true
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+    amount: numeric
+  }
+}
+
+n1.parent_id -> n0.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke-width: 2
+  style.stroke-dash: 3
+  style.animated: true
+}
+c0.c1.c2.n6.parent_id -> n0.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke-width: 3
+}
+c0.c1.c2.n7.parent_id -> c0.c1.c2.n6.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c0.c1.c2.n9.parent_id -> c0.c1.c2.n6.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke-width: 3
+}
+c0.c1.c2.n13.parent_id -> c0.c1.c2.n7.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#2563eb"
+}
+c0.c1.c2.n14.parent_id -> c0.c1.c2.n13.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c0.c1.c2.n16.parent_id -> c0.c1.c2.n12.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke-width: 2
+}
+c0.c1.c2.n18.parent_id -> c0.c1.c2.n10.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#2563eb"
+  style.stroke-width: 3
+}
+c3.c4.n20.parent_id -> c0.c1.c2.n16.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c3.c4.n22.parent_id -> c3.c4.n20.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c3.c4.n24.parent_id -> c0.c1.c2.n7.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke-width: 2
+}
+c3.c4.n25.parent_id -> c3.c4.n20.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#2563eb"
+}
+c3.c4.n27.parent_id -> c3.c4.n20.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#2563eb"
+}
+c3.c4.n28.parent_id -> c3.c4.n21.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#2563eb"
+}
+c3.c4.n29.parent_id -> c3.c4.n24.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#334155"
+  style.stroke-width: 2
+}
+c3.c4.n31.parent_id -> c3.c4.n27.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#0f766e"
+}
+c3.c4.n32.parent_id -> c3.c4.n19.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c3.c5.n33.parent_id -> c0.c1.c2.n16.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c3.c5.c6.n36.parent_id -> n1.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#334155"
+}
+c3.c5.c6.n37.parent_id -> c3.c4.n29.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke-width: 3
+}
+c3.c5.c6.n38.parent_id -> c3.c5.c6.n36.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c3.c5.c6.n39.parent_id -> c3.c5.c6.n38.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c3.c5.c6.n41.parent_id -> c3.c5.c6.n37.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke-width: 2
+}
+c7.n46.parent_id -> c0.c1.c2.n14.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#0f766e"
+}
+c7.n47.parent_id -> c7.n46.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke-dash: 5
+  style.animated: true
+}
+c7.n48.parent_id -> c7.n46.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#0f766e"
+  style.stroke-width: 3
+}
+c7.n49.parent_id -> c7.n47.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c7.n50.parent_id -> c7.n47.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c7.n51.parent_id -> c7.n48.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#2563eb"
+  style.stroke-width: 3
+}
+c7.n53.parent_id -> c7.n48.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#334155"
+}
+c7.n55.parent_id -> c7.n53.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c7.n58.parent_id -> c7.n51.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c8.n59.parent_id -> n0.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c8.n61.parent_id -> c8.n59.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#2563eb"
+}
+c8.n62.parent_id -> c8.n60.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#0f766e"
+}
+c8.n65.parent_id -> c8.n61.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c8.n67.parent_id -> c3.c4.n22.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+n1 -> n2: "emit event" {
+  style.stroke-width: 2
+}
+c0.c1.n3 -> c0.c1.n4 {
+  target-arrowhead: {
+    shape: cf-many
+    label: "1"
+  }
+}
+c0.c1.n4 -> c0.c1.n5 {
+  target-arrowhead: {
+    shape: triangle
+    style.filled: true
+    label: "N"
+  }
+}
+c0.c1.c2.n7 -> c0.c1.c2.n8: "emit event"
+c0.c1.c2.n8 -> c0.c1.c2.n9: "consume" {
+  style.stroke-width: 3
+}
+c0.c1.c2.n9 -> c0.c1.c2.n10
+c0.c1.c2.n10 -> c0.c1.c2.n11: "webhook"
+c0.c1.c2.n11 -> c0.c1.c2.n12
+c0.c1.c2.n12 -> c0.c1.c2.n13: "emit event" {
+  target-arrowhead: {
+    shape: cf-many
+  }
+}
+c0.c1.c2.n14 -> c0.c1.c2.n15: "batch sync\n(async)" {
+  source-arrowhead: {
+    label: "1"
+  }
+  target-arrowhead: {
+    shape: circle
+    style.filled: true
+  }
+}
+c0.c1.c2.n15 -> c0.c1.c2.n16 {
+  style.stroke: "#334155"
+}
+c0.c1.c2.n16 -> c0.c1.c2.n17: "publish" {
+  style.stroke: "#2563eb"
+}
+c0.c1.c2.n17 -> c0.c1.c2.n18 {
+  target-arrowhead: {
+    shape: box
+    style.filled: true
+    label: "0..*"
+  }
+}
+c3.c4.n19 -> c3.c4.n20 {
+  target-arrowhead: {
+    shape: triangle
+  }
+}
+c3.c4.n20 -> c3.c4.n21
+c3.c4.n21 -> c3.c4.n22 {
+  style.stroke-width: 2
+}
+c3.c4.n22 -> c3.c4.n23: "replicate"
+c3.c4.n23 -> c3.c4.n24 {
+  source-arrowhead: {
+    label: "1"
+  }
+}
+c3.c4.n24 -> c3.c4.n25: "read replica" {
+  source-arrowhead: {
+    label: "1"
+  }
+}
+c3.c4.n25 -> c3.c4.n26: "batch sync\n(async)" {
+  style.stroke: "#334155"
+  style.stroke-dash: 3
+}
+c3.c4.n26 -> c3.c4.n27 {
+  style.stroke-dash: 3
+}
+c3.c4.n27 -> c3.c4.n28: "retry"
+c3.c4.n28 -> c3.c4.n29 {
+  target-arrowhead: {
+    shape: arrow
+    label: "1"
+  }
+}
+c3.c4.n29 -> c3.c4.n30 {
+  style.stroke-width: 2
+  style.stroke-dash: 3
+  style.animated: true
+}
+c3.c4.n30 -> c3.c4.n31
+c3.c4.n31 -> c3.c4.n32
+c3.c5.c6.n34 -> c3.c5.c6.n35: "verify token" {
+  style.stroke-dash: 5
+}
+c3.c5.c6.n35 -> c3.c5.c6.n36: "HTTPS" {
+  style.stroke-dash: 3
+  style.animated: true
+}
+c3.c5.c6.n36 -> c3.c5.c6.n37 {
+  style.stroke-width: 2
+}
+c3.c5.c6.n37 -> c3.c5.c6.n38: "consume" {
+  style.stroke: "#2563eb"
+}
+c3.c5.c6.n39 -> c3.c5.c6.n40 {
+  style.stroke-dash: 3
+}
+c3.c5.c6.n40 -> c3.c5.c6.n41 {
+  style.stroke: "#0f766e"
+}
+c3.c5.c6.n41 -> c3.c5.c6.n42
+c3.c5.c6.n42 -> c3.c5.c6.n43: "HTTPS"
+c3.c5.c6.n43 -> c3.c5.c6.n44: "publish" {
+  source-arrowhead: {
+    label: "1"
+  }
+}
+c7.n45 -> c7.n46: "batch sync\n(async)" {
+  source-arrowhead: {
+    label: "1"
+  }
+}
+c7.n47 -> c7.n48: "gRPC" {
+  style.stroke-width: 2
+}
+c7.n48 -> c7.n49 {
+  target-arrowhead: {
+    shape: cf-many
+    label: "N"
+  }
+  style.stroke: "#2563eb"
+  style.stroke-width: 2
+}
+c7.n49 -> c7.n50 {
+  target-arrowhead: {
+    shape: box
+    style.filled: true
+  }
+  style.stroke-dash: 3
+  style.animated: true
+}
+c7.n50 -> c7.n51: "publish"
+c7.n51 -> c7.n52: "dispatch"
+c7.n52 -> c7.n53: "replicate" {
+  style.stroke-dash: 5
+  style.animated: true
+}
+c7.n53 -> c7.n54 {
+  target-arrowhead: {
+    shape: arrow
+  }
+}
+c7.n54 -> c7.n55 {
+  target-arrowhead: {
+    shape: diamond
+    style.filled: true
+  }
+  style.stroke: "#2563eb"
+  style.stroke-dash: 5
+}
+c7.n55 -> c7.n56: "replicate"
+c7.n56 -> c7.n57: "dispatch"
+c7.n57 -> c7.n58: "webhook" {
+  target-arrowhead: {
+    shape: arrow
+  }
+}
+c8.n59 -> c8.n60: "dispatch" {
+  style.stroke-width: 2
+  style.stroke-dash: 5
+  style.animated: true
+}
+c8.n60 -> c8.n61
+c8.n61 -> c8.n62: "read replica"
+c8.n62 -> c8.n63
+c8.n63 -> c8.n64 {
+  target-arrowhead: {
+    shape: triangle
+    style.filled: true
+    label: "1"
+  }
+}
+c8.n64 -> c8.n65 {
+  target-arrowhead: {
+    shape: triangle
+    style.filled: true
+    label: "N"
+  }
+}
+c8.n65 -> c8.n66: "dispatch"
+c8.n66 -> c8.n67: "emit event" {
+  style.stroke-width: 3
+}
+n2 -> c0.c1.n3
+c0.c1.n5 -> c0.c1.c2.n6 {
+  style.stroke: "#0f766e"
+}
+c0.c1.c2.n18 -> c3.c4.n19: "replicate" {
+  target-arrowhead: {
+    shape: diamond
+    style.filled: true
+    label: "1"
+  }
+  style.stroke-dash: 3
+  style.animated: true
+}
+c3.c4.n32 -> c3.c5.n33 {
+  style.stroke: "#0f766e"
+  style.stroke-width: 3
+}
+c3.c5.n33 -> c3.c5.c6.n34
+c3.c5.c6.n44 -> c7.n45 {
+  style.stroke: "#334155"
+  style.stroke-width: 3
+}
+c7.n58 -> c8.n59: "HTTPS"
+c3.c5.n33 <-> c3.c4.n25: "dispatch" {
+  style.stroke: "#2563eb"
+  style.stroke-width: 2
+  style.stroke-dash: 5
+  style.animated: true
+}
+n2 -> n0: "consume"
+c0.c1.c2.n18 -- c0.c1.c2.n7
+c3.c4.n28 <-> c3.c4.n26 {
+  target-arrowhead: {
+    shape: circle
+    style.filled: true
+  }
+  style.stroke-dash: 5
+}
+c3.c5.c6.n35 -> n1: "HTTPS" {
+  target-arrowhead: {
+    shape: arrow
+  }
+  style.stroke: "#0f766e"
+}
+c0.c1.c2.n6 -> c0.c1.c2.n18: "HTTPS" {
+  source-arrowhead: {
+    label: "1"
+  }
+  style.stroke-dash: 5
+}
+c3.c4.n32 <- c3.c4.n27: "read replica" {
+  style.stroke-dash: 5
+}
+c0.c1.c2.n9 -> c0.c1.c2.n16: "SQL query" {
+  style.stroke: "#334155"
+}
+c0.c1.n5 -> c0.c1.n3
+c3.c4.n32 -- c3.c4.n22: "cache lookup" {
+  style.stroke-dash: 5
+}
+c0.c1.n4 -> c0.c1.c2.n17
+c0.c1.c2.n8 -> c0.c1.c2.n14: "read replica" {
+  style.stroke: "#334155"
+}
+c0.c1.c2.n12 -> c3.c5.c6.n41: "dispatch" {
+  style.stroke-dash: 5
+}
+c3.c5.c6.n40 -> c0.c1.c2.n7: "HTTPS" {
+  target-arrowhead: {
+    shape: cf-many
+  }
+  style.stroke: "#2563eb"
+  style.stroke-dash: 5
+}
+c0.c1.c2.n16 -- c0.c1.c2.n8 {
+  style.stroke: "#0f766e"
+  style.stroke-dash: 3
+}
+c7.n57 -> c7.n54: "batch sync\n(async)"
+c3.c5.c6.n37 <-> c3.c5.c6.n44: "HTTPS"
+c3.c4.n32 -> c7.n48: "retry"
+c7.n50 -> c7.n45 {
+  style.stroke: "#0f766e"
+}
+c3.c4.n32 -> n0: "gRPC" {
+  style.stroke: "#0f766e"
+}
+c8.n61 -> c8.n66: "emit event" {
+  style.stroke-width: 3
+}
+c3.c4.n26 -> c3.c4.n30: "verify token" {
+  target-arrowhead: {
+    shape: arrow
+    label: "N"
+  }
+}
+c3.c4.n28 -> c0.c1.c2.n12 {
+  target-arrowhead: {
+    shape: diamond
+  }
+  style.stroke-width: 3
+}
+c3.c5.c6.n40 -> c3.c5.c6.n42
+c8.n62 -> c8.n67: "replicate" {
+  style.stroke: "#334155"
+}
+c7.n58 <-> c7.n49 {
+  style.stroke-dash: 5
+}
+c3.c4.n29 -> c3.c4.n32: "retry" {
+  source-arrowhead: {
+    label: "1"
+  }
+  target-arrowhead: {
+    shape: diamond
+  }
+  style.stroke-width: 3
+}

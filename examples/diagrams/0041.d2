@@ -1,0 +1,1329 @@
+# id: 0041 | seed: 7793972232179564913 | tier: stress | archetype: hub_and_spoke | palette: theme_only
+direction: left
+
+title_note: "Diagram 0041 (stress / hub_and_spoke)" {
+  near: top-center
+  shape: text
+  style.font-size: 18
+}
+
+n0: "API Gateway 0" {
+  shape: rectangle
+  style.stroke-width: 3
+}
+n1: "Auth Service 1" {
+  shape: hexagon
+}
+
+c0: "Core Platform 0" {
+  style.stroke-dash: 5
+  style.border-radius: 8
+  c1: "Edge Ingress 1" {
+    style.border-radius: 12
+    style.double-border: true
+    n2: "Order Engine 2" {
+      shape: circle
+    }
+    n3: "Ledger DB 3" {
+      shape: circle
+      style.fill-pattern: grain
+      style.stroke-width: 3
+    }
+    n4: "Event Queue 4" {
+      shape: rectangle
+    }
+    n5: "Cache Store 5" {
+      shape: circle
+      style.font: mono
+    }
+    n6: "Batch Worker 6" {
+      shape: hexagon
+      style.bold: true
+    }
+    n7: "Search Index 7" {
+      shape: circle
+    }
+    n8: "Webhook Relay 8" {
+      shape: hexagon
+      style.fill-pattern: lines
+    }
+    n9: "Policy Guard 9" {
+      shape: hexagon
+      style.border-radius: 4
+      style.shadow: true
+    }
+    n10: "Metrics Sink 10" {
+      shape: circle
+    }
+    n11: "Blob Archive 11" {
+      shape: hexagon
+      style.border-radius: 12
+      style.font-size: 13
+    }
+    n12: "Scheduler 12\n(v2)" {
+      shape: circle
+      style.border-radius: 8
+      style.font-size: 13
+    }
+    n13: "Billing API 13" {
+      shape: hexagon
+      style.stroke-dash: 5
+      style.font-size: 17
+    }
+    n14: "CacheClient14" {
+      shape: class
+      -repo: Store
+      +execute(ctx): Result
+      +health(): bool
+    }
+    n15: "Client Portal 15" {
+      shape: circle
+      style.stroke-width: 2
+      style.border-radius: 12
+    }
+    n16: "API Gateway 16" {
+      shape: circle
+    }
+  }
+  c8: "Control Plane 8" {
+    style.border-radius: 12
+    n89: "Policy Guard 89\n(v2)" {
+      shape: hexagon
+    }
+    n90: "Metrics Sink 90" {
+      shape: hexagon
+    }
+    n91: "Blob Archive 91" {
+      shape: rectangle
+      style.fill-pattern: lines
+    }
+    n92: "Scheduler 92" {
+      shape: circle
+      style.fill-pattern: lines
+    }
+    n93: "n93: Billing API" {
+      shape: circle
+      style.border-radius: 4
+    }
+    n94: "Stream Router 94" {
+      shape: rectangle
+      style.fill-pattern: lines
+      style.font: mono
+    }
+    n95: "Client Portal 95" {
+      shape: hexagon
+      style.stroke-width: 2
+    }
+    n96: "API Gateway 96" {
+      shape: circle
+      style.italic: true
+    }
+    n97: "Auth Service 97\n(v2)" {
+      shape: hexagon
+    }
+    n98: "Order Engine 98" {
+      shape: rectangle
+      style.font-size: 13
+      style.shadow: true
+    }
+    n99: "Ledger DB 99" {
+      shape: rectangle
+      style.double-border: true
+    }
+    n100: "Event Queue 100" {
+      shape: hexagon
+      style.stroke-width: 1
+      style.3d: true
+    }
+    n101: "Cache Store 101\n(v2)" {
+      shape: hexagon
+      style.border-radius: 8
+      style.bold: true
+    }
+    n102: "Batch Worker 102" {
+      shape: hexagon
+      style.border-radius: 12
+    }
+    n103: "Search Index 103" {
+      shape: hexagon
+      style.fill-pattern: dots
+      style.font-size: 17
+    }
+    n104: "Webhook Relay 104" {
+      shape: circle
+      style.stroke-width: 1
+      style.opacity: 0.80
+    }
+  }
+}
+c2: "Data Plane 2" {
+  style.fill-pattern: grain
+  style.stroke-dash: 3
+  style.border-radius: 4
+  n17: "Auth Service 17" {
+    shape: rectangle
+    style.stroke-width: 2
+  }
+  n18: "Order Engine 18" {
+    shape: circle
+    style.font-size: 13
+    style.opacity: 0.80
+  }
+  n19: "Ledger DB 19" {
+    shape: circle
+  }
+  n20: "Event Queue 20" {
+    shape: rectangle
+    style.fill-pattern: dots
+    style.border-radius: 12
+  }
+  n21: "Cache Store 21" {
+    shape: circle
+    style.stroke-width: 2
+  }
+  n22: "Batch Worker 22" {
+    shape: circle
+    style.border-radius: 4
+    style.multiple: true
+  }
+  n23: "Search Index 23" {
+    shape: hexagon
+    style.border-radius: 8
+  }
+  n24: "Webhook Relay 24" {
+    shape: circle
+    style.stroke-width: 2
+    style.border-radius: 4
+  }
+  n25: "Policy Guard 25" {
+    shape: rectangle
+    style.stroke-dash: 3
+    style.font-size: 15
+    style.opacity: 0.90
+  }
+  n26: "Metrics Sink 26" {
+    shape: rectangle
+  }
+  n27: "Blob Archive 27" {
+    shape: rectangle
+    style.stroke-dash: 3
+  }
+  n28: "Scheduler 28" {
+    shape: rectangle
+  }
+  n29: "Billing API 29" {
+    shape: hexagon
+    style.border-radius: 12
+  }
+}
+c3: "Async Workers 3" {
+  style.border-radius: 12
+  n30: "Stream Router 30" {
+    shape: hexagon
+    style.fill-pattern: grain
+    style.stroke-width: 3
+  }
+  n31: "Client Portal 31" {
+    shape: circle
+    style.stroke-dash: 5
+    style.border-radius: 4
+    style.font: mono
+  }
+  n32: "API Gateway 32" {
+    shape: rectangle
+    style.stroke-dash: 5
+    style.font-size: 17
+    style.double-border: true
+    style.italic: true
+  }
+  n33: "Auth Service 33" {
+    shape: circle
+    style.stroke-width: 2
+    style.font-size: 13
+    style.double-border: true
+    style.italic: true
+  }
+  n34: "Order Engine 34" {
+    shape: circle
+    style.stroke-dash: 5
+    style.opacity: 0.80
+  }
+  n35: "Ledger DB 35" {
+    shape: circle
+    style.stroke-dash: 3
+    style.italic: true
+  }
+  n36: "Event Queue 36" {
+    shape: circle
+    style.font: mono
+  }
+  n37: "Cache Store 37" {
+    shape: circle
+    style.stroke-dash: 5
+    style.border-radius: 4
+  }
+  n38: "Batch Worker 38" {
+    shape: hexagon
+  }
+  n39: "Search Index 39\n(v2)" {
+    shape: rectangle
+    style.stroke-width: 1
+    style.shadow: true
+  }
+  n40: "Webhook Relay 40" {
+    shape: hexagon
+    style.stroke-dash: 3
+    style.italic: true
+  }
+  n41: "Policy Guard 41" {
+    shape: circle
+    style.border-radius: 8
+    style.italic: true
+  }
+  n42: "Metrics Sink 42" {
+    shape: circle
+  }
+  n43: "Blob Archive 43" {
+    shape: hexagon
+    style.stroke-width: 3
+    style.font-size: 17
+  }
+  n44: "Scheduler 44" {
+    shape: rectangle
+  }
+  n45: "Billing API 45" {
+    shape: rectangle
+  }
+  n46: "Stream Router 46" {
+    shape: rectangle
+    style.stroke-width: 3
+  }
+  n47: "Client Portal 47" {
+    shape: rectangle
+    style.border-radius: 4
+    style.opacity: 0.80
+    style.shadow: true
+    style.font: mono
+  }
+  n48: "API Gateway 48" {
+    shape: circle
+    style.stroke-width: 2
+    style.stroke-dash: 5
+    style.border-radius: 4
+  }
+  n49: "Auth Service 49" {
+    shape: hexagon
+    style.stroke-width: 1
+    style.bold: true
+  }
+  n50: "Order Engine 50" {
+    shape: rectangle
+  }
+  n51: "Ledger DB 51" {
+    shape: hexagon
+    style.stroke-width: 1
+  }
+  n52: "Event Queue 52" {
+    shape: hexagon
+    style.font-size: 13
+  }
+}
+c4: "Billing Domain 4" {
+  style.border-radius: 8
+  n53: "Cache Store 53" {
+    shape: hexagon
+  }
+  c7: "Storage Tier 7" {
+    style.border-radius: 4
+    n78: "Stream Router 78" {
+      shape: rectangle
+    }
+    n79: "Client Portal 79" {
+      shape: circle
+      style.double-border: true
+    }
+    n80: "API Gateway 80" {
+      shape: rectangle
+    }
+    n81: "Auth Service 81" {
+      shape: circle
+      style.italic: true
+    }
+    n82: "Order Engine 82" {
+      shape: rectangle
+      style.font-size: 13
+    }
+    n83: "Ledger DB 83" {
+      shape: hexagon
+      style.stroke-dash: 3
+      style.border-radius: 12
+    }
+    n84: "Event Queue 84" {
+      shape: rectangle
+    }
+    n85: "Cache Store 85" {
+      shape: rectangle
+      style.border-radius: 12
+    }
+    n86: "Batch Worker 86" {
+      shape: hexagon
+    }
+    n87: "Search Index 87" {
+      shape: hexagon
+    }
+    n88: "Webhook Relay 88" {
+      shape: circle
+    }
+  }
+}
+c5: "Identity Mesh 5" {
+  style.border-radius: 12
+  n54: "Batch Worker 54" {
+    shape: circle
+    style.border-radius: 4
+    style.bold: true
+  }
+  c11: "Audit Enclave 11\n(zone)" {
+    style.border-radius: 12
+    n137: "Policy Guard 137" {
+      shape: hexagon
+      style.font-size: 15
+      style.multiple: true
+    }
+    n138: "Metrics Sink 138" {
+      shape: rectangle
+      style.double-border: true
+    }
+    n139: "Blob Archive 139" {
+      shape: rectangle
+      style.font: mono
+    }
+    n140: "n140: Scheduler" {
+      shape: rectangle
+      style.italic: true
+    }
+    n141: "Billing API 141\n(v2)" {
+      shape: rectangle
+      style.fill-pattern: grain
+      style.border-radius: 4
+    }
+    n142: "Stream Router 142" {
+      shape: hexagon
+      style.border-radius: 8
+      style.multiple: true
+    }
+    n143: "Client Portal 143" {
+      shape: rectangle
+      style.border-radius: 12
+      style.double-border: true
+    }
+    n144: "API Gateway 144" {
+      shape: circle
+      style.fill-pattern: lines
+      style.stroke-width: 2
+      style.font-size: 17
+    }
+    n145: "Auth Service 145\n(v2)" {
+      shape: hexagon
+      style.border-radius: 4
+    }
+    n146: "Order Engine 146" {
+      shape: rectangle
+      style.border-radius: 8
+      style.shadow: true
+      style.italic: true
+    }
+    n147: "Ledger DB 147" {
+      shape: circle
+    }
+    n148: "Event Queue 148" {
+      shape: circle
+    }
+    n149: "Cache Store 149" {
+      shape: hexagon
+    }
+  }
+}
+c6: "Analytics Hub 6" {
+  style.fill-pattern: grain
+  style.border-radius: 8
+  n55: "Search Index 55" {
+    shape: hexagon
+  }
+  n56: "Webhook Relay 56" {
+    shape: circle
+    style.stroke-width: 1
+    style.bold: true
+  }
+  n57: "Policy Guard 57\n(v2)" {
+    shape: circle
+    style.fill-pattern: grain
+    style.border-radius: 12
+    style.font-size: 17
+  }
+  n58: "Metrics Sink 58" {
+    shape: hexagon
+    style.border-radius: 4
+    style.font-size: 15
+  }
+  n59: "Blob Archive 59\n(v2)" {
+    shape: circle
+    style.border-radius: 12
+    style.font-size: 13
+  }
+  n60: "Scheduler 60" {
+    shape: hexagon
+    style.multiple: true
+  }
+  n61: "Billing API 61" {
+    shape: circle
+    style.font-size: 13
+    style.double-border: true
+  }
+  n62: "Stream Router 62\n(v2)" {
+    shape: circle
+    style.multiple: true
+  }
+  n63: "Client Portal 63" {
+    shape: rectangle
+    style.bold: true
+  }
+  n64: "API Gateway 64" {
+    shape: hexagon
+    style.stroke-dash: 3
+  }
+  n65: "Auth Service 65" {
+    shape: hexagon
+  }
+  n66: "Order Engine 66" {
+    shape: hexagon
+    style.stroke-width: 2
+    style.border-radius: 12
+  }
+  n67: "Ledger DB 67" {
+    shape: circle
+    style.font-size: 13
+    style.italic: true
+  }
+  n68: "Event Queue 68" {
+    shape: circle
+    style.border-radius: 4
+  }
+  n69: "Cache Store 69" {
+    shape: rectangle
+    style.border-radius: 4
+    style.3d: true
+  }
+  n70: "Batch Worker 70" {
+    shape: hexagon
+    style.border-radius: 8
+    style.shadow: true
+  }
+  n71: "Search Index 71" {
+    shape: rectangle
+    style.stroke-dash: 5
+    style.border-radius: 8
+    style.bold: true
+  }
+  n72: "Webhook Relay 72" {
+    shape: hexagon
+    style.stroke-dash: 3
+    style.opacity: 0.80
+  }
+  n73: "Policy Guard 73" {
+    shape: rectangle
+    style.font-size: 15
+    style.opacity: 0.90
+  }
+  n74: "Metrics Sink 74" {
+    shape: hexagon
+    style.border-radius: 12
+  }
+  n75: "Blob Archive 75" {
+    shape: rectangle
+    style.shadow: true
+  }
+  n76: "Scheduler 76" {
+    shape: circle
+    style.border-radius: 8
+  }
+  n77: "Billing API 77" {
+    shape: rectangle
+  }
+}
+c9: "Event Bus 9" {
+  style.stroke-dash: 5
+  style.border-radius: 8
+  n105: "webhooks_105" {
+    shape: sql-table
+    style.stroke-width: 2
+    id: uuid { constraint: primary-key }
+    code: text { constraint: unique }
+    status: text
+    amount: numeric
+  }
+  n106: "Metrics Sink 106" {
+    shape: circle
+    style.shadow: true
+  }
+  n107: "Blob Archive 107" {
+    shape: circle
+    style.italic: true
+  }
+  n108: "Scheduler 108" {
+    shape: hexagon
+  }
+  n109: "n109: Billing API" {
+    shape: hexagon
+  }
+  n110: "Stream Router 110" {
+    shape: hexagon
+    style.stroke-dash: 5
+    style.border-radius: 8
+    style.3d: true
+  }
+  n111: "n111: Client Portal" {
+    shape: circle
+  }
+  n112: "n112: API Gateway" {
+    shape: hexagon
+    style.multiple: true
+  }
+  n113: "Auth Service 113" {
+    shape: circle
+    style.fill-pattern: dots
+  }
+  n114: "Order Engine 114" {
+    shape: rectangle
+    style.3d: true
+  }
+  n115: "Ledger DB 115" {
+    shape: circle
+    style.stroke-dash: 5
+    style.border-radius: 12
+    style.font: mono
+  }
+  n116: "Event Queue 116" {
+    shape: rectangle
+    style.border-radius: 8
+    style.multiple: true
+  }
+  n117: "Cache Store 117\n(v2)" {
+    shape: hexagon
+  }
+  n118: "Batch Worker 118" {
+    shape: hexagon
+  }
+  n119: "Search Index 119\n(v2)" {
+    shape: hexagon
+    style.border-radius: 12
+  }
+  n120: "Webhook Relay 120" {
+    shape: rectangle
+  }
+  n121: "Policy Guard 121" {
+    shape: circle
+    style.multiple: true
+    style.bold: true
+  }
+  n122: "Metrics Sink 122" {
+    shape: hexagon
+    style.stroke-width: 2
+  }
+  n123: "n123: Blob Archive" {
+    shape: hexagon
+    style.fill-pattern: grain
+    style.border-radius: 8
+  }
+  n124: "Scheduler 124" {
+    shape: circle
+    style.double-border: true
+  }
+  n125: "Billing API 125" {
+    shape: circle
+    style.border-radius: 8
+  }
+}
+c10: "Gateway Zone 10" {
+  style.border-radius: 4
+  n126: "Stream Router 126\n(v2)" {
+    shape: hexagon
+    style.opacity: 0.80
+    style.shadow: true
+  }
+  n127: "Client Portal 127\n(v2)" {
+    shape: circle
+    style.border-radius: 4
+    style.shadow: true
+    style.italic: true
+  }
+  n128: "API Gateway 128" {
+    shape: hexagon
+    style.border-radius: 8
+  }
+  n129: "Auth Service 129" {
+    shape: circle
+    style.font: mono
+  }
+  n130: "Order Engine 130" {
+    shape: hexagon
+  }
+  n131: "Ledger DB 131" {
+    shape: hexagon
+    style.stroke-width: 1
+    style.stroke-dash: 3
+  }
+  n132: "Event Queue 132" {
+    shape: circle
+    style.stroke-width: 1
+  }
+  n133: "Cache Store 133" {
+    shape: circle
+    style.border-radius: 12
+  }
+  n134: "n134: Batch Worker" {
+    shape: hexagon
+    style.border-radius: 12
+    style.shadow: true
+  }
+  n135: "Search Index 135" {
+    shape: circle
+  }
+  n136: "Webhook Relay 136\n(v2)" {
+    shape: circle
+    style.stroke-width: 1
+    style.border-radius: 8
+  }
+}
+
+n0 <-> n1 {
+  style.stroke-width: 2
+}
+c0.c1.n2 -> c0.c1.n3: "batch sync\n(async)"
+c0.c1.n2 -> c0.c1.n4 {
+  source-arrowhead: {
+    label: "1"
+  }
+  target-arrowhead: {
+    shape: box
+    style.filled: true
+  }
+  style.stroke-width: 3
+}
+c0.c1.n2 -> c0.c1.n5: "HTTPS"
+c0.c1.n2 <-> c0.c1.n6 {
+  source-arrowhead: {
+    shape: box
+  }
+  style.stroke-width: 2
+}
+c0.c1.n2 -> c0.c1.n7 {
+  target-arrowhead: {
+    shape: diamond
+    style.filled: true
+  }
+  style.stroke-dash: 5
+  style.animated: true
+}
+c0.c1.n2 <-> c0.c1.n8 {
+  source-arrowhead: {
+    shape: triangle
+  }
+}
+c0.c1.n2 -> c0.c1.n9: "dispatch" {
+  target-arrowhead: {
+    shape: diamond
+    style.filled: true
+  }
+}
+c0.c1.n4 -> c0.c1.n10 {
+  target-arrowhead: {
+    shape: diamond
+    label: "1"
+  }
+  style.stroke-dash: 3
+  style.animated: true
+}
+c0.c1.n2 -> c0.c1.n11 {
+  source-arrowhead: {
+    label: "1"
+  }
+  style.stroke-dash: 5
+  style.animated: true
+}
+c0.c1.n4 -> c0.c1.n12 {
+  style.stroke-dash: 5
+}
+c0.c1.n2 <-> c0.c1.n13: "batch sync\n(async)"
+c0.c1.n2 <-> c0.c1.n14 {
+  source-arrowhead: {
+    shape: cf-many
+  }
+  target-arrowhead: {
+    shape: box
+    style.filled: true
+  }
+}
+c0.c1.n2 -> c0.c1.n15: "replicate" {
+  style.stroke-dash: 5
+}
+c0.c1.n2 -> c0.c1.n16: "read replica"
+c0.c8.n89 -> c0.c8.n90
+c0.c8.n89 -> c0.c8.n91
+c0.c8.n89 -> c0.c8.n92
+c0.c8.n89 <-> c0.c8.n93
+c0.c8.n89 -> c0.c8.n94 {
+  target-arrowhead: {
+    shape: diamond
+    style.filled: true
+  }
+}
+c0.c8.n89 <-> c0.c8.n95: "batch sync\n(async)" {
+  source-arrowhead: {
+    shape: circle
+    label: "1"
+  }
+}
+c0.c8.n89 -> c0.c8.n96: "read replica"
+c0.c8.n90 <-> c0.c8.n97: "retry" {
+  source-arrowhead: {
+    shape: cf-many
+  }
+}
+c0.c8.n90 -> c0.c8.n98: "SQL query" {
+  source-arrowhead: {
+    label: "1"
+  }
+}
+c0.c8.n90 <-> c0.c8.n99: "batch sync\n(async)" {
+  style.stroke-dash: 5
+  style.animated: true
+}
+c0.c8.n89 <-> c0.c8.n100
+c0.c8.n89 -> c0.c8.n101
+c0.c8.n90 -> c0.c8.n102: "emit event" {
+  target-arrowhead: {
+    shape: triangle
+    style.filled: true
+  }
+}
+c0.c8.n89 <-> c0.c8.n103
+c0.c8.n89 -> c0.c8.n104
+c10.n126 -> c10.n127: "HTTPS"
+c10.n126 <-> c10.n128: "batch sync\n(async)" {
+  source-arrowhead: {
+    shape: box
+    label: "N"
+  }
+}
+c10.n126 -> c10.n129
+c10.n126 -> c10.n130
+c10.n126 -> c10.n131 {
+  source-arrowhead: {
+    label: "1"
+  }
+  style.stroke-dash: 5
+}
+c10.n126 -> c10.n132
+c10.n126 <-> c10.n133
+c10.n126 <-> c10.n134
+c10.n128 <-> c10.n135 {
+  source-arrowhead: {
+    shape: diamond
+  }
+}
+c10.n126 -> c10.n136 {
+  source-arrowhead: {
+    label: "1"
+  }
+}
+c2.n17 <-> c2.n18: "dispatch" {
+  target-arrowhead: {
+    shape: arrow
+  }
+}
+c2.n17 -> c2.n19 {
+  target-arrowhead: {
+    shape: cf-many
+  }
+}
+c2.n17 -> c2.n20 {
+  style.stroke-dash: 3
+}
+c2.n17 -> c2.n21: "read replica" {
+  style.stroke-dash: 5
+  style.animated: true
+}
+c2.n17 -> c2.n22 {
+  target-arrowhead: {
+    shape: circle
+    style.filled: true
+    label: "1"
+  }
+}
+c2.n17 -> c2.n23 {
+  style.stroke-width: 3
+}
+c2.n17 -> c2.n24
+c2.n17 -> c2.n25: "retry" {
+  target-arrowhead: {
+    shape: diamond
+  }
+}
+c2.n17 -> c2.n26
+c2.n17 -> c2.n27 {
+  source-arrowhead: {
+    label: "1"
+  }
+  style.stroke-dash: 3
+  style.animated: true
+}
+c2.n17 -> c2.n28 {
+  target-arrowhead: {
+    shape: circle
+    style.filled: true
+  }
+  style.stroke-width: 2
+}
+c2.n17 -> c2.n29
+c3.n30 -> c3.n31: "replicate" {
+  target-arrowhead: {
+    shape: diamond
+    style.filled: true
+  }
+  style.stroke-dash: 5
+}
+c3.n30 -> c3.n32 {
+  style.stroke-dash: 3
+}
+c3.n30 -> c3.n33
+c3.n32 -> c3.n34 {
+  target-arrowhead: {
+    shape: triangle
+    style.filled: true
+  }
+}
+c3.n30 -> c3.n35: "retry"
+c3.n30 <-> c3.n36: "batch sync\n(async)" {
+  source-arrowhead: {
+    shape: box
+    style.filled: true
+    label: "0..*"
+  }
+  style.stroke-width: 2
+}
+c3.n30 -> c3.n37: "HTTPS" {
+  style.stroke-width: 3
+}
+c3.n30 -> c3.n38: "verify token"
+c3.n30 <-> c3.n39 {
+  style.stroke-dash: 5
+}
+c3.n30 -> c3.n40 {
+  target-arrowhead: {
+    shape: box
+    label: "0..*"
+  }
+  style.stroke-width: 2
+}
+c3.n30 -> c3.n41: "verify token" {
+  target-arrowhead: {
+    shape: box
+    style.filled: true
+  }
+}
+c3.n30 <-> c3.n42
+c3.n30 <-> c3.n43: "cache lookup" {
+  style.stroke-dash: 5
+  style.animated: true
+}
+c3.n30 -> c3.n44 {
+  target-arrowhead: {
+    shape: cf-many
+    label: "0..*"
+  }
+  style.stroke-width: 3
+}
+c3.n31 -> c3.n45 {
+  style.stroke-width: 2
+}
+c3.n30 -> c3.n46: "gRPC" {
+  target-arrowhead: {
+    shape: triangle
+    label: "1"
+  }
+  style.stroke-width: 3
+}
+c3.n30 -> c3.n47: "HTTPS" {
+  style.stroke-width: 3
+}
+c3.n30 -> c3.n48: "emit event"
+c3.n30 -> c3.n49: "dispatch" {
+  target-arrowhead: {
+    shape: arrow
+    label: "1"
+  }
+}
+c3.n30 -> c3.n50
+c3.n30 -> c3.n51: "consume" {
+  target-arrowhead: {
+    shape: box
+    label: "0..*"
+  }
+}
+c3.n30 -> c3.n52: "SQL query"
+c4.c7.n78 -> c4.c7.n79: "emit event"
+c4.c7.n78 -> c4.c7.n80: "cache lookup" {
+  style.stroke-width: 2
+}
+c4.c7.n78 -> c4.c7.n81: "HTTPS" {
+  target-arrowhead: {
+    shape: arrow
+  }
+}
+c4.c7.n78 -> c4.c7.n82: "replicate"
+c4.c7.n78 <-> c4.c7.n83 {
+  source-arrowhead: {
+    shape: circle
+  }
+  style.stroke-dash: 3
+}
+c4.c7.n78 -> c4.c7.n84: "gRPC" {
+  style.stroke-width: 3
+  style.stroke-dash: 3
+}
+c4.c7.n78 <-> c4.c7.n85: "retry" {
+  source-arrowhead: {
+    shape: cf-many
+  }
+  target-arrowhead: {
+    shape: arrow
+  }
+}
+c4.c7.n78 -> c4.c7.n86: "consume" {
+  target-arrowhead: {
+    shape: triangle
+    style.filled: true
+    label: "0..*"
+  }
+}
+c4.c7.n78 -> c4.c7.n87: "SQL query" {
+  source-arrowhead: {
+    label: "1"
+  }
+}
+c4.c7.n80 -> c4.c7.n88: "SQL query"
+c5.c11.n137 <-> c5.c11.n138 {
+  target-arrowhead: {
+    shape: triangle
+  }
+}
+c5.c11.n137 -> c5.c11.n139
+c5.c11.n137 -> c5.c11.n140: "cache lookup" {
+  style.stroke-dash: 3
+}
+c5.c11.n137 <-> c5.c11.n141: "verify token"
+c5.c11.n137 <-> c5.c11.n142 {
+  source-arrowhead: {
+    shape: cf-many
+  }
+}
+c5.c11.n137 -> c5.c11.n143
+c5.c11.n137 -> c5.c11.n144: "HTTPS"
+c5.c11.n137 <-> c5.c11.n145: "HTTPS"
+c5.c11.n137 -> c5.c11.n146: "gRPC"
+c5.c11.n137 -> c5.c11.n147
+c5.c11.n138 -> c5.c11.n148: "emit event"
+c5.c11.n137 -> c5.c11.n149: "publish" {
+  target-arrowhead: {
+    shape: arrow
+    label: "1"
+  }
+}
+c6.n55 <-> c6.n56: "gRPC" {
+  style.stroke-width: 3
+}
+c6.n55 -> c6.n57: "replicate"
+c6.n55 -> c6.n58: "webhook" {
+  target-arrowhead: {
+    shape: circle
+    label: "1"
+  }
+}
+c6.n55 <-> c6.n59
+c6.n55 -> c6.n60
+c6.n55 -> c6.n61: "SQL query"
+c6.n55 -> c6.n62: "SQL query"
+c6.n55 -> c6.n63
+c6.n57 -> c6.n64: "SQL query" {
+  target-arrowhead: {
+    shape: circle
+  }
+}
+c6.n55 -> c6.n65: "gRPC"
+c6.n55 <-> c6.n66
+c6.n55 -> c6.n67: "cache lookup" {
+  target-arrowhead: {
+    shape: diamond
+  }
+  style.stroke-dash: 5
+  style.animated: true
+}
+c6.n55 -> c6.n68
+c6.n57 <-> c6.n69 {
+  source-arrowhead: {
+    shape: box
+    style.filled: true
+  }
+}
+c6.n55 -> c6.n70: "batch sync\n(async)" {
+  target-arrowhead: {
+    shape: box
+    label: "1"
+  }
+}
+c6.n55 <-> c6.n71 {
+  style.stroke-dash: 3
+  style.animated: true
+}
+c6.n55 <-> c6.n72
+c6.n56 -> c6.n73 {
+  target-arrowhead: {
+    shape: circle
+  }
+}
+c6.n55 -> c6.n74
+c6.n55 <-> c6.n75 {
+  source-arrowhead: {
+    shape: cf-many
+    label: "1"
+  }
+}
+c6.n55 -> c6.n76 {
+  target-arrowhead: {
+    shape: cf-many
+  }
+}
+c6.n55 -> c6.n77: "batch sync\n(async)"
+c9.n105 -> c9.n106 {
+  target-arrowhead: {
+    shape: circle
+    style.filled: true
+  }
+}
+c9.n105 <-> c9.n107: "retry"
+c9.n106 <-> c9.n108
+c9.n105 -> c9.n109
+c9.n107 -> c9.n110
+c9.n105 <-> c9.n111 {
+  target-arrowhead: {
+    shape: arrow
+    label: "1"
+  }
+}
+c9.n105 -> c9.n112 {
+  target-arrowhead: {
+    shape: arrow
+  }
+  style.stroke-width: 3
+}
+c9.n107 -> c9.n113: "verify token" {
+  style.stroke-dash: 3
+  style.animated: true
+}
+c9.n105 -> c9.n114: "cache lookup" {
+  source-arrowhead: {
+    label: "1"
+  }
+  style.stroke-width: 3
+}
+c9.n105 <-> c9.n115: "dispatch" {
+  source-arrowhead: {
+    shape: diamond
+    style.filled: true
+    label: "N"
+  }
+}
+c9.n105 -> c9.n116: "dispatch" {
+  source-arrowhead: {
+    label: "1"
+  }
+  target-arrowhead: {
+    shape: cf-many
+  }
+}
+c9.n105 -> c9.n117 {
+  style.stroke-dash: 3
+}
+c9.n105 -> c9.n118
+c9.n105 -> c9.n119
+c9.n107 -> c9.n120 {
+  target-arrowhead: {
+    shape: triangle
+  }
+}
+c9.n105 -> c9.n121 {
+  style.stroke-width: 3
+}
+c9.n105 -> c9.n122 {
+  style.stroke-width: 2
+}
+c9.n105 -> c9.n123
+c9.n105 -> c9.n124: "batch sync\n(async)" {
+  style.stroke-width: 2
+}
+c9.n105 -> c9.n125: "webhook"
+n0 -> c0.c1.n2: "retry" {
+  style.stroke-dash: 3
+  style.animated: true
+}
+n0 -> c0.c8.n89
+n0 <-> c10.n126
+n0 -> c2.n17: "HTTPS"
+n0 -> c3.n30 {
+  target-arrowhead: {
+    shape: cf-many
+  }
+}
+n0 -> c4.n53: "publish"
+n0 -> c4.c7.n78: "emit event" {
+  source-arrowhead: {
+    label: "1"
+  }
+}
+n0 -> c5.n54: "dispatch"
+n0 -> c5.c11.n137 {
+  target-arrowhead: {
+    shape: arrow
+    label: "N"
+  }
+}
+n0 -> c6.n55 {
+  style.stroke-dash: 3
+}
+n0 -> c9.n105 {
+  style.stroke-dash: 5
+}
+n0 -> c0.c1.n7 {
+  target-arrowhead: {
+    shape: cf-many
+  }
+}
+c0.c1.n15 -> c0.c1.n14
+c5.c11.n142 -> c5.c11.n138: "read replica" {
+  style.stroke-width: 3
+}
+c4.c7.n81 -> c4.c7.n87: "webhook"
+c5.c11.n149 -> c5.c11.n143: "retry"
+n0 -> c9.n106
+c9.n105 <- c9.n115: "verify token"
+c6.n72 <-> c6.n63
+c0.c8.n103 -- c0.c1.n6: "gRPC" {
+  style.stroke-dash: 3
+}
+c9.n124 -> c9.n118: "publish" {
+  target-arrowhead: {
+    shape: triangle
+    style.filled: true
+  }
+  style.stroke-dash: 5
+}
+c4.c7.n79 -> c9.n124
+c10.n136 -> c10.n131 {
+  style.stroke-dash: 3
+  style.animated: true
+}
+c5.c11.n149 <-> c5.c11.n147 {
+  style.stroke-width: 3
+}
+c3.n43 -> c3.n41: "verify token"
+c5.c11.n147 -> c5.c11.n141: "publish"
+c5.c11.n145 -> c0.c8.n104: "replicate"
+c0.c1.n2 -> c5.c11.n139 {
+  style.stroke-width: 2
+  style.stroke-dash: 5
+}
+c0.c1.n16 -> c0.c1.n11: "verify token" {
+  target-arrowhead: {
+    shape: cf-many
+    label: "1"
+  }
+}
+n1 <- c0.c8.n92: "gRPC"
+c4.c7.n82 <-> c4.c7.n83
+c4.c7.n79 <-> c4.c7.n82: "verify token"
+c10.n127 -> c10.n131 {
+  style.stroke-width: 2
+}
+c9.n125 -> c9.n114 {
+  style.stroke-width: 3
+}
+c6.n64 -> c6.n59: "replicate"
+c0.c1.n2 <-> c6.n67: "verify token"
+c0.c8.n90 -> c0.c8.n101 {
+  target-arrowhead: {
+    shape: box
+  }
+}
+c3.n47 -> c3.n33 {
+  target-arrowhead: {
+    shape: triangle
+  }
+}
+c0.c1.n14 <- c0.c1.n12 {
+  style.stroke-width: 2
+}
+c0.c1.n4 <- c3.n37 {
+  target-arrowhead: {
+    label: "1"
+  }
+}
+c3.n43 -> c3.n48
+c4.c7.n83 -> c0.c1.n6 {
+  style.stroke-width: 2
+  style.stroke-dash: 5
+  style.animated: true
+}
+c0.c1.n13 -- c0.c1.n4
+c0.c8.n98 -> c0.c8.n104: "emit event" {
+  style.stroke-width: 2
+}
+c5.c11.n140 -- c5.c11.n138: "webhook" {
+  style.stroke-dash: 5
+}
+c4.c7.n84 <-> c4.c7.n83: "emit event"
+n0 -> c6.n64: "verify token"
+c2.n18 -> c2.n19
+c0.c1.n2 -> c6.n57 {
+  target-arrowhead: {
+    shape: box
+    label: "1"
+  }
+  style.stroke-dash: 3
+  style.animated: true
+}
+c0.c8.n90 -> c0.c8.n93: "read replica" {
+  source-arrowhead: {
+    label: "1"
+  }
+}
+c0.c8.n96 -> c0.c8.n97 {
+  target-arrowhead: {
+    shape: cf-many
+  }
+}
+c6.n60 -> c6.n67: "retry"
+c10.n129 <-> c10.n130: "read replica"
+c9.n124 -> c9.n120: "publish" {
+  target-arrowhead: {
+    shape: circle
+  }
+  style.stroke-dash: 3
+}
+c0.c8.n102 -> c0.c8.n102: "retry" {
+  style.stroke-dash: 3
+  style.animated: true
+}
+c0.c1 -> c4.c7: "cache lookup" {
+  style.stroke-width: 2
+}

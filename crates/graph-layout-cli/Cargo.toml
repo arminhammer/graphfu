@@ -1,0 +1,24 @@
+[package]
+name = "graph-layout-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "CLI for generating D2 corpora, running pure-Rust graph layouts, analyzing SVGs, and benchmarking engines"
+autoexamples = false
+
+[[bin]]
+name = "graph-layout"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+graph-layout-analyzer.workspace = true
+graph-layout-corpus.workspace = true
+graph-layout-engine.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

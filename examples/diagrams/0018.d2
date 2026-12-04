@@ -1,0 +1,367 @@
+# id: 0018 | seed: 3953378365470099007 | tier: small | archetype: data_schema | palette: forest
+direction: down
+
+title_note: "Diagram 0018 (small / data_schema)" {
+  near: top-center
+  shape: text
+  style.font-size: 18
+}
+
+n0: "users_0" {
+  shape: sql-table
+  style.fill: "#dcfce7"
+  style.stroke: "#15803d"
+  style.font-color: "#14532d"
+  style.stroke-width: 3
+  style.stroke-dash: 5
+  style.border-radius: 4
+  id: uuid { constraint: primary-key }
+  code: text { constraint: unique }
+  status: text
+  amount: numeric
+}
+n1: "accounts_1" {
+  shape: sql-table
+  style.fill: "#d1fae5"
+  style.stroke: "#059669"
+  style.font-color: "#064e3b"
+  style.fill-pattern: lines
+  style.stroke-dash: 5
+  style.bold: true
+  id: uuid { constraint: primary-key }
+  parent_id: uuid { constraint: foreign-key }
+  code: text { constraint: unique }
+  status: text
+  amount: numeric
+}
+
+c0: "Core Platform 0" {
+  style.fill: "#f0fdf4"
+  style.stroke: "#15803d"
+  style.font-color: "#14532d"
+  style.fill-pattern: dots
+  style.border-radius: 8
+  n2: "EventDispatcher2" {
+    shape: class
+    style.fill: "#fef3c7"
+    style.stroke: "#d97706"
+    style.font-color: "#78350f"
+    style.border-radius: 8
+    -repo: Store
+    +execute(ctx): Result
+    +health(): bool
+  }
+  n3: "invoices_3" {
+    shape: sql-table
+    style.fill: "#ecfccb"
+    style.stroke: "#65a30d"
+    style.font-color: "#365314"
+    style.stroke-dash: 3
+    style.border-radius: 4
+    id: uuid { constraint: primary-key }
+    code: text { constraint: unique }
+  }
+  n4: "payments_4" {
+    shape: sql-table
+    style.fill: "#dcfce7"
+    style.stroke: "#15803d"
+    style.font-color: "#14532d"
+    style.stroke-width: 2
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+    amount: numeric
+  }
+  n5: "sessions_5" {
+    shape: sql-table
+    style.fill: "#d1fae5"
+    style.stroke: "#059669"
+    style.font-color: "#064e3b"
+    style.border-radius: 8
+    id: uuid { constraint: primary-key }
+    code: text { constraint: unique }
+    status: text
+  }
+  n6: "CacheClient6" {
+    shape: class
+    style.fill: "#fef3c7"
+    style.stroke: "#d97706"
+    style.font-color: "#78350f"
+    style.stroke-width: 3
+    -repo: Store
+    +execute(ctx): Result
+    +health(): bool
+  }
+  n7: "MetricsCollector7" {
+    shape: class
+    style.fill: "#ecfccb"
+    style.stroke: "#65a30d"
+    style.font-color: "#365314"
+    -repo: Store
+    +execute(ctx): Result
+    +health(): bool
+  }
+}
+c1: "Edge Ingress 1" {
+  style.fill: "#f0fdf4"
+  style.stroke: "#15803d"
+  style.font-color: "#14532d"
+  style.stroke-dash: 3
+  style.border-radius: 4
+  n8: "Webhook Relay 8" {
+    shape: stored-data
+    style.fill: "#dcfce7"
+    style.stroke: "#15803d"
+    style.font-color: "#14532d"
+    style.font-size: 15
+  }
+  n9: "webhooks_9" {
+    shape: sql-table
+    style.fill: "#d1fae5"
+    style.stroke: "#059669"
+    style.font-color: "#064e3b"
+    style.border-radius: 12
+    id: uuid { constraint: primary-key }
+    code: text { constraint: unique }
+    status: text
+  }
+  n10: "EventDispatcher10" {
+    shape: class
+    style.fill: "#fef3c7"
+    style.stroke: "#d97706"
+    style.font-color: "#78350f"
+    style.fill-pattern: dots
+    style.font-size: 13
+    style.opacity: 0.90
+    -repo: Store
+    +execute(ctx): Result
+    +health(): bool
+  }
+  n11: "events_11" {
+    shape: sql-table
+    style.fill: "#ecfccb"
+    style.stroke: "#65a30d"
+    style.font-color: "#365314"
+    style.border-radius: 8
+    style.font-size: 13
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+  }
+  n12: "users_12" {
+    shape: sql-table
+    style.fill: "#dcfce7"
+    style.stroke: "#15803d"
+    style.font-color: "#14532d"
+    style.font: mono
+    id: uuid { constraint: primary-key }
+    code: text { constraint: unique }
+    status: text
+    amount: numeric
+  }
+  n13: "TokenValidator13" {
+    shape: class
+    style.fill: "#d1fae5"
+    style.stroke: "#059669"
+    style.font-color: "#064e3b"
+    style.stroke-width: 3
+    style.border-radius: 4
+    style.bold: true
+    -repo: Store
+    +execute(ctx): Result
+    +health(): bool
+  }
+}
+c2: "Data Plane 2" {
+  style.fill: "#f0fdf4"
+  style.stroke: "#15803d"
+  style.font-color: "#14532d"
+  style.border-radius: 4
+  n14: "orders_14" {
+    shape: sql-table
+    style.fill: "#fef3c7"
+    style.stroke: "#d97706"
+    style.font-color: "#78350f"
+    style.stroke-width: 1
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+  }
+  n15: "invoices_15" {
+    shape: sql-table
+    style.fill: "#ecfccb"
+    style.stroke: "#65a30d"
+    style.font-color: "#365314"
+    style.border-radius: 12
+    id: uuid { constraint: primary-key }
+    code: text { constraint: unique }
+    status: text
+    amount: numeric
+  }
+  n16: "payments_16" {
+    shape: sql-table
+    style.fill: "#dcfce7"
+    style.stroke: "#15803d"
+    style.font-color: "#14532d"
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+    amount: numeric
+  }
+  n17: "AuthManager17" {
+    shape: class
+    style.fill: "#d1fae5"
+    style.stroke: "#059669"
+    style.font-color: "#064e3b"
+    style.opacity: 0.80
+    -repo: Store
+    +execute(ctx): Result
+    +health(): bool
+  }
+  n18: "EventDispatcher18" {
+    shape: class
+    style.fill: "#fef3c7"
+    style.stroke: "#d97706"
+    style.font-color: "#78350f"
+    style.font-size: 13
+    style.font: mono
+    -repo: Store
+    +execute(ctx): Result
+    +health(): bool
+  }
+  n19: "products_19" {
+    shape: sql-table
+    style.fill: "#ecfccb"
+    style.stroke: "#65a30d"
+    style.font-color: "#365314"
+    id: uuid { constraint: primary-key }
+    parent_id: uuid { constraint: foreign-key }
+    code: text { constraint: unique }
+    status: text
+    amount: numeric
+  }
+}
+
+n1.parent_id -> n0.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#059669"
+  style.stroke-dash: 5
+  style.animated: true
+}
+c0.n4.parent_id -> n1.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke: "#059669"
+}
+c1.n11.parent_id -> c1.n9.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c2.n14.parent_id -> c0.n5.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+  style.stroke-dash: 5
+  style.animated: true
+}
+c2.n16.parent_id -> c2.n14.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c2.n19.parent_id -> c2.n16.id: "references" {
+  source-arrowhead: {
+    label: "0..*"
+  }
+  target-arrowhead: {
+    shape: cf-one-required
+    label: "1"
+  }
+}
+c0.n2 -> c0.n3
+c0.n3 -> c0.n4: "cache lookup" {
+  style.stroke: "#15803d"
+}
+c0.n4 -> c0.n5 {
+  style.stroke-dash: 3
+}
+c0.n5 -> c0.n6 {
+  target-arrowhead: {
+    shape: circle
+    style.filled: true
+  }
+  style.stroke: "#059669"
+  style.stroke-dash: 5
+  style.animated: true
+}
+c0.n6 -> c0.n7: "HTTPS"
+c1.n8 -> c1.n9: "webhook" {
+  style.stroke: "#b45309"
+}
+c1.n9 -> c1.n10
+c1.n10 -> c1.n11 {
+  style.stroke: "#15803d"
+}
+c1.n11 -> c1.n12: "replicate" {
+  style.stroke: "#059669"
+  style.stroke-width: 2
+  style.stroke-dash: 3
+}
+c1.n12 -> c1.n13 {
+  style.stroke-width: 2
+  style.stroke-dash: 5
+  style.animated: true
+}
+c2.n14 -> c2.n15: "consume" {
+  style.stroke: "#15803d"
+}
+c2.n15 -> c2.n16: "publish" {
+  style.stroke-width: 3
+  style.stroke-dash: 5
+}
+c2.n16 -> c2.n17
+c2.n17 -> c2.n18 {
+  style.stroke: "#b45309"
+}
+c2.n18 -> c2.n19: "publish" {
+  style.stroke: "#15803d"
+}
+n1 -> c0.n2: "gRPC" {
+  style.stroke: "#15803d"
+  style.stroke-width: 3
+}
+c0.n7 -> c1.n8 {
+  style.stroke: "#15803d"
+}
+c1.n13 -> c2.n14 {
+  style.stroke: "#b45309"
+  style.stroke-dash: 3
+  style.animated: true
+}

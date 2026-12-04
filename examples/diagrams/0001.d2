@@ -1,0 +1,41 @@
+# id: 0001 | seed: 12058926934050108962 | tier: tiny | archetype: tree_hierarchy | palette: ocean
+direction: right
+
+c0: "Core Platform 0" {
+  style.fill: "#eff6ff"
+  style.stroke: "#2563eb"
+  style.font-color: "#1e3a8a"
+  style.fill-pattern: dots
+  style.border-radius: 4
+  n0: "API Gateway 0" {
+    shape: oval
+    style.fill: "#dbeafe"
+    style.stroke: "#1d4ed8"
+    style.font-color: "#1e293b"
+  }
+  n1: "Auth Service 1\n(v2)" {
+    shape: oval
+    style.fill: "#e0f2fe"
+    style.stroke: "#0284c7"
+    style.font-color: "#0f172a"
+  }
+  n2: "Order Engine 2" {
+    shape: rectangle
+    width: 170
+    height: 60
+    style.fill: "#ccfbf1"
+    style.stroke: "#0d9488"
+    style.font-color: "#134e4a"
+    style.fill-pattern: grain
+    style.multiple: true
+  }
+}
+
+c0.n0 -> c0.n1
+c0.n0 -> c0.n2
+c0.n1 -> c0.n2 {
+  target-arrowhead: {
+    shape: cf-many
+  }
+  style.stroke: "#0d9488"
+}
