@@ -3,6 +3,7 @@
   {"shape": "compute", "artwork": "aws/lambda"},
   {"shape": "compute", "artwork": "aws/api-gateway"},
   {"shape": "compute", "artwork": "aws/dynamodb"},
+  {"artwork": "aws/simple-storage-service"},
   {"shape": "compute", "artwork": "aws/simple-queue-service"},
   {"shape": "compute", "artwork": "cncf/argo"},
   {"shape": "compute", "artwork": "cncf/prometheus"},

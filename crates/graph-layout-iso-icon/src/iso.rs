@@ -168,6 +168,40 @@ pub(crate) fn walls(svg: &mut String, outline: &[Pt], z0: f32, z1: f32, paint: P
     }
 }
 
+/// Walls of a vertical frustum (a tapered round solid, e.g. a bucket), shaded like
+/// `walls`: `bottom` and `top` must be outlines with matching vertices.
+pub(crate) fn frustum(svg: &mut String, bottom: &[Pt], top: &[Pt], z0: f32, z1: f32, paint: Paint) {
+    let edges = bottom
+        .iter()
+        .zip(bottom.iter().cycle().skip(1))
+        .zip(top.iter().zip(top.iter().cycle().skip(1)));
+    for ((a0, b0), (a1, b1)) in edges {
+        let (nx, ny) = outward(*a1, *b1);
+        if nx + ny > -1e-3 {
+            continue;
+        }
+        let mut angle = ny.atan2(nx).to_degrees();
+        if angle < 0.0 {
+            angle += 360.0;
+        }
+        let color = hex(mix(
+            paint.left,
+            paint.right,
+            ((angle - 180.0) / 90.0).clamp(0.0, 1.0),
+        ));
+        let d = path([
+            project(a0.0, a0.1, z0),
+            project(b0.0, b0.1, z0),
+            project(b1.0, b1.1, z1),
+            project(a1.0, a1.1, z1),
+        ]);
+        let _ = write!(
+            svg,
+            r#"<path d="{d}" fill="{color}" stroke="{color}" stroke-width=".7" stroke-linejoin="round"/>"#
+        );
+    }
+}
+
 pub(crate) fn lid(svg: &mut String, outline: &[Pt], z: f32, color: Rgb) {
     let d = path(outline.iter().map(|p| project(p.0, p.1, z)));
     let _ = write!(svg, r#"<path d="{d}" fill="{}"/>"#, hex(color));

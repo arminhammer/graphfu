@@ -17,6 +17,9 @@ Flat SVG marks compiled into `graph-layout-iso-icon` and selectable by ID, e.g.
 - Load balancers (any ID containing `load-balanc`) lie on top of a round blue-gray network
   appliance instead of a compute module, inked in slate (or in the `color` given). Any artwork can
   use it with `--shape network` or `"shape": "network"`; CNCF logos keep their own colors.
+- S3 (`aws/simple-storage-service`, `-glacier`, `aws/s3-on-outposts`) sits on the front of an open
+  bucket with hoops in the category color (or the `color` given). Any artwork can use it with
+  `--shape bucket` or `"shape": "bucket"`.
 - Terms: AWS permits customers and partners to use these icons to create architecture diagrams.
   The icons remain AWS trademarks; see the usage guidelines in the icon package.
 

@@ -1,7 +1,7 @@
 //! Built-in, procedural isometric shapes. All geometry is emitted as inline SVG.
 use crate::iso::{
-    ISO_C, ISO_S, Paint, Pt, Rgb, circle, clip, contact_shadow, flat, hex, hull, lid, octagon,
-    on_front, on_left, on_right, on_top, path, prism, project, rounded_rect, shade, walls,
+    ISO_C, ISO_S, Paint, Pt, Rgb, circle, clip, contact_shadow, flat, frustum, hex, hull, lid,
+    octagon, on_front, on_left, on_right, on_top, path, prism, project, rounded_rect, shade, walls,
 };
 use crate::{Container, container, escape_title, tone};
 use anyhow::{Result, bail};
@@ -542,6 +542,8 @@ const APPLIANCE: Paint = Paint::new([0xee, 0xf2, 0xf5], [0xcd, 0xd8, 0xe1], [0x8
 impl Catalog {
     /// Default ink for single-color glyphs on the network appliance.
     pub const GLYPH_INK: Rgb = [0x84, 0x9b, 0xab];
+    /// Default ink for single-color glyphs on the bucket's lighter front.
+    pub const BUCKET_INK: Rgb = [0x5f, 0x77, 0x88];
 
     /// Draw flat artwork lying on the top of a round network appliance, e.g. a load
     /// balancer.
@@ -554,30 +556,7 @@ impl Catalog {
     /// Returns an error for invalid SVG artwork.
     pub fn network(artwork: &str, ink: Option<Rgb>) -> Result<CatalogIcon, crate::Error> {
         crate::validate_svg(artwork)?;
-        let art = match ink {
-            Some(rgb) => {
-                let ink = hex(rgb);
-                // Embolden by a fixed share of the glyph's own size: the isometric top
-                // foreshortens thin lines, but a fixed width fills in small glyphs.
-                let extent = crate::parse(artwork)
-                    .ok()
-                    .and_then(|doc| {
-                        let view_box = doc.root_element().attribute("viewBox")?.to_owned();
-                        view_box.split_whitespace().nth(2)?.parse::<f32>().ok()
-                    })
-                    .unwrap_or(64.0);
-                let width = extent * 0.012;
-                let painted = format!(
-                    r#"fill="{ink}" stroke="{ink}" stroke-width="{width:.2}" stroke-linejoin="round""#
-                );
-                ["#FFFFFF", "#ffffff", "#FFF", "#fff", "white"]
-                    .iter()
-                    .fold(artwork.to_owned(), |svg, white| {
-                        svg.replace(&format!(r#"fill="{white}""#), &painted)
-                    })
-            }
-            None => artwork.to_owned(),
-        };
+        let art = ink.map_or_else(|| artwork.to_owned(), |rgb| ink_glyph(artwork, rgb));
         let mut svg = String::new();
         let disk = circle(65.0, 65.0, 58.0);
         prism(&mut svg, &disk, 0.0, 46.0, APPLIANCE);
@@ -591,6 +570,134 @@ impl Catalog {
             shadow: contact_shadow(&disk, 12.0),
         })
     }
+
+    /// Draw an open, tapered bucket with two hoops in `accent` and flat artwork on its
+    /// front, e.g. an S3 bucket.
+    ///
+    /// With `ink`, white fills in the artwork are redrawn in that color, as for
+    /// [`Catalog::network`].
+    ///
+    /// # Errors
+    /// Returns an error for invalid SVG artwork.
+    pub fn bucket(
+        artwork: &str,
+        accent: Rgb,
+        ink: Option<Rgb>,
+    ) -> Result<CatalogIcon, crate::Error> {
+        crate::validate_svg(artwork)?;
+        let art = ink.map_or_else(|| artwork.to_owned(), |rgb| ink_glyph(artwork, rgb));
+        let mut svg = String::new();
+        let radius = |z: f32| BUCKET_FOOT + (BUCKET_MOUTH - BUCKET_FOOT) * z / BUCKET_HEIGHT;
+        let ring = |z: f32, grow: f32| circle(65.0, 65.0, radius(z) + grow);
+        frustum(
+            &mut svg,
+            &ring(0.0, 0.0),
+            &ring(BUCKET_HEIGHT, 0.0),
+            0.0,
+            BUCKET_HEIGHT,
+            APPLIANCE,
+        );
+        let hoop = Paint::new(accent, shade(accent, 1.15), shade(accent, 0.72));
+        for z in [14.0, BUCKET_HEIGHT - 16.0] {
+            frustum(
+                &mut svg,
+                &ring(z, 1.4),
+                &ring(z + 7.0, 1.4),
+                z,
+                z + 7.0,
+                hoop,
+            );
+        }
+        // Rolled rim, then the inside: dark under the far rim, which shades it, and
+        // lighter toward the front, so the opening reads as a hole rather than a lid.
+        let mouth = circle(65.0, 65.0, BUCKET_MOUTH);
+        flat(&mut svg, &mouth, BUCKET_HEIGHT, "#f4f7f9");
+        let inside = circle(65.0, 65.0, BUCKET_MOUTH - 5.0);
+        flat(&mut svg, &inside, BUCKET_HEIGHT, "#7d94a3");
+        let opening: Vec<Pt> = inside
+            .iter()
+            .map(|p| project(p.0, p.1, BUCKET_HEIGHT))
+            .collect();
+        for (lift, fill) in [(-12.0, "#97abb8"), (-28.0, "#b3c3ce")] {
+            let raised: Vec<Pt> = inside
+                .iter()
+                .map(|p| project(p.0, p.1, BUCKET_HEIGHT + lift))
+                .collect();
+            let _ = write!(
+                svg,
+                r#"<path d="{}" fill="{fill}"/>"#,
+                path(clip(&raised, &opening))
+            );
+        }
+        // The artwork faces the viewer on the bucket's front, between the hoops.
+        let z = BUCKET_HEIGHT * 0.52;
+        let r = radius(z) / std::f32::consts::SQRT_2;
+        on_front(
+            &mut svg,
+            project(65.0 - r, 65.0 - r, z),
+            &front_glyph(&art, 58.0, 44.0),
+        );
+        Ok(CatalogIcon {
+            body: svg,
+            shadow: contact_shadow(&ring(0.0, 0.0), 12.0),
+        })
+    }
+}
+
+const BUCKET_FOOT: f32 = 44.0;
+const BUCKET_MOUTH: f32 = 57.0;
+const BUCKET_HEIGHT: f32 = 92.0;
+
+/// Redraw a white single-color glyph in `ink`, emboldened by a share of its own size:
+/// thin lines vanish at icon size, but a fixed width would fill in small glyphs.
+fn ink_glyph(artwork: &str, ink: Rgb) -> String {
+    let ink = hex(ink);
+    let extent = crate::parse(artwork)
+        .ok()
+        .and_then(|doc| {
+            let view_box = doc.root_element().attribute("viewBox")?.to_owned();
+            view_box.split_whitespace().nth(2)?.parse::<f32>().ok()
+        })
+        .unwrap_or(64.0);
+    let width = extent * 0.012;
+    let painted =
+        format!(r#"fill="{ink}" stroke="{ink}" stroke-width="{width:.2}" stroke-linejoin="round""#);
+    ["#FFFFFF", "#ffffff", "#FFF", "#fff", "white"]
+        .iter()
+        .fold(artwork.to_owned(), |svg, white| {
+            svg.replace(&format!(r#"fill="{white}""#), &painted)
+        })
+}
+
+/// An upright `<image>` of `art` centered on the origin, its drawn outline fitting
+/// `width` × `height`.
+fn front_glyph(art: &str, width: f32, height: f32) -> String {
+    let data = STANDARD.encode(art);
+    let fit = usvg::Tree::from_str(art, &usvg::Options::default())
+        .ok()
+        .and_then(|tree| {
+            let mut points = Vec::new();
+            outline_points(tree.root(), &mut points);
+            let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+            for (x, y) in points {
+                lo = (lo.0.min(x), lo.1.min(y));
+                hi = (hi.0.max(x), hi.1.max(y));
+            }
+            let scale = (width / (hi.0 - lo.0)).min(height / (hi.1 - lo.1));
+            (scale.is_finite() && scale > 0.0).then(|| {
+                let size = tree.size();
+                (
+                    -scale * f32::midpoint(lo.0, hi.0),
+                    -scale * f32::midpoint(lo.1, hi.1),
+                    size.width() * scale,
+                    size.height() * scale,
+                )
+            })
+        });
+    let (x, y, w, h) = fit.unwrap_or((-width / 2.0, -height / 2.0, width, height));
+    format!(
+        r#"<image x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" preserveAspectRatio="none" href="data:image/svg+xml;base64,{data}"/>"#
+    )
 }
 
 /// Projected glyph size on the appliance top, in icon units: 78% of the disk's

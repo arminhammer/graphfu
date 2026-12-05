@@ -25,16 +25,42 @@ pub enum Mount {
     Compute,
     /// A round network appliance with the artwork lying on its top.
     Network,
+    /// An open, tapered bucket with the artwork on its front, for object storage.
+    Bucket,
 }
 
 impl Mount {
-    /// The default body for an artwork ID: load balancers use the network appliance.
+    /// The default body for an artwork ID: load balancers use the network appliance
+    /// and S3 (object storage) uses the bucket.
     #[must_use]
     pub fn for_id(id: &str) -> Self {
         if id.contains("load-balanc") {
             Self::Network
+        } else if id.contains("simple-storage-service") || id.starts_with("aws/s3-") {
+            Self::Bucket
         } else {
             Self::Compute
+        }
+    }
+
+    /// Look up a body by its shape name: `compute`, `network` or `bucket`.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "compute" => Some(Self::Compute),
+            "network" => Some(Self::Network),
+            "bucket" => Some(Self::Bucket),
+            _ => None,
+        }
+    }
+
+    /// The shape name accepted by [`Mount::from_name`].
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Compute => "compute",
+            Self::Network => "network",
+            Self::Bucket => "bucket",
         }
     }
 }
@@ -293,6 +319,22 @@ mod tests {
             let doc = crate::parse(&svg);
             assert!(doc.is_ok(), "{id}");
         }
+    }
+
+    #[test]
+    fn mounts_s3_in_buckets() {
+        for id in [
+            "aws/simple-storage-service",
+            "aws/simple-storage-service-glacier",
+            "aws/s3-on-outposts",
+        ] {
+            let art = Artwork::builtin(id);
+            assert_eq!(art.map(|a| a.mount), Some(Mount::Bucket), "{id}");
+        }
+        assert_eq!(
+            Artwork::builtin("aws/efs").map(|a| a.mount),
+            Some(Mount::Compute)
+        );
     }
 
     #[test]
