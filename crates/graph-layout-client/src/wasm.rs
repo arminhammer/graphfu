@@ -45,6 +45,18 @@ export interface IsoOptions {
   iconPack?: IconPack;
   iconBaseUrl?: string;
   generatedIcons?: boolean;
+  kinds?: Record<string, KindSpec>;
+}
+
+export interface KindSpec {
+  like?: string;
+  role?: "host" | "workload" | "replica-group" | "resource" | "network" | "storage" | "plain" | "zone";
+  artwork?: string;
+  shape?: string;
+  color?: string;
+  platform?: string;
+  size?: number;
+  everyHost?: boolean;
 }
 
 export interface LayoutOptions {

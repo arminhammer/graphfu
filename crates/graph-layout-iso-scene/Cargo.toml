@@ -16,6 +16,10 @@ artwork = ["graph-layout-iso-icon/artwork"]
 graph-layout-engine.workspace = true
 graph-layout-iso-icon = { workspace = true, default-features = false }
 serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [lints]
 workspace = true

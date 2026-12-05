@@ -20,10 +20,12 @@
 
 mod compose;
 mod kind;
+mod spec;
 
 pub use compose::{BACK_PAD, Composition, Member, compose, prepare};
 pub use graph_layout_iso_icon::{Container, Mount};
 pub use kind::{Body, KUBERNETES_BLUE, Kind, POD_MARK, Registry, Role};
+pub use spec::{KindSpec, SpecError};
 
 use graph_layout_engine::{ContainerSpec, GraphDocument, IsoIcon, NodeShape, NodeSpec};
 use graph_layout_iso_icon::{
@@ -102,6 +104,8 @@ pub fn to_iso_icon(placed: Placed) -> IsoIcon {
         footprint: Some(placement.footprint),
         inline: Some(placed.svg),
         plan: Some(placed.plan),
+        members: Vec::new(),
+        body: Some(placement.body),
     }
 }
 

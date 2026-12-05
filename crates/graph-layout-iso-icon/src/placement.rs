@@ -52,6 +52,8 @@ pub struct Slot {
     pub depth: f64,
     /// Height of the surface the icon stands on.
     pub z: f64,
+    /// Height of the icon above that surface.
+    pub height: f64,
 }
 
 /// How a drawing stands on the ground.
@@ -63,6 +65,9 @@ pub struct Placement {
     pub origin: [f64; 2],
     /// Footprint extent along the floor's `x` and `y` axes, in floor units.
     pub footprint: [f64; 2],
+    /// The part of the footprint the drawing stands on, as `[x, y, width, depth]` in floor
+    /// units from the footprint's back corner: the whole footprint, unless padded.
+    pub body: [f64; 4],
     /// Height of the tallest part above the ground, in `viewBox` units.
     pub height: f64,
     /// One slot per input icon, in input order.
@@ -125,6 +130,8 @@ impl Placed {
         // The back corner moves by (-pad, -pad) on the floor: straight up the screen.
         placement.origin[1] -= pad;
         placement.footprint = [nx, ny];
+        placement.body[0] += pad;
+        placement.body[1] += pad;
         for slot in &mut placement.slots {
             slot.x += pad;
             slot.y += pad;
@@ -159,6 +166,7 @@ pub fn place_icon(icon: &StackIcon, title: &str, id_prefix: &str) -> Result<Plac
         // The cell's front corner stands at (128, 239); its back corner is one cell diagonal up.
         origin: [128.0, 239.0 - CELL + lift],
         footprint: [CELL, CELL],
+        body: [0.0, 0.0, CELL, CELL],
         height,
         slots: vec![Slot {
             x: 0.0,
@@ -166,6 +174,7 @@ pub fn place_icon(icon: &StackIcon, title: &str, id_prefix: &str) -> Result<Plac
             width: CELL,
             depth: CELL,
             z: lift,
+            height: height - lift,
         }],
     };
     let mut cells = String::new();
@@ -197,8 +206,9 @@ pub fn place_stack(icons: &[StackIcon], title: &str, id_prefix: &str) -> Result<
         view_box: [-265.0, top, width, height],
         origin: [128.0, 99.0 + SHELF_THICKNESS],
         footprint: [to_f64(groups) * SHELF, SHELF],
+        body: [0.0, 0.0, to_f64(groups) * SHELF, SHELF],
         height: stacked_height(icons.len(), SHELF_THICKNESS),
-        slots: shelf_slots(icons.len(), SHELF_THICKNESS),
+        slots: shelf_slots(icons, SHELF_THICKNESS),
     };
     let plan = plan_document(
         &placement,
@@ -236,12 +246,13 @@ pub fn place_host(host: &Host, title: &str, id_prefix: &str) -> Result<Placed, E
         ],
         origin: [128.0, 99.0 + CHASSIS_HEIGHT],
         footprint: [to_f64(sections) * SHELF, SHELF],
+        body: [0.0, 0.0, to_f64(sections) * SHELF, SHELF],
         height: if count == 0 {
             CHASSIS_HEIGHT
         } else {
             stacked_height(count, CHASSIS_HEIGHT)
         },
-        slots: shelf_slots(count, CHASSIS_HEIGHT),
+        slots: shelf_slots(&host.icons, CHASSIS_HEIGHT),
     };
     let (_, accent, _) = platform(&host.kind);
     let plan = plan_document(
@@ -278,9 +289,11 @@ fn stacked_height(count: usize, base: f64) -> f64 {
 
 /// Slots in the order [`crate::generate_mixed_stack`] fills them: three by three per layer,
 /// three layers per section, sections side by side along `x`.
-fn shelf_slots(count: usize, base: f64) -> Vec<Slot> {
-    (0..count)
-        .map(|i| {
+fn shelf_slots(icons: &[StackIcon], base: f64) -> Vec<Slot> {
+    icons
+        .iter()
+        .enumerate()
+        .map(|(i, icon)| {
             let (section, j) = (i / CAPACITY, i % CAPACITY);
             let (col, row, layer) = (j % 3, j / 3 % 3, j / 9);
             Slot {
@@ -289,6 +302,10 @@ fn shelf_slots(count: usize, base: f64) -> Vec<Slot> {
                 width: CELL,
                 depth: CELL,
                 z: base + to_f64(layer) * f64::from(LAYER_PITCH),
+                height: match icon {
+                    StackIcon::Catalog(asset) => asset.height,
+                    StackIcon::Compute { .. } | StackIcon::Container { .. } => MODULE_HEIGHT,
+                },
             }
         })
         .collect()
@@ -492,6 +509,7 @@ mod tests {
             width: 0.0,
             depth: 0.0,
             z: 0.0,
+            height: 0.0,
         });
         let (bx, by) = project(p, first.x, first.y, first.z);
         assert!(close(bx, 128.0) && close(by, 109.0), "({bx}, {by})");
@@ -634,6 +652,7 @@ mod tests {
             b.slots.first().map(|s| s.x),
             a.slots.first().map(|s| s.x + 40.0)
         );
+        assert_eq!(b.body, [40.0, 40.0, a.footprint[0], a.footprint[1]]);
         let [fx, fy] = b.footprint;
         let doc = Document::parse(&padded.plan).map_err(Error::Xml)?;
         assert_eq!(

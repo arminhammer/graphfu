@@ -1,7 +1,7 @@
 # A Kubernetes cluster drawn from what each node is. Pods inside a node stand on that node's
 # shelves, the pods of a deployment get one color on every node, and a deployment that is on
 # no node becomes a stack of its own. Config maps and other non-workloads inside a node move
-# out next to it. No icon pack needed.
+# out next to it, and a daemon set puts one pod on every node. No icon pack needed.
 #   cargo run -p graph-layout-client -- crates/graph-layout-client/examples/k8s-isometric.d2 \
 #     --projection isometric -o k8s.svg
 #   cargo run -p graph-layout-client -- crates/graph-layout-client/examples/k8s-isometric.d2 \
@@ -40,6 +40,9 @@ cluster: production {
     data: "pg data" { icon: k8s/pv }
   }
 
+  # A DaemonSet runs one copy of its pod on every node beside it.
+  logs: "log agent" { icon: k8s/daemonset; agent.class: pod }
+
   jobs: "nightly jobs" {
     icon: k8s/cronjob
     j1.class: pod
@@ -49,13 +52,14 @@ cluster: production {
   }
 }
 
+# Edges connect to whole nodes, deployments and the leaves moved out of nodes. A node or
+# deployment with an edge to something inside it stays a zone of separate blocks instead.
 users -> cluster.ingress
 cluster.ingress -> cluster.svc
-cluster.svc -> cluster.node-1.web.w1
-cluster.svc -> cluster.node-2.web.w3
-cluster.svc -> cluster.node-3.web.w5
-cluster.node-1.web.w1 -> cluster.node-1.config
-cluster.node-2.api.a1 -> cluster.node-3.db
-cluster.node-3.db -> cluster.node-3.data
-cluster.jobs.j1 -> cluster.node-3.db
-cluster.node-1.metrics -> cluster.node-2.api.a1
+cluster.svc -> cluster.node-1
+cluster.svc -> cluster.node-2
+cluster.svc -> cluster.node-3
+cluster.node-1 -> cluster.node-1.config
+cluster.node-2 -> cluster.node-3
+cluster.node-3 -> cluster.node-3.data
+cluster.jobs -> cluster.node-3

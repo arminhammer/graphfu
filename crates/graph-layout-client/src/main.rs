@@ -75,6 +75,10 @@ mod cli {
         /// `catalog/server/server-cube`, …); leave them to `--icon-pack` or plain blocks.
         #[arg(long)]
         no_generated_icons: bool,
+        /// JSON file of kinds to add or override, by `icon:` key, e.g.
+        /// `{"my/worker": {"like": "k8s/pod", "color": "grape"}}`.
+        #[arg(long)]
+        kinds: Option<PathBuf>,
     }
 
     #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -160,6 +164,17 @@ mod cli {
                 footprint: args.footprint,
                 shadows: args.no_shadows.then_some(false),
                 generated_icons: args.no_generated_icons.then_some(false),
+                kinds: args
+                    .kinds
+                    .as_deref()
+                    .map(|path| -> Result<_> {
+                        let json = std::fs::read_to_string(path)
+                            .with_context(|| format!("reading {}", path.display()))?;
+                        serde_json::from_str(&json)
+                            .with_context(|| format!("parsing {}", path.display()))
+                    })
+                    .transpose()?
+                    .unwrap_or_default(),
                 ..IsoOptions::default()
             },
         };

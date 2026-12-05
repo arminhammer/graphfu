@@ -70,6 +70,8 @@ pub struct Kind {
     /// Footprint scale relative to the generated icon's own footprint: pods stand a little
     /// smaller than other modules, servers a little larger.
     pub size: f64,
+    /// A replica group that runs one copy on every host beside it (a `DaemonSet`).
+    pub every_host: bool,
 }
 
 impl Kind {
@@ -81,6 +83,7 @@ impl Kind {
             body,
             platform: None,
             size: 1.0,
+            every_host: false,
         }
     }
 
@@ -88,6 +91,13 @@ impl Kind {
     #[must_use]
     pub const fn sized(mut self, size: f64) -> Self {
         self.size = size;
+        self
+    }
+
+    /// The same kind, with one copy on every host beside it.
+    #[must_use]
+    pub const fn on_every_host(mut self) -> Self {
+        self.every_host = true;
         self
     }
 
@@ -159,12 +169,17 @@ impl Registry {
             "k8s/deployment",
             "k8s/replicaset",
             "k8s/statefulset",
-            "k8s/daemonset",
             "k8s/job",
             "k8s/cronjob",
         ] {
             add(group, Kind::new(Role::ReplicaGroup, pod()).sized(0.75));
         }
+        add(
+            "k8s/daemonset",
+            Kind::new(Role::ReplicaGroup, pod())
+                .sized(0.75)
+                .on_every_host(),
+        );
         for zone in ["k8s/cluster", "k8s/namespace"] {
             add(zone, Kind::new(Role::Zone, Body::None));
         }

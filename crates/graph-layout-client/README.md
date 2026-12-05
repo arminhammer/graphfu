@@ -59,8 +59,31 @@ Before layout, hosts and replica groups are combined into single blocks
   their IDs and edges.
 - A replica group (`k8s/deployment`, `k8s/cronjob`, …) that is on no host becomes a stack of
   its pods.
-- Edges to combined nodes end at their block; edges inside one block are not drawn.
+- A daemon set (`k8s/daemonset`) beside hosts puts one copy of its pod on every host. Edges to
+  it become one edge per copy (`<id>#1`, `<id>#2`, …).
+- Only things connected to as a whole are combined: a host or replica group stays a zone of
+  separate blocks when an edge touches a pod (or a group) inside it. Connect edges to the host,
+  the deployment, or the leaves moved out of the host instead.
+- Edges end on a block's base, never in the empty floor reserved behind it.
+- Every combined pod keeps a `<g data-node-id="…" data-member-of="…">` hover target with its
+  label as a tooltip.
 - Tall blocks reserve some empty floor behind them, so their neighbours stay visible.
+
+Add or override kinds with `--kinds kinds.json` (`iso.kinds` in wasm), by key:
+
+```json
+{
+  "my/worker": { "like": "k8s/pod", "color": "grape" },
+  "nomad/client": { "role": "host", "shape": "host", "platform": "nomad" },
+  "db/aurora": { "role": "storage", "artwork": "aws/aurora", "shape": "disk-stack" }
+}
+```
+
+`like` starts from an existing kind; `role` is `host`, `workload`, `replica-group`, `resource`,
+`network`, `storage`, `plain` or `zone`; `shape` is `compute`, `network`, `bucket` or
+`disk-stack` (with `artwork`), a container shape, a catalog shape, `host` or `none`; `color`
+is `#rrggbb` or a palette name; `size` scales the footprint; `everyHost` copies a replica
+group onto every host beside it.
 
 Other keys go to the icon pack. `--no-generated-icons` (`iso.generatedIcons: false` in wasm)
 turns generation off. The `aws/*` and `cncf/*` artwork adds about 2.4 MB to the wasm module;

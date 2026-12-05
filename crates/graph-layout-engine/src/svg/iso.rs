@@ -71,6 +71,38 @@ pub struct IsoIcon {
     /// `0 0 footprint[0] footprint[1]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
+    /// Parts of the icon that stand for nodes of their own, such as the pods on a host's shelves.
+    /// Each gets a `data-node-id` hover target of its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<IconMember>,
+    /// The part of the footprint the drawing stands on, as `[x, y, width, depth]` in floor
+    /// units from the footprint's back corner, when it is smaller than the footprint (for
+    /// example when empty floor is reserved behind a tall drawing). Edges are drawn on to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<[f64; 4]>,
+}
+
+/// A part of an icon that stands for a node of its own, as a box in the icon's floor units:
+/// offsets from the footprint's back corner along `x` and `y`, and heights above the floor.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IconMember {
+    /// Node ID the part stands for.
+    pub id: String,
+    /// Display label, shown as a tooltip.
+    pub label: String,
+    /// Offset of the back corner along `x`.
+    pub x: f64,
+    /// Offset of the back corner along `y`.
+    pub y: f64,
+    /// Extent along `x`.
+    pub width: f64,
+    /// Extent along `y`.
+    pub depth: f64,
+    /// Height of the box's bottom above the floor.
+    pub z: f64,
+    /// Height of the box.
+    pub height: f64,
 }
 
 impl IsoIcon {
@@ -142,7 +174,8 @@ pub fn render_plan_svg(layout: &LayoutResult, options: &IsoRenderOptions) -> Str
 }
 
 fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) -> String {
-    let (edges, _) = super::attachments::resolve(layout);
+    let (mut edges, _) = super::attachments::resolve(layout);
+    reach_bodies(&mut edges, layout, options);
     let blocks = block_order(layout);
 
     let mut bounds = Bounds::default();
@@ -717,10 +750,265 @@ fn emit_block(
     let _ = writeln!(out, r#"    <g data-node-id="{}">"#, escape_xml(&node.id));
     if let Some((key, icon)) = node_icon(node, options) {
         emit_icon(out, node.bbox, icon, symbols.id(key), bounds);
+        emit_members(out, node, icon, View::Isometric);
     } else {
         emit_prism(out, node, block_height(node, options), bounds);
     }
     out.push_str("    </g>\n");
+}
+
+/// An icon member placed on the floor plan: its footprint in layout coordinates and the
+/// heights of its bottom and top.
+struct MemberBox<'a> {
+    member: &'a IconMember,
+    rect: Rect,
+    bottom: f64,
+    top: f64,
+}
+
+/// Where the icon's floor units land on the floor plan: the scale and the footprint's back
+/// corner. The same fit as `emit_icon`: the footprint's center on the node's, uniformly scaled.
+fn icon_frame(node: &NodeLayout, icon: &IsoIcon) -> Option<(f64, Point)> {
+    let extent = icon.floor_extent()?;
+    let scale = fit_scale(node.bbox, extent);
+    let c = node.bbox.center();
+    let [fx, fy] = extent;
+    Some((
+        scale,
+        Point::new(c.x - fx * scale * 0.5, c.y - fy * scale * 0.5),
+    ))
+}
+
+/// The floor outline the icon's drawing stands on, in layout coordinates.
+fn body_rect(node: &NodeLayout, icon: &IsoIcon) -> Option<Rect> {
+    let [x, y, w, d] = icon.body?;
+    let (scale, origin) = icon_frame(node, icon)?;
+    Some(Rect::new(
+        origin.x + x * scale,
+        origin.y + y * scale,
+        w * scale,
+        d * scale,
+    ))
+}
+
+/// Carry each edge end that stops short of its icon's body on along its last segment until it
+/// meets the body, so edges reach what is drawn instead of empty reserved floor.
+fn reach_bodies(edges: &mut [EdgeLayout], layout: &LayoutResult, options: &IsoRenderOptions) {
+    if !options.icons.values().any(|icon| icon.body.is_some()) {
+        return;
+    }
+    let node = |id: &str| layout.nodes.iter().find(|n| n.id == id);
+    let body = |id: &str| {
+        let node = node(id)?;
+        body_rect(node, node_icon(node, options)?.1)
+    };
+    for edge in edges {
+        let (source, target) = (body(&edge.source.node_id), body(&edge.target.node_id));
+        if source.is_none() && target.is_none() {
+            continue;
+        }
+        if let ([s, t], Some(sn), Some(tn)) = (
+            edge.polyline.as_slice(),
+            node(&edge.source.node_id),
+            node(&edge.target.node_id),
+        ) {
+            // What each end may stand on: the body, or the plain node's own box.
+            let (sr, tr) = (source.unwrap_or(sn.bbox), target.unwrap_or(tn.bbox));
+            if let Some(line) = straighten(*s, *t, sr, tr) {
+                edge.polyline = line;
+            }
+        }
+        let n = edge.polyline.len();
+        if n < 2 {
+            continue;
+        }
+        // (body, end index, the point before it, the point before that)
+        let ends = [
+            (body(&edge.source.node_id), 0, 1, 2),
+            (body(&edge.target.node_id), n - 1, n - 2, n.wrapping_sub(3)),
+        ];
+        for (rect, end, before, corner) in ends {
+            if let Some(rect) = rect {
+                reach(&mut edge.polyline, rect, [end, before, corner]);
+            }
+        }
+    }
+}
+
+/// A straight, axis-aligned edge from `s` to `t` whose ends stand on `sr` and `tr`, moved
+/// sideways so both ends meet them, or bent into a dogleg when no one line meets both.
+/// Returns `None` when the edge already meets both, or is not axis-aligned.
+fn straighten(s: Point, t: Point, sr: Rect, tr: Rect) -> Option<Vec<Point>> {
+    // Work along `x` for horizontal edges; swap coordinates for vertical ones.
+    let horizontal = (s.y - t.y).abs() < 1e-9;
+    if !horizontal && (s.x - t.x).abs() >= 1e-9 {
+        return None;
+    }
+    let flip = |p: Point| if horizontal { p } else { Point::new(p.y, p.x) };
+    let across = |r: Rect| {
+        let (lo, hi) = if horizontal {
+            (r.y, r.bottom())
+        } else {
+            (r.x, r.right())
+        };
+        let margin = ((hi - lo) * 0.15).min(12.0);
+        (lo + margin, hi - margin)
+    };
+    let (s, t) = (flip(s), flip(t));
+    let ((s_lo, s_hi), (t_lo, t_hi)) = (across(sr), across(tr));
+    let y = s.y;
+    if (s_lo..=s_hi).contains(&y) && (t_lo..=t_hi).contains(&y) {
+        return None;
+    }
+    let (lo, hi) = (s_lo.max(t_lo), s_hi.min(t_hi));
+    let line = if lo <= hi {
+        let y = y.clamp(lo, hi);
+        vec![Point::new(s.x, y), Point::new(t.x, y)]
+    } else {
+        let (sy, ty) = (y.clamp(s_lo, s_hi), y.clamp(t_lo, t_hi));
+        let mx = f64::midpoint(s.x, t.x);
+        vec![
+            Point::new(s.x, sy),
+            Point::new(mx, sy),
+            Point::new(mx, ty),
+            Point::new(t.x, ty),
+        ]
+    };
+    Some(line.into_iter().map(flip).collect())
+}
+
+/// Carry the polyline end at `end` on along its last segment into `rect`. When that misses
+/// `rect` and the segment before is perpendicular, first slide the last segment sideways (by
+/// moving its two points along the segment before) until it lines up with `rect`.
+fn reach(polyline: &mut [Point], rect: Rect, [end, before, corner]: [usize; 3]) {
+    let (Some(&p), Some(&q)) = (polyline.get(end), polyline.get(before)) else {
+        return;
+    };
+    let dir = Point::new(p.x - q.x, p.y - q.y);
+    let mut target = ray_into(p, dir, rect);
+    if target.is_none()
+        && !inside(p, rect)
+        && let Some(&r) = polyline.get(corner)
+    {
+        let margin = |extent: f64| (extent * 0.15).min(12.0);
+        let horizontal = dir.y.abs() < 1e-9 && (q.x - r.x).abs() < 1e-9;
+        let vertical = dir.x.abs() < 1e-9 && (q.y - r.y).abs() < 1e-9;
+        let shifted = if horizontal {
+            let y = p.y.clamp(
+                rect.y + margin(rect.height),
+                rect.bottom() - margin(rect.height),
+            );
+            Some((Point::new(p.x, y), Point::new(q.x, y)))
+        } else if vertical {
+            let x = p.x.clamp(
+                rect.x + margin(rect.width),
+                rect.right() - margin(rect.width),
+            );
+            Some((Point::new(x, p.y), Point::new(x, q.y)))
+        } else {
+            None
+        };
+        if let Some((p2, q2)) = shifted {
+            if let Some(slot) = polyline.get_mut(before) {
+                *slot = q2;
+            }
+            target = ray_into(p2, dir, rect).or(Some(p2).filter(|p| inside(*p, rect)));
+        }
+    }
+    if let (Some(hit), Some(slot)) = (target, polyline.get_mut(end)) {
+        *slot = hit;
+    }
+}
+
+fn inside(p: Point, rect: Rect) -> bool {
+    let eps = 1e-6;
+    p.x >= rect.x - eps
+        && p.x <= rect.right() + eps
+        && p.y >= rect.y - eps
+        && p.y <= rect.bottom() + eps
+}
+
+/// Where the ray from `p` along `dir` first meets `rect`, if `p` is outside it.
+fn ray_into(p: Point, dir: Point, rect: Rect) -> Option<Point> {
+    let eps = 1e-9;
+    if inside(p, rect) {
+        return None;
+    }
+    let mut enter = 0.0_f64;
+    let mut leave = f64::INFINITY;
+    for (origin, d, lo, hi) in [
+        (p.x, dir.x, rect.x, rect.right()),
+        (p.y, dir.y, rect.y, rect.bottom()),
+    ] {
+        if d.abs() < eps {
+            if origin < lo || origin > hi {
+                return None;
+            }
+        } else {
+            let (a, b) = ((lo - origin) / d, (hi - origin) / d);
+            enter = enter.max(a.min(b));
+            leave = leave.min(a.max(b));
+        }
+    }
+    (enter <= leave && enter > 0.0).then(|| Point::new(p.x + dir.x * enter, p.y + dir.y * enter))
+}
+
+fn member_boxes<'a>(node: &NodeLayout, icon: &'a IsoIcon) -> Vec<MemberBox<'a>> {
+    let Some((scale, Point { x: ox, y: oy })) = icon_frame(node, icon) else {
+        return Vec::new();
+    };
+    icon.members
+        .iter()
+        .map(|m| MemberBox {
+            member: m,
+            rect: Rect::new(
+                ox + m.x * scale,
+                oy + m.y * scale,
+                m.width * scale,
+                m.depth * scale,
+            ),
+            bottom: m.z * scale,
+            top: (m.z + m.height) * scale,
+        })
+        .collect()
+}
+
+/// One hover target per icon member, labelled with the member's ID.
+fn emit_members(out: &mut String, node: &NodeLayout, icon: &IsoIcon, view: View) {
+    let boxes = member_boxes(node, icon);
+    for b in &boxes {
+        let r = b.rect;
+        let outline: Vec<Point> = match view {
+            // The box's silhouette: top back, top right, bottom right, bottom front, bottom left,
+            // top left.
+            View::Isometric => vec![
+                project(Point::new(r.x, r.y), b.top),
+                project(Point::new(r.right(), r.y), b.top),
+                project(Point::new(r.right(), r.y), b.bottom),
+                project(Point::new(r.right(), r.bottom()), b.bottom),
+                project(Point::new(r.x, r.bottom()), b.bottom),
+                project(Point::new(r.x, r.bottom()), b.top),
+            ],
+            View::Plan => vec![
+                Point::new(r.x, r.y),
+                Point::new(r.right(), r.y),
+                Point::new(r.right(), r.bottom()),
+                Point::new(r.x, r.bottom()),
+            ],
+        };
+        let points: Vec<String> = outline
+            .iter()
+            .map(|p| format!("{:.2},{:.2}", p.x, p.y))
+            .collect();
+        let _ = writeln!(
+            out,
+            r##"      <g data-node-id="{}" data-member-of="{}"><title>{}</title><polygon points="{}" fill="#000" fill-opacity="0" /></g>"##,
+            escape_xml(&b.member.id),
+            escape_xml(&node.id),
+            escape_xml(&b.member.label),
+            points.join(" "),
+        );
+    }
 }
 
 /// Scale that fits a `fx × fy` footprint inside `cell`, preserving its proportions.
@@ -777,6 +1065,7 @@ fn emit_tile(out: &mut String, node: &NodeLayout, options: &IsoRenderOptions, sy
                 (c.x - iw * 0.5, c.y - ih * 0.5, iw, ih),
             );
         }
+        emit_members(out, node, icon, View::Plan);
     } else {
         emit_flat_tile(out, node, true);
     }
@@ -1090,6 +1379,76 @@ mod tests {
             ),
             ..IsoIcon::default()
         }
+    }
+
+    #[test]
+    fn edges_reach_icon_bodies_and_members_get_hover_targets() {
+        let a = node("a", 0.0, 0.0);
+        let c = node("c", 400.0, 0.0);
+        let mut b = node("b", 200.0, 0.0);
+        b.bbox = Rect::new(200.0, 0.0, 160.0, 80.0);
+        b.style.icon = Some("host".to_owned());
+        let mut result = layout(vec![a, b, c]);
+        let edge = |id: &str, from: &str, to: &str, points: Vec<Point>| EdgeLayout {
+            id: id.to_owned(),
+            source: crate::ir::EndpointRef::node(from),
+            target: crate::ir::EndpointRef::node(to),
+            label: None,
+            directed: true,
+            bidirectional: false,
+            polyline: points,
+            label_pos: None,
+            style: crate::ir::EdgeVisualStyle::default(),
+        };
+        // Into the reserved floor on the back (left) side, and into the reserved strip along the
+        // back (top) of the right side, where no straight line reaches the body.
+        result.edges.push(edge(
+            "a->b",
+            "a",
+            "b",
+            vec![Point::new(80.0, 40.0), Point::new(200.0, 40.0)],
+        ));
+        result.edges.push(edge(
+            "c->b",
+            "c",
+            "b",
+            vec![Point::new(400.0, 10.0), Point::new(360.0, 10.0)],
+        ));
+        let mut icon = host_icon();
+        // Footprint 200 × 100 fits the 160 × 80 node at scale 0.8, from its back corner (200, 0);
+        // the body leaves 25 units of reserved floor behind, so it spans x 220..360, y 20..80.
+        icon.body = Some([25.0, 25.0, 175.0, 75.0]);
+        icon.members.push(IconMember {
+            id: "b.pod".to_owned(),
+            label: "pod".to_owned(),
+            x: 100.0,
+            y: 25.0,
+            width: 50.0,
+            depth: 50.0,
+            z: 10.0,
+            height: 20.0,
+        });
+        let mut options = IsoRenderOptions::default();
+        options.icons.insert("host".to_owned(), icon);
+        let top = render_plan_svg(&result, &options);
+        // Carried on to the body; moved down into the body's range (with a 9-unit margin).
+        assert!(top.contains("L 220.00 40.00"), "{top}");
+        assert!(top.contains("M 400.00 29.00 L 360.00 29.00"), "{top}");
+        assert!(top.contains(r#"<g data-node-id="b.pod" data-member-of="b"><title>pod</title><polygon points="280.00,20.00 320.00,20.00 320.00,60.00 280.00,60.00""#));
+        // Both views share the floor, so the isometric view's edges are moved the same way.
+        let iso = render_isometric_svg(&result, &options);
+        let floor = |svg: &str| {
+            let start = svg.find(r#"data-iso-layer="floor""#).unwrap_or(0);
+            let end = svg.find(r#"data-iso-layer="blocks""#).unwrap_or(svg.len());
+            svg.get(start..end)
+                .unwrap_or_default()
+                .lines()
+                .filter(|l| l.contains("data-edge-id") || l.contains("<path"))
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(floor(&iso), floor(&top));
+        assert_eq!(iso.matches("data-member-of=\"b\"").count(), 1);
     }
 
     #[test]

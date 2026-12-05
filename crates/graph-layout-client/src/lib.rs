@@ -35,8 +35,9 @@ use graph_layout_engine::{
     LayoutResult, NodeShape, NodeSpec, PortfolioEngine, SourceFormat, StrategyKind,
     SvgRenderOptions, parse_graph, render_isometric_svg, render_plan_svg, render_svg,
 };
+pub use graph_layout_iso_scene::KindSpec;
 pub use graph_layout_iso_scene::Member;
-use graph_layout_iso_scene::{Registry, prepare};
+use graph_layout_iso_scene::{Registry, SpecError, prepare};
 use serde::{Deserialize, Serialize};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -51,6 +52,9 @@ pub enum ClientError {
     /// Parsing or laying out the source diagram failed.
     #[error(transparent)]
     Layout(#[from] LayoutError),
+    /// An entry of `iso.kinds` does not describe a kind.
+    #[error(transparent)]
+    Kind(#[from] SpecError),
 }
 
 /// Placement strategy selection.
@@ -169,9 +173,6 @@ pub struct Scene {
     /// source ID.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub members: BTreeMap<String, Member>,
-    /// IDs of edges between members of one composite, by composite ID. They are not drawn.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub internal_edges: BTreeMap<String, Vec<String>>,
 }
 
 /// How the laid-out diagram is drawn.
@@ -211,6 +212,8 @@ pub struct IsoOptions {
     /// `catalog/server/server-cube`, …) and size them from it. Defaults to `true`; used by the
     /// spatial profile only.
     pub generated_icons: Option<bool>,
+    /// Kinds to add or override, by `icon:` key (spatial profile only).
+    pub kinds: BTreeMap<String, KindSpec>,
 }
 
 /// An isometric icon pack manifest, as written by `graph-layout-client --write-icon-pack`.
@@ -338,7 +341,11 @@ pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, Clie
     if profile == LayoutProfile::Spatial {
         let side = options.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT);
         if options.iso.generated_icons.unwrap_or(true) {
-            let mut composed = prepare(&doc, &Registry::builtin(), side);
+            let mut registry = Registry::builtin();
+            for (key, spec) in &options.iso.kinds {
+                registry.define(key, spec)?;
+            }
+            let mut composed = prepare(&doc, &registry, side);
             doc = std::mem::take(&mut composed.doc);
             composition = Some(composed);
         }
@@ -351,14 +358,12 @@ pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, Clie
             layout,
             icons: c.icons,
             members: c.members,
-            internal_edges: c.internal_edges,
         },
         None => Scene {
             profile,
             layout,
             icons: BTreeMap::new(),
             members: BTreeMap::new(),
-            internal_edges: BTreeMap::new(),
         },
     })
 }
@@ -716,8 +721,27 @@ mod tests {
     }
 
     #[test]
+    fn kinds_can_be_added_and_bad_ones_are_reported() {
+        let mut options: LayoutOptions = serde_json::from_str(
+            r#"{"projection":"plan","iso":{"kinds":{"my/worker":{"like":"k8s/pod","color":"grape"}}}}"#,
+        )
+        .unwrap();
+        let scene = layout_scene("w: { icon: my/worker }", &options).unwrap();
+        assert!(scene.icons.contains_key("my/worker"));
+        options.iso.kinds.insert(
+            "bad".to_owned(),
+            KindSpec {
+                role: Some("boss".to_owned()),
+                ..KindSpec::default()
+            },
+        );
+        let error = layout_scene("w", &options).unwrap_err();
+        assert!(matches!(error, ClientError::Kind(_)), "{error}");
+    }
+
+    #[test]
     fn scenes_are_deterministic_and_round_trip_through_json() {
-        let source = "a -> b\nb -> c\na -> c\nx: { y -> z }\nc -> x.y\np: { icon: k8s/pod }\na -> p\nh: { icon: k8s/node; q: { icon: k8s/pod }; r: { icon: k8s/pod }; q -> r }\np -> h.q\n";
+        let source = "a -> b\nb -> c\na -> c\nx: { y -> z }\nc -> x.y\np: { icon: k8s/pod }\na -> p\nh: { icon: k8s/node; q: { icon: k8s/pod }; r: { icon: k8s/pod } }\np -> h\n";
         for profile in [LayoutProfile::Diagram, LayoutProfile::Spatial] {
             let options = LayoutOptions {
                 profile: Some(profile),
@@ -730,7 +754,6 @@ mod tests {
             assert_eq!(back, scene);
             if profile == LayoutProfile::Spatial {
                 assert_eq!(scene.members["h.r"].slot, Some(1));
-                assert_eq!(scene.internal_edges["h"].len(), 1);
                 assert!(scene.layout.edges.iter().any(|e| e.target.node_id == "h"));
             }
         }

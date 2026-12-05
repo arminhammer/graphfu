@@ -364,3 +364,48 @@ toggle with no new layout. It only requires keeping the two views structurally p
 - Seen in the preview, for Phase 5:
   - Edges to a host end at its padded footprint edge, not at the member's module.
   - Pod names appear only as IDs in the scene, not in the drawing.
+
+### Phase 5: done
+- Edges and composites. Two versions were rejected in review:
+  - Dashed risers ran from the routed end up the block, across its top and into the member.
+    They started in the reserved floor, climbed in mid-air and crossed other pods.
+  - Edges ending on the block, with the member outlined and a short climb up a front wall. This
+    was cleaner, but still drew edges that meant "somewhere in there".
+- Final rule: only things that are connected to as a whole are combined. A host or replica
+  group is left as a zone of separate blocks when an edge touches anything that would end up
+  inside it: a pod, or a replica group on a host. That includes edges between two of its own
+  pods.
+  - Edges to the host or group itself are fine, and so are edges to the leaves moved out of a
+    host.
+  - Copies of a connected daemon set count as connected.
+  - So edges are never retargeted. `edge_members`, `internal_edges`, `EdgeMembers` and the
+    riser drawing were removed. `Composition.doc.edges` equals the source edges, apart from
+    daemon set fan-out.
+- Edges reach what is drawn:
+  - Generated icons report their `body` (the unpadded part of the footprint, from
+    `Placement.body`; `pad_back` shifts it). The engine's `IsoIcon.body` carries it.
+  - Before drawing, the engine moves edge ends that stop in a block's reserved floor onto its
+    body, in the floor pass shared by both views. The end is carried along its last segment.
+    When that misses, the last segment slides sideways along a perpendicular segment before it.
+    A straight two-point edge is moved into the range both ends share, or bent into a dogleg.
+    Output without icon bodies is unchanged.
+- Hover and analysis: every member gets `<g data-node-id="<member>" data-member-of="<block>">`
+  with its label as `<title>`, and an invisible hit area: the box's silhouette in isometric,
+  its footprint in plan.
+- Per-deployment tints were done in Phase 4.
+- DaemonSets:
+  - `Kind::every_host` (set for `k8s/daemonset`). A daemon set container of workload leaves, or
+    a daemon set leaf, beside hosts is copied into every sibling host as `<host>.<name>` and
+    removed.
+  - Leaf hosts are promoted to containers so they can receive copies.
+  - Edges to the daemon set or its pods fan out to one edge per copy, with IDs `<id>#n`.
+  - `Composition.copies` maps source IDs to the copies.
+- Options:
+  - `KindSpec` (serde, `deny_unknown_fields`) and `Registry::define` add or override kinds from
+    data, using `like`, `role`, `artwork`, `shape`, `color`, `platform`, `size` and
+    `everyHost`. Unknown values are a `SpecError`.
+  - Client `iso.kinds` (wasm, with TS types) and CLI `--kinds <json>`. A bad spec is
+    `ClientError::Kind`.
+  - `profile` and the view (`projection`) were already exposed in Phase 1.
+- The k8s example adds a `log agent` daemon set, giving one teal pod per node.
+- Regression: all original outputs are unchanged.
