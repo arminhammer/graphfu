@@ -1,0 +1,21 @@
+[
+  {"shape":"software-package", "color":"petrol"},
+  {"shape":"cargo", "color":"metal-light"},
+  {"shape":"cargo", "color":"emeraude"},
+  {"shape":"code-storage", "color":"poussin"},
+  {"shape":"software-package", "color":"sapphire"},
+  {"shape":"cargo", "color":"carrot"},
+  {"shape":"cargo", "color":"sapphire"},
+  {"shape":"configuration", "color":"raspberry"},
+  {"shape":"open-cargo", "color":"lagoon"},
+
+  {"shape":"library-bundle", "color":"emeraude"},
+  {"shape":"cargo", "color":"lagoon"},
+  {"shape":"library-bundle", "color":"metal-light"},
+  {"shape":"cargo", "color":"carrot"},
+  {"shape":"software-package", "color":"sapphire"},
+  {"shape":"cargo", "color":"raspberry"},
+  {"shape":"code-storage", "color":"azure"},
+  {"shape":"cargo", "color":"banana"},
+  {"shape":"software-package", "color":"petrol"}
+]

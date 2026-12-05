@@ -1,0 +1,7 @@
+  <g transform="matrix({matrix})">
+    <rect x="5" y="6" width="70" height="68" rx="4" fill="{wall}"/>
+    <path d="M9 6h62q4 0 4 4L{right} {y}H{x}L6 7Q7 6 9 6Z" fill="{shadow}"/>
+    <path d="M5 70L{x} {bottom}H{right}L74 73Q73 74 71 74H9Q5 74 5 70Z" fill="#c0c7cc"/>
+    <rect x="{x}" y="{y}" width="{w}" height="{h}" rx="3" fill="{base}"/>
+    {insert}
+  </g>

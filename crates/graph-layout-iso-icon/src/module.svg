@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="256" height="256" viewBox="-16 -32 288 288" role="img" aria-labelledby="title">
+  <title id="title">{title} isometric compute module</title>
+  <defs>
+    <image id="art" width="{width}" height="{height}" preserveAspectRatio="xMidYMid meet" xlink:href="data:image/svg+xml;base64,{art}"/>
+  </defs>
+  <path fill="#77818b" d="m29 180 12 7v9l-12-7z M116 230l12 7v9l-12-7z"/>
+  <path fill="#505962" d="m128 237 12-7v9l-12 7z M216 186l11-6v9l-11 6z"/>
+{faces}
+</svg>

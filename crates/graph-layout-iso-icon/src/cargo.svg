@@ -1,0 +1,8 @@
+<path fill="{top}" d="m15 44 113-65 113 65-113 65Z"/>
+<path fill="{front}" d="m15 44 113 65v130L15 174Z"/>
+<path fill="{side}" d="m128 109 113-65v130l-113 65Z"/>
+<g transform="matrix(1 .575 0 1 15 44)">
+  <path d="M14 12v104m15-104v104m15-104v104m15-104v104m15-104v104m15-104v104m15-104v104" fill="none" stroke="#000" opacity=".17" stroke-width="5"/>
+  <g transform="translate(0 16)">{mark}</g>
+</g>
+<path transform="matrix(1 -.575 0 1 128 109)" d="M13 18h87M13 41h87M13 64h87M13 87h87M13 110h87" fill="none" stroke="#000" opacity=".15" stroke-width="4"/>

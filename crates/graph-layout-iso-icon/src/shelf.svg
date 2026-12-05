@@ -1,0 +1,5 @@
+  <g class="shelf" transform="translate(0 {offset})">
+    <path fill="#e9eff2" d="M128 99l385 223-385 223-385-223Z"/>
+    <path fill="#c4d1d9" d="M-257 322l385 223v12l-385-223Z"/>
+    <path fill="#95aab6" d="M128 545l385-223v12l-385 223Z"/>
+  </g>

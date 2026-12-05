@@ -1,0 +1,209 @@
+//! Open containers for software packages and source code.
+use crate::{Error, shade, validate_svg};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use std::fmt::Write as _;
+
+/// Container shapes available on the shelf.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum Container {
+    /// An open package containing manuals and a gear.
+    SoftwarePackage,
+    /// A file box containing upright source documents.
+    CodeStorage,
+    /// A closed, ribbed freight container.
+    Cargo,
+    /// A freight container with an open door and visible contents.
+    OpenCargo,
+    /// A configuration binder with fanned pages.
+    Configuration,
+    /// Three bound library volumes.
+    LibraryBundle,
+}
+
+impl Container {
+    /// Default front face color from the banana and sapphire palettes.
+    #[must_use]
+    pub const fn default_color(self) -> [u8; 3] {
+        match self {
+            Self::SoftwarePackage => [249, 174, 38],
+            Self::CodeStorage | Self::Configuration => [8, 111, 189],
+            Self::OpenCargo => [12, 190, 241],
+            Self::LibraryBundle => [170, 189, 200],
+            Self::Cargo => [230, 112, 49],
+        }
+    }
+}
+
+/// Look up a named palette tone for any icon shape.
+#[must_use]
+pub fn tone(name: &str) -> Option<[u8; 3]> {
+    Some(match name {
+        "banana" => Container::SoftwarePackage.default_color(),
+        "sapphire" => Container::CodeStorage.default_color(),
+        "azure" => [0, 156, 229],
+        "black" => [74, 74, 74],
+        "carrot" => [230, 112, 49],
+        "emeraude" => [65, 164, 163],
+        "grape" => [133, 62, 241],
+        "gray" => [197, 197, 197],
+        "green" => [136, 206, 90],
+        "lagoon" => [12, 190, 241],
+        "magenta" => [251, 38, 208],
+        "metal" | "metal-light" => [199, 211, 221],
+        "metal-dark" => [113, 131, 148],
+        "petrol" => [30, 54, 72],
+        "poussin" => [227, 179, 34],
+        "raspberry" => [165, 58, 62],
+        "white" => [239, 239, 239],
+        _ => return None,
+    })
+}
+
+pub(super) fn contents(
+    shape: Container,
+    color: [u8; 3],
+    artwork: Option<&str>,
+) -> Result<String, Error> {
+    let front = shade(color, 100);
+    let side = shade(color, 80);
+    let inside = shade(color, 68);
+    let mark = if let Some(source) = artwork {
+        validate_svg(source)?;
+        format!(
+            r#"<image x="26" y="15" width="62" height="59" xlink:href="data:image/svg+xml;base64,{}"/>"#,
+            STANDARD.encode(source)
+        )
+    } else {
+        match shape {
+            Container::SoftwarePackage => r#"<g fill="white" opacity=".48"><path fill-rule="evenodd" d="M56 13a30 30 0 1 1 0 60 30 30 0 1 1 0-60Zm-8 14v32l25-16Z"/></g>"#,
+            Container::Cargo | Container::OpenCargo => "",
+            Container::Configuration => r#"<path d="M22 30h60M22 46h60M22 62h60" fill="none" stroke="white" opacity=".55" stroke-width="4"/><path d="M39 24v12m25 4v12m-30 4v12" stroke="white" stroke-width="8"/>"#,
+            Container::LibraryBundle => r#"<path d="m43 25-16 19 16 15m22-34 16 19-16 15" fill="none" stroke="white" opacity=".65" stroke-width="6"/>"#,
+            Container::CodeStorage => r#"<path d="m42 29-15 15 15 15m29-30 15 15-15 15m-9-35-11 40" fill="none" stroke="white" opacity=".45" stroke-width="5"/>"#,
+        }.into()
+    };
+    let top = shade(color.map(|c| c + (255 - c) / 3), 100);
+    Ok(match shape {
+        Container::SoftwarePackage => {
+            let rim = color.map(|v| v + (255 - v) / 2);
+            format!(
+                include_str!("software-package.svg"),
+                front = front,
+                side = side,
+                inside = inside,
+                rim = shade(rim, 100),
+                mark = mark,
+                gear = include_str!("gear.svg")
+            )
+        }
+        Container::Configuration => format!(
+            include_str!("configuration.svg"),
+            front = front,
+            side = side,
+            mark = mark
+        ),
+        Container::LibraryBundle => {
+            let mut volumes = String::new();
+            for (x, y) in [(0, 0), (-35, 20), (-70, 40)] {
+                let _ = write!(
+                    volumes,
+                    include_str!("library-bundle.svg"),
+                    x = x,
+                    y = y,
+                    front = front,
+                    side = side,
+                    mark = if x == -70 { mark.as_str() } else { "" }
+                );
+            }
+            volumes
+        }
+        Container::OpenCargo => format!(
+            include_str!("open-cargo.svg"),
+            gear = include_str!("gear.svg"),
+            top = top,
+            front = front,
+            side = side,
+            inside = inside,
+            mark = mark
+        ),
+        Container::Cargo => format!(
+            include_str!("cargo.svg"),
+            front = front,
+            side = side,
+            top = top,
+            mark = mark
+        ),
+        Container::CodeStorage => format!(
+            include_str!("code-storage.svg"),
+            front = front,
+            side = side,
+            inside = inside,
+            mark = mark
+        ),
+    })
+}
+
+/// Draw a package or code box. With multiple marks, place the boxes on shelves
+/// in the same order as compute modules. An empty slice draws one stock symbol.
+///
+/// # Errors
+/// Returns an error for invalid SVG artwork.
+pub fn generate_containers<S: AsRef<str>>(
+    shape: Container,
+    sources: &[S],
+    title: &str,
+    color: [u8; 3],
+) -> Result<String, Error> {
+    if sources.len() <= 1 {
+        let body = contents(shape, color, sources.first().map(AsRef::as_ref))?;
+        let title = super::escape_title(title);
+        let viewport = if shape == Container::Cargo {
+            "-16 -32 288 288"
+        } else {
+            "0 0 256 256"
+        };
+        return Ok(format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="256" height="256" viewBox="{viewport}" role="img" aria-labelledby="title"><title id="title">{title}</title>{body}</svg>"#
+        ));
+    }
+    super::stack(sources, title, |_, source| {
+        contents(shape, color, Some(source.as_ref()))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use roxmltree::Document;
+
+    #[test]
+    fn stock_symbols_and_custom_shelves_are_valid_svg() -> Result<(), Error> {
+        let mark = r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#;
+        for &shape in <Container as clap::ValueEnum>::value_variants() {
+            let stock = generate_containers::<&str>(shape, &[], "A & B", shape.default_color())?;
+            let doc = Document::parse(&stock)?;
+            assert_eq!(
+                doc.descendants()
+                    .find(|n| n.has_tag_name("title"))
+                    .and_then(|n| n.text()),
+                Some("A & B")
+            );
+            let shelf = generate_containers(shape, &[mark; 10], "Shelf", [120, 78, 201])?;
+            let doc = Document::parse(&shelf)?;
+            assert_eq!(
+                doc.descendants()
+                    .filter(|n| n.has_tag_name("image"))
+                    .count(),
+                10
+            );
+            assert_eq!(
+                doc.descendants()
+                    .filter(|n| n.attribute("class") == Some("shelf"))
+                    .count(),
+                2
+            );
+            assert!(generate_containers(shape, &["<bad/>"], "", [0; 3]).is_err());
+        }
+        Ok(())
+    }
+}
