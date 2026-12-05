@@ -222,7 +222,6 @@ fn find_negative_cut(
 }
 
 #[cfg(test)]
-#[allow(clippy::indexing_slicing)]
 mod tests {
     use super::*;
 

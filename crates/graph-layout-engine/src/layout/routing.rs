@@ -1371,7 +1371,7 @@ pub(crate) fn route_single_edge_with_stubs(
             break;
         }
     }
-    best.map(|(p, _)| p).unwrap_or_default()
+    best.map_or_default(|(p, _)| p)
 }
 
 /// `(window padding px, effort multiplier)` tried in order by [`route_single_edge_with_stubs`].
@@ -2712,7 +2712,7 @@ fn shift_run(pts: &[Point], k: usize, y: f64) -> Option<Vec<Point>> {
 }
 
 #[cfg(test)]
-#[allow(clippy::indexing_slicing, clippy::cast_precision_loss)]
+#[expect(clippy::cast_precision_loss, reason = "small test indices")]
 mod face_slot_order_tests {
     use super::*;
 

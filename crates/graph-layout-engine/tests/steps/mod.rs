@@ -1,13 +1,14 @@
 //! Step definitions for `graph-layout-engine` BDD features.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing,
     clippy::needless_pass_by_value,
     clippy::used_underscore_binding,
-    clippy::too_many_lines
+    clippy::too_many_lines,
+    reason = "BDD steps assert by panicking, and cucumber fixes step signatures"
 )]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,17 +16,17 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use cucumber::{given, then, when};
-use graph_layout_analyzer::{
-    AnalysisMode, AnalyzeConfig, LayoutQualityReport, SvgDialect, analyze_svg_file, analyze_svg_str,
-};
-use graph_layout_corpus::{
-    Archetype, FeatureInclusion, GenerateConfig, Tier, emit_d2, generate_diagram,
-};
 use graph_layout_engine::{
     ContainerSpec, EdgeSpec, EdgeVisualStyle, EndpointRef, FlowDirection, GraphDocument, GridSpec,
     LayoutConfig, LayoutEngine, LayoutResult, NodeLayout, NodeShape, NodeSpec, PinnedPosition,
     Point, PortSide, PortSpec, PortfolioEngine, Rect, SourceFormat, StrategyKind, SvgRenderOptions,
     VisualStyle, parse_graph, render_svg,
+};
+use graph_layout_eval::analyzer::{
+    AnalysisMode, AnalyzeConfig, LayoutQualityReport, SvgDialect, analyze_svg_file, analyze_svg_str,
+};
+use graph_layout_eval::corpus::{
+    Archetype, FeatureInclusion, GenerateConfig, Tier, emit_d2, generate_diagram,
 };
 
 #[derive(Debug)]

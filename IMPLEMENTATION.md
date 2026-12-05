@@ -1,25 +1,27 @@
 # Graph Layout Workspace — Implementation & Handoff Tracker
 
 > **Living Handoff Document**: Keep this file up to date after every completed step or milestone so any session can resume cleanly without losing design context, metric definitions, or progress.
+>
+> **Crate names**: the workspace was consolidated in December 2026. Earlier entries below use the old names: `graph-layout-analyzer` and `graph-layout-corpus` are now the `analyzer` and `corpus` modules of `graph-layout-eval`; `graph-layout-iso-icon` and `graph-layout-iso-scene` are now `graph-layout-iso` (the icon generator is its `icon` module); `graph-layout-cli`, `graph-layout-client` and the `iso-icon` binary are now the `graph-layout` crate and its single `graph-layout` binary. The `justfile` and `scripts/` were replaced by `mise.toml` tasks.
 
 ---
 
 ## 1. Project Goals & Non-Negotiable Constraints
 
-1. **Multi-crate pure-Rust Cargo workspace** (`edition = "2024"`, `rust-version = "1.88"`, `resolver = "3"`):
-   - `crates/graph-layout-analyzer` — Universal SVG layout quality extractor & scorer (GEG + defect penalties + diagram aesthetic metrics).
-   - `crates/graph-layout-corpus` — Deterministic D2 corpus generator, manifest manager, and multi-engine `d2` CLI runner.
+1. **Multi-crate pure-Rust Cargo workspace** (`edition = "2024"`, `rust-version = "1.100"`, `resolver = "3"`):
    - `crates/graph-layout-engine` — **100% pure Rust** diagram parser, compound graph IR, multi-strategy portfolio layout engine, orthogonal edge router, and SVG renderer.
-   - `crates/graph-layout-cli` — Unified `graph-layout` binary (`run`, `generate`, `render`, `analyze`, `layout`, `benchmark`).
-2. **Pure-Rust Engine Guarantee**: `crates/graph-layout-engine` must depend **only** on pure-Rust runtime dependencies (`serde`, `thiserror` — **zero** C/FFI bindings, **zero** `usvg`/`roxmltree`/`clap`). `graph-layout-analyzer` and `graph-layout-corpus` may only appear under `[dev-dependencies]` of `graph-layout-engine`.
-3. **No `clap` in Library Crates**: `graph-layout-analyzer`, `graph-layout-corpus`, and `graph-layout-engine` have zero `clap` dependency; CLI argument wrappers (`ValueEnum`) live exclusively in `crates/graph-layout-cli`.
+   - `crates/graph-layout-iso` — Isometric icon generator (`icon` module, with embedded AWS/CNCF artwork) and semantic isometric scenes (kinds, registry, composition).
+   - `crates/graph-layout-eval` — Evaluation tooling: universal SVG layout quality analyzer (`analyzer`: GEG + defect penalties + diagram aesthetic metrics) and deterministic D2 corpus generator, manifest manager, and multi-engine `d2` runner (`corpus`).
+   - `crates/graph-layout` — Public library (`layout_svg`, `layout_scene`, …), WebAssembly module, and the single `graph-layout` binary (`layout`, `icon`, `corpus`, `generate`, `render`, `analyze`, `benchmark`, `calibrate`, `preference-sheet`).
+2. **Pure-Rust Engine Guarantee**: `crates/graph-layout-engine` must depend **only** on pure-Rust runtime dependencies (`serde`, `thiserror`, `kurbo` — **zero** C/FFI bindings, **zero** `usvg`/`roxmltree`/`clap`). `graph-layout-eval` may only appear under `[dev-dependencies]` of `graph-layout-engine`.
+3. **No `clap` in Library Crates**: `graph-layout-engine`, `graph-layout-iso` and `graph-layout-eval` have zero `clap` dependency; CLI argument wrappers live exclusively in the `graph-layout` binary (`crates/graph-layout/src/cli/`).
 4. **Core Engine Capabilities**:
    - Format-agnostic compound graph IR (`GraphDocument`) supporting **nested containers** (recursive per-container direction, explicit `GridSpec`), **orthogonal edges**, **ports** (including `sql-table` columns and explicit perimeter sides/orders), and **pinned coordinates** (`top`/`left`).
    - Pluggable source-format frontends starting with a 100% pure-Rust **D2 parser** (`D2Parser`).
    - **Mixture-of-Experts / Portfolio Engine** (`PortfolioEngine`): runs 5 distinct placement strategies (`Layered`, `OrthoTree`, `GridPack`, `ConstrainedStress`, `HolaArcol`), routes orthogonally with port assignment + corridor obstacle avoidance + nudging, ranks candidates deterministically, and picks the best layout.
 5. **Engineering Discipline**:
    - **Red -> Green -> Refactor** Cucumber BDD tests (`.fail_on_skipped()` enabled) + focused `#[cfg(test)]` unit tests + executable doc tests.
-   - Workspace-wide Clippy `pedantic` + panic-free lints (`unwrap_used`, `expect_used`, `panic`, `indexing_slicing`, `missing_docs` denied/warned; `RUSTDOCFLAGS="-D warnings"`).
+   - Workspace-wide Clippy `pedantic` (denied) + panic-free lints (`unwrap_used`, `expect_used`, `panic`, `indexing_slicing` denied outside tests via `clippy.toml`; `missing_docs` and `unsafe_code` denied; exceptions only as `#[expect(..., reason = "...")]`; `RUSTDOCFLAGS="-D warnings"`).
    - Data-driven benchmarking against D2 (`dagre`, `elk_layered`, `elk_force`, `elk_stress`, `tala`) across 50 synthetic diagrams in `examples/` and 18 vendored upstream presets in `tests/fixtures/tala-layouts/`.
 
 ---
@@ -28,27 +30,28 @@
 
 ```text
 graph-layout/ (virtual Cargo workspace)
-├── Cargo.toml                         # workspace members, resolver="3", shared lints & deps
+├── Cargo.toml                         # workspace members, resolver="3", shared lints, deps & profiles
 ├── Cargo.lock
 ├── clippy.toml
-├── justfile
-├── rust-toolchain.toml
+├── mise.toml                          # developer tasks (`mise tasks`)
+├── rust-toolchain.toml                # pinned toolchain (1.100.1) + wasm32 target
 ├── IMPLEMENTATION.md                  # <-- this living tracker
+├── assets/isometric/                  # isometric icon pack submodule(s)
 ├── examples/                          # 50-diagram generated corpus + D2 baselines (manifest.json)
-├── out/                               # generated graph-layout-engine SVGs, compare.html, benchmark.json
+├── out/                               # generated SVGs, compare.html, benchmark.json (ignored)
 ├── tests/fixtures/tala-layouts/       # 18 upstream d2-docs presets (7 real-world + 11 positioning, 32 SVGs)
 └── crates/
-    ├── graph-layout-analyzer/         # deps: base64, roxmltree, serde, thiserror, usvg
-    ├── graph-layout-corpus/           # deps: graph-layout-analyzer, rand, rand_chacha, serde, serde_json, thiserror
-    ├── graph-layout-engine/           # deps: serde, thiserror  (100% pure Rust; analyzer/corpus in dev-deps only)
-    └── graph-layout-cli/              # bin `graph-layout`; deps: anyhow, clap, analyzer, corpus, engine, serde, serde_json
+    ├── graph-layout-engine/           # deps: kurbo, serde, thiserror  (eval in dev-deps only)
+    ├── graph-layout-iso/              # deps: engine, base64, roxmltree, serde, thiserror, usvg
+    ├── graph-layout-eval/             # deps: base64, rand, rand_chacha, roxmltree, serde, serde_json, thiserror, usvg
+    └── graph-layout/                  # lib + cdylib (wasm) + bin `graph-layout`; deps: engine, iso, eval (native only), clap, resvg, …
 ```
 
 Dependency arrows:
-- `graph-layout-cli` -> `graph-layout-analyzer`, `graph-layout-corpus`, `graph-layout-engine`
-- `graph-layout-corpus` -> `graph-layout-analyzer`
-- `graph-layout-engine` -> *(no internal workspace runtime deps; `analyzer` & `corpus` in `[dev-dependencies]` only)*
-- `graph-layout-analyzer` -> *(leaf library crate)*
+- `graph-layout` -> `graph-layout-engine`, `graph-layout-iso`, `graph-layout-eval` (native only)
+- `graph-layout-iso` -> `graph-layout-engine`
+- `graph-layout-engine` -> *(no internal workspace runtime deps; `graph-layout-eval` in `[dev-dependencies]` only)*
+- `graph-layout-eval` -> *(leaf library crate)*
 
 ---
 
@@ -231,15 +234,15 @@ All normalized sub-metrics live in `[0.0, 1.0]` where **`1.0` = best**.
 
 2. [x] **Blind-review portfolio winners alongside rejected candidates and TALA.** Sample visually distinct rejected layouts for the same input. Hide engine identity, selection status, and score, and randomize display order. Record the reviewer’s overall choice, then their choice among engine candidates, before revealing provenance. Include the repaired `0038` candidate at about 1.29× TALA’s area and the selected layout at 1.41×. Measure how often the portfolio had a preferred drawing available and how often it selected it. Keep all votes for a diagram together in held-out evaluation (7A).
 
-   The blind sheet is ready for human judgments. Each of eight diagrams has four anonymous drawings. Ranking all four, with ties allowed, records both choices without revealing the engine identities. Seven diagrams also have an optional timed tracing task. Six diagrams form the development set and two are reserved for checking a future change. [Open the review](out/candidate-review/index.html)
+   The blind sheet is ready for human judgments. Each of eight diagrams has four anonymous drawings. Ranking all four, with ties allowed, records both choices without revealing the engine identities. Seven diagrams also have an optional timed tracing task. Six diagrams form the development set and two are reserved for checking a future change. (The review sheet, its generator and the recorded judgments were removed in the December 2026 cleanup; `graph-layout layout --candidates DIR` still captures the candidates.)
 
 3. [ ] **Use the review to choose the next optimization.** If rejected engine candidates regularly win, improve selection first. If readers like the arrangement but lose individual connections, try bounded local moves on the affected corridor: reassign a free port, swap adjacent tracks, or reroute a few edges. Preserve surrounding geometry and carry track order through junctions and container borders (7E–7F). If the candidates share the same awkward arrangement, invest in a structurally different placement (7C–7D): align chains and repeated branches, identify split/join patterns, or lay out tree fringes separately from the cyclic core. Evaluate changes on held-out diagrams with the endpoint and routing checks, blind preferences, and timed path-tracing tasks. Record wrong destinations as well as completion time to assess metro tracks and hops. [HOLA](https://skieffer.info/publications/kieffer2016hola.pdf) · [Cognitive measurements of graph aesthetics](https://www.cs.kent.edu/~jmaletic/cs63903/papers/Ware02.pdf)
 
-   **Decision from the first blind review.** Prioritize candidate selection. On five of six development diagrams, the user ranked a rejected engine drawing strictly above the selected drawing. On each of those five, the rejected drawing also won or tied overall. For `queue_workers`, TALA won outright and the selected engine candidate tied for best engine drawing. Use `0038` to test retaining a compact candidate for local routing repair before rejection. Its winning GridPack drawing still has 10 edge-node hits. Evaluate a revised selector on fresh diagrams as well as the existing two reserved diagrams, where the incumbent was already among the user's favorites. [Recorded judgments](out/candidate-review/candidate-judgments.json)
+   **Decision from the first blind review.** Prioritize candidate selection. On five of six development diagrams, the user ranked a rejected engine drawing strictly above the selected drawing. On each of those five, the rejected drawing also won or tied overall. For `queue_workers`, TALA won outright and the selected engine candidate tied for best engine drawing. Use `0038` to test retaining a compact candidate for local routing repair before rejection. Its winning GridPack drawing still has 10 edge-node hits. Evaluate a revised selector on fresh diagrams as well as the existing two reserved diagrams, where the incumbent was already among the user's favorites.
 
    **Frozen-candidate replay.** The review report now also tries choosing the smallest reviewed engine drawing with the same four defect counts as the incumbent. On the six development diagrams it picks a top-ranked engine drawing twice, compared with once for the incumbent. It improves the rank on `0023` and `ross_overview`. Both rules pick a top-ranked engine drawing on both reserved diagrams. The experiment uses only the options the reviewer saw. Production scoring still uses the existing weights.
 
-   **Routed placement repair.** After automatic selection on diagrams with up to 40 leaves, the engine can try moving one free leaf toward its peer on either axis for up to three directed edges that double back. It reroutes each trial and requires shorter total wire, less backtracking, a higher portfolio rank, and passing crossing and defect checks. The pass skips diagrams with authored grids or pinned positions. On `queue_workers`, the selected drawing uses 5,810 pixels of wire and 34 bends, down from 6,227 pixels and 39 bends. Both renders have zero crossings. The new drawing awaits human judgment. [Previous drawing](out/candidate-review/c402eeb1fb475e0ebd46896a.svg) · [Repaired drawing](out/routing-feedback/queue_workers.svg)
+   **Routed placement repair.** After automatic selection on diagrams with up to 40 leaves, the engine can try moving one free leaf toward its peer on either axis for up to three directed edges that double back. It reroutes each trial and requires shorter total wire, less backtracking, a higher portfolio rank, and passing crossing and defect checks. The pass skips diagrams with authored grids or pinned positions. On `queue_workers`, the selected drawing uses 5,810 pixels of wire and 34 bends, down from 6,227 pixels and 39 bends. Both renders have zero crossings. The new drawing awaits human judgment. [Repaired drawing](out/routing-feedback/queue_workers.svg)
 
    **Painted outline verification.** The SVG audit now measures the arrow triangle and checks its orientation. Extending it to all 18 presets exposed a detached source at a rounded container corner on `leios_simulator`. The renderer now uses the painted radius for container contacts. All endpoints pass on 50 corpus diagrams and 18 presets. [Audit results](out/routing-feedback/endpoint-audit.json)
 
@@ -317,7 +320,7 @@ The structural candidates and GIOTTO-style sizing adapt algorithms from the [LED
 - **Positioning preset manifests**: `tests/fixtures/tala-layouts/positioning/render-manifest.json` contains duplicate CLI flags on `synthwave-city`; construct clean flags from fixture/engine metadata instead of replaying raw `command` arrays.
 - **`cucumber-0.23.0` `--name` vs tag filter**: Passing `--name` overrides the tag filter closure in `cucumber`, so `@slow` scenarios also run if their title matches `--name`. Keep default `cargo test --workspace --locked` free of `--name` so `@slow` skips cleanly unless `BDD_SLOW=1`.
 - **`graph-layout-corpus` path to fixtures**: Inside `crates/graph-layout-corpus/tests/steps/mod.rs`, resolve `tests/fixtures/tala-layouts` via `Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/tala-layouts")`.
-- **Upstream TALA Large/Stress limits**: `d2` with `--layout=tala` hits hardcoded internal route-search (`120000000`) / OVG (`1000000`) caps on `examples/diagrams/{0039,0046,0050}.d2` and exceeds 30s on several Large/Stress inputs; `just corpus` uses `--timeout-secs 120 --ignore-failures`. All `dagre`, `elk_layered`, `elk_force`, `elk_stress`, and `graph-layout-engine` runs succeed `50/50`.
+- **Upstream TALA Large/Stress limits**: `d2` with `--layout=tala` hits hardcoded internal route-search (`120000000`) / OVG (`1000000`) caps on `examples/diagrams/{0039,0046,0050}.d2` and exceeds 30s on several Large/Stress inputs; `mise run corpus` uses `--timeout-secs 120 --ignore-failures`. All `dagre`, `elk_layered`, `elk_force`, `elk_stress`, and `graph-layout-engine` runs succeed `50/50`.
 
 ### Canonical Verification Commands
 ```bash
