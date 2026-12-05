@@ -275,7 +275,7 @@ fn fill(node: Node) -> Option<[u8; 3]> {
     Some([r, g, b])
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "artwork"))]
 mod tests {
     use super::*;
     use crate::{IconOptions, generate};

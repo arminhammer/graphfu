@@ -4,7 +4,8 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::fmt::Write as _;
 
 /// Container shapes available on the shelf.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
 pub enum Container {
     /// An open package containing manuals and a gear.
     SoftwarePackage,
@@ -21,6 +22,30 @@ pub enum Container {
 }
 
 impl Container {
+    /// Every container shape, in declaration order.
+    pub const ALL: [Self; 6] = [
+        Self::SoftwarePackage,
+        Self::CodeStorage,
+        Self::Cargo,
+        Self::OpenCargo,
+        Self::Configuration,
+        Self::LibraryBundle,
+    ];
+
+    /// Look up a shape by its kebab-case name, e.g. `software-package`.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "software-package" => Self::SoftwarePackage,
+            "code-storage" => Self::CodeStorage,
+            "cargo" => Self::Cargo,
+            "open-cargo" => Self::OpenCargo,
+            "configuration" => Self::Configuration,
+            "library-bundle" => Self::LibraryBundle,
+            _ => return None,
+        })
+    }
+
     /// Default front face color from the banana and sapphire palettes.
     #[must_use]
     pub const fn default_color(self) -> [u8; 3] {
@@ -154,6 +179,16 @@ pub fn generate_containers<S: AsRef<str>>(
     title: &str,
     color: [u8; 3],
 ) -> Result<String, Error> {
+    containers(shape, sources, title, color, "")
+}
+
+pub(crate) fn containers<S: AsRef<str>>(
+    shape: Container,
+    sources: &[S],
+    title: &str,
+    color: [u8; 3],
+    prefix: &str,
+) -> Result<String, Error> {
     if sources.len() <= 1 {
         let body = contents(shape, color, sources.first().map(AsRef::as_ref))?;
         let title = super::escape_title(title);
@@ -163,10 +198,10 @@ pub fn generate_containers<S: AsRef<str>>(
             "0 0 256 256"
         };
         return Ok(format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="256" height="256" viewBox="{viewport}" role="img" aria-labelledby="title"><title id="title">{title}</title>{body}</svg>"#
+            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="256" height="256" viewBox="{viewport}" role="img" aria-labelledby="{prefix}title"><title id="{prefix}title">{title}</title>{body}</svg>"#
         ));
     }
-    super::stack(sources, title, |_, source| {
+    super::stack(sources, title, prefix, |_, source| {
         contents(shape, color, Some(source.as_ref()))
     })
 }
@@ -179,7 +214,7 @@ mod tests {
     #[test]
     fn stock_symbols_and_custom_shelves_are_valid_svg() -> Result<(), Error> {
         let mark = r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#;
-        for &shape in <Container as clap::ValueEnum>::value_variants() {
+        for shape in Container::ALL {
             let stock = generate_containers::<&str>(shape, &[], "A & B", shape.default_color())?;
             let doc = Document::parse(&stock)?;
             assert_eq!(

@@ -4,7 +4,6 @@ use crate::iso::{
     octagon, on_front, on_left, on_right, on_top, path, prism, project, rounded_rect, shade, walls,
 };
 use crate::{Container, container, escape_title, tone};
-use anyhow::{Result, bail};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::fmt::Write as _;
 
@@ -106,7 +105,8 @@ impl Catalog {
     ///
     /// # Errors
     /// Returns an error for unknown shapes.
-    pub fn load(name: &str) -> Result<CatalogIcon> {
+    pub fn load(name: &str) -> Result<CatalogIcon, crate::Error> {
+        let mut tile = "#eef3f6".to_owned();
         let (body, shadow) =
             if let Some(s) = name.strip_prefix("server/").filter(|s| SERVERS.contains(s)) {
                 server(s)
@@ -116,18 +116,20 @@ impl Catalog {
                 .filter(|(_, v)| matches!(*v, "front" | "side"))
             {
                 let side = view == "side";
+                "#f7f8f9".clone_into(&mut tile);
                 if let Some((_, label, accent)) = PROVIDERS.iter().find(|p| p.0 == key) {
                     cloud(side, WHITE_CLOUD, &logo(label, accent))
                 } else if let Some((_, fill)) = CLOUD_COLORS.iter().find(|p| p.0 == key) {
                     cloud(side, *fill, "")
                 } else {
-                    bail!("unknown cloud: {key}");
+                    return Err(crate::Error::UnknownShape(name.to_owned()));
                 }
             } else if let Some(color) = name
                 .strip_prefix("storage/configuration/configuration_tone_")
                 .filter(|t| TONES.contains(t))
                 .and_then(tone)
             {
+                tile = hex(color);
                 (
                     container::contents(Container::Configuration, color, None)?,
                     String::new(),
@@ -136,28 +138,48 @@ impl Catalog {
                 .strip_prefix("kubernetes/resources/")
                 .filter(|r| RESOURCES.contains(r))
             {
+                "#dbe7f3".clone_into(&mut tile);
                 resource_icon(resource)
             } else {
-                bail!("unknown built-in shape '{name}' (see --list-assets)");
+                return Err(crate::Error::UnknownShape(name.to_owned()));
             };
-        Ok(CatalogIcon { body, shadow })
+        Ok(CatalogIcon {
+            body,
+            shadow,
+            height: DEFAULT_HEIGHT,
+            plan: format!(
+                r##"<rect x="8" y="8" width="114" height="114" rx="12" fill="{tile}" stroke="#8ea5b4" stroke-width="3"/>"##
+            ),
+        })
     }
 }
+
+/// Approximate height of the procedural shapes, in `viewBox` units.
+const DEFAULT_HEIGHT: f64 = 100.0;
 
 /// Generated vector artwork for standalone icons, shelves and hosts.
 pub struct CatalogIcon {
     pub(crate) body: String,
     /// Ground shadow, drawn only for standalone icons so stacks stay clean.
     shadow: String,
+    /// Height above the ground, in `viewBox` units.
+    pub(crate) height: f64,
+    /// Top-down drawing in a 130 × 130 floor-unit cell.
+    pub(crate) plan: String,
 }
 
 impl CatalogIcon {
     /// Render as a standalone inline SVG.
     #[must_use]
     pub fn render(&self, title: &str) -> String {
+        self.render_with(title, "")
+    }
+
+    /// [`CatalogIcon::render`] with the document's IDs prefixed by `prefix`.
+    pub(crate) fn render_with(&self, title: &str, prefix: &str) -> String {
         let title = escape_title(title);
         format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-16 -32 288 288" role="img" aria-labelledby="title"><title id="title">{title}</title>{}{}</svg>"#,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-16 -32 288 288" role="img" aria-labelledby="{prefix}title"><title id="{prefix}title">{title}</title>{}{}</svg>"#,
             self.shadow, self.body
         )
     }
@@ -568,6 +590,8 @@ impl Catalog {
         Ok(CatalogIcon {
             body: svg,
             shadow: contact_shadow(&disk, 12.0),
+            height: 46.0,
+            plan: round_plan("#eef2f5", "#8da5b4", &art),
         })
     }
 
@@ -640,6 +664,8 @@ impl Catalog {
         Ok(CatalogIcon {
             body: svg,
             shadow: contact_shadow(&ring(0.0, 0.0), 12.0),
+            height: f64::from(BUCKET_HEIGHT),
+            plan: round_plan("#b3c3ce", &hex(accent), &art),
         })
     }
 
@@ -676,8 +702,18 @@ impl Catalog {
         Ok(CatalogIcon {
             body: svg,
             shadow: contact_shadow(&platter, 12.0),
+            height: f64::from(z),
+            plan: round_plan("#eef2f5", &hex(accent), &art),
         })
     }
+}
+
+/// A round body seen from above: a disk with `rim` and the artwork upright on it.
+fn round_plan(fill: &str, rim: &str, art: &str) -> String {
+    format!(
+        r#"<circle cx="65" cy="65" r="58" fill="{fill}" stroke="{rim}" stroke-width="5"/><image x="29" y="29" width="72" height="72" xlink:href="data:image/svg+xml;base64,{}"/>"#,
+        STANDARD.encode(art)
+    )
 }
 
 const PLATTER: f32 = 20.0;
@@ -983,7 +1019,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_builtin_is_inline_svg() -> Result<()> {
+    fn every_builtin_is_inline_svg() -> Result<(), Box<dyn std::error::Error>> {
         let names: Vec<_> = Catalog::names().collect();
         assert_eq!(names.len(), 72);
         for name in names {
@@ -1021,6 +1057,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "artwork")]
     fn network_glyphs_stay_inside_the_rim() {
         for id in [
             "elastic-load-balancing",

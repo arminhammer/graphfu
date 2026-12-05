@@ -20,6 +20,10 @@ pub struct Host {
 /// # Errors
 /// Returns an error for an empty host list or invalid workload artwork or options.
 pub fn generate_hosts(hosts: &[Host], title: &str) -> Result<String, Error> {
+    hosts_svg(hosts, title, "")
+}
+
+pub(crate) fn hosts_svg(hosts: &[Host], title: &str, prefix: &str) -> Result<String, Error> {
     if hosts.is_empty() {
         return Err(Error::Count);
     }
@@ -40,7 +44,7 @@ pub fn generate_hosts(hosts: &[Host], title: &str) -> Result<String, Error> {
         let _ = writeln!(cells, r#"<g class="host" transform="translate({x} {y})">"#);
         write_chassis(&mut cells, host, run, rise);
         append_stacks(&mut cells, &host.icons, true, |i, icon| {
-            mixed_cell(first_icon + i, icon)
+            mixed_cell(first_icon + i, icon, prefix)
         })?;
         cells.push_str("</g>\n");
         first_icon += host.icons.len();
@@ -56,11 +60,13 @@ pub fn generate_hosts(hosts: &[Host], title: &str) -> Result<String, Error> {
         top,
         width,
         height_below_origin.saturating_add_signed(-isize::from(top)),
+        prefix,
     ))
 }
 
-fn write_chassis(cells: &mut String, host: &Host, run: usize, rise: usize) {
-    let (platform, accent, badge) = match host.kind.to_ascii_lowercase().as_str() {
+/// Display name, accent color and badge markup for a runtime platform.
+pub(crate) fn platform(kind: &str) -> (&str, &'static str, &'static str) {
+    match kind.to_ascii_lowercase().as_str() {
         "kubernetes" => (
             "Kubernetes",
             "#72b3ff",
@@ -72,11 +78,15 @@ fn write_chassis(cells: &mut String, host: &Host, run: usize, rise: usize) {
             r#"<path d="m0-17 15 8v18L0 18l-15-9V-9Zm-15 8L0 0l15-9M0 0v18" stroke-width="3"/>"#,
         ),
         _ => (
-            host.kind.as_str(),
+            kind,
             "#86d5ca",
             r#"<rect x="-15" y="-11" width="30" height="22" rx="3" stroke-width="3"/>"#,
         ),
-    };
+    }
+}
+
+fn write_chassis(cells: &mut String, host: &Host, run: usize, rise: usize) {
+    let (platform, accent, badge) = platform(&host.kind);
     let platform = escape_title(platform);
     let name = escape_title(&host.name);
     // Keep long names inside the faceplate while retaining the full accessible title.

@@ -4,6 +4,10 @@ use std::{env, fmt::Write as _, fs, io, path::Path};
 fn main() -> io::Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("artwork");
     println!("cargo:rerun-if-changed={}", root.display());
+    let out = Path::new(&env::var("OUT_DIR").map_err(io::Error::other)?).join("artwork.rs");
+    if env::var_os("CARGO_FEATURE_ARTWORK").is_none() {
+        return fs::write(out, "&[]");
+    }
     let mut entries = Vec::new();
     for collection in fs::read_dir(&root)? {
         let collection = collection?.path();
@@ -33,6 +37,5 @@ fn main() -> io::Result<()> {
         let _ = writeln!(table, "    ({id:?}, include_str!({:?})),", path.display());
     }
     table.push(']');
-    let out = Path::new(&env::var("OUT_DIR").map_err(io::Error::other)?).join("artwork.rs");
     fs::write(out, table)
 }
