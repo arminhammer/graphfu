@@ -1,0 +1,61 @@
+# A Kubernetes cluster drawn from what each node is. Pods inside a node stand on that node's
+# shelves, the pods of a deployment get one color on every node, and a deployment that is on
+# no node becomes a stack of its own. Config maps and other non-workloads inside a node move
+# out next to it. No icon pack needed.
+#   cargo run -p graph-layout-client -- crates/graph-layout-client/examples/k8s-isometric.d2 \
+#     --projection isometric -o k8s.svg
+#   cargo run -p graph-layout-client -- crates/graph-layout-client/examples/k8s-isometric.d2 \
+#     --projection plan -o k8s-plan.svg
+direction: right
+
+classes: {
+  pod: { icon: k8s/pod }
+  node: { icon: k8s/node }
+  web: { icon: k8s/deployment; label: web }
+}
+
+users: users { icon: catalog/cloud/cloud_white_front }
+
+cluster: production {
+  icon: k8s/cluster
+
+  ingress: ingress { icon: k8s/ingress }
+  svc: "web svc" { icon: k8s/svc }
+
+  node-1: node-1 {
+    class: node
+    web: { class: web; w1.class: pod; w2.class: pod }
+    metrics: metrics { class: pod }
+    config: "web config" { icon: k8s/configmap }
+  }
+  node-2: node-2 {
+    class: node
+    web: { class: web; w3.class: pod; w4.class: pod }
+    api: { icon: k8s/deployment; label: api; a1.class: pod; a2.class: pod; a3.class: pod }
+  }
+  node-3: node-3 {
+    class: node
+    web: { class: web; w5.class: pod }
+    db: postgres { class: pod }
+    data: "pg data" { icon: k8s/pv }
+  }
+
+  jobs: "nightly jobs" {
+    icon: k8s/cronjob
+    j1.class: pod
+    j2.class: pod
+    j3.class: pod
+    j4.class: pod
+  }
+}
+
+users -> cluster.ingress
+cluster.ingress -> cluster.svc
+cluster.svc -> cluster.node-1.web.w1
+cluster.svc -> cluster.node-2.web.w3
+cluster.svc -> cluster.node-3.web.w5
+cluster.node-1.web.w1 -> cluster.node-1.config
+cluster.node-2.api.a1 -> cluster.node-3.db
+cluster.node-3.db -> cluster.node-3.data
+cluster.jobs.j1 -> cluster.node-3.db
+cluster.node-1.metrics -> cluster.node-2.api.a1

@@ -332,3 +332,35 @@ toggle with no new layout. It only requires keeping the two views structurally p
   - Catalog shapes (for example `catalog/cloud/aws_front`, Kubernetes resources) still use a
     plain plan tile.
   - Generated host chassis as leaves carry no name; the floor label names them.
+
+### Phase 4: done
+- `compose(doc, registry, side) -> Composition { doc, icons, members, internal_edges }` and
+  `prepare` (compose, then leaf icons and sizes) in `graph-layout-iso-scene`.
+  - A host container becomes a `place_host` chassis named after its label. Its workload leaves
+    are filled in first (in source order), then the pods of each replica group container inside
+    it. Its other leaves are hoisted to the host's parent with their IDs unchanged. Any other
+    child container, or a group holding anything but workload leaves, leaves the host as it is.
+  - A replica group container of workload leaves that is on no host becomes a `place_stack`.
+  - Group tints are assigned by group name in order of first appearance (grape, emeraude,
+    carrot, magenta, lagoon, poussin), so a deployment spread over several nodes has one color.
+    Loose pods keep Kubernetes blue. `Kind::stack_icon(tint)` was split out of `Kind::place`.
+  - Composite nodes keep the container's ID, label, style, `near` and pinning. Their `icon:`
+    becomes `compose:<id>`, and their size is the footprint at `side / CELL` px per floor
+    unit.
+  - `Member { composite, slot }` for every combined node (slot in fill order) and every group
+    flattened onto a host (no slot).
+  - Edges to members are retargeted to the composite (ports dropped). Edges that end up
+    inside one composite are removed and listed by composite.
+- Back padding: `Placed::pad_back(pad)` in iso-icon grows the footprint toward `-x` and `-y`
+  while the isometric drawing stays put. The plan drawing gets the empty band. Composites use
+  `BACK_PAD = 0.35 × height`. Padding is a property of the generated icon, so both views and
+  the layout agree, and the engine is unchanged.
+- Client: `layout_scene` runs `prepare` in the spatial profile. `Scene` gains `members` and
+  `internalEdges` (serialized only when non-empty).
+- Example: `crates/graph-layout-client/examples/k8s-isometric.d2` has a cluster zone, an
+  ingress and a service, three nodes with mixed pods, a `web` deployment spread over all three,
+  an `api` deployment, a hoisted config map and volume, and a cron job stack.
+- Regression: all 438 original outputs are unchanged.
+- Seen in the preview, for Phase 5:
+  - Edges to a host end at its padded footprint edge, not at the member's module.
+  - Pod names appear only as IDs in the scene, not in the drawing.

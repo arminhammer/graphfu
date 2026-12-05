@@ -96,6 +96,43 @@ pub struct Placed {
     pub placement: Placement,
 }
 
+impl Placed {
+    /// Reserve `pad` floor units of empty floor behind the drawing, along `-x` and `-y`.
+    ///
+    /// A tall drawing hides the floor behind it, so laying it out on a footprint that includes
+    /// that floor keeps neighbours and labels out of its shadow. The isometric drawing does not
+    /// move; its footprint, origin and slots grow toward the back, and the plan drawing gains
+    /// the empty band.
+    #[must_use]
+    pub fn pad_back(mut self, pad: f64) -> Self {
+        if pad <= 0.0 || !pad.is_finite() {
+            return self;
+        }
+        let [fx, fy] = self.placement.footprint;
+        let [nx, ny] = [fx + pad, fy + pad];
+        let old = format!(r#"width="{fx:.2}" height="{fy:.2}" viewBox="0 0 {fx:.2} {fy:.2}""#);
+        let new = format!(r#"width="{nx:.2}" height="{ny:.2}" viewBox="0 0 {nx:.2} {ny:.2}""#);
+        if let (Some(open), Some(close)) = (self.plan.find(">\n"), self.plan.rfind("</svg>"))
+            && let (Some(head), Some(body)) =
+                (self.plan.get(..open + 2), self.plan.get(open + 2..close))
+        {
+            self.plan = format!(
+                "{}<g transform=\"translate({pad:.2} {pad:.2})\">\n{body}</g>\n</svg>\n",
+                head.replacen(&old, &new, 1)
+            );
+        }
+        let placement = &mut self.placement;
+        // The back corner moves by (-pad, -pad) on the floor: straight up the screen.
+        placement.origin[1] -= pad;
+        placement.footprint = [nx, ny];
+        for slot in &mut placement.slots {
+            slot.x += pad;
+            slot.y += pad;
+        }
+        self
+    }
+}
+
 /// Draw one icon on its own.
 ///
 /// `id_prefix` is prepended to every ID in both documents, so several drawings can be inlined
@@ -575,6 +612,40 @@ mod tests {
             single.placement.anchor()[1],
             239.0 + FEET - CELL / 2.0
         ));
+        Ok(())
+    }
+
+    #[test]
+    fn back_padding_grows_the_footprint_behind_the_drawing() -> Result<(), Error> {
+        let placed = place_stack(&[module(), module()], "S", "")?;
+        let padded = placed.clone().pad_back(40.0);
+        let (a, b) = (&placed.placement, &padded.placement);
+        assert_eq!(padded.svg, placed.svg);
+        assert_eq!(b.footprint, [a.footprint[0] + 40.0, a.footprint[1] + 40.0]);
+        // The front corner, where the drawing stands, stays put on screen.
+        let front = |p: &Placement| {
+            let [x, y] = p.origin;
+            let [fx, fy] = p.footprint;
+            [x + (fx - fy) * 0.5 * COS, y + f64::midpoint(fx, fy)]
+        };
+        assert!((front(a)[0] - front(b)[0]).abs() < 1e-9);
+        assert!((front(a)[1] - front(b)[1]).abs() < 1e-9);
+        assert_eq!(
+            b.slots.first().map(|s| s.x),
+            a.slots.first().map(|s| s.x + 40.0)
+        );
+        let [fx, fy] = b.footprint;
+        let doc = Document::parse(&padded.plan).map_err(Error::Xml)?;
+        assert_eq!(
+            doc.root_element().attribute("viewBox"),
+            Some(format!("0 0 {fx:.2} {fy:.2}").as_str())
+        );
+        assert!(
+            padded
+                .plan
+                .contains(r#"<g transform="translate(40.00 40.00)">"#)
+        );
+        assert_eq!(placed.clone().pad_back(0.0), placed);
         Ok(())
     }
 }

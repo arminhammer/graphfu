@@ -49,6 +49,19 @@ cargo run -p graph-layout-client -- crates/graph-layout-client/examples/aws-isom
   --projection plan -o aws-plan.svg
 ```
 
+Before layout, hosts and replica groups are combined into single blocks
+([k8s-isometric.d2](examples/k8s-isometric.d2)):
+
+- A host container (`k8s/node`, `ecs/instance`, `aws/ec2`) becomes one chassis with its
+  workloads (pods, tasks) standing on its shelves, followed by the pods of each replica group
+  inside it. A replica group has one color on every host (by group name).
+- Other leaves inside a host (services, config maps, volumes) move out next to it, keeping
+  their IDs and edges.
+- A replica group (`k8s/deployment`, `k8s/cronjob`, …) that is on no host becomes a stack of
+  its pods.
+- Edges to combined nodes end at their block; edges inside one block are not drawn.
+- Tall blocks reserve some empty floor behind them, so their neighbours stay visible.
+
 Other keys go to the icon pack. `--no-generated-icons` (`iso.generatedIcons: false` in wasm)
 turns generation off. The `aws/*` and `cncf/*` artwork adds about 2.4 MB to the wasm module;
 build with `--no-default-features` to leave it out (Kubernetes kinds and catalog shapes still

@@ -35,7 +35,8 @@ use graph_layout_engine::{
     LayoutResult, NodeShape, NodeSpec, PortfolioEngine, SourceFormat, StrategyKind,
     SvgRenderOptions, parse_graph, render_isometric_svg, render_plan_svg, render_svg,
 };
-use graph_layout_iso_scene::{Registry, generate_icons, size_leaves};
+pub use graph_layout_iso_scene::Member;
+use graph_layout_iso_scene::{Registry, prepare};
 use serde::{Deserialize, Serialize};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -164,6 +165,13 @@ pub struct Scene {
     /// key. They shaped the layout's footprints and take precedence over icon packs.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub icons: BTreeMap<String, IsoIcon>,
+    /// Nodes combined into a composite block (pods on their host, pods of a deployment), by
+    /// source ID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub members: BTreeMap<String, Member>,
+    /// IDs of edges between members of one composite, by composite ID. They are not drawn.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub internal_edges: BTreeMap<String, Vec<String>>,
 }
 
 /// How the laid-out diagram is drawn.
@@ -326,21 +334,32 @@ impl LayoutOptions {
 pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, ClientError> {
     let profile = options.layout_profile();
     let mut doc = parse_graph(SourceFormat::D2, source)?;
-    let mut icons = BTreeMap::new();
+    let mut composition = None;
     if profile == LayoutProfile::Spatial {
         let side = options.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT);
         if options.iso.generated_icons.unwrap_or(true) {
-            let registry = Registry::builtin();
-            icons = generate_icons(&doc, &registry);
-            size_leaves(&mut doc, &icons, &registry, side);
+            let mut composed = prepare(&doc, &Registry::builtin(), side);
+            doc = std::mem::take(&mut composed.doc);
+            composition = Some(composed);
         }
         square_footprints(&mut doc, side);
     }
     let layout = PortfolioEngine.layout(&doc, &options.to_config())?;
-    Ok(Scene {
-        profile,
-        layout,
-        icons,
+    Ok(match composition {
+        Some(c) => Scene {
+            profile,
+            layout,
+            icons: c.icons,
+            members: c.members,
+            internal_edges: c.internal_edges,
+        },
+        None => Scene {
+            profile,
+            layout,
+            icons: BTreeMap::new(),
+            members: BTreeMap::new(),
+            internal_edges: BTreeMap::new(),
+        },
     })
 }
 
@@ -698,8 +717,7 @@ mod tests {
 
     #[test]
     fn scenes_are_deterministic_and_round_trip_through_json() {
-        let source =
-            "a -> b\nb -> c\na -> c\nx: { y -> z }\nc -> x.y\np: { icon: k8s/pod }\na -> p\n";
+        let source = "a -> b\nb -> c\na -> c\nx: { y -> z }\nc -> x.y\np: { icon: k8s/pod }\na -> p\nh: { icon: k8s/node; q: { icon: k8s/pod }; r: { icon: k8s/pod }; q -> r }\np -> h.q\n";
         for profile in [LayoutProfile::Diagram, LayoutProfile::Spatial] {
             let options = LayoutOptions {
                 profile: Some(profile),
@@ -710,6 +728,11 @@ mod tests {
             let json = serde_json::to_string(&scene).unwrap();
             let back: Scene = serde_json::from_str(&json).unwrap();
             assert_eq!(back, scene);
+            if profile == LayoutProfile::Spatial {
+                assert_eq!(scene.members["h.r"].slot, Some(1));
+                assert_eq!(scene.internal_edges["h"].len(), 1);
+                assert!(scene.layout.edges.iter().any(|e| e.target.node_id == "h"));
+            }
         }
     }
 

@@ -18,8 +18,10 @@
 //! # Ok::<(), graph_layout_engine::LayoutError>(())
 //! ```
 
+mod compose;
 mod kind;
 
+pub use compose::{BACK_PAD, Composition, Member, compose, prepare};
 pub use graph_layout_iso_icon::{Container, Mount};
 pub use kind::{Body, KUBERNETES_BLUE, Kind, POD_MARK, Registry, Role};
 
@@ -33,42 +35,55 @@ use std::collections::{BTreeMap, BTreeSet};
 pub type Icons = BTreeMap<String, IsoIcon>;
 
 impl Kind {
-    /// Draw this kind as a positioned icon whose SVG IDs all start with `id_prefix`.
+    /// This kind as one icon on a shelf, with its panel (or container front) in `tint`
+    /// instead of its own color.
     ///
-    /// Returns `None` for kinds without a block of their own ([`Body::None`]).
+    /// Returns `None` for kinds that are not a single icon ([`Body::Host`], [`Body::None`]).
     ///
     /// # Errors
     /// Returns an error when artwork is missing (an `aws/*` or `cncf/*` ID in a build
     /// without the `artwork` feature) or invalid.
-    pub fn place(&self, title: &str, id_prefix: &str) -> Result<Option<Placed>, Error> {
-        let icon = match &self.body {
-            Body::None => return Ok(None),
-            Body::Host => {
-                let host = Host {
-                    kind: self.platform.clone().unwrap_or_default(),
-                    name: String::new(),
-                    icons: Vec::new(),
-                };
-                return place_host(&host, title, id_prefix).map(Some);
-            }
+    pub fn stack_icon(&self, tint: Option<[u8; 3]>) -> Result<Option<StackIcon>, Error> {
+        Ok(Some(match &self.body {
+            Body::None | Body::Host => return Ok(None),
             Body::Artwork { id, mount, color } => {
                 let art = Artwork::builtin(id).ok_or_else(|| Error::UnknownShape(id.clone()))?;
                 let mount = mount.unwrap_or(art.mount);
-                art.into_icon(mount, *color, IconOptions::default().recess_depth)?
+                art.into_icon(mount, tint.or(*color), IconOptions::default().recess_depth)?
             }
             Body::Module { svg, color } => StackIcon::Compute {
                 artwork: svg.clone(),
                 options: IconOptions {
-                    panel_color: *color,
+                    panel_color: tint.unwrap_or(*color),
                     ..IconOptions::default()
                 },
             },
             Body::Catalog(name) => StackIcon::Catalog(Catalog::load(name)?),
             Body::Container { shape, color } => StackIcon::Container {
                 shape: *shape,
-                color: color.unwrap_or_else(|| shape.default_color()),
+                color: tint.or(*color).unwrap_or_else(|| shape.default_color()),
                 artwork: None,
             },
+        }))
+    }
+
+    /// Draw this kind as a positioned icon whose SVG IDs all start with `id_prefix`.
+    ///
+    /// Returns `None` for kinds without a block of their own ([`Body::None`]).
+    ///
+    /// # Errors
+    /// As for [`Kind::stack_icon`].
+    pub fn place(&self, title: &str, id_prefix: &str) -> Result<Option<Placed>, Error> {
+        if self.body == Body::Host {
+            let host = Host {
+                kind: self.platform.clone().unwrap_or_default(),
+                name: String::new(),
+                icons: Vec::new(),
+            };
+            return place_host(&host, title, id_prefix).map(Some);
+        }
+        let Some(icon) = self.stack_icon(None)? else {
+            return Ok(None);
         };
         place_icon(&icon, title, id_prefix).map(Some)
     }

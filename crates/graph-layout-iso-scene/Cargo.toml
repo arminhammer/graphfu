@@ -15,6 +15,7 @@ artwork = ["graph-layout-iso-icon/artwork"]
 [dependencies]
 graph-layout-engine.workspace = true
 graph-layout-iso-icon = { workspace = true, default-features = false }
+serde.workspace = true
 
 [lints]
 workspace = true
