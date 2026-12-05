@@ -648,6 +648,7 @@ dependencies = [
  "base64",
  "clap",
  "graph-layout-engine",
+ "graph-layout-iso-scene",
  "resvg",
  "roxmltree 0.21.2",
  "serde",
@@ -701,6 +702,14 @@ dependencies = [
  "serde_json",
  "thiserror",
  "usvg",
+]
+
+[[package]]
+name = "graph-layout-iso-scene"
+version = "0.1.0"
+dependencies = [
+ "graph-layout-engine",
+ "graph-layout-iso-icon",
 ]
 
 [[package]]

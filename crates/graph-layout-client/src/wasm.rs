@@ -44,6 +44,7 @@ export interface IsoOptions {
   shadows?: boolean;
   iconPack?: IconPack;
   iconBaseUrl?: string;
+  generatedIcons?: boolean;
 }
 
 export interface LayoutOptions {

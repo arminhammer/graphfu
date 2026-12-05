@@ -35,6 +35,7 @@ use graph_layout_engine::{
     LayoutResult, NodeShape, NodeSpec, PortfolioEngine, SourceFormat, StrategyKind,
     SvgRenderOptions, parse_graph, render_isometric_svg, render_plan_svg, render_svg,
 };
+use graph_layout_iso_scene::{Registry, generate_icons, size_leaves};
 use serde::{Deserialize, Serialize};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -159,6 +160,10 @@ pub struct Scene {
     pub profile: LayoutProfile,
     /// Node, port and edge geometry.
     pub layout: LayoutResult,
+    /// Icons generated for the kinds nodes name (`k8s/pod`, `aws/lambda`, …), by `icon:`
+    /// key. They shaped the layout's footprints and take precedence over icon packs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub icons: BTreeMap<String, IsoIcon>,
 }
 
 /// How the laid-out diagram is drawn.
@@ -194,6 +199,10 @@ pub struct IsoOptions {
     /// Prefix joined to each icon's `file` to form the image URL (for example
     /// `"/assets/cloud-native-isometric-icons/"`).
     pub icon_base_url: Option<String>,
+    /// Generate icons for nodes whose `icon:` names a kind (`k8s/pod`, `aws/lambda`,
+    /// `catalog/server/server-cube`, …) and size them from it. Defaults to `true`; used by the
+    /// spatial profile only.
+    pub generated_icons: Option<bool>,
 }
 
 /// An isometric icon pack manifest, as written by `graph-layout-client --write-icon-pack`.
@@ -317,11 +326,22 @@ impl LayoutOptions {
 pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, ClientError> {
     let profile = options.layout_profile();
     let mut doc = parse_graph(SourceFormat::D2, source)?;
+    let mut icons = BTreeMap::new();
     if profile == LayoutProfile::Spatial {
-        square_footprints(&mut doc, options.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT));
+        let side = options.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT);
+        if options.iso.generated_icons.unwrap_or(true) {
+            let registry = Registry::builtin();
+            icons = generate_icons(&doc, &registry);
+            size_leaves(&mut doc, &icons, &registry, side);
+        }
+        square_footprints(&mut doc, side);
     }
     let layout = PortfolioEngine.layout(&doc, &options.to_config())?;
-    Ok(Scene { profile, layout })
+    Ok(Scene {
+        profile,
+        layout,
+        icons,
+    })
 }
 
 /// Lay out D2 `source` and return the computed geometry.
@@ -399,7 +419,7 @@ pub fn render_scene_with_icons(
             .block_height_ratio
             .unwrap_or(defaults.block_height_ratio),
         shadows: options.iso.shadows.unwrap_or(defaults.shadows),
-        icons: resolve_icons(layout, resolve),
+        icons: resolve_icons(scene, resolve),
     };
     if options.projection == Projection::Plan {
         render_plan_svg(layout, &iso)
@@ -408,18 +428,23 @@ pub fn render_scene_with_icons(
     }
 }
 
-/// Icons for every distinct `icon:` value used in `layout` that `resolve` can place.
+/// Icons for every distinct `icon:` value used in `scene`: generated ones first, then those
+/// `resolve` can place.
 fn resolve_icons(
-    layout: &LayoutResult,
+    scene: &Scene,
     resolve: &dyn Fn(&str) -> Option<IsoIcon>,
 ) -> BTreeMap<String, IsoIcon> {
-    let used: BTreeSet<&str> = layout
+    let used: BTreeSet<&str> = scene
+        .layout
         .nodes
         .iter()
         .filter_map(|n| n.style.icon.as_deref())
         .collect();
     used.into_iter()
-        .filter_map(|name| Some((name.to_owned(), resolve(name)?)))
+        .filter_map(|name| {
+            let icon = scene.icons.get(name).cloned().or_else(|| resolve(name))?;
+            Some((name.to_owned(), icon))
+        })
         .collect()
 }
 
@@ -634,8 +659,47 @@ mod tests {
     }
 
     #[test]
+    fn kinds_get_generated_icons_and_footprints_in_both_views() {
+        let source = "web: { icon: k8s/pod }\nnode: { icon: k8s/node }\ncm: { icon: k8s/configmap }\nsvc: { icon: kubernetes/resources/svc }\nweb -> cm\nsvc -> web\n";
+        let mut options = LayoutOptions {
+            projection: Projection::Isometric,
+            iso: IsoOptions {
+                icon_pack: Some(pack()),
+                icon_base_url: Some("/icons/".to_owned()),
+                ..IsoOptions::default()
+            },
+            ..LayoutOptions::default()
+        };
+        let scene = layout_scene(source, &options).unwrap();
+        let keys: Vec<_> = scene.icons.keys().map(String::as_str).collect();
+        assert_eq!(keys, ["k8s/configmap", "k8s/node", "k8s/pod"]);
+        let size = |scene: &Scene, id: &str| {
+            let node = scene.layout.nodes.iter().find(|n| n.id == id).unwrap();
+            (node.bbox.width, node.bbox.height)
+        };
+        // Pods stand at three quarters of a module; a host chassis spans a whole shelf.
+        assert_eq!(size(&scene, "web"), (60.0, 60.0));
+        assert_eq!(size(&scene, "svc"), (80.0, 80.0));
+        assert!(size(&scene, "node").0 > 270.0);
+
+        let iso = render_scene(&scene, &options);
+        assert!(iso.contains(r#"<title id="gl-k2-title">pod"#));
+        // Keys that name no kind still come from the icon pack.
+        assert!(iso.contains(r#"href="/icons/svg/kubernetes/resources/svc.svg""#));
+        options.projection = Projection::Plan;
+        let top = render_scene(&scene, &options);
+        assert!(top.contains(r#"<title id="gl-k2-plan-title">pod"#));
+
+        options.iso.generated_icons = Some(false);
+        let plain = layout_scene(source, &options).unwrap();
+        assert!(plain.icons.is_empty());
+        assert_eq!(size(&plain, "web"), (80.0, 80.0));
+    }
+
+    #[test]
     fn scenes_are_deterministic_and_round_trip_through_json() {
-        let source = "a -> b\nb -> c\na -> c\nx: { y -> z }\nc -> x.y\n";
+        let source =
+            "a -> b\nb -> c\na -> c\nx: { y -> z }\nc -> x.y\np: { icon: k8s/pod }\na -> p\n";
         for profile in [LayoutProfile::Diagram, LayoutProfile::Spatial] {
             let options = LayoutOptions {
                 profile: Some(profile),

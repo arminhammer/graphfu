@@ -1,0 +1,20 @@
+[package]
+name = "graph-layout-iso-scene"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Know what diagram nodes are (pods, hosts, AWS services) and generate their isometric icons"
+
+[features]
+default = ["artwork"]
+# Embed the AWS and CNCF artwork, so `aws/*` and `cncf/*` keys resolve (about 2.4 MB of SVG).
+# Kubernetes kinds and catalog shapes are drawn without it.
+artwork = ["graph-layout-iso-icon/artwork"]
+
+[dependencies]
+graph-layout-engine.workspace = true
+graph-layout-iso-icon = { workspace = true, default-features = false }
+
+[lints]
+workspace = true

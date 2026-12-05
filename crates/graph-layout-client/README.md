@@ -23,6 +23,39 @@ printf 'a -> b\nb -> c\n' | graph-layout-client > diagram.svg
 standing on square footprints, containers become zones on the floor with a title ribbon along
 their front edge, and edges run along the floor with a direction badge at their midpoint.
 
+### Generated icons
+
+Nodes whose `icon:` names a *kind* get an icon generated on the fly (by
+`graph-layout-iso-scene` and `graph-layout-iso-icon`), with no icon pack:
+
+| Key | Drawn as |
+|---|---|
+| `aws/<service>`, `cncf/<project>` | the service's artwork on a compute module; load balancers on a round appliance, S3 on a bucket, EBS/EFS/`FSx` on a disk stack |
+| `k8s/pod`, `k8s/deployment`, `k8s/statefulset`, … | a Kubernetes-blue module (pods stand at ¾ size) |
+| `k8s/node`, `ecs/instance` | a host chassis |
+| `k8s/svc`, `k8s/ingress`, `k8s/configmap`, `k8s/secret`, `k8s/pv`, `k8s/pvc` | Kubernetes resource shapes |
+| `ecs/task` | a cargo container |
+| `catalog/<shape>` | a built-in shape, e.g. `catalog/server/server-cube`, `catalog/cloud/aws_front` |
+| `container/<shape>` | a container shape, e.g. `container/software-package` |
+
+Each node is sized from its icon's footprint, so a pod is smaller than a server and a host spans
+a whole shelf. Every generated icon is embedded once as a `<symbol>`, and the top-down view
+(`--projection plan`) draws its matching plan drawing, from the same layout:
+
+```sh
+cargo run -p graph-layout-client -- crates/graph-layout-client/examples/aws-isometric.d2 \
+  --projection isometric -o aws.svg
+cargo run -p graph-layout-client -- crates/graph-layout-client/examples/aws-isometric.d2 \
+  --projection plan -o aws-plan.svg
+```
+
+Other keys go to the icon pack. `--no-generated-icons` (`iso.generatedIcons: false` in wasm)
+turns generation off. The `aws/*` and `cncf/*` artwork adds about 2.4 MB to the wasm module;
+build with `--no-default-features` to leave it out (Kubernetes kinds and catalog shapes still
+work).
+
+### Icon packs
+
 The icon pack is a git submodule (see `assets/isometric/README.md`):
 
 ```sh

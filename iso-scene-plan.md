@@ -296,3 +296,39 @@ toggle with no new layout. It only requires keeping the two views structurally p
 - Found while previewing: identical artwork repeats in every stacked cell (a 28-module stack is
   about 275 KB and compresses 15×). The artwork deduplication item in the plan matters for
   real diagrams.
+
+### Phase 3: done
+- New crate `graph-layout-iso-scene` (features: `artwork`, on by default, forwarding to
+  iso-icon).
+  - `Registry` of `Kind { role, body, platform, size }`. `Role` covers Host, Workload,
+    ReplicaGroup, Resource, Network, Storage, Plain and Zone. `Body` covers embedded artwork
+    (optional mount and color), a module with an inline mark, a catalog shape, a container
+    shape, an empty host chassis, or none.
+  - Built-in table: `k8s/node`, `k8s/pod`, the controllers (`deployment`, `replicaset`,
+    `statefulset`, `daemonset`, `job`, `cronjob`), `k8s/cluster` and `k8s/namespace` (zones),
+    `k8s/svc`, `ingress`, `pv`, `pvc`, `configmap`, `secret`, `ecs/instance`, `ecs/task`,
+    `aws/ec2` (host, `ec2` platform), `aws/ec2-auto-scaling`.
+  - Fallbacks: `aws/*` and `cncf/*` use the artwork's default body (its role follows the
+    body), `catalog/<shape>` and `container/<shape>`. Other keys, including bare names and
+    icon-pack paths, name no kind, so existing diagrams are unaffected.
+  - Pods use a hand-drawn wheel mark (`POD_MARK`) in Kubernetes blue, so Kubernetes kinds need
+    no embedded artwork.
+  - `classify` (kinds of nodes and containers by ID), `generate_icons` (one `IsoIcon` per used
+    leaf key, inline isometric and plan drawings, exact footprint, ID prefix `gl-k{n}-`),
+    `size_leaves` (one cell is `side` px, times `Kind::size`: pods 0.75, servers and EC2
+    1.25; hosts keep their shelf proportions), `Kind::place`, `to_iso_icon`.
+- iso-icon: `Artwork::from_svg` and `Artwork::into_icon(mount, color, recess_depth)` replace the
+  CLI's private mapping, with byte-identical CLI output.
+- Client: in the spatial profile, `layout_scene` generates icons and sizes their nodes before
+  layout, and `Scene.icons` carries them (serialized only when non-empty). Rendering takes
+  generated icons first and the icon pack second. `iso.generatedIcons` (CLI
+  `--no-generated-icons`) turns generation off. The client's `artwork` feature (default)
+  forwards to the scene crate.
+- Example: `crates/graph-layout-client/examples/aws-isometric.d2` renders fully generated in
+  both views without the submodule.
+- Regression: the 438 client outputs (73 D2 files in flat, isometric and plan views, SVG and
+  JSON), the argo icon-pack render and the iso-icon CLI outputs are byte-identical to Phase 2.
+- Gaps found:
+  - Catalog shapes (for example `catalog/cloud/aws_front`, Kubernetes resources) still use a
+    plain plan tile.
+  - Generated host chassis as leaves carry no name; the floor label names them.

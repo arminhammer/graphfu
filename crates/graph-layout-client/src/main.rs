@@ -71,6 +71,10 @@ mod cli {
         /// Disable floor shadows in isometric mode.
         #[arg(long)]
         no_shadows: bool,
+        /// Don't generate icons for nodes whose `icon:` names a kind (`k8s/pod`, `aws/lambda`,
+        /// `catalog/server/server-cube`, …); leave them to `--icon-pack` or plain blocks.
+        #[arg(long)]
+        no_generated_icons: bool,
     }
 
     #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -155,6 +159,7 @@ mod cli {
             iso: IsoOptions {
                 footprint: args.footprint,
                 shadows: args.no_shadows.then_some(false),
+                generated_icons: args.no_generated_icons.then_some(false),
                 ..IsoOptions::default()
             },
         };

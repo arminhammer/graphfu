@@ -15,8 +15,15 @@ crate-type = ["cdylib", "rlib"]
 name = "graph-layout-client"
 path = "src/main.rs"
 
+[features]
+default = ["artwork"]
+# Generate `aws/*` and `cncf/*` icons from embedded artwork (adds about 2.4 MB to the wasm
+# module). Kubernetes kinds and catalog shapes are generated without it.
+artwork = ["graph-layout-iso-scene/artwork"]
+
 [dependencies]
 graph-layout-engine.workspace = true
+graph-layout-iso-scene.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 
