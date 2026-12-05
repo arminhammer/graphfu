@@ -28,13 +28,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use graph_layout_engine::IsoIcon;
 use graph_layout_engine::layout::RoutingStyle;
 use graph_layout_engine::{
     ContainerSpec, GraphDocument, IsoRenderOptions, LayoutConfig, LayoutEngine as _, LayoutError,
     LayoutResult, NodeShape, NodeSpec, PortfolioEngine, SourceFormat, StrategyKind,
     SvgRenderOptions, parse_graph, render_isometric_svg, render_plan_svg, render_svg,
 };
+pub use graph_layout_engine::{IsoIcon, PlateSkin};
 pub use graph_layout_iso_scene::KindSpec;
 pub use graph_layout_iso_scene::Member;
 use graph_layout_iso_scene::{Registry, SpecError, prepare};
@@ -172,6 +172,9 @@ pub struct Scene {
     /// Nodes combined into a host block (the pods on a node's shelves), by source ID.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub members: BTreeMap<String, Member>,
+    /// How host levels (nodes holding sets) are dressed, by their `icon:` key.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plates: BTreeMap<String, PlateSkin>,
 }
 
 /// How the laid-out diagram is drawn.
@@ -357,12 +360,14 @@ pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, Clie
             layout,
             icons: c.icons,
             members: c.members,
+            plates: c.plates,
         },
         None => Scene {
             profile,
             layout,
             icons: BTreeMap::new(),
             members: BTreeMap::new(),
+            plates: BTreeMap::new(),
         },
     })
 }
@@ -443,6 +448,7 @@ pub fn render_scene_with_icons(
             .unwrap_or(defaults.block_height_ratio),
         shadows: options.iso.shadows.unwrap_or(defaults.shadows),
         icons: resolve_icons(scene, resolve),
+        plates: scene.plates.clone(),
     };
     if options.projection == Projection::Plan {
         render_plan_svg(layout, &iso)

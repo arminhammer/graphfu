@@ -58,14 +58,17 @@ Before layout, the diagram's context decides how hosts and sets are layered
 - **Level**: a host that holds a set (a deployment, a daemon set, …), and every set
   (`k8s/deployment`, `k8s/cronjob`, …), is a nested level: its children are laid out inside
   it, and it is drawn as a plate under them, sized to fit. Everything on a level stays where
-  you put it. Hosts are the platform's color, and a set has one color on every node (by set
-  name). A set's pods are laid out in a near-square grid.
+  you put it. A host level is dressed as its machine's chassis (light top, dark front with the
+  platform badge and the host's name), and a set is a plate with one color on every node (by
+  set name). A set's pods are laid out in a near-square grid.
 - A daemon set (`k8s/daemonset`) beside hosts puts a one-pod copy of itself on every host, so
   those hosts become levels. Edges to it become one edge per copy (`<id>#1`, `<id>#2`, …).
 - Only things connected to as a whole become blocks: a host with an edge to one of its pods is
   a level instead, so the edge reaches that pod.
 - A plate is any container with `style.elevation` (its thickness in px): in the isometric view
   its sides hang below its top, so its children stand on it without being lifted.
+- Arrow badges on edges sit on the bend nearest the edge's middle, pointing along the segment
+  that leaves it (straight edges keep them at their midpoint).
 - Edges end on a block's base, never in the empty floor reserved behind it.
 - Every pod on a block keeps a `<g data-node-id="…" data-member-of="…">` hover target with its
   label as a tooltip.

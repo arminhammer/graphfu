@@ -45,6 +45,28 @@ const BAND: f64 = 20.0;
 /// Facets used to approximate round footprints.
 const ROUND_FACETS: u32 = 32;
 
+/// How a level's plate is dressed: a machine chassis with a platform badge and the level's name
+/// on its front, instead of a plain slab.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlateSkin {
+    /// Top face color.
+    pub top: String,
+    /// Front face (along the floor's x axis) color; it carries the name plate.
+    pub front: String,
+    /// Side face (along the floor's y axis) color; it carries the vents.
+    pub side: String,
+    /// Vent color.
+    pub vent: String,
+    /// Accent color of the stripe, badge, platform name and status light.
+    pub accent: String,
+    /// Platform name written above the level's name (e.g. `Kubernetes`).
+    pub platform: String,
+    /// Badge markup, centered on the origin and about 36 units across, drawn with the accent
+    /// as `stroke` and `color`.
+    pub badge: String,
+}
+
 /// An isometric icon and where its footprint sits inside its own `viewBox`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -129,6 +151,8 @@ pub struct IsoRenderOptions {
     pub shadows: bool,
     /// Icons by the key used in D2 `icon:`. Nodes whose icon is missing here render as blocks.
     pub icons: BTreeMap<String, IsoIcon>,
+    /// Plate skins by the `icon:` key of level containers (containers with `style.elevation`).
+    pub plates: BTreeMap<String, PlateSkin>,
 }
 
 impl Default for IsoRenderOptions {
@@ -138,6 +162,7 @@ impl Default for IsoRenderOptions {
             block_height_ratio: 0.6,
             shadows: true,
             icons: BTreeMap::new(),
+            plates: BTreeMap::new(),
         }
     }
 }
@@ -471,7 +496,15 @@ fn emit_floor(
     let mut containers: Vec<&NodeLayout> = layout.nodes.iter().filter(|n| n.is_container).collect();
     containers.sort_by_key(|c| depths.get(c.id.as_str()).copied().unwrap_or(0));
     for container in containers {
-        emit_zone(out, container, view);
+        let skin = container
+            .style
+            .icon
+            .as_ref()
+            .and_then(|key| options.plates.get(key));
+        match (skin, container.style.elevation.filter(|h| *h > 0.0)) {
+            (Some(skin), Some(h)) => emit_chassis(out, container, h, skin, view),
+            _ => emit_zone(out, container, view),
+        }
     }
 
     if options.shadows && view == View::Isometric {
@@ -597,6 +630,148 @@ fn emit_zone(out: &mut String, zone: &NodeLayout, view: View) {
     out.push_str("    </g>\n");
 }
 
+/// A level dressed as a machine chassis: a light top with the level's children on it, a front
+/// face with an accent stripe, the platform badge and the level's name, and a vented side.
+fn emit_chassis(out: &mut String, zone: &NodeLayout, h: f64, skin: &PlateSkin, view: View) {
+    let b = zone.bbox;
+    let (x0, y0, x1, y1) = (b.x, b.y, b.right(), b.bottom());
+    let _ = writeln!(
+        out,
+        r#"    <g data-container-id="{}" data-plate="chassis">"#,
+        escape_xml(&zone.id)
+    );
+    let label = clean_display_text(NodeShape::Text, &zone.label);
+    let name = label.lines().next().unwrap_or_default();
+    let _ = writeln!(
+        out,
+        "      <title>{} · {}</title>",
+        escape_xml(&skin.platform),
+        escape_xml(name)
+    );
+    let face = |out: &mut String, points: [(f64, f64); 4], fill: &str| {
+        let points = points
+            .iter()
+            .map(|(x, y)| format!("{x:.2},{y:.2}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let _ = writeln!(
+            out,
+            r#"      <polygon points="{points}" fill="{}" />"#,
+            escape_xml(fill)
+        );
+    };
+    // The chassis artwork's proportions: its 104-unit face scaled to the plate's thickness.
+    let k = h / 104.0;
+    if view == View::Isometric {
+        face(
+            out,
+            [(x1, y0), (x1, y1), (x1 + h, y1 + h), (x1 + h, y0 + h)],
+            &skin.side,
+        );
+        face(
+            out,
+            [(x0, y1), (x1, y1), (x1 + h, y1 + h), (x0 + h, y1 + h)],
+            &skin.front,
+        );
+        // Vents along the side: local x runs along the floor's y axis, local y down the face.
+        let depth = b.height;
+        let _ = writeln!(
+            out,
+            r#"      <g transform="matrix(0 1 1 1 {x1:.2} {y0:.2})" fill="{}">"#,
+            escape_xml(&skin.vent)
+        );
+        for row in [18.0, 36.0, 54.0] {
+            let _ = writeln!(
+                out,
+                r#"        <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="{:.2}" />"#,
+                depth * 0.06,
+                row * k,
+                depth * 0.88,
+                9.0 * k,
+                3.0 * k
+            );
+        }
+        let _ = writeln!(
+            out,
+            r#"        <circle cx="{:.2}" cy="{:.2}" r="{:.2}" fill="{}" />"#,
+            depth * 0.94 - 8.0 * k,
+            82.0 * k,
+            4.0 * k,
+            escape_xml(&skin.accent)
+        );
+        out.push_str("      </g>\n");
+        // The name plate on the front: local x along the floor's x axis, local y down the face.
+        let _ = writeln!(
+            out,
+            r#"      <g transform="matrix(1 0 1 1 {x0:.2} {y1:.2})">"#
+        );
+        emit_name_plate(out, b.width, k, skin, name);
+        out.push_str("      </g>\n");
+    }
+    let _ = writeln!(
+        out,
+        r#"      <rect x="{x0:.2}" y="{y0:.2}" width="{:.2}" height="{:.2}" fill="{}" stroke="{}" stroke-width="0.8" />"#,
+        b.width,
+        b.height,
+        escape_xml(&skin.top),
+        escape_xml(&shade(&skin.top, 0.8))
+    );
+    if view == View::Plan {
+        // Seen from above, the front face folds down into a band along the front edge.
+        let band = (h * 0.8).min(b.height);
+        let _ = writeln!(
+            out,
+            r#"      <rect x="{x0:.2}" y="{:.2}" width="{:.2}" height="{band:.2}" fill="{}" />"#,
+            y1 - band,
+            b.width,
+            escape_xml(&skin.front)
+        );
+        let _ = writeln!(
+            out,
+            r#"      <g transform="translate({x0:.2} {:.2})">"#,
+            y1 - band
+        );
+        emit_name_plate(out, b.width, band / 104.0, skin, name);
+        out.push_str("      </g>\n");
+    }
+    out.push_str("    </g>\n");
+}
+
+/// The chassis name plate on a face `width` long and `104 × k` tall, drawn in face-local units.
+fn emit_name_plate(out: &mut String, width: f64, k: f64, skin: &PlateSkin, name: &str) {
+    let accent = escape_xml(&skin.accent);
+    let _ = writeln!(
+        out,
+        r#"        <rect width="{width:.2}" height="{:.2}" fill="{accent}" />"#,
+        5.0 * k
+    );
+    let _ = writeln!(
+        out,
+        r#"        <g transform="translate({:.2} {:.2}) scale({k:.4})" color="{accent}" stroke="{accent}" fill="none">{}</g>"#,
+        39.0 * k,
+        52.0 * k,
+        skin.badge
+    );
+    let room = (width - 85.0 * k).max(0.0);
+    let chars = u32::try_from(name.chars().count().max(1)).unwrap_or(u32::MAX);
+    let name_size = (room / f64::from(chars) * 1.7).clamp(8.0 * k, 30.0 * k);
+    let _ = writeln!(
+        out,
+        r#"        <text x="{:.2}" y="{:.2}" fill="{accent}" font-size="{:.2}" font-weight="bold">{}</text>"#,
+        75.0 * k,
+        43.0 * k,
+        24.0 * k,
+        escape_xml(&skin.platform)
+    );
+    let _ = writeln!(
+        out,
+        r##"        <text x="{:.2}" y="{:.2}" fill="#f4f7fa" font-size="{name_size:.2}">{}</text>"##,
+        75.0 * k,
+        77.0 * k,
+        escape_xml(name)
+    );
+}
+
 fn emit_shadow(out: &mut String, node: &NodeLayout, height: f64) {
     let b = node.bbox;
     let reach = height * 0.45;
@@ -662,6 +837,34 @@ fn polyline_midpoint(points: &[Point]) -> Option<(Point, Point)> {
     None
 }
 
+/// The bend nearest half the polyline's length, and the unit direction of the segment leaving
+/// it, or `None` for a straight polyline. Bends between nearly collinear segments don't count.
+fn polyline_corner(points: &[Point]) -> Option<(Point, Point)> {
+    let total: f64 = points.windows(2).map(seg_len).sum();
+    let mut along = 0.0;
+    let mut best: Option<(f64, Point, Point)> = None;
+    for w in points.windows(3) {
+        let (Some(&a), Some(&b), Some(&c)) = (w.first(), w.get(1), w.get(2)) else {
+            continue;
+        };
+        along += a.distance(b);
+        let (lin, lout) = (a.distance(b), b.distance(c));
+        if lin <= f64::EPSILON || lout <= f64::EPSILON {
+            continue;
+        }
+        let din = Point::new((b.x - a.x) / lin, (b.y - a.y) / lin);
+        let dout = Point::new((c.x - b.x) / lout, (c.y - b.y) / lout);
+        if (din.x * dout.y - din.y * dout.x).abs() < 0.2 {
+            continue;
+        }
+        let off = (along - total * 0.5).abs();
+        if best.is_none_or(|(o, _, _)| off < o) {
+            best = Some((off, b, dout));
+        }
+    }
+    best.map(|(_, p, d)| (p, d))
+}
+
 fn seg_len(w: &[Point]) -> f64 {
     match (w.first(), w.get(1)) {
         (Some(a), Some(b)) => a.distance(*b),
@@ -669,9 +872,12 @@ fn seg_len(w: &[Point]) -> f64 {
     }
 }
 
-/// A round badge lying on the floor at the edge midpoint, with a chevron pointing downstream.
+/// A round badge lying on the floor on the edge's middle corner (or at its midpoint when it is
+/// straight), with a chevron pointing downstream.
 fn emit_badge(out: &mut String, edge: &EdgeLayout, stroke: &str) {
-    let Some((mid, dir)) = polyline_midpoint(&edge.polyline) else {
+    let Some((mid, dir)) =
+        polyline_corner(&edge.polyline).or_else(|| polyline_midpoint(&edge.polyline))
+    else {
         return;
     };
     let angle = dir.y.atan2(dir.x).to_degrees();
@@ -1640,6 +1846,60 @@ mod tests {
             .unwrap_or_default();
         assert!(!plate.contains("<polygon"));
         assert!(plate.contains(r#"fill-opacity="1""#));
+    }
+
+    #[test]
+    fn direction_badges_sit_on_the_middle_corner_and_point_onward() {
+        let p = Point::new;
+        // Bends at 100 and 200 along a 300-long path are equally near its middle: the first wins.
+        let bent = [
+            p(0.0, 0.0),
+            p(100.0, 0.0),
+            p(100.0, 50.0),
+            p(100.0, 100.0),
+            p(200.0, 100.0),
+        ];
+        let (at, dir) = polyline_corner(&bent).unwrap_or((p(-1.0, -1.0), p(0.0, 0.0)));
+        assert_eq!((at, dir), (p(100.0, 0.0), p(0.0, 1.0)));
+        let (at, dir) = polyline_corner(&bent[1..]).unwrap_or((p(-1.0, -1.0), p(0.0, 0.0)));
+        assert_eq!((at, dir), (p(100.0, 100.0), p(1.0, 0.0)));
+        // Collinear points are no corner: a straight edge keeps its badge at the midpoint.
+        assert!(polyline_corner(&[p(0.0, 0.0), p(50.0, 0.0), p(80.0, 0.0)]).is_none());
+    }
+
+    #[test]
+    fn levels_with_a_skin_are_drawn_as_a_chassis_with_a_name_plate() {
+        let mut level = node("n1", 0.0, 0.0);
+        level.is_container = true;
+        level.label = "node-1".to_owned();
+        level.bbox = Rect::new(0.0, 0.0, 200.0, 100.0);
+        level.style.elevation = Some(26.0);
+        level.style.icon = Some("k8s/node".to_owned());
+        let result = layout(vec![level]);
+        let mut options = IsoRenderOptions::default();
+        options.plates.insert(
+            "k8s/node".to_owned(),
+            PlateSkin {
+                top: "#d5dfe4".to_owned(),
+                front: "#354854".to_owned(),
+                side: "#263640".to_owned(),
+                vent: "#121f27".to_owned(),
+                accent: "#72b3ff".to_owned(),
+                platform: "Kubernetes".to_owned(),
+                badge: "<circle r=\"13\"/>".to_owned(),
+            },
+        );
+        let iso = render_isometric_svg(&result, &options);
+        assert!(iso.contains(r#"<g data-container-id="n1" data-plate="chassis">"#));
+        assert!(iso.contains("<title>Kubernetes · node-1</title>"));
+        assert!(iso.contains(
+            r##"<polygon points="0.00,100.00 200.00,100.00 226.00,126.00 26.00,126.00" fill="#354854" />"##
+        ));
+        assert!(iso.contains(r#"<g transform="matrix(1 0 1 1 0.00 100.00)">"#));
+        assert!(iso.contains(">node-1</text>"));
+        let plan = render_plan_svg(&result, &options);
+        assert!(!plan.contains("<polygon"));
+        assert!(plan.contains(">Kubernetes</text>"));
     }
 
     #[test]

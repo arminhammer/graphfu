@@ -32,6 +32,6 @@ pub use crate::layout::{
     StrategyKind,
 };
 pub use crate::svg::iso::{
-    IconMember, IsoIcon, IsoRenderOptions, render_isometric_svg, render_plan_svg,
+    IconMember, IsoIcon, IsoRenderOptions, PlateSkin, render_isometric_svg, render_plan_svg,
 };
 pub use crate::svg::{SvgRenderOptions, render_svg};

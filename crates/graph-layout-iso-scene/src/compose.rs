@@ -1,11 +1,10 @@
 //! Combine hosts with their workloads, and replica groups, into single blocks before layout.
-use crate::{
-    Icons, KUBERNETES_BLUE, Kind, Registry, Role, generate_icons, size_leaves, to_iso_icon,
-};
+use crate::{Icons, Kind, Registry, Role, generate_icons, size_leaves, to_iso_icon};
 use graph_layout_engine::{
-    ContainerSpec, EdgeSpec, GraphDocument, GridSpec, IconMember, NodeShape, NodeSpec, VisualStyle,
+    ContainerSpec, EdgeSpec, GraphDocument, GridSpec, IconMember, NodeShape, NodeSpec, PlateSkin,
+    VisualStyle,
 };
-use graph_layout_iso_icon::{CELL, Host, Placed, StackIcon, place_host, tone};
+use graph_layout_iso_icon::{CELL, Host, Placed, StackIcon, place_host, platform, tone};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,6 +16,9 @@ pub const BACK_PAD: f64 = 0.35;
 /// appearance, so a deployment spread over several hosts has one color.
 /// Plate thickness of a level (a host or set drawn under its children), per icon cell.
 const PLATE: f64 = 0.1;
+
+/// Plate thickness of a host level, dressed as a chassis, per icon cell.
+const CHASSIS_PLATE: f64 = 0.4;
 
 /// Plate color of levels that have no color of their own.
 const SLATE: [u8; 3] = [0x64, 0x74, 0x8b];
@@ -86,6 +88,8 @@ pub struct Composition {
     /// `DaemonSet`s and their pods copied onto every host beside them: source ID to the IDs of
     /// the copies, one per host.
     pub copies: BTreeMap<String, Vec<String>>,
+    /// Chassis skins for host levels, by the hosts' `icon:` key.
+    pub plates: BTreeMap<String, PlateSkin>,
 }
 
 /// Decide what each host and set of the document becomes, from what it holds.
@@ -119,6 +123,7 @@ pub fn compose(doc: &GraphDocument, registry: &Registry, side: f64) -> Compositi
         members: BTreeMap::new(),
         tints: BTreeMap::new(),
         copies: BTreeMap::new(),
+        plates: BTreeMap::new(),
         connected: doc
             .edges
             .iter()
@@ -137,6 +142,7 @@ pub fn compose(doc: &GraphDocument, registry: &Registry, side: f64) -> Compositi
         icons: ctx.icons,
         members: ctx.members,
         copies: ctx.copies,
+        plates: ctx.plates,
     }
 }
 
@@ -189,6 +195,7 @@ struct Context<'a> {
     members: BTreeMap<String, Member>,
     tints: BTreeMap<String, [u8; 3]>,
     copies: BTreeMap<String, Vec<String>>,
+    plates: BTreeMap<String, PlateSkin>,
     /// IDs edges end at, including copies of them.
     connected: BTreeSet<String>,
 }
@@ -235,8 +242,28 @@ impl Context<'_> {
     /// children. Other containers keep their style.
     fn level(&mut self, container: &ContainerSpec, kind: &Kind) -> VisualStyle {
         let color = match kind.role {
-            Role::Host if kind.platform.as_deref() == Some("kubernetes") => KUBERNETES_BLUE,
-            Role::Host => SLATE,
+            // A host level is dressed as its machine's chassis, as thick as the plate allows.
+            Role::Host => {
+                if let Some(key) = &container.style.icon {
+                    let (name, accent, badge) = platform(kind.platform.as_deref().unwrap_or(""));
+                    self.plates.entry(key.clone()).or_insert_with(|| PlateSkin {
+                        top: "#d5dfe4".to_owned(),
+                        front: "#354854".to_owned(),
+                        side: "#263640".to_owned(),
+                        vent: "#121f27".to_owned(),
+                        accent: accent.to_owned(),
+                        platform: name.to_owned(),
+                        badge: badge.to_owned(),
+                    });
+                }
+                return VisualStyle {
+                    elevation: container
+                        .style
+                        .elevation
+                        .or(Some(CHASSIS_PLATE * self.side)),
+                    ..container.style.clone()
+                };
+            }
             // Sets get one color per name, so a deployment spread over nodes reads as one.
             Role::ReplicaGroup | Role::Workload => self.tint(&container.label).unwrap_or(SLATE),
             Role::Resource | Role::Network | Role::Storage | Role::Plain | Role::Zone => {
@@ -588,8 +615,11 @@ ns: { icon: k8s/namespace; a: { icon: k8s/pod } }
             ids(&n1.nodes),
             ["cluster.n1.api", "cluster.n1.cm", "cluster.n1.web"]
         );
-        assert_eq!(n1.style.elevation, Some(PLATE * 80.0));
-        assert_eq!(n1.style.stroke.as_deref(), Some("#326ce5"));
+        // A host level is dressed as its chassis.
+        assert_eq!(n1.style.elevation, Some(CHASSIS_PLATE * 80.0));
+        assert_eq!(n1.style.fill, None);
+        let skin = &c.plates["k8s/node"];
+        assert_eq!(skin.platform, "Kubernetes");
         let shop = container(&c.doc.containers, "cluster.n1.shop");
         assert!(shop.style.elevation.is_some());
         assert_eq!(shop.grid.as_ref().unwrap().columns, Some(2));

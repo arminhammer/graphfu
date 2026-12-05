@@ -19,7 +19,7 @@ mod container;
 mod host;
 mod placement;
 pub use container::{Container, generate_containers, tone};
-pub use host::{Host, generate_hosts};
+pub use host::{Host, generate_hosts, platform};
 pub use placement::{CELL, Placed, Placement, Slot, place_host, place_icon, place_stack};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};

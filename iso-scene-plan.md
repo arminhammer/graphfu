@@ -464,3 +464,28 @@ What a host or set becomes depends on what the diagram holds:
 - Examples: `k8s-isometric.d2` gains a staging cluster of pods-only nodes, so both rules show.
   The README describes the layering.
 - Regression: all original outputs are byte-identical.
+
+### Phase 8: chassis levels and corner badges (done)
+
+- Host levels are dressed as their machine's chassis instead of a generic plate. Children
+  are still laid out separately, so nothing is packed into an SVG.
+  - Engine: `PlateSkin` (top, front, side and vent colors, accent, platform name, badge).
+    `IsoRenderOptions.plates` holds skins by the level container's `icon:` key.
+  - A skinned level with `style.elevation` is drawn as the chassis artwork's proportions
+    scaled to the plate's thickness:
+    - a light top;
+    - a dark front face with the accent stripe, the platform badge, the platform and the
+      level's name, drawn in face-local units with `matrix(1 0 1 1 …)` inside the floor
+      layer;
+    - a vented side with a status light.
+  - In plan view, the front folds down into a name band along the front edge.
+  - Scene: host levels get the chassis skin from `graph_layout_iso_icon::platform` (now
+    public) and are 0.4 cell thick. `Composition.plates` carries the skins, and so does
+    `Scene.plates` in the client.
+- Edge direction badges sit on the bend nearest the middle of the edge's length, pointing
+  along the segment leaving it. Bends between nearly collinear segments don't count, and
+  straight edges keep the midpoint.
+- Regression: every flat output and every layout JSON is byte-identical. The isometric and
+  plan SVGs of the 66 fixtures with directed edges, and the argo pack render, differ only in
+  the badge lines.
+

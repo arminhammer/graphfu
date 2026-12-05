@@ -64,8 +64,11 @@ pub(crate) fn hosts_svg(hosts: &[Host], title: &str, prefix: &str) -> Result<Str
     ))
 }
 
-/// Display name, accent color and badge markup for a runtime platform.
-pub(crate) fn platform(kind: &str) -> (&str, &'static str, &'static str) {
+/// Display name, accent color and badge markup (centered on the origin, about 36 units across,
+/// drawn with the accent as `stroke` and `color`) for a runtime platform such as `kubernetes`
+/// or `ecs`; other names are shown as they are with a generic badge.
+#[must_use]
+pub fn platform(kind: &str) -> (&str, &'static str, &'static str) {
     match kind.to_ascii_lowercase().as_str() {
         "kubernetes" => (
             "Kubernetes",
