@@ -488,4 +488,8 @@ What a host or set becomes depends on what the diagram holds:
 - Regression: every flat output and every layout JSON is byte-identical. The isometric and
   plan SVGs of the 66 fixtures with directed edges, and the argo pack render, differ only in
   the badge lines.
-
+- No redundant names: a host block's chassis shows the host's name, so `IsoIcon.named` (set by
+  the scene for host blocks) suppresses its floor label. Its plan drawing gains the chassis
+  name band along the front edge, with the platform badge, platform and name. The band lies
+  under the cells, so only a third row of pods covers it. Chassis levels never had a separate
+  label.

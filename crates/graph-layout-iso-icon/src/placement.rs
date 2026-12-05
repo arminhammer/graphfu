@@ -254,7 +254,7 @@ pub fn place_host(host: &Host, title: &str, id_prefix: &str) -> Result<Placed, E
         },
         slots: shelf_slots(&host.icons, CHASSIS_HEIGHT),
     };
-    let (_, accent, _) = platform(&host.kind);
+    let (platform_name, accent, badge) = platform(&host.kind);
     let plan = plan_document(
         &placement,
         title,
@@ -263,7 +263,12 @@ pub fn place_host(host: &Host, title: &str, id_prefix: &str) -> Result<Placed, E
             &host.icons,
             &placement,
             id_prefix,
-            ShelfStyle::Chassis(accent),
+            ShelfStyle::Chassis {
+                accent,
+                platform: platform_name,
+                badge,
+                name: &host.name,
+            },
         )?,
     );
     Ok(Placed {
@@ -312,9 +317,14 @@ fn shelf_slots(icons: &[StackIcon], base: f64) -> Vec<Slot> {
 }
 
 #[derive(Clone, Copy)]
-enum ShelfStyle {
+enum ShelfStyle<'a> {
     Stack,
-    Chassis(&'static str),
+    Chassis {
+        accent: &'static str,
+        platform: &'a str,
+        badge: &'static str,
+        name: &'a str,
+    },
 }
 
 /// The surface under the icons, then the topmost icon in each cell, with a count badge where
@@ -323,7 +333,7 @@ fn shelf_plan(
     icons: &[StackIcon],
     placement: &Placement,
     prefix: &str,
-    style: ShelfStyle,
+    style: ShelfStyle<'_>,
 ) -> Result<String, Error> {
     let mut out = String::new();
     let [fx, fy] = placement.footprint;
@@ -338,12 +348,31 @@ fn shelf_plan(
                 x += SHELF;
             }
         }
-        ShelfStyle::Chassis(accent) => {
+        ShelfStyle::Chassis {
+            accent,
+            platform,
+            badge,
+            name,
+        } => {
             let _ = write!(
                 out,
                 r##"<rect x="0" y="0" width="{fx:.2}" height="{fy:.2}" rx="6" fill="#d5dfe4" stroke="#354854" stroke-width="4"/><rect x="0" y="{:.2}" width="{fx:.2}" height="6" fill="{accent}"/>"##,
                 fy - 6.0
             );
+            if !name.is_empty() {
+                // The front name plate folded down into a band along the front edge, under the
+                // cells (only a third row of pods covers it).
+                let band = 52.0;
+                let size = (fx * 0.9 / to_f64(name.chars().count().max(1))).clamp(10.0, 26.0);
+                let _ = write!(
+                    out,
+                    r##"<g transform="translate(0 {:.2})"><rect width="{fx:.2}" height="{band:.2}" fill="#354854"/><rect width="{fx:.2}" height="4" fill="{accent}"/><g transform="translate(26 28) scale(.6)" color="{accent}" stroke="{accent}" fill="none">{badge}</g><text x="50" y="23" font-family="sans-serif" font-size="13" font-weight="bold" fill="{accent}">{}</text><text x="50" y="{:.2}" font-family="sans-serif" font-size="{size:.2}" fill="#f4f7fa">{}</text></g>"##,
+                    fy - band,
+                    escape_title(platform),
+                    23.0 + size,
+                    escape_title(name)
+                );
+            }
         }
     }
     // Cells are filled bottom layer first, so the last icon in a cell is the visible one.

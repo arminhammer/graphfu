@@ -440,7 +440,12 @@ impl Context<'_> {
                 for (slot, member) in workloads.iter().enumerate() {
                     self.join(&member.id, &id, Some(slot));
                 }
-                Some((self.block(container, placed, &workloads), hoisted))
+                let block = self.block(container, placed, &workloads);
+                // The chassis's name plate shows the host's name.
+                if let Some(icon) = self.icons.get_mut(&format!("compose:{id}")) {
+                    icon.named = !container.label.is_empty();
+                }
+                Some((block, hoisted))
             }
             Role::ReplicaGroup
             | Role::Workload
@@ -601,6 +606,9 @@ ns: { icon: k8s/namespace; a: { icon: k8s/pod } }
         assert!(!c.members.contains_key("cluster.n2.cfg"));
         let plan = icon.plan.as_deref().unwrap();
         assert!(plan.contains("<g transform=\"translate("));
+        // The chassis shows the host's name in both views, so it needs no floor label.
+        assert!(icon.named);
+        assert!(plan.contains(">n2</text>"));
     }
 
     #[test]

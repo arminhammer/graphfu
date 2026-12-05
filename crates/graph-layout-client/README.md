@@ -53,7 +53,8 @@ Before layout, the diagram's context decides how hosts and sets are layered
 ([k8s-isometric.d2](examples/k8s-isometric.d2)):
 
 - **Block**: a host container (`k8s/node`, `ecs/instance`, `aws/ec2`) that holds only pods
-  becomes one chassis with its workloads (pods, tasks) standing on its shelves. Other leaves
+  becomes one chassis with its workloads (pods, tasks) standing on its shelves, and its name
+  on the chassis in both views instead of a floor label. Other leaves
   inside it (services, config maps, volumes) move out next to it, keeping their IDs and edges.
 - **Level**: a host that holds a set (a deployment, a daemon set, …), and every set
   (`k8s/deployment`, `k8s/cronjob`, …), is a nested level: its children are laid out inside

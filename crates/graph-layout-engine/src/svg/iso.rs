@@ -102,6 +102,10 @@ pub struct IsoIcon {
     /// example when empty floor is reserved behind a tall drawing). Edges are drawn on to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<[f64; 4]>,
+    /// The drawing shows the node's name (a host chassis's name plate), so no floor label is
+    /// drawn for it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub named: bool,
 }
 
 /// A part of an icon that stands for a node of its own, as a box in the icon's floor units:
@@ -532,7 +536,8 @@ fn emit_floor(
 
     // Plain blocks carry their label on top (isometric) or inside the tile (plan).
     for node in layout.nodes.iter().filter(|n| !n.is_container) {
-        if !is_block(node) || has_icon(node, options) {
+        let named = node_icon(node, options).is_some_and(|(_, icon)| icon.named);
+        if !named && (!is_block(node) || has_icon(node, options)) {
             emit_floor_label(out, node);
         }
     }

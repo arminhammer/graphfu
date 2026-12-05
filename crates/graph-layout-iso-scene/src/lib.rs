@@ -106,6 +106,7 @@ pub fn to_iso_icon(placed: Placed) -> IsoIcon {
         plan: Some(placed.plan),
         members: Vec::new(),
         body: Some(placement.body),
+        named: false,
     }
 }
 
