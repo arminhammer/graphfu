@@ -9,15 +9,24 @@ description = "Generate recessed isometric compute icons from flat SVG artwork"
 [[bin]]
 name = "iso-icon"
 path = "src/main.rs"
+required-features = ["cli"]
+
+[features]
+default = ["cli", "artwork"]
+# The `iso-icon` command-line tool. Library users (including wasm builds) can disable it.
+cli = ["dep:clap", "dep:anyhow", "dep:serde", "dep:serde_json", "artwork"]
+# Embed the AWS and CNCF artwork (about 2.4 MB of SVG). Without it, `Artwork::names` is empty
+# and `Artwork::builtin` finds nothing.
+artwork = []
 
 [dependencies]
 base64.workspace = true
 roxmltree.workspace = true
 thiserror.workspace = true
-clap.workspace = true
-anyhow.workspace = true
-serde.workspace = true
-serde_json.workspace = true
+clap = { workspace = true, optional = true }
+anyhow = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 usvg = { workspace = true, default-features = false }
 
 [lints]

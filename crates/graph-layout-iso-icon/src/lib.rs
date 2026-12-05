@@ -17,8 +17,10 @@ pub use catalog::Catalog;
 pub use catalog::CatalogIcon;
 mod container;
 mod host;
+mod placement;
 pub use container::{Container, generate_containers, tone};
-pub use host::{Host, generate_hosts};
+pub use host::{Host, generate_hosts, platform};
+pub use placement::{CELL, Placed, Placement, Slot, place_host, place_icon, place_stack};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use roxmltree::Document;
@@ -58,6 +60,9 @@ pub enum Error {
     /// An icon list must contain at least one entry.
     #[error("supply at least one icon")]
     Count,
+    /// The name is not a built-in catalog shape.
+    #[error("unknown built-in shape '{0}' (see --list-assets)")]
+    UnknownShape(String),
 }
 
 /// Generate a standalone SVG, preserving the input's viewport and artwork.
@@ -67,9 +72,15 @@ pub enum Error {
 /// # Errors
 /// Returns an error for invalid SVG documents or unsupported recess depths.
 pub fn generate(source: &str, title: &str, options: &IconOptions) -> Result<String, Error> {
-    validate(source, *options)?;
+    module(source, title, *options, "")
+}
+
+/// [`generate`] with every document ID prefixed by `prefix`.
+fn module(source: &str, title: &str, options: IconOptions, prefix: &str) -> Result<String, Error> {
+    validate(source, options)?;
     Ok(format!(
         include_str!("module.svg"),
+        prefix = prefix,
         title = title
             .replace('&', "&amp;")
             .replace('<', "&lt;")
@@ -77,7 +88,7 @@ pub fn generate(source: &str, title: &str, options: &IconOptions) -> Result<Stri
         width = 62 - 2 * options.recess_depth,
         height = 60 - 2 * options.recess_depth,
         art = STANDARD.encode(source),
-        faces = faces(*options, "art")
+        faces = faces(options, &format!("{prefix}art"))
     ))
 }
 
@@ -216,14 +227,19 @@ pub fn generate_stack<S: AsRef<str>>(
     if let [source] = sources {
         return generate(source.as_ref(), title, options);
     }
-    stack(sources, title, |i, source| {
-        compute_cell(i, source.as_ref(), *options)
+    stack(sources, title, "", |i, source| {
+        compute_cell(i, source.as_ref(), *options, "")
     })
 }
 
-fn compute_cell(i: usize, source: &str, options: IconOptions) -> Result<String, Error> {
+fn compute_cell(
+    i: usize,
+    source: &str,
+    options: IconOptions,
+    prefix: &str,
+) -> Result<String, Error> {
     validate(source, options)?;
-    let id = format!("art-{i}");
+    let id = format!("{prefix}art-{i}");
     Ok(format!(
         r#"
   <defs><image id="{id}" width="{w}" height="{h}" preserveAspectRatio="xMidYMid meet" xlink:href="data:image/svg+xml;base64,{art}"/></defs>
@@ -263,24 +279,33 @@ pub enum StackIcon {
 /// # Errors
 /// Returns an error for invalid artwork, invalid options, or an empty list.
 pub fn generate_mixed_stack(icons: &[StackIcon], title: &str) -> Result<String, Error> {
-    if let [icon] = icons {
-        return match icon {
-            StackIcon::Catalog(asset) => Ok(asset.render(title)),
-            StackIcon::Compute { artwork, options } => generate(artwork, title, options),
-            StackIcon::Container {
-                shape,
-                color,
-                artwork,
-            } => generate_containers(*shape, artwork.as_slice(), title, *color),
-        };
-    }
-    stack(icons, title, mixed_cell)
+    mixed_stack(icons, title, "")
 }
 
-fn mixed_cell(i: usize, icon: &StackIcon) -> Result<String, Error> {
+pub(crate) fn mixed_stack(icons: &[StackIcon], title: &str, prefix: &str) -> Result<String, Error> {
+    if let [icon] = icons {
+        return single(icon, title, prefix);
+    }
+    stack(icons, title, prefix, |i, icon| mixed_cell(i, icon, prefix))
+}
+
+/// A standalone drawing of one icon.
+pub(crate) fn single(icon: &StackIcon, title: &str, prefix: &str) -> Result<String, Error> {
+    match icon {
+        StackIcon::Catalog(asset) => Ok(asset.render_with(title, prefix)),
+        StackIcon::Compute { artwork, options } => module(artwork, title, *options, prefix),
+        StackIcon::Container {
+            shape,
+            color,
+            artwork,
+        } => container::containers(*shape, artwork.as_slice(), title, *color, prefix),
+    }
+}
+
+fn mixed_cell(i: usize, icon: &StackIcon, prefix: &str) -> Result<String, Error> {
     match icon {
         StackIcon::Catalog(asset) => Ok(asset.body.clone()),
-        StackIcon::Compute { artwork, options } => compute_cell(i, artwork, *options),
+        StackIcon::Compute { artwork, options } => compute_cell(i, artwork, *options, prefix),
         StackIcon::Container {
             shape,
             color,
@@ -292,6 +317,7 @@ fn mixed_cell(i: usize, icon: &StackIcon) -> Result<String, Error> {
 fn stack<S>(
     sources: &[S],
     title: &str,
+    prefix: &str,
     cell: impl Fn(usize, &S) -> Result<String, Error>,
 ) -> Result<String, Error> {
     if sources.is_empty() {
@@ -303,7 +329,7 @@ fn stack<S>(
     let width = 786 + last_group * SHELF_EDGE_X;
     let top = stack_top(sources.len());
     let height = usize::from((565 - top).unsigned_abs()) + last_group * SHELF_EDGE_Y;
-    Ok(scene(&cells, title, top, width, height))
+    Ok(scene(&cells, title, top, width, height, prefix))
 }
 
 const CAPACITY: usize = 27;
@@ -362,11 +388,11 @@ fn append_stacks<S>(
     Ok(())
 }
 
-fn scene(cells: &str, title: &str, top: i16, width: usize, height: usize) -> String {
+fn scene(cells: &str, title: &str, top: i16, width: usize, height: usize, prefix: &str) -> String {
     let title = escape_title(title);
     format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{width}" height="{height}" viewBox="-265 {top} {width} {height}" role="img" aria-labelledby="title">
-<title id="title">{title}</title>
+        r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{width}" height="{height}" viewBox="-265 {top} {width} {height}" role="img" aria-labelledby="{prefix}title">
+<title id="{prefix}title">{title}</title>
 {cells}</svg>
 "#
     )

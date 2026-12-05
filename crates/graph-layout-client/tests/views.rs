@@ -1,0 +1,108 @@
+//! The generated-icon examples, laid out once and drawn in both spatial views.
+#![cfg(not(target_arch = "wasm32"))]
+#![expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "test assertions"
+)]
+
+use graph_layout_client::{LayoutOptions, Projection, Scene, layout_scene, render_scene};
+use std::collections::BTreeMap;
+
+const EXAMPLES: [&str; 3] = [
+    "examples/k8s-isometric.d2",
+    "examples/aws-isometric.d2",
+    "examples/argo-isometric.d2",
+];
+
+fn options(projection: Projection) -> LayoutOptions {
+    LayoutOptions {
+        projection,
+        ..LayoutOptions::default()
+    }
+}
+
+fn scene(path: &str) -> Scene {
+    let source = std::fs::read_to_string(path).unwrap();
+    layout_scene(&source, &options(Projection::Isometric)).unwrap()
+}
+
+fn number(node: roxmltree::Node<'_, '_>, name: &str) -> f64 {
+    node.attribute(name).unwrap().parse().unwrap()
+}
+
+/// The `<use>` each icon-drawn node is pictured with, by node ID: `[x, y, width, height]`.
+fn pictures(svg: &str) -> BTreeMap<String, [f64; 4]> {
+    let doc = roxmltree::Document::parse(svg).unwrap();
+    doc.descendants()
+        .filter(|n| n.has_tag_name("g") && n.attribute("data-member-of").is_none())
+        .filter_map(|g| {
+            let id = g.attribute("data-node-id")?;
+            let pic = g.children().find(|c| c.has_tag_name("use"))?;
+            let rect = ["x", "y", "width", "height"].map(|a| number(pic, a));
+            Some((id.to_owned(), rect))
+        })
+        .collect()
+}
+
+/// Back from the isometric screen to the floor, at height 0.
+fn unproject(x: f64, y: f64) -> (f64, f64) {
+    let u = x / 30f64.to_radians().cos();
+    (f64::midpoint(u, 2.0 * y), (2.0 * y - u) * 0.5)
+}
+
+#[test]
+fn both_views_stand_every_icon_on_the_same_floor_spot() {
+    for path in EXAMPLES {
+        let scene = scene(path);
+        let iso = pictures(&render_scene(&scene, &options(Projection::Isometric)));
+        let plan = pictures(&render_scene(&scene, &options(Projection::Plan)));
+        assert!(plan.len() > 5, "{path}: too few icons drawn");
+        assert_eq!(
+            iso.keys().collect::<Vec<_>>(),
+            plan.keys().collect::<Vec<_>>(),
+            "{path}"
+        );
+        for (id, [px, py, pw, ph]) in &plan {
+            let node = scene.layout.nodes.iter().find(|n| &n.id == id).unwrap();
+            let icon = &scene.icons[node.style.icon.as_deref().unwrap()];
+            // The isometric drawing's anchor is the projected footprint center.
+            let [x, y, w, _] = iso[id];
+            let [vx, vy, vw, _] = icon.view_box;
+            let [ax, ay] = icon.anchor;
+            let scale = w / vw;
+            let floor = unproject(x + (ax - vx) * scale, y + (ay - vy) * scale);
+            let center = (px + pw * 0.5, py + ph * 0.5);
+            assert!(
+                (floor.0 - center.0).abs() < 0.1 && (floor.1 - center.1).abs() < 0.1,
+                "{path}: {id} stands at {floor:?} in isometric but {center:?} in plan"
+            );
+        }
+    }
+}
+
+#[test]
+fn examples_lay_out_the_same_every_time_without_overlaps() {
+    for path in EXAMPLES {
+        let first = scene(path);
+        let json = serde_json::to_string(&first).unwrap();
+        assert_eq!(json, serde_json::to_string(&scene(path)).unwrap(), "{path}");
+
+        let leaves: Vec<_> = first
+            .layout
+            .nodes
+            .iter()
+            .filter(|n| !n.is_container)
+            .collect();
+        for (i, a) in leaves.iter().enumerate() {
+            for b in &leaves[i + 1..] {
+                let (r, s) = (a.bbox, b.bbox);
+                let apart = r.x + r.width <= s.x
+                    || s.x + s.width <= r.x
+                    || r.y + r.height <= s.y
+                    || s.y + s.height <= r.y;
+                assert!(apart, "{path}: {} overlaps {}", a.id, b.id);
+            }
+        }
+    }
+}

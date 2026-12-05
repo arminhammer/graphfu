@@ -1,0 +1,49 @@
+# Argo Workflows on Kubernetes, drawn with icons from the cloud-native isometric icon pack
+# (a git submodule; run `git submodule update --init` first):
+#   cargo run -p graph-layout-client -- crates/graph-layout-client/examples/argo-icon-pack.d2 \
+#     --projection isometric \
+#     --icon-pack assets/isometric/cloud-native-isometric-icons -o argo.svg
+direction: right
+
+workflow: "workflow definition" { icon: storage/code/code_tone_carrot }
+
+kubernetes: {
+  control-plane: "control plane" {
+    grid-columns: 2
+    grid-gap: 56
+    api: "api-server" { icon: apiserver }
+    kcm: "kube-controller" { icon: controller-manager }
+    ccm: "cloud-controller" { icon: cloud-controller-manager }
+    sched: scheduler { icon: scheduler }
+  }
+
+  server: "argo-server" {
+    svc: svc { icon: kubernetes/resources/svc }
+    pod: pod { icon: kubernetes/resources/v6/pod_orange }
+    svc -> pod
+  }
+
+  controller: "argo-workflow-controller" {
+    pod: pod { icon: kubernetes/resources/v6/pod_orange }
+    cm: configmap { icon: kubernetes/resources/configmap }
+    pod -> cm
+  }
+
+  minio: minio {
+    svc: svc { icon: kubernetes/resources/svc }
+    pods: deployment {
+      grid-columns: 2
+      grid-gap: 56
+      p1: pod { icon: kubernetes/resources/v6/pod_white }
+      p2: pod { icon: kubernetes/resources/v6/pod_white }
+    }
+    pv: volume { icon: kubernetes/resources/pv }
+    svc -> pods
+    pods -> pv
+  }
+}
+
+workflow -> kubernetes.control-plane.api
+kubernetes.server.pod -> kubernetes.control-plane.api
+kubernetes.controller.pod -> kubernetes.control-plane.api
+kubernetes.controller.pod -> kubernetes.minio.svc

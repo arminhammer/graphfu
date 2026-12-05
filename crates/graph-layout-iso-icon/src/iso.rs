@@ -3,6 +3,7 @@
 //! World units: `x` runs from the footprint's front corner toward the right
 //! corner, `y` toward the left corner and `z` upward. A 130-unit footprint
 //! fills one stack cell, with the front corner at (128, 239) in icon space.
+use std::cell::RefCell;
 use std::fmt::Write as _;
 
 pub(crate) type Rgb = [u8; 3];
@@ -14,6 +15,50 @@ const S: f32 = 0.5;
 pub(crate) const ISO_C: f32 = C;
 pub(crate) const ISO_S: f32 = S;
 const ARC_STEPS: u8 = 8;
+
+thread_local! {
+    /// Top-down drawing collected while [`top_down`] runs: what each horizontal surface
+    /// shows, by height.
+    static PLAN: RefCell<Option<Vec<(f32, String)>>> = const { RefCell::new(None) };
+}
+
+/// Run `draw`, collecting what its horizontal surfaces (lids, flat polygons and artwork laid
+/// on top) look like from straight above.
+///
+/// Returns `draw`'s result and the drawing in a 130-unit floor cell, in the floor's own
+/// orientation (`x` right, `y` down, the front corner at the bottom right), higher surfaces
+/// over lower ones. The drawing is empty when `draw` drew no horizontal surface.
+pub(crate) fn top_down<T>(draw: impl FnOnce() -> T) -> (T, String) {
+    let outer = PLAN.with(|p| p.replace(Some(Vec::new())));
+    let value = draw();
+    let mut parts = PLAN.with(|p| p.replace(outer)).unwrap_or_default();
+    parts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    (value, parts.into_iter().map(|(_, svg)| svg).collect())
+}
+
+/// A world point in the top-down cell: the world's `x` runs toward the right corner, which is
+/// up the cell's `y` axis seen from above, and `y` toward the left corner.
+fn floor(p: Pt) -> Pt {
+    (130.0 - p.1, 130.0 - p.0)
+}
+
+fn record(z: f32, svg: impl FnOnce() -> String) {
+    PLAN.with(|p| {
+        if let Some(parts) = p.borrow_mut().as_mut() {
+            parts.push((z, svg()));
+        }
+    });
+}
+
+fn record_polygon(outline: &[Pt], z: f32, fill: &str, opacity: Option<f32>) {
+    record(z, || {
+        let opacity = opacity.map_or_else(String::new, |o| format!(r#" fill-opacity="{o}""#));
+        format!(
+            r#"<path d="{}" fill="{fill}"{opacity}/>"#,
+            path(outline.iter().map(|p| floor(*p)))
+        )
+    });
+}
 
 pub(crate) fn project(x: f32, y: f32, z: f32) -> Pt {
     (128.0 + C * (x - y), 239.0 - S * (x + y) - z)
@@ -137,7 +182,17 @@ impl Paint {
 /// blend smoothly from the lit left face to the shaded right face.
 pub(crate) fn prism(svg: &mut String, outline: &[Pt], z0: f32, z1: f32, paint: Paint) {
     walls(svg, outline, z0, z1, paint);
-    lid(svg, outline, z1, paint.top);
+    let d = path(outline.iter().map(|p| project(p.0, p.1, z1)));
+    let _ = write!(svg, r#"<path d="{d}" fill="{}"/>"#, hex(paint.top));
+    // From above, a solid's top is told from the floor by its edge.
+    record(z1, || {
+        format!(
+            r#"<path d="{}" fill="{}" stroke="{}" stroke-width="2.5" stroke-linejoin="round"/>"#,
+            path(outline.iter().map(|p| floor(*p))),
+            hex(paint.top),
+            hex(paint.right)
+        )
+    });
 }
 
 pub(crate) fn walls(svg: &mut String, outline: &[Pt], z0: f32, z1: f32, paint: Paint) {
@@ -205,12 +260,29 @@ pub(crate) fn frustum(svg: &mut String, bottom: &[Pt], top: &[Pt], z0: f32, z1: 
 pub(crate) fn lid(svg: &mut String, outline: &[Pt], z: f32, color: Rgb) {
     let d = path(outline.iter().map(|p| project(p.0, p.1, z)));
     let _ = write!(svg, r#"<path d="{d}" fill="{}"/>"#, hex(color));
+    record(z, || {
+        format!(
+            r#"<path d="{}" fill="{}" stroke="{}" stroke-width="2.5"/>"#,
+            path(outline.iter().map(|p| floor(*p))),
+            hex(color),
+            hex(shade(color, 0.72))
+        )
+    });
 }
 
 /// Flat polygon lying in the plane `z`.
 pub(crate) fn flat(svg: &mut String, outline: &[Pt], z: f32, fill: &str) {
     let d = path(outline.iter().map(|p| project(p.0, p.1, z)));
     let _ = write!(svg, r#"<path d="{d}" fill="{fill}"/>"#);
+    record_polygon(outline, z, fill, None);
+}
+
+/// A see-through lid (glass): drawn like [`lid`] by the caller's group opacity, and recorded
+/// for the top-down drawing with `opacity` of its own.
+pub(crate) fn glass_lid(svg: &mut String, outline: &[Pt], z: f32, color: Rgb, opacity: f32) {
+    let d = path(outline.iter().map(|p| project(p.0, p.1, z)));
+    let _ = write!(svg, r#"<path d="{d}" fill="{}"/>"#, hex(color));
+    record_polygon(outline, z, &hex(color), Some(opacity));
 }
 
 fn matrix(u: Pt, v: Pt, origin: Pt) -> String {
@@ -238,6 +310,11 @@ pub(crate) fn on_right(svg: &mut String, x: f32, y: f32, z: f32, art: &str) {
 pub(crate) fn on_top(svg: &mut String, x: f32, y: f32, z: f32, art: &str) {
     let m = matrix((C, S), (-C, S), project(x, y, z));
     let _ = write!(svg, r#"<g transform="{m}">{art}</g>"#);
+    // `u` runs toward the right corner and `v` toward the left: the cell's `x` and `y`.
+    record(z, || {
+        let (fx, fy) = floor((x, y));
+        format!(r#"<g transform="translate({fx:.1} {fy:.1})">{art}</g>"#)
+    });
 }
 
 /// Draw flat artwork on the vertical face that looks straight at the viewer.

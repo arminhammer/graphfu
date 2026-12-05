@@ -23,11 +23,90 @@ printf 'a -> b\nb -> c\n' | graph-layout-client > diagram.svg
 standing on square footprints, containers become zones on the floor with a title ribbon along
 their front edge, and edges run along the floor with a direction badge at their midpoint.
 
+### Generated icons
+
+Nodes whose `icon:` names a *kind* get an icon generated on the fly (by
+`graph-layout-iso-scene` and `graph-layout-iso-icon`), with no icon pack:
+
+| Key | Drawn as |
+|---|---|
+| `aws/<service>`, `cncf/<project>` | the service's artwork on a compute module; load balancers on a round appliance, S3 on a bucket, EBS/EFS/`FSx` on a disk stack |
+| `k8s/pod`, `k8s/deployment`, `k8s/statefulset`, … | a Kubernetes-blue module (pods stand at ¾ size) |
+| `k8s/node`, `ecs/instance` | a host chassis |
+| `k8s/svc`, `k8s/ingress`, `k8s/configmap`, `k8s/secret`, `k8s/pv`, `k8s/pvc` | Kubernetes resource shapes |
+| `ecs/task` | a cargo container |
+| `catalog/<shape>` | a built-in shape, e.g. `catalog/server/server-cube`, `catalog/cloud/aws_front` |
+| `container/<shape>` | a container shape, e.g. `container/software-package` |
+
+Each node is sized from its icon's footprint, so a pod is smaller than a server and a host spans
+a whole shelf. Every generated icon is embedded once as a `<symbol>`, and the top-down view
+(`--projection plan`) draws its matching plan drawing, from the same layout:
+
+```sh
+cargo run -p graph-layout-client -- crates/graph-layout-client/examples/aws-isometric.d2 \
+  --projection isometric -o aws.svg
+cargo run -p graph-layout-client -- crates/graph-layout-client/examples/aws-isometric.d2 \
+  --projection plan -o aws-plan.svg
+```
+
+Before layout, the diagram's context decides how hosts and sets are layered
+([k8s-isometric.d2](examples/k8s-isometric.d2)):
+
+- **Block**: a host container (`k8s/node`, `ecs/instance`, `aws/ec2`) that holds only pods
+  becomes one chassis with its workloads (pods, tasks) standing on its shelves, and its name
+  on the chassis in both views instead of a floor label. Other leaves
+  inside it (services, config maps, volumes) move out next to it, keeping their IDs and edges.
+  A host with nothing on it is an empty chassis with its name on it.
+- **Level**: a host that holds a set (a deployment, a daemon set, …), and every set
+  (`k8s/deployment`, `k8s/cronjob`, …), is a nested level: its children are laid out inside
+  it, and it is drawn as a plate under them, sized to fit. Everything on a level stays where
+  you put it. A host level is dressed as its machine's chassis (light top, dark front with the
+  platform badge and the host's name), and a set is a plate with one color on every node (by
+  set name). A set's pods are laid out in a near-square grid.
+- A daemon set (`k8s/daemonset`) beside hosts puts a one-pod copy of itself on every host, so
+  those hosts become levels. Edges to it become one edge per copy (`<id>#1`, `<id>#2`, …).
+- Only things connected to as a whole become blocks: a host with an edge to one of its pods is
+  a level instead, so the edge reaches that pod.
+- A plate is any container with `style.elevation` (its thickness in px): in the isometric view
+  its sides hang below its top, so its children stand on it without being lifted. An edge
+  that crosses a plate's front or right edge runs down (or up) its side.
+- Arrow badges on edges sit on the bend nearest the edge's middle, pointing along the segment
+  that leaves it (straight edges keep them at their midpoint).
+- Edges end on a block's base, never in the empty floor reserved behind it.
+- Every pod on a block keeps a `<g data-node-id="…" data-member-of="…">` hover target with its
+  label as a tooltip.
+- Tall blocks reserve some empty floor behind them, so their neighbours stay visible.
+- In the top-down view, every catalog shape is drawn as seen from above (its top faces and
+  the artwork on them; clouds and config boxes as their outline and mark), not a plain tile.
+
+Add or override kinds with `--kinds kinds.json` (`iso.kinds` in wasm), by key:
+
+```json
+{
+  "my/worker": { "like": "k8s/pod", "color": "grape" },
+  "nomad/client": { "role": "host", "shape": "host", "platform": "nomad" },
+  "db/aurora": { "role": "storage", "artwork": "aws/aurora", "shape": "disk-stack" }
+}
+```
+
+`like` starts from an existing kind; `role` is `host`, `workload`, `replica-group`, `resource`,
+`network`, `storage`, `plain` or `zone`; `shape` is `compute`, `network`, `bucket` or
+`disk-stack` (with `artwork`), a container shape, a catalog shape, `host` or `none`; `color`
+is `#rrggbb` or a palette name; `size` scales the footprint; `everyHost` copies a replica
+group onto every host beside it.
+
+Other keys go to the icon pack. `--no-generated-icons` (`iso.generatedIcons: false` in wasm)
+turns generation off. The `aws/*` and `cncf/*` artwork adds about 2.4 MB to the wasm module;
+build with `--no-default-features` to leave it out (Kubernetes kinds and catalog shapes still
+work).
+
+### Icon packs
+
 The icon pack is a git submodule (see `assets/isometric/README.md`):
 
 ```sh
 git submodule update --init
-cargo run -p graph-layout-client -- crates/graph-layout-client/examples/argo-isometric.d2 \
+cargo run -p graph-layout-client -- crates/graph-layout-client/examples/argo-icon-pack.d2 \
   --projection isometric \
   --icon-pack assets/isometric/cloud-native-isometric-icons -o argo.svg
 ```

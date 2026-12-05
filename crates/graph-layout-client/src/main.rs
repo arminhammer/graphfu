@@ -13,8 +13,8 @@ mod cli {
     use clap::{Parser, ValueEnum};
     use graph_layout_client::icons::IconDir;
     use graph_layout_client::{
-        IsoIcon, IsoOptions, LayoutOptions, Projection, Strategy, SvgOptions, layout_geometry,
-        layout_svg_with_icons,
+        IsoIcon, IsoOptions, LayoutOptions, LayoutProfile, Projection, Strategy, SvgOptions,
+        layout_geometry, layout_svg_with_icons,
     };
 
     /// Lay out a D2 diagram and write SVG (or geometry JSON).
@@ -48,9 +48,13 @@ mod cli {
         /// Hide port anchor dots.
         #[arg(long)]
         no_ports: bool,
-        /// Flat 2D drawing or isometric 3D view.
+        /// Flat 2D drawing, isometric 3D view, or top-down plan of the isometric floor.
         #[arg(long, value_enum, default_value_t = Projection::Flat)]
         projection: Projection,
+        /// Layout to compute: `diagram` (classic) or `spatial` (floor plan for 3D views).
+        /// Defaults to `spatial` for the isometric and plan projections and `diagram` otherwise.
+        #[arg(long, value_enum)]
+        profile: Option<LayoutProfile>,
         /// Isometric icon pack directory of SVG icons (for example
         /// `assets/isometric/cloud-native-isometric-icons`). Used icons are measured and inlined
         /// into the SVG.
@@ -67,6 +71,14 @@ mod cli {
         /// Disable floor shadows in isometric mode.
         #[arg(long)]
         no_shadows: bool,
+        /// Don't generate icons for nodes whose `icon:` names a kind (`k8s/pod`, `aws/lambda`,
+        /// `catalog/server/server-cube`, …); leave them to `--icon-pack` or plain blocks.
+        #[arg(long)]
+        no_generated_icons: bool,
+        /// JSON file of kinds to add or override, by `icon:` key, e.g.
+        /// `{"my/worker": {"like": "k8s/pod", "color": "grape"}}`.
+        #[arg(long)]
+        kinds: Option<PathBuf>,
     }
 
     #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -147,9 +159,22 @@ mod cli {
                 ..SvgOptions::default()
             },
             projection: args.projection,
+            profile: args.profile,
             iso: IsoOptions {
                 footprint: args.footprint,
                 shadows: args.no_shadows.then_some(false),
+                generated_icons: args.no_generated_icons.then_some(false),
+                kinds: args
+                    .kinds
+                    .as_deref()
+                    .map(|path| -> Result<_> {
+                        let json = std::fs::read_to_string(path)
+                            .with_context(|| format!("reading {}", path.display()))?;
+                        serde_json::from_str(&json)
+                            .with_context(|| format!("parsing {}", path.display()))
+                    })
+                    .transpose()?
+                    .unwrap_or_default(),
                 ..IsoOptions::default()
             },
         };

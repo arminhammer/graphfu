@@ -71,75 +71,19 @@ fn read_input(path: &Path, output: Option<&Path>) -> Result<String> {
     fs::read_to_string(input).with_context(|| format!("reading {}", path.display()))
 }
 
-/// Artwork read from a file or the embedded collection.
-struct Art {
-    svg: String,
-    /// Panel color suggested by built-in artwork.
-    color: Option<[u8; 3]>,
-    /// Default body; always compute for files.
-    mount: Mount,
-    /// Single-color white glyph that may be recolored.
-    glyph: bool,
-}
-
-impl Art {
-    /// Place the artwork on its body, with an explicit color taking precedence.
-    fn icon(self, mount: Mount, color: Option<[u8; 3]>, recess_depth: u8) -> Result<StackIcon> {
-        let defaults = IconOptions::default();
-        let explicit = color;
-        let color = color.or(self.color).unwrap_or(defaults.panel_color);
-        Ok(match mount {
-            // Built-in (single-color) glyphs are inked; an explicit color picks the ink.
-            Mount::Network => StackIcon::Catalog(Catalog::network(
-                &self.svg,
-                self.glyph.then(|| explicit.unwrap_or(Catalog::GLYPH_INK)),
-            )?),
-            // Built-in glyphs are inked slate; the color paints the gaps.
-            Mount::DiskStack => StackIcon::Catalog(Catalog::disk_stack(
-                &self.svg,
-                color,
-                self.glyph.then_some(Catalog::GLYPH_INK),
-            )?),
-            // Built-in glyphs are inked slate; the color paints the hoops.
-            Mount::Bucket => StackIcon::Catalog(Catalog::bucket(
-                &self.svg,
-                color,
-                self.glyph.then_some(Catalog::BUCKET_INK),
-            )?),
-            Mount::Compute => StackIcon::Compute {
-                artwork: self.svg,
-                options: IconOptions {
-                    panel_color: color,
-                    recess_depth,
-                },
-            },
-        })
-    }
-}
-
 /// Resolve an artwork argument: an extensionless built-in ID such as `aws/lambda`,
 /// otherwise an SVG file. File paths are relative to `dir`.
-fn read_artwork(spec: &Path, dir: &Path, output: Option<&Path>) -> Result<Art> {
+fn read_artwork(spec: &Path, dir: &Path, output: Option<&Path>) -> Result<Artwork> {
     if spec.extension().is_none()
         && let Some(art) = spec.to_str().and_then(Artwork::builtin)
     {
-        return Ok(Art {
-            svg: art.svg,
-            color: Some(art.color),
-            mount: art.mount,
-            glyph: art.glyph,
-        });
+        return Ok(art);
     }
     let path = dir.join(spec);
     if path.extension().is_none() && !path.exists() {
         anyhow::bail!("unknown artwork '{}' (see --list-artwork)", path.display());
     }
-    Ok(Art {
-        svg: read_input(&path, output)?,
-        color: None,
-        mount: Mount::Compute,
-        glyph: false,
-    })
+    Ok(Artwork::from_svg(read_input(&path, output)?))
 }
 
 #[derive(Deserialize)]
@@ -187,7 +131,7 @@ impl Entry {
             let depth = self
                 .recess_depth
                 .unwrap_or(IconOptions::default().recess_depth);
-            art.icon(mount, color, depth)
+            Ok(art.into_icon(mount, color, depth)?)
         } else {
             ensure!(!shape.is_empty(), "supply a shape or artwork");
             let artwork = art.map(|a| a.svg);
@@ -337,7 +281,7 @@ fn main() -> Result<()> {
             .into_iter()
             .map(|art| {
                 let mount = forced.unwrap_or(art.mount);
-                art.icon(mount, args.panel_color, args.recess_depth)
+                Ok(art.into_icon(mount, args.panel_color, args.recess_depth)?)
             })
             .collect::<Result<Vec<_>>>()?;
         generate_mixed_stack(&icons, &title)?

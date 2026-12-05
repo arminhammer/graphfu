@@ -648,6 +648,7 @@ dependencies = [
  "base64",
  "clap",
  "graph-layout-engine",
+ "graph-layout-iso-scene",
  "resvg",
  "roxmltree 0.21.2",
  "serde",
@@ -681,6 +682,7 @@ dependencies = [
  "graph-layout-analyzer",
  "graph-layout-corpus",
  "kurbo",
+ "roxmltree 0.21.2",
  "serde",
  "serde_json",
  "tempfile",
@@ -700,6 +702,19 @@ dependencies = [
  "serde_json",
  "thiserror",
  "usvg",
+]
+
+[[package]]
+name = "graph-layout-iso-scene"
+version = "0.1.0"
+dependencies = [
+ "cucumber",
+ "graph-layout-engine",
+ "graph-layout-iso-icon",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]

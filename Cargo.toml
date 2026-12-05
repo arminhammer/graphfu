@@ -5,6 +5,7 @@ members = [
     "crates/graph-layout-corpus",
     "crates/graph-layout-engine",
     "crates/graph-layout-iso-icon",
+    "crates/graph-layout-iso-scene",
     "crates/graph-layout-cli",
     "crates/graph-layout-client",
 ]
@@ -23,6 +24,8 @@ cucumber = "0.23.0"
 graph-layout-analyzer = { path = "crates/graph-layout-analyzer" }
 graph-layout-corpus = { path = "crates/graph-layout-corpus" }
 graph-layout-engine = { path = "crates/graph-layout-engine" }
+graph-layout-iso-icon = { path = "crates/graph-layout-iso-icon", default-features = false }
+graph-layout-iso-scene = { path = "crates/graph-layout-iso-scene", default-features = false }
 rand = { version = "0.10.4", default-features = false, features = ["alloc"] }
 rand_chacha = { version = "0.10.0", default-features = false }
 roxmltree = "0.21.2"

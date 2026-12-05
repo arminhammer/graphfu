@@ -12,16 +12,32 @@
 //! assert!(svg.starts_with("<svg") || svg.starts_with("<?xml"));
 //! # Ok::<(), graph_layout_client::ClientError>(())
 //! ```
+//!
+//! The layout depends only on the [`LayoutProfile`], never on the view. Lay a diagram out once
+//! with [`layout_scene`] and draw the resulting [`Scene`] as often as needed:
+//!
+//! ```
+//! use graph_layout_client::{LayoutOptions, LayoutProfile, Projection, layout_scene, render_scene};
+//!
+//! let options = LayoutOptions { profile: Some(LayoutProfile::Spatial), ..LayoutOptions::default() };
+//! let scene = layout_scene("a -> b -> c\n", &options)?;
+//! let iso = render_scene(&scene, &LayoutOptions { projection: Projection::Isometric, ..options });
+//! assert!(iso.contains(r#"data-projection="isometric""#));
+//! # Ok::<(), graph_layout_client::ClientError>(())
+//! ```
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use graph_layout_engine::IsoIcon;
 use graph_layout_engine::layout::RoutingStyle;
 use graph_layout_engine::{
     ContainerSpec, GraphDocument, IsoRenderOptions, LayoutConfig, LayoutEngine as _, LayoutError,
     LayoutResult, NodeShape, NodeSpec, PortfolioEngine, SourceFormat, StrategyKind,
-    SvgRenderOptions, parse_graph, render_isometric_svg, render_svg,
+    SvgRenderOptions, parse_graph, render_isometric_svg, render_plan_svg, render_svg,
 };
+pub use graph_layout_engine::{IsoIcon, PlateSkin};
+pub use graph_layout_iso_scene::KindSpec;
+pub use graph_layout_iso_scene::Member;
+use graph_layout_iso_scene::{Registry, SpecError, prepare};
 use serde::{Deserialize, Serialize};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -36,6 +52,9 @@ pub enum ClientError {
     /// Parsing or laying out the source diagram failed.
     #[error(transparent)]
     Layout(#[from] LayoutError),
+    /// An entry of `iso.kinds` does not describe a kind.
+    #[error(transparent)]
+    Kind(#[from] SpecError),
 }
 
 /// Placement strategy selection.
@@ -117,8 +136,45 @@ pub struct LayoutOptions {
     pub svg: SvgOptions,
     /// Flat 2D drawing or isometric 3D view.
     pub projection: Projection,
-    /// Isometric settings (used when `projection` is [`Projection::Isometric`]).
+    /// Isometric settings (used by the [`Projection::Isometric`] and [`Projection::Plan`] views).
     pub iso: IsoOptions,
+    /// Kind of layout to compute. When unset, it follows `projection`: flat drawings get
+    /// [`LayoutProfile::Diagram`] and isometric ones [`LayoutProfile::Spatial`].
+    pub profile: Option<LayoutProfile>,
+}
+
+/// Which layout to compute. Views never change the layout; the profile does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
+#[serde(rename_all = "kebab-case")]
+pub enum LayoutProfile {
+    /// Classic diagram: nodes are sized to fit their labels.
+    Diagram,
+    /// Floor plan for 3D views: square footprints, with room around blocks that stand up from
+    /// the floor.
+    Spatial,
+}
+
+/// A laid-out diagram, independent of how it is drawn.
+///
+/// Compute it once with [`layout_scene`], then draw it in any view with [`render_scene`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scene {
+    /// Profile the layout was computed with.
+    pub profile: LayoutProfile,
+    /// Node, port and edge geometry.
+    pub layout: LayoutResult,
+    /// Icons generated for the kinds nodes name (`k8s/pod`, `aws/lambda`, …), by `icon:`
+    /// key. They shaped the layout's footprints and take precedence over icon packs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub icons: BTreeMap<String, IsoIcon>,
+    /// Nodes combined into a host block (the pods on a node's shelves), by source ID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub members: BTreeMap<String, Member>,
+    /// How host levels (nodes holding sets) are dressed, by their `icon:` key.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plates: BTreeMap<String, PlateSkin>,
 }
 
 /// How the laid-out diagram is drawn.
@@ -131,6 +187,9 @@ pub enum Projection {
     Flat,
     /// 30° isometric view: the layout becomes a floor plan and nodes stand up as blocks.
     Isometric,
+    /// Top-down view of the same floor plan the isometric view stands on: blocks are drawn as
+    /// their footprints, so switching between the two views moves nothing.
+    Plan,
 }
 
 /// Default footprint side, in px, of a node in isometric mode.
@@ -151,6 +210,12 @@ pub struct IsoOptions {
     /// Prefix joined to each icon's `file` to form the image URL (for example
     /// `"/assets/cloud-native-isometric-icons/"`).
     pub icon_base_url: Option<String>,
+    /// Generate icons for nodes whose `icon:` names a kind (`k8s/pod`, `aws/lambda`,
+    /// `catalog/server/server-cube`, …) and size them from it. Defaults to `true`; used by the
+    /// spatial profile only.
+    pub generated_icons: Option<bool>,
+    /// Kinds to add or override, by `icon:` key (spatial profile only).
+    pub kinds: BTreeMap<String, KindSpec>,
 }
 
 /// An isometric icon pack manifest, as written by `graph-layout-client --write-icon-pack`.
@@ -197,6 +262,7 @@ impl IconEntry {
             view_box: self.view_box,
             anchor: self.anchor,
             footprint_width: self.footprint_width,
+            ..IsoIcon::default()
         }
     }
 }
@@ -219,6 +285,15 @@ pub(crate) fn lookup_key<'a, V>(
 }
 
 impl LayoutOptions {
+    /// The explicit `profile`, or the one implied by `projection`.
+    #[must_use]
+    pub fn layout_profile(&self) -> LayoutProfile {
+        self.profile.unwrap_or(match self.projection {
+            Projection::Flat => LayoutProfile::Diagram,
+            Projection::Isometric | Projection::Plan => LayoutProfile::Spatial,
+        })
+    }
+
     fn to_config(&self) -> LayoutConfig {
         let defaults = LayoutConfig::default();
         LayoutConfig {
@@ -237,7 +312,7 @@ impl LayoutOptions {
     /// than flat ones, scaled to the footprint, and must not race tighter spacing variants.
     /// Container titles go on the front edge, so the top header reserve shrinks to padding.
     fn iso_spacing(&self, defaults: LayoutConfig) -> LayoutConfig {
-        if self.projection != Projection::Isometric {
+        if self.layout_profile() != LayoutProfile::Spatial {
             return defaults;
         }
         let side = self.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT);
@@ -252,19 +327,58 @@ impl LayoutOptions {
     }
 }
 
-/// Lay out D2 `source` and return the computed geometry.
+/// Lay out D2 `source` once, for drawing in any view.
 ///
-/// In isometric mode nodes without an explicit size get a square footprint first.
+/// Only the layout fields of `options` matter: `strategy`, `targetAspectRatio`, `octolinear`,
+/// `profile` (or the profile `projection` implies) and `iso.footprint`. With the spatial
+/// profile, nodes without an explicit size get a square footprint first.
+///
+/// # Errors
+///
+/// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
+pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, ClientError> {
+    let profile = options.layout_profile();
+    let mut doc = parse_graph(SourceFormat::D2, source)?;
+    let mut composition = None;
+    if profile == LayoutProfile::Spatial {
+        let side = options.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT);
+        if options.iso.generated_icons.unwrap_or(true) {
+            let mut registry = Registry::builtin();
+            for (key, spec) in &options.iso.kinds {
+                registry.define(key, spec)?;
+            }
+            let mut composed = prepare(&doc, &registry, side);
+            doc = std::mem::take(&mut composed.doc);
+            composition = Some(composed);
+        }
+        square_footprints(&mut doc, side);
+    }
+    let layout = PortfolioEngine.layout(&doc, &options.to_config())?;
+    Ok(match composition {
+        Some(c) => Scene {
+            profile,
+            layout,
+            icons: c.icons,
+            members: c.members,
+            plates: c.plates,
+        },
+        None => Scene {
+            profile,
+            layout,
+            icons: BTreeMap::new(),
+            members: BTreeMap::new(),
+            plates: BTreeMap::new(),
+        },
+    })
+}
+
+/// Lay out D2 `source` and return the computed geometry.
 ///
 /// # Errors
 ///
 /// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_geometry(source: &str, options: &LayoutOptions) -> Result<LayoutResult, ClientError> {
-    let mut doc = parse_graph(SourceFormat::D2, source)?;
-    if options.projection == Projection::Isometric {
-        square_footprints(&mut doc, options.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT));
-    }
-    Ok(PortfolioEngine.layout(&doc, &options.to_config())?)
+    Ok(layout_scene(source, options)?.layout)
 }
 
 /// Lay out D2 `source` and render it as SVG text.
@@ -275,9 +389,19 @@ pub fn layout_geometry(source: &str, options: &LayoutOptions) -> Result<LayoutRe
 ///
 /// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_svg(source: &str, options: &LayoutOptions) -> Result<String, ClientError> {
+    Ok(render_scene(&layout_scene(source, options)?, options))
+}
+
+/// Draw a laid-out `scene` in `options.projection`.
+///
+/// Only the drawing fields of `options` matter: `projection`, `svg` and `iso` (except
+/// `iso.footprint`, which shaped the layout). Isometric icons link to `iso.iconBaseUrl` + the
+/// icon's file.
+#[must_use]
+pub fn render_scene(scene: &Scene, options: &LayoutOptions) -> String {
     let base = options.iso.icon_base_url.as_deref().unwrap_or_default();
     let pack = options.iso.icon_pack.as_ref();
-    layout_svg_with_icons(source, options, &|name| {
+    render_scene_with_icons(scene, options, &|name| {
         let (_, entry) = pack?.lookup(name)?;
         Some(entry.to_iso_icon(format!("{base}{}", entry.file)))
     })
@@ -295,10 +419,25 @@ pub fn layout_svg_with_icons(
     options: &LayoutOptions,
     resolve: &dyn Fn(&str) -> Option<IsoIcon>,
 ) -> Result<String, ClientError> {
-    let layout = layout_geometry(source, options)?;
+    Ok(render_scene_with_icons(
+        &layout_scene(source, options)?,
+        options,
+        resolve,
+    ))
+}
+
+/// Like [`render_scene`], but `resolve` supplies the icon for each distinct D2 `icon:` value
+/// instead of `iso.iconPack`. Returning `None` draws a plain block instead.
+#[must_use]
+pub fn render_scene_with_icons(
+    scene: &Scene,
+    options: &LayoutOptions,
+    resolve: &dyn Fn(&str) -> Option<IsoIcon>,
+) -> String {
+    let layout = &scene.layout;
     let svg = options.svg.to_render_options();
     if options.projection == Projection::Flat {
-        return Ok(render_svg(&layout, &svg));
+        return render_svg(layout, &svg);
     }
     let defaults = IsoRenderOptions::default();
     let iso = IsoRenderOptions {
@@ -308,23 +447,33 @@ pub fn layout_svg_with_icons(
             .block_height_ratio
             .unwrap_or(defaults.block_height_ratio),
         shadows: options.iso.shadows.unwrap_or(defaults.shadows),
-        icons: resolve_icons(&layout, resolve),
+        icons: resolve_icons(scene, resolve),
+        plates: scene.plates.clone(),
     };
-    Ok(render_isometric_svg(&layout, &iso))
+    if options.projection == Projection::Plan {
+        render_plan_svg(layout, &iso)
+    } else {
+        render_isometric_svg(layout, &iso)
+    }
 }
 
-/// Icons for every distinct `icon:` value used in `layout` that `resolve` can place.
+/// Icons for every distinct `icon:` value used in `scene`: generated ones first, then those
+/// `resolve` can place.
 fn resolve_icons(
-    layout: &LayoutResult,
+    scene: &Scene,
     resolve: &dyn Fn(&str) -> Option<IsoIcon>,
 ) -> BTreeMap<String, IsoIcon> {
-    let used: BTreeSet<&str> = layout
+    let used: BTreeSet<&str> = scene
+        .layout
         .nodes
         .iter()
         .filter_map(|n| n.style.icon.as_deref())
         .collect();
     used.into_iter()
-        .filter_map(|name| Some((name.to_owned(), resolve(name)?)))
+        .filter_map(|name| {
+            let icon = scene.icons.get(name).cloned().or_else(|| resolve(name))?;
+            Some((name.to_owned(), icon))
+        })
         .collect()
 }
 
@@ -477,6 +626,143 @@ mod tests {
         )
         .unwrap();
         assert_eq!(pack.icons["a/b"].footprint_width, 10.0);
+    }
+
+    #[test]
+    fn the_profile_decides_the_layout_and_the_view_does_not() {
+        let source = "a -> b\nb -> c\ngroup: { d; e }\nc -> group.d\n";
+        let flat = LayoutOptions::default();
+        let iso = LayoutOptions {
+            projection: Projection::Isometric,
+            ..LayoutOptions::default()
+        };
+        assert_eq!(flat.layout_profile(), LayoutProfile::Diagram);
+        assert_eq!(iso.layout_profile(), LayoutProfile::Spatial);
+
+        // An explicit profile overrides the one the projection implies.
+        let spatial_flat = LayoutOptions {
+            profile: Some(LayoutProfile::Spatial),
+            ..flat.clone()
+        };
+        let a = layout_scene(source, &iso).unwrap();
+        let b = layout_scene(source, &spatial_flat).unwrap();
+        assert_eq!(a, b);
+        assert_ne!(a.layout, layout_scene(source, &flat).unwrap().layout);
+
+        // Rendering one scene in several views reuses its layout unchanged.
+        assert_eq!(render_scene(&a, &iso), layout_svg(source, &iso).unwrap());
+        assert_eq!(
+            render_scene(&layout_scene(source, &flat).unwrap(), &flat),
+            layout_svg(source, &flat).unwrap()
+        );
+        assert!(render_scene(&a, &flat).contains("<svg"));
+    }
+
+    #[test]
+    fn isometric_and_plan_views_draw_one_scene() {
+        let source = "a -> b\nb -> c\ngroup: { d; e }\nc -> group.d\nd2: { shape: cylinder }\n";
+        let iso = LayoutOptions {
+            projection: Projection::Isometric,
+            ..LayoutOptions::default()
+        };
+        let plan = LayoutOptions {
+            projection: Projection::Plan,
+            ..LayoutOptions::default()
+        };
+        assert_eq!(plan.layout_profile(), LayoutProfile::Spatial);
+        let scene = layout_scene(source, &iso).unwrap();
+        assert_eq!(scene, layout_scene(source, &plan).unwrap());
+        let top = render_scene(&scene, &plan);
+        assert!(top.contains(r#"data-projection="plan""#));
+        // Every node's footprint is drawn exactly where the layout put it.
+        for node in scene.layout.nodes.iter().filter(|n| !n.is_container) {
+            let b = node.bbox;
+            let corner = format!("M {:.2} {:.2} L {:.2} {:.2}", b.x, b.y, b.right(), b.y);
+            assert!(
+                node.shape != NodeShape::Rectangle || top.contains(&corner),
+                "{}",
+                node.id
+            );
+        }
+        assert_eq!(top, layout_svg(source, &plan).unwrap());
+    }
+
+    #[test]
+    fn kinds_get_generated_icons_and_footprints_in_both_views() {
+        let source = "web: { icon: k8s/pod }\nnode: { icon: k8s/node }\ncm: { icon: k8s/configmap }\nsvc: { icon: kubernetes/resources/svc }\nweb -> cm\nsvc -> web\n";
+        let mut options = LayoutOptions {
+            projection: Projection::Isometric,
+            iso: IsoOptions {
+                icon_pack: Some(pack()),
+                icon_base_url: Some("/icons/".to_owned()),
+                ..IsoOptions::default()
+            },
+            ..LayoutOptions::default()
+        };
+        let scene = layout_scene(source, &options).unwrap();
+        let keys: Vec<_> = scene.icons.keys().map(String::as_str).collect();
+        // A node with nothing on it is a block of its own, with its name on the chassis.
+        assert_eq!(keys, ["compose:node", "k8s/configmap", "k8s/pod"]);
+        let size = |scene: &Scene, id: &str| {
+            let node = scene.layout.nodes.iter().find(|n| n.id == id).unwrap();
+            (node.bbox.width, node.bbox.height)
+        };
+        // Pods stand at three quarters of a module; a host chassis spans a whole shelf.
+        assert_eq!(size(&scene, "web"), (60.0, 60.0));
+        assert_eq!(size(&scene, "svc"), (80.0, 80.0));
+        assert!(size(&scene, "node").0 > 270.0);
+
+        let iso = render_scene(&scene, &options);
+        assert!(iso.contains(r#"<title id="gl-k1-title">pod"#));
+        // Keys that name no kind still come from the icon pack.
+        assert!(iso.contains(r#"href="/icons/svg/kubernetes/resources/svc.svg""#));
+        options.projection = Projection::Plan;
+        let top = render_scene(&scene, &options);
+        assert!(top.contains(r#"<title id="gl-k1-plan-title">pod"#));
+
+        options.iso.generated_icons = Some(false);
+        let plain = layout_scene(source, &options).unwrap();
+        assert!(plain.icons.is_empty());
+        assert_eq!(size(&plain, "web"), (80.0, 80.0));
+    }
+
+    #[test]
+    fn kinds_can_be_added_and_bad_ones_are_reported() {
+        let mut options: LayoutOptions = serde_json::from_str(
+            r#"{"projection":"plan","iso":{"kinds":{"my/worker":{"like":"k8s/pod","color":"grape"}}}}"#,
+        )
+        .unwrap();
+        let scene = layout_scene("w: { icon: my/worker }", &options).unwrap();
+        assert!(scene.icons.contains_key("my/worker"));
+        options.iso.kinds.insert(
+            "bad".to_owned(),
+            KindSpec {
+                role: Some("boss".to_owned()),
+                ..KindSpec::default()
+            },
+        );
+        let error = layout_scene("w", &options).unwrap_err();
+        assert!(matches!(error, ClientError::Kind(_)), "{error}");
+    }
+
+    #[test]
+    fn scenes_are_deterministic_and_round_trip_through_json() {
+        let source = "a -> b\nb -> c\na -> c\nx: { y -> z }\nc -> x.y\np: { icon: k8s/pod }\na -> p\nh: { icon: k8s/node; q: { icon: k8s/pod }; r: { icon: k8s/pod } }\np -> h\n";
+        for profile in [LayoutProfile::Diagram, LayoutProfile::Spatial] {
+            let options = LayoutOptions {
+                profile: Some(profile),
+                ..LayoutOptions::default()
+            };
+            let scene = layout_scene(source, &options).unwrap();
+            assert_eq!(scene, layout_scene(source, &options).unwrap());
+            let json = serde_json::to_string(&scene).unwrap();
+            let back: Scene = serde_json::from_str(&json).unwrap();
+            assert_eq!(back, scene);
+            if profile == LayoutProfile::Spatial {
+                assert_eq!(scene.members["h.r"].slot, Some(1));
+                assert!(scene.layout.edges.iter().any(|e| e.target.node_id == "h"));
+            }
+        }
     }
 
     #[test]
