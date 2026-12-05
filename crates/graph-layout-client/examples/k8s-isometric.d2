@@ -1,7 +1,7 @@
-# A Kubernetes cluster drawn from what each node is. Pods inside a node stand on that node's
-# shelves, the pods of a deployment get one color on every node, and a deployment that is on
-# no node becomes a stack of its own. Config maps and other non-workloads inside a node move
-# out next to it, and a daemon set puts one pod on every node. No icon pack needed.
+# A Kubernetes cluster drawn from what each node is, layered by context. A node of pods is
+# one server with the pods on its shelves; a node holding deployments is a plate under them,
+# and each deployment is a plate under its pods, one color per deployment on every node. A
+# daemon set puts one pod on every node. No icon pack needed.
 #   cargo run -p graph-layout-client -- crates/graph-layout-client/examples/k8s-isometric.d2 \
 #     --projection isometric -o k8s.svg
 #   cargo run -p graph-layout-client -- crates/graph-layout-client/examples/k8s-isometric.d2 \
@@ -52,8 +52,14 @@ cluster: production {
   }
 }
 
-# Edges connect to whole nodes, deployments and the leaves moved out of nodes. A node or
-# deployment with an edge to something inside it stays a zone of separate blocks instead.
+# A cluster whose nodes hold only pods: each node is one server with its pods on its shelves.
+staging: staging {
+  icon: k8s/cluster
+  node-a: node-a { class: node; s1.class: pod; s2.class: pod; s3.class: pod }
+  node-b: node-b { class: node; s4.class: pod }
+}
+
+# Edges may end at nodes, deployments or anything on a plate.
 users -> cluster.ingress
 cluster.ingress -> cluster.svc
 cluster.svc -> cluster.node-1
@@ -63,3 +69,5 @@ cluster.node-1 -> cluster.node-1.config
 cluster.node-2 -> cluster.node-3
 cluster.node-3 -> cluster.node-3.data
 cluster.jobs -> cluster.node-3
+users -> staging.node-a
+staging.node-a -> staging.node-b

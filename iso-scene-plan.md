@@ -432,21 +432,35 @@ toggle with no new layout. It only requires keeping the two views structurally p
 - Regression: all original outputs are byte-identical, including the renamed icon-pack
   example and its pack render.
 
-### Next: context-driven layering (Phase 7, agreed after Phase 6)
+### Phase 7: context-driven layering (done)
 
-Groupings form a ladder: node ⊃ set (deployment, daemon set, …) ⊃ pod ⊃ container. What a
-grouping becomes depends on what the diagram holds:
+What a host or set becomes depends on what the diagram holds:
 
-- **Block**: the lowest grouping above the leaves is one generated icon with its leaves
-  standing on it.
-  - Nodes holding only pods: the node is the layer.
-  - Sets with no nodes: the set is the layer under its pods.
-  - A pod that lists its containers: the pod is the layer.
-- **Level**: a grouping that holds other groupings, such as a node with deployments and a
-  daemon set, is a nested graph level. The engine lays its children out inside it, and it is
-  drawn as a plate under them, sized to fit. The sets on it are still blocks of their pods.
-- **Edges**: a block with an edge to one of its leaves becomes a level, not a zone.
-- **Non-workloads**: inside a block they move out beside it; inside a level they stay put.
-- **Daemon sets**: one copy goes onto every node as a one-pod set, so those nodes become levels.
-- **Look**: a plate's top is flush with the floor and its sides go down, so nothing is lifted
-  and edges stay flat. A nested plate steps down per level. In plan, a level is a named tile.
+- **Block**: a host holding only leaves is one chassis with its pods on its shelves. Its other
+  leaves move out beside it. A host connected to one of its pods is a level instead.
+- **Level**: a host holding a set, and every set (deployment, daemon set, cron job, …, or a
+  pod that lists its containers), stays a container and is drawn as a plate under its
+  children.
+  - It gets `style.elevation` (0.1 cell), plus a fill and stroke unless the author set them.
+  - Hosts use the platform color, which is Kubernetes blue for `k8s/node`.
+  - Sets get a tint per name, so a deployment has one color on every node.
+  - A set's pods are laid out in a near-square grid.
+  - Everything on a level stays where the author put it.
+  - Sets are always levels, not stacks: the fixed shelf artwork left small sets standing in a
+    corner of a large empty slab, while a plate grows to fit its pods.
+- **Daemon sets**: a one-pod set is copied onto every node beside them, so those nodes become
+  levels.
+- **Engine**: a container with `style.elevation` is a plate.
+  - Isometric view: an opaque top, with both front sides hanging below its front edges. The
+    sides are drawn in floor units, with a drop of `h` drawn as a step of `h` along both axes.
+  - Plan view: an opaque tile.
+  - Children are not lifted and edges stay flat, while the plate still reads as raised over
+    the floor around it.
+  - Containers without `elevation` draw as before. No tracked D2 file sets it.
+- Tests:
+  - compose unit tests and the 11-scenario feature rewritten for blocks and levels;
+  - an engine test for plate drawing in both views;
+  - `views.rs` still passes (same floor spots, determinism, no overlaps).
+- Examples: `k8s-isometric.d2` gains a staging cluster of pods-only nodes, so both rules show.
+  The README describes the layering.
+- Regression: all original outputs are byte-identical.

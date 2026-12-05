@@ -1,8 +1,9 @@
 @implemented
-Feature: Composing hosts and replica groups before a spatial layout
-  Hosts with their workloads, and replica groups, become single blocks so the layout places
-  them as one thing. Only things that are connected to as a whole are combined, so no edge
-  ever has to reach into a block.
+Feature: Layering hosts, sets and pods before a spatial layout
+  What a grouping becomes depends on what the diagram holds. The lowest grouping above the
+  leaves is a block: one icon with its leaves standing on it. A grouping that holds other
+  groupings, or whose leaves are connected to, is a level: a plate under its children,
+  which the layout places one by one. Sets (deployments, daemon sets, ...) are always levels.
 
   Background:
     Given the diagram
@@ -15,33 +16,45 @@ Feature: Composing hosts and replica groups before a spatial layout
           cm: { icon: k8s/configmap }
           shop: { icon: k8s/deployment; s1: { icon: k8s/pod }; s2: { icon: k8s/pod } }
         }
-        n2: { icon: k8s/node; db: { icon: k8s/pod } }
+        n2: { icon: k8s/node; db: { icon: k8s/pod }; cfg: { icon: k8s/configmap } }
+        n3: { icon: k8s/node; shop: { icon: k8s/deployment; s3: { icon: k8s/pod } } }
         svc: { icon: k8s/svc }
         svc -> n1
         n1 -> n2
-        n1.cm -> svc
+        n2.cfg -> svc
       }
       batch: { icon: k8s/deployment; j1: { icon: k8s/pod }; j2: { icon: k8s/pod } }
       ns: { icon: k8s/namespace; a: { icon: k8s/pod } }
       """
 
-  Scenario: A host and its pods become one block
+  Scenario: A node of pods becomes one block
     When the diagram is composed
-    Then "cluster.n1" is a block
-    And "cluster.n1.web" stands on "cluster.n1" in slot 0
-    And "cluster.n1.api" stands on "cluster.n1" in slot 1
-    And "cluster.n1.shop.s1" stands on "cluster.n1" in slot 2
-    And the block "cluster.n1" has 4 hover targets
+    Then "cluster.n2" is a block
+    And "cluster.n2.db" stands on "cluster.n2" in slot 0
+    And the block "cluster.n2" has 1 hover targets
 
-  Scenario: Leaves that are not workloads move out of their host
+  Scenario: Leaves that are not workloads move out of a block
     When the diagram is composed
-    Then "cluster.n1.cm" is a leaf of "cluster"
-    And "cluster.n1.cm" is not combined
+    Then "cluster.n2.cfg" is a leaf of "cluster"
+    And "cluster.n2.cfg" is not combined
 
-  Scenario: A replica group that is on no host becomes a stack
+  Scenario: A node holding a set is a level, and everything on it stays put
     When the diagram is composed
-    Then "batch" is a block
-    And "batch.j2" stands on "batch" in slot 1
+    Then "cluster.n1" is a level
+    And "cluster.n1.shop" is a level
+    And "cluster.n1.web" is a leaf of "cluster.n1"
+    And "cluster.n1.cm" is a leaf of "cluster.n1"
+    And "cluster.n1.shop.s1" is a leaf of "cluster.n1.shop"
+
+  Scenario: A set with no node is the level under its pods
+    When the diagram is composed
+    Then "batch" is a level
+    And "batch.j2" is a leaf of "batch"
+
+  Scenario: A set has one color on every node
+    When the diagram is composed
+    Then "cluster.n1.shop" and "cluster.n3.shop" have the same color
+    And "cluster.n1.shop" and "batch" have different colors
 
   Scenario: Other containers stay zones
     When the diagram is composed
@@ -52,21 +65,18 @@ Feature: Composing hosts and replica groups before a spatial layout
     When the diagram is composed
     Then the edges are unchanged
 
-  Scenario: A host connected to something inside it stays a zone
+  Scenario: A node connected to one of its pods is a level
     Given the diagram
       """
       n1: { icon: k8s/node; web: { icon: k8s/pod }; api: { icon: k8s/pod } }
-      g: { icon: k8s/deployment; p1: { icon: k8s/pod }; p2: { icon: k8s/pod } }
       lb: { icon: k8s/svc }
       lb -> n1.web
-      lb -> g.p2
       """
     When the diagram is composed
-    Then "n1" is a zone
-    And "g" is a zone
+    Then "n1" is a level
     And "n1.web" is not combined
 
-  Scenario: A daemon set puts one pod on every host beside it
+  Scenario: A daemon set puts a one-pod set on every node beside it
     Given the diagram
       """
       c: {
@@ -77,8 +87,9 @@ Feature: Composing hosts and replica groups before a spatial layout
       """
     When the diagram is composed
     Then the copies of "c.logs.agent" are "c.n1.logs.agent, c.n2.logs.agent"
-    And "c.n1.logs.agent" stands on "c.n1" in slot 1
-    And "c.n2.logs.agent" stands on "c.n2" in slot 0
+    And "c.n1" is a level
+    And "c.n2.logs" is a level
+    And "c.n2.logs.agent" is a leaf of "c.n2.logs"
     And "c.logs" is gone
 
   Scenario: An edge to a daemon set becomes one edge per copy
@@ -93,8 +104,7 @@ Feature: Composing hosts and replica groups before a spatial layout
       }
       """
     When the diagram is composed
-    Then "c.n1" is a zone
-    And the edges leave "c.n1.logs, c.n2.logs"
+    Then the edges leave "c.n1.logs, c.n2.logs"
 
   Scenario: Composing is deterministic
     When the diagram is composed

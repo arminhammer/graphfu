@@ -169,8 +169,7 @@ pub struct Scene {
     /// key. They shaped the layout's footprints and take precedence over icon packs.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub icons: BTreeMap<String, IsoIcon>,
-    /// Nodes combined into a composite block (pods on their host, pods of a deployment), by
-    /// source ID.
+    /// Nodes combined into a host block (the pods on a node's shelves), by source ID.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub members: BTreeMap<String, Member>,
 }

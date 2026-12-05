@@ -192,6 +192,19 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
         });
     }
 
+    if view == View::Isometric {
+        // Plate sides hang below their level's front edges.
+        for zone in layout.nodes.iter().filter(|n| n.is_container) {
+            if let Some(h) = zone.style.elevation.filter(|h| *h > 0.0) {
+                let b = zone.bbox;
+                for corner in [Point::new(b.x, b.bottom()), Point::new(b.right(), b.y)] {
+                    bounds.add(project(corner, -h));
+                }
+                bounds.add(project(Point::new(b.right(), b.bottom()), -h));
+            }
+        }
+    }
+
     let symbols = Symbols::collect(&blocks, options, view);
     let mut block_svg = String::new();
     for node in &blocks {
@@ -458,7 +471,7 @@ fn emit_floor(
     let mut containers: Vec<&NodeLayout> = layout.nodes.iter().filter(|n| n.is_container).collect();
     containers.sort_by_key(|c| depths.get(c.id.as_str()).copied().unwrap_or(0));
     for container in containers {
-        emit_zone(out, container);
+        emit_zone(out, container, view);
     }
 
     if options.shadows && view == View::Isometric {
@@ -502,8 +515,12 @@ fn has_icon(node: &NodeLayout, options: &IsoRenderOptions) -> bool {
         .is_some_and(|key| options.icons.contains_key(key))
 }
 
-fn emit_zone(out: &mut String, zone: &NodeLayout) {
+/// A container's floor region. A container with `style.elevation` is a level: a plate under its
+/// children, opaque, whose sides hang below its top in the isometric view so its children stand
+/// on it without being lifted.
+fn emit_zone(out: &mut String, zone: &NodeLayout, view: View) {
     let b = zone.bbox;
+    let plate = zone.style.elevation.filter(|h| *h > 0.0);
     let stroke = zone.style.stroke.as_deref().unwrap_or("#3b82f6");
     let fill = zone.style.fill.as_deref().unwrap_or("#e2e8f0");
     let font_color = zone.style.font_color.as_deref().unwrap_or("#ffffff");
@@ -517,9 +534,37 @@ fn emit_zone(out: &mut String, zone: &NodeLayout) {
         r#"    <g data-container-id="{}">"#,
         escape_xml(&zone.id)
     );
+    if let (Some(h), View::Isometric) = (plate, view) {
+        // In floor units, a drop of `h` on screen is a step of `h` along both floor axes.
+        let (x0, y0, x1, y1) = (b.x, b.y, b.right(), b.bottom());
+        let edge = shade(fill, 0.55);
+        for (points, tone) in [
+            (
+                [(x1, y0), (x1, y1), (x1 + h, y1 + h), (x1 + h, y0 + h)],
+                0.72,
+            ),
+            (
+                [(x0, y1), (x1, y1), (x1 + h, y1 + h), (x0 + h, y1 + h)],
+                0.86,
+            ),
+        ] {
+            let points = points
+                .iter()
+                .map(|(x, y)| format!("{x:.2},{y:.2}"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let _ = writeln!(
+                out,
+                r#"      <polygon points="{points}" fill="{}" stroke="{}" stroke-width="0.8" stroke-linejoin="round" />"#,
+                escape_xml(&shade(fill, tone)),
+                escape_xml(&edge)
+            );
+        }
+    }
+    let opacity = if plate.is_some() { "1" } else { "0.55" };
     let _ = writeln!(
         out,
-        r#"      <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="3" fill="{}" fill-opacity="0.55" stroke="{}" stroke-width="{sw:.1}"{dash} />"#,
+        r#"      <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="3" fill="{}" fill-opacity="{opacity}" stroke="{}" stroke-width="{sw:.1}"{dash} />"#,
         b.x,
         b.y,
         b.width,
@@ -1549,6 +1594,52 @@ mod tests {
         // Icons without one show their artwork on a tile.
         assert!(plan.contains(r#"<image href="pod.svg""#));
         assert!(roxmltree::Document::parse(&plan).is_ok());
+    }
+
+    #[test]
+    fn containers_with_an_elevation_are_plates_under_their_children() {
+        let mut level = node("level", 0.0, 0.0);
+        level.is_container = true;
+        level.bbox = Rect::new(0.0, 0.0, 200.0, 100.0);
+        level.style.fill = Some("#c0c0c0".to_owned());
+        level.style.elevation = Some(10.0);
+        let mut zone = node("zone", 250.0, 0.0);
+        zone.is_container = true;
+        let mut pod = node("pod", 20.0, 10.0);
+        pod.parent_id = Some("level".to_owned());
+        let result = layout(vec![level, zone, pod]);
+        let iso = render_isometric_svg(&result, &IsoRenderOptions::default());
+        let plate = iso
+            .split(r#"<g data-container-id="level">"#)
+            .nth(1)
+            .and_then(|rest| rest.split("</g>").next())
+            .unwrap_or_default();
+        // Both front sides hang one step of the elevation below the top's front edges.
+        assert!(plate.contains(
+            r##"<polygon points="200.00,0.00 200.00,100.00 210.00,110.00 210.00,10.00" fill="#8a8a8a""##
+        ));
+        assert!(plate.contains(
+            r##"<polygon points="0.00,100.00 200.00,100.00 210.00,110.00 10.00,110.00" fill="#a5a5a5""##
+        ));
+        assert!(plate.contains(r##"fill="#c0c0c0" fill-opacity="1""##));
+        let zone = iso
+            .split(r#"<g data-container-id="zone">"#)
+            .nth(1)
+            .unwrap_or_default();
+        assert!(
+            zone.split("</g>")
+                .next()
+                .is_some_and(|z| !z.contains("<polygon"))
+        );
+        // Seen from above, a plate is an opaque tile.
+        let plan = render_plan_svg(&result, &IsoRenderOptions::default());
+        let plate = plan
+            .split(r#"<g data-container-id="level">"#)
+            .nth(1)
+            .and_then(|rest| rest.split("</g>").next())
+            .unwrap_or_default();
+        assert!(!plate.contains("<polygon"));
+        assert!(plate.contains(r#"fill-opacity="1""#));
     }
 
     #[test]

@@ -91,6 +91,39 @@ fn is_zone(world: &mut SceneWorld, id: String) {
     assert!(!c.icons.contains_key(&format!("compose:{id}")));
 }
 
+#[then(expr = "{string} is a level")]
+fn is_level(world: &mut SceneWorld, id: String) {
+    let c = world.composed();
+    let level = find_container(&c.doc.containers, &id).unwrap_or_else(|| panic!("{id} is gone"));
+    assert!(level.style.elevation.is_some(), "{id} is no level");
+}
+
+#[then(expr = "{string} and {string} have the same color")]
+fn same_color(world: &mut SceneWorld, a: String, b: String) {
+    let c = world.composed();
+    let color = |id: &str| {
+        find_container(&c.doc.containers, id)
+            .unwrap()
+            .style
+            .stroke
+            .clone()
+    };
+    assert_eq!(color(&a), color(&b));
+}
+
+#[then(expr = "{string} and {string} have different colors")]
+fn different_colors(world: &mut SceneWorld, a: String, b: String) {
+    let c = world.composed();
+    let color = |id: &str| {
+        find_container(&c.doc.containers, id)
+            .unwrap()
+            .style
+            .stroke
+            .clone()
+    };
+    assert_ne!(color(&a), color(&b));
+}
+
 #[then(expr = "{string} stands on {string} in slot {int}")]
 fn stands_on(world: &mut SceneWorld, id: String, block: String, slot: usize) {
     let c = world.composed();

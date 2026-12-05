@@ -49,23 +49,25 @@ cargo run -p graph-layout-client -- crates/graph-layout-client/examples/aws-isom
   --projection plan -o aws-plan.svg
 ```
 
-Before layout, hosts and replica groups are combined into single blocks
+Before layout, the diagram's context decides how hosts and sets are layered
 ([k8s-isometric.d2](examples/k8s-isometric.d2)):
 
-- A host container (`k8s/node`, `ecs/instance`, `aws/ec2`) becomes one chassis with its
-  workloads (pods, tasks) standing on its shelves, followed by the pods of each replica group
-  inside it. A replica group has one color on every host (by group name).
-- Other leaves inside a host (services, config maps, volumes) move out next to it, keeping
-  their IDs and edges.
-- A replica group (`k8s/deployment`, `k8s/cronjob`, …) that is on no host becomes a stack of
-  its pods.
-- A daemon set (`k8s/daemonset`) beside hosts puts one copy of its pod on every host. Edges to
-  it become one edge per copy (`<id>#1`, `<id>#2`, …).
-- Only things connected to as a whole are combined: a host or replica group stays a zone of
-  separate blocks when an edge touches a pod (or a group) inside it. Connect edges to the host,
-  the deployment, or the leaves moved out of the host instead.
+- **Block**: a host container (`k8s/node`, `ecs/instance`, `aws/ec2`) that holds only pods
+  becomes one chassis with its workloads (pods, tasks) standing on its shelves. Other leaves
+  inside it (services, config maps, volumes) move out next to it, keeping their IDs and edges.
+- **Level**: a host that holds a set (a deployment, a daemon set, …), and every set
+  (`k8s/deployment`, `k8s/cronjob`, …), is a nested level: its children are laid out inside
+  it, and it is drawn as a plate under them, sized to fit. Everything on a level stays where
+  you put it. Hosts are the platform's color, and a set has one color on every node (by set
+  name). A set's pods are laid out in a near-square grid.
+- A daemon set (`k8s/daemonset`) beside hosts puts a one-pod copy of itself on every host, so
+  those hosts become levels. Edges to it become one edge per copy (`<id>#1`, `<id>#2`, …).
+- Only things connected to as a whole become blocks: a host with an edge to one of its pods is
+  a level instead, so the edge reaches that pod.
+- A plate is any container with `style.elevation` (its thickness in px): in the isometric view
+  its sides hang below its top, so its children stand on it without being lifted.
 - Edges end on a block's base, never in the empty floor reserved behind it.
-- Every combined pod keeps a `<g data-node-id="…" data-member-of="…">` hover target with its
+- Every pod on a block keeps a `<g data-node-id="…" data-member-of="…">` hover target with its
   label as a tooltip.
 - Tall blocks reserve some empty floor behind them, so their neighbours stay visible.
 

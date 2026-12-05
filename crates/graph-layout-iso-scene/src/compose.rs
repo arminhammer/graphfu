@@ -1,9 +1,11 @@
 //! Combine hosts with their workloads, and replica groups, into single blocks before layout.
-use crate::{Icons, Kind, Registry, Role, generate_icons, size_leaves, to_iso_icon};
-use graph_layout_engine::{
-    ContainerSpec, EdgeSpec, GraphDocument, IconMember, NodeShape, NodeSpec, VisualStyle,
+use crate::{
+    Icons, KUBERNETES_BLUE, Kind, Registry, Role, generate_icons, size_leaves, to_iso_icon,
 };
-use graph_layout_iso_icon::{CELL, Host, Placed, StackIcon, place_host, place_stack, tone};
+use graph_layout_engine::{
+    ContainerSpec, EdgeSpec, GraphDocument, GridSpec, IconMember, NodeShape, NodeSpec, VisualStyle,
+};
+use graph_layout_iso_icon::{CELL, Host, Placed, StackIcon, place_host, tone};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,18 +15,59 @@ pub const BACK_PAD: f64 = 0.35;
 
 /// Tints for the pods of replica groups on hosts, given out by group name in order of first
 /// appearance, so a deployment spread over several hosts has one color.
+/// Plate thickness of a level (a host or set drawn under its children), per icon cell.
+const PLATE: f64 = 0.1;
+
+/// Plate color of levels that have no color of their own.
+const SLATE: [u8; 3] = [0x64, 0x74, 0x8b];
+
+fn kind_role(ctx: &Context<'_>, style: &VisualStyle) -> Option<Role> {
+    ctx.kind(style).map(|k| k.role)
+}
+
+/// Nearly square rows for the pods of a set.
+fn square_grid(count: usize, side: f64) -> GridSpec {
+    let mut columns = 1;
+    while columns * columns < count {
+        columns += 1;
+    }
+    GridSpec {
+        columns: Some(columns),
+        rows: None,
+        gap: side * 0.3,
+    }
+}
+
+/// `color` mixed toward white by `amount` (0..1).
+fn mix(color: [u8; 3], amount: f64) -> [u8; 3] {
+    color.map(|c| {
+        let c = f64::from(c);
+        // In 0..=255 by construction.
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "0..=255"
+        )]
+        let mixed = (c + (255.0 - c) * amount).round() as u8;
+        mixed
+    })
+}
+
+fn hex([r, g, b]: [u8; 3]) -> String {
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
 const GROUP_TONES: [&str; 6] = [
     "grape", "emeraude", "carrot", "magenta", "lagoon", "poussin",
 ];
 
-/// Where a node of the source document went when it was combined into a composite block.
+/// Where a node of the source document went when it was combined into a host block.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Member {
-    /// ID of the composite block (the host or replica group container's ID).
+    /// ID of the composite block (the host container's ID).
     pub composite: String,
-    /// Index of the member's icon among the composite's icons in fill order, or `None` for a
-    /// replica group flattened onto a host.
+    /// Index of the member's icon among the composite's icons in fill order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot: Option<usize>,
 }
@@ -32,40 +75,41 @@ pub struct Member {
 /// A document rewritten for a spatial layout.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Composition {
-    /// The rewritten document: composites are leaf nodes with their size set.
+    /// The rewritten document: blocks are leaf nodes with their size set, levels are
+    /// containers with `style.elevation`.
     pub doc: GraphDocument,
     /// Generated icons by `icon:` key: one per composite (`compose:<id>`), plus, after
     /// [`prepare`], one per kind used by a leaf.
     pub icons: Icons,
-    /// Combined nodes and groups by their source ID.
+    /// Nodes combined into a host block, by their source ID.
     pub members: BTreeMap<String, Member>,
     /// `DaemonSet`s and their pods copied onto every host beside them: source ID to the IDs of
     /// the copies, one per host.
     pub copies: BTreeMap<String, Vec<String>>,
 }
 
-/// Combine composable containers into single leaf blocks.
+/// Decide what each host and set of the document becomes, from what it holds.
 ///
-/// - A host container (`k8s/node`, `ecs/instance`, `aws/ec2`, …) becomes one block: its
-///   workloads (pods, tasks) stand on its shelves in order, followed by the pods of each
-///   replica group inside it, tinted per group. Its other leaves (services, config maps, …)
-///   move out next to it, keeping their IDs and edges.
-/// - A replica group container (`k8s/deployment`, …) of workloads that is not on a host
-///   becomes one stack of its pods.
-/// - Any other container stays a floor zone. A host or group whose children don't fit these
-///   rules is left as it is.
+/// - **Block**: a host container (`k8s/node`, `ecs/instance`, `aws/ec2`, …) that holds only
+///   leaves becomes one block: its workloads (pods, tasks) stand on its shelves in order. Its
+///   other leaves (services, config maps, …) move out next to it, keeping their IDs and edges.
+/// - **Level**: a host that holds other groupings (a deployment, a daemon set), and every set
+///   (`k8s/deployment`, `k8s/daemonset`, …, or a pod that lists its containers), stays a
+///   container that the layout places its children in, drawn as a plate under them: it gets
+///   `style.elevation` (the plate's thickness) and a fill and stroke, unless the author set them.
+///   Hosts are the platform's color; sets get one color per name, so a deployment spread over
+///   several nodes reads as one. A set's pods are laid out in a near-square grid.
+/// - Any other container stays a floor zone.
 ///
-/// Only things that are connected to as a whole are combined: a host or group is left as it is
-/// when an edge touches anything that would end up inside its block (a pod, or a replica group
-/// on a host). Edges may end at the host or group itself, and at the leaves moved out of a
-/// host. So no edge ever has to reach into a block.
+/// Only things that are connected to as a whole are combined into a block: a host with an edge
+/// to one of its workloads is a level instead, so no edge ever has to reach into a block.
 ///
-/// A replica group whose kind runs on every host ([`Kind::every_host`], `k8s/daemonset`) is
-/// first copied into every host beside it, as `<host>.<name>`; an edge to it becomes one edge
-/// per copy, with IDs `<id>#1`, `<id>#2`, ….
+/// A set whose kind runs on every host ([`Kind::every_host`], `k8s/daemonset`) is first copied
+/// into every host beside it, as `<host>.<name>`, which makes those hosts levels; an edge to it
+/// becomes one edge per copy, with IDs `<id>#1`, `<id>#2`, ….
 ///
-/// Composites are sized from their footprint: one icon cell is `side` px, with [`BACK_PAD`]
-/// of empty floor behind them.
+/// Blocks are sized from their footprint: one icon cell is `side` px, with [`BACK_PAD`] of
+/// empty floor behind them.
 #[must_use]
 pub fn compose(doc: &GraphDocument, registry: &Registry, side: f64) -> Composition {
     let mut ctx = Context {
@@ -163,15 +207,49 @@ impl Context<'_> {
                 nodes.push(block);
                 nodes.extend(hoisted);
             } else {
+                let kind = self.kind(&container.style);
+                let style = match kind {
+                    Some(kind) => self.level(&container, &kind),
+                    None => container.style.clone(),
+                };
                 let (inner_nodes, inner) = self.children(container.nodes, container.containers);
+                let grid = container.grid.or_else(|| {
+                    let set = kind_role(self, &container.style)
+                        .is_some_and(|r| matches!(r, Role::ReplicaGroup | Role::Workload));
+                    (set && inner.is_empty() && inner_nodes.len() > 1)
+                        .then(|| square_grid(inner_nodes.len(), self.side))
+                });
                 kept.push(ContainerSpec {
                     nodes: inner_nodes,
                     containers: inner,
+                    style,
+                    grid,
                     ..container
                 });
             }
         }
         (nodes, kept)
+    }
+
+    /// The style of a host or set that stays a container: a level, drawn as a plate under its
+    /// children. Other containers keep their style.
+    fn level(&mut self, container: &ContainerSpec, kind: &Kind) -> VisualStyle {
+        let color = match kind.role {
+            Role::Host if kind.platform.as_deref() == Some("kubernetes") => KUBERNETES_BLUE,
+            Role::Host => SLATE,
+            // Sets get one color per name, so a deployment spread over nodes reads as one.
+            Role::ReplicaGroup | Role::Workload => self.tint(&container.label).unwrap_or(SLATE),
+            Role::Resource | Role::Network | Role::Storage | Role::Plain | Role::Zone => {
+                return container.style.clone();
+            }
+        };
+        let style = &container.style;
+        VisualStyle {
+            fill: style.fill.clone().or_else(|| Some(hex(mix(color, 0.82)))),
+            stroke: style.stroke.clone().or_else(|| Some(hex(color))),
+            elevation: style.elevation.or(Some(PLATE * self.side)),
+            ..style.clone()
+        }
     }
 
     /// Copy the replica groups that run on every host into each host container among the same
@@ -299,55 +377,19 @@ impl Context<'_> {
         kind.stack_icon(tint).ok().flatten()
     }
 
-    /// The pods of a replica group container, if it holds only workload leaves.
-    fn group(&self, container: &ContainerSpec, tint: Option<[u8; 3]>) -> Option<Vec<StackIcon>> {
-        if self.kind(&container.style)?.role != Role::ReplicaGroup
-            || !container.containers.is_empty()
-            || container.nodes.is_empty()
-        {
-            return None;
-        }
-        container
-            .nodes
-            .iter()
-            .map(|node| self.workload(node, tint))
-            .collect()
-    }
-
     /// The block replacing `container`, and the leaves moved out of it.
     fn collapse(&mut self, container: &ContainerSpec) -> Option<(NodeSpec, Vec<NodeSpec>)> {
         let kind = self.kind(&container.style)?;
         let id = container.id.clone();
         match kind.role {
-            Role::ReplicaGroup => {
-                if container
-                    .nodes
-                    .iter()
-                    .any(|n| self.connected.contains(&n.id))
-                {
-                    return None;
-                }
-                let icons = self.group(container, None)?;
-                let placed = place_stack(&icons, &container.label, &self.prefix()).ok()?;
-                let members: Vec<&NodeSpec> = container.nodes.iter().collect();
-                for (slot, node) in members.iter().enumerate() {
-                    self.join(&node.id, &id, Some(slot));
-                }
-                Some((self.block(container, placed, &members), Vec::new()))
-            }
             Role::Host => {
-                let inside = container.containers.iter().flat_map(|group| {
-                    std::iter::once(&group.id).chain(group.nodes.iter().map(|n| &n.id))
-                });
-                if inside
-                    .chain(
-                        container
-                            .nodes
-                            .iter()
-                            .filter(|n| self.workload(n, None).is_some())
-                            .map(|n| &n.id),
-                    )
-                    .any(|id| self.connected.contains(id))
+                // A host holding sets, or connected to one of its workloads, is a level.
+                if !container.containers.is_empty()
+                    || container
+                        .nodes
+                        .iter()
+                        .filter(|n| self.workload(n, None).is_some())
+                        .any(|n| self.connected.contains(&n.id))
                 {
                     return None;
                 }
@@ -362,11 +404,6 @@ impl Context<'_> {
                         hoisted.push(node.clone());
                     }
                 }
-                for group in &container.containers {
-                    let tint = self.tint(&group.label);
-                    icons.extend(self.group(group, tint)?);
-                    workloads.extend(group.nodes.iter());
-                }
                 let host = Host {
                     kind: kind.platform.unwrap_or_default(),
                     name: container.label.clone(),
@@ -376,12 +413,10 @@ impl Context<'_> {
                 for (slot, member) in workloads.iter().enumerate() {
                     self.join(&member.id, &id, Some(slot));
                 }
-                for group in &container.containers {
-                    self.join(&group.id, &id, None);
-                }
                 Some((self.block(container, placed, &workloads), hoisted))
             }
-            Role::Workload
+            Role::ReplicaGroup
+            | Role::Workload
             | Role::Resource
             | Role::Network
             | Role::Storage
@@ -484,15 +519,15 @@ cluster: {
     cm: { icon: k8s/configmap }
     shop: { icon: k8s/deployment; s1: { icon: k8s/pod }; s2: { icon: k8s/pod } }
   }
-  n2: { icon: k8s/node; db: { icon: k8s/pod } }
+  n2: { icon: k8s/node; db: { icon: k8s/pod }; cfg: { icon: k8s/configmap } }
+  n3: { icon: k8s/node; shop: { icon: k8s/deployment; s3: { icon: k8s/pod } } }
   svc: { icon: k8s/svc }
   svc -> n1
   n1 -> n2
-  n1.cm -> svc
+  n2.cfg -> svc
 }
 batch: { icon: k8s/deployment; j1: { icon: k8s/pod }; j2: { icon: k8s/pod }; j3: { icon: k8s/pod } }
 ns: { icon: k8s/namespace; a: { icon: k8s/pod } }
-odd: { icon: k8s/node; inner: { x } }
 ";
 
     fn composed() -> Composition {
@@ -501,57 +536,75 @@ odd: { icon: k8s/node; inner: { x } }
     }
 
     fn ids(nodes: &[NodeSpec]) -> Vec<&str> {
-        nodes.iter().map(|n| n.id.as_str()).collect()
+        let mut ids: Vec<_> = nodes.iter().map(|n| n.id.as_str()).collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    fn container<'a>(containers: &'a [ContainerSpec], id: &str) -> &'a ContainerSpec {
+        fn find<'a>(containers: &'a [ContainerSpec], id: &str) -> Option<&'a ContainerSpec> {
+            containers.iter().find_map(|c| {
+                if c.id == id {
+                    Some(c)
+                } else {
+                    find(&c.containers, id)
+                }
+            })
+        }
+        find(containers, id).unwrap()
     }
 
     #[test]
-    fn hosts_and_groups_become_blocks_and_other_leaves_move_out() {
+    fn hosts_of_pods_become_blocks_and_their_other_leaves_move_out() {
         let c = composed();
-        let cluster = c.doc.containers.iter().find(|x| x.id == "cluster").unwrap();
-        assert_eq!(cluster.containers.len(), 0);
-        let mut inside = ids(&cluster.nodes);
-        inside.sort_unstable();
+        let cluster = container(&c.doc.containers, "cluster");
         assert_eq!(
-            inside,
-            ["cluster.n1", "cluster.n1.cm", "cluster.n2", "cluster.svc"]
+            ids(&cluster.nodes),
+            ["cluster.n2", "cluster.n2.cfg", "cluster.svc"]
         );
-        let mut root = ids(&c.doc.root_nodes);
-        root.sort_unstable();
-        assert_eq!(root, ["batch"]);
-        // A namespace stays a zone; a host with a non-workload container is left alone.
-        let zones: Vec<_> = c.doc.containers.iter().map(|x| x.id.as_str()).collect();
-        assert_eq!(zones, ["cluster", "ns", "odd"]);
-
-        let n1 = cluster.nodes.iter().find(|n| n.id == "cluster.n1").unwrap();
-        assert_eq!(n1.style.icon.as_deref(), Some("compose:cluster.n1"));
-        let icon = &c.icons["compose:cluster.n1"];
+        let n2 = cluster.nodes.iter().find(|n| n.id == "cluster.n2").unwrap();
+        assert_eq!(n2.style.icon.as_deref(), Some("compose:cluster.n2"));
+        let icon = &c.icons["compose:cluster.n2"];
         let [fx, fy] = icon.footprint.unwrap();
         let scale = 80.0 / CELL;
-        assert!((n1.width.unwrap() - fx * scale).abs() < 1e-9);
-        assert!((n1.height.unwrap() - fy * scale).abs() < 1e-9);
-        // The leaf pod outside any host keeps its kind's icon.
-        assert!(c.icons.contains_key("k8s/pod"));
-        assert!(c.icons.contains_key("k8s/configmap"));
+        assert!((n2.width.unwrap() - fx * scale).abs() < 1e-9);
+        assert!((n2.height.unwrap() - fy * scale).abs() < 1e-9);
+        assert_eq!(c.members["cluster.n2.db"].composite, "cluster.n2");
+        assert_eq!(c.members["cluster.n2.db"].slot, Some(0));
+        assert!(!c.members.contains_key("cluster.n2.cfg"));
+        let plan = icon.plan.as_deref().unwrap();
+        assert!(plan.contains("<g transform=\"translate("));
     }
 
     #[test]
-    fn members_record_their_slots_in_fill_order() {
+    fn hosts_holding_sets_and_sets_are_levels_under_their_children() {
         let c = composed();
-        let slot = |id: &str| c.members[id].slot;
-        assert_eq!(c.members["cluster.n1.web"].composite, "cluster.n1");
+        let cluster = container(&c.doc.containers, "cluster");
+        let levels: Vec<_> = cluster.containers.iter().map(|x| x.id.as_str()).collect();
+        assert_eq!(levels, ["cluster.n1", "cluster.n3"]);
+        let n1 = container(&c.doc.containers, "cluster.n1");
+        // Everything stays where the author put it, the config map too.
         assert_eq!(
-            [
-                slot("cluster.n1.web"),
-                slot("cluster.n1.api"),
-                slot("cluster.n1.shop.s1"),
-                slot("cluster.n1.shop.s2"),
-            ],
-            [Some(0), Some(1), Some(2), Some(3)]
+            ids(&n1.nodes),
+            ["cluster.n1.api", "cluster.n1.cm", "cluster.n1.web"]
         );
-        assert_eq!(slot("cluster.n1.shop"), None);
-        assert_eq!(c.members["batch.j3"].slot, Some(2));
-        assert!(!c.members.contains_key("cluster.n1.cm"));
-        assert!(!c.members.contains_key("ns.a"));
+        assert_eq!(n1.style.elevation, Some(PLATE * 80.0));
+        assert_eq!(n1.style.stroke.as_deref(), Some("#326ce5"));
+        let shop = container(&c.doc.containers, "cluster.n1.shop");
+        assert!(shop.style.elevation.is_some());
+        assert_eq!(shop.grid.as_ref().unwrap().columns, Some(2));
+        let batch = container(&c.doc.containers, "batch");
+        assert_eq!(batch.grid.as_ref().unwrap().columns, Some(2));
+        // One color per set name, the same on every node.
+        let n3 = container(&c.doc.containers, "cluster.n3.shop");
+        assert_eq!(n3.style.stroke, shop.style.stroke);
+        assert_ne!(batch.style.stroke, shop.style.stroke);
+        assert!(n3.grid.is_none());
+        // A namespace stays a plain zone.
+        let ns = container(&c.doc.containers, "ns");
+        assert_eq!(ns.style.elevation, None);
+        assert!(c.members.keys().all(|id| id.starts_with("cluster.n2.")));
+        assert!(c.icons.contains_key("k8s/pod"));
     }
 
     #[test]
@@ -562,31 +615,25 @@ odd: { icon: k8s/node; inner: { x } }
     }
 
     #[test]
-    fn hosts_and_groups_connected_inside_stay_zones() {
+    fn hosts_connected_to_one_of_their_pods_are_levels() {
         let source = "
 c: {
   n1: { icon: k8s/node; web: { icon: k8s/pod }; api: { icon: k8s/pod } }
-  n2: { icon: k8s/node; d: { icon: k8s/deployment; p: { icon: k8s/pod } } }
   n3: { icon: k8s/node; q: { icon: k8s/pod }; cm: { icon: k8s/configmap } }
-  jobs: { icon: k8s/cronjob; j1: { icon: k8s/pod }; j2: { icon: k8s/pod } }
   svc: { icon: k8s/svc }
   svc -> n1.web
-  svc -> n2.d
-  svc -> jobs.j2
   svc -> n3.cm
 }
 ";
         let doc = parse_graph(SourceFormat::D2, source).unwrap();
         let c = prepare(&doc, &Registry::builtin(), 80.0);
         let zone = &c.doc.containers[0];
-        let zones: Vec<_> = zone.containers.iter().map(|x| x.id.as_str()).collect();
-        assert_eq!(zones, ["c.n1", "c.n2", "c.jobs"]);
+        let levels: Vec<_> = zone.containers.iter().map(|x| x.id.as_str()).collect();
+        assert_eq!(levels, ["c.n1"]);
+        assert!(zone.containers[0].style.elevation.is_some());
         // A connected leaf moved out of a host does not keep the host from being combined.
-        assert!(zone.nodes.iter().any(|n| n.id == "c.n3"));
-        assert!(zone.nodes.iter().any(|n| n.id == "c.n3.cm"));
+        assert_eq!(ids(&zone.nodes), ["c.n3", "c.n3.cm", "c.svc"]);
         assert_eq!(c.doc.edges, doc.edges);
-        // The pods of hosts left as zones still get their own icons.
-        assert!(c.icons.contains_key("k8s/pod"));
         assert!(!c.members.contains_key("c.n1.web"));
     }
 
@@ -612,22 +659,22 @@ c: {
             ["c.n1.logs.agent", "c.n2.logs.agent"]
         );
         assert_eq!(c.copies["c.probe"], ["c.n1.probe", "c.n2.probe"]);
-        assert_eq!(c.members["c.n1.logs.agent"].composite, "c.n1");
-        // n2: the probe (a leaf, so a workload of the host) first, then the agent's group.
-        assert_eq!(c.members["c.n2.logs.agent"].slot, Some(1));
-        let zone = &c.doc.containers[0];
-        let mut ids: Vec<_> = zone.nodes.iter().map(|n| n.id.as_str()).collect();
-        ids.sort_unstable();
-        assert_eq!(ids, ["c.n1", "c.n2", "c.sink"]);
-        assert_eq!(c.doc.edges, doc.edges);
-
-        // Connected to, a daemon set's copies are inside the hosts, so the hosts stay zones and
-        // the edge becomes one edge per copy.
-        let doc = parse_graph(SourceFormat::D2, &source("logs -> sink")).unwrap();
-        let c = prepare(&doc, &Registry::builtin(), 80.0);
+        // Each host now holds a set, so it is a level with the set on it.
         let zone = &c.doc.containers[0];
         let hosts: Vec<_> = zone.containers.iter().map(|x| x.id.as_str()).collect();
         assert_eq!(hosts, ["c.n1", "c.n2"]);
+        assert_eq!(ids(&zone.nodes), ["c.sink"]);
+        let n2 = container(&c.doc.containers, "c.n2");
+        assert_eq!(ids(&n2.nodes), ["c.n2.probe"]);
+        assert_eq!(
+            ids(&container(&c.doc.containers, "c.n2.logs").nodes),
+            ["c.n2.logs.agent"]
+        );
+        assert_eq!(c.doc.edges, doc.edges);
+
+        // An edge to a daemon set becomes one edge per copy.
+        let doc = parse_graph(SourceFormat::D2, &source("logs -> sink")).unwrap();
+        let c = prepare(&doc, &Registry::builtin(), 80.0);
         let fanned: Vec<_> = c
             .doc
             .edges
@@ -639,20 +686,8 @@ c: {
     }
 
     #[test]
-    fn group_pods_on_a_host_are_tinted_and_tall_blocks_reserve_floor_behind() {
+    fn generated_documents_never_share_ids() {
         let c = composed();
-        let n1 = c.icons["compose:cluster.n1"].inline.as_deref().unwrap();
-        // Pods of the first group are grape; loose pods keep Kubernetes blue.
-        let grape = tone("grape").unwrap();
-        let hex = |[r, g, b]: [u8; 3]| format!("#{r:02x}{g:02x}{b:02x}");
-        assert!(n1.to_ascii_lowercase().contains(&hex(grape)));
-        assert!(
-            n1.to_ascii_lowercase()
-                .contains(&hex(crate::KUBERNETES_BLUE))
-        );
-        let plan = c.icons["compose:cluster.n1"].plan.as_deref().unwrap();
-        assert!(plan.contains("<g transform=\"translate("));
-        // Generated documents never share IDs.
         let prefixes: Vec<_> = c
             .icons
             .values()
