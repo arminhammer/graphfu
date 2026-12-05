@@ -10,6 +10,9 @@ pub(crate) type Pt = (f32, f32);
 
 const C: f32 = 0.866_025_4;
 const S: f32 = 0.5;
+/// Horizontal and vertical components of an isometric axis.
+pub(crate) const ISO_C: f32 = C;
+pub(crate) const ISO_S: f32 = S;
 const ARC_STEPS: u8 = 8;
 
 pub(crate) fn project(x: f32, y: f32, z: f32) -> Pt {

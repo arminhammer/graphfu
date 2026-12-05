@@ -11,7 +11,7 @@
 
 mod artwork;
 mod catalog;
-pub use artwork::Artwork;
+pub use artwork::{Artwork, Mount};
 mod iso;
 pub use catalog::Catalog;
 pub use catalog::CatalogIcon;

@@ -1,4 +1,5 @@
 [
+  {"artwork": "aws/application-load-balancer"},
   {"shape": "compute", "artwork": "aws/lambda"},
   {"shape": "compute", "artwork": "aws/api-gateway"},
   {"shape": "compute", "artwork": "aws/dynamodb"},

@@ -11,6 +11,12 @@ Flat SVG marks compiled into `graph-layout-iso-icon` and selectable by ID, e.g.
   (<https://aws.amazon.com/architecture/icons/>), the 64px Architecture Service icons.
 - Naming: `Arch_Amazon-Simple-Queue-Service_64.svg` → `aws/simple-queue-service`.
 - At render time the square category background is removed and its color becomes the panel color.
+- Also the four Elastic Load Balancing resource icons (`aws/application-load-balancer`,
+  `aws/network-load-balancer`, `aws/gateway-load-balancer`, `aws/classic-load-balancer`). They have
+  no background, so their glyph color becomes the panel color and the glyph is drawn white.
+- Load balancers (any ID containing `load-balanc`) lie on top of a round blue-gray network
+  appliance instead of a compute module, inked in slate (or in the `color` given). Any artwork can
+  use it with `--shape network` or `"shape": "network"`; CNCF logos keep their own colors.
 - Terms: AWS permits customers and partners to use these icons to create architecture diagrams.
   The icons remain AWS trademarks; see the usage guidelines in the icon package.
 

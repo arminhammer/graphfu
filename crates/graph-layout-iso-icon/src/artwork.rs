@@ -12,6 +12,31 @@ pub struct Artwork {
     pub svg: String,
     /// Panel color that suits the artwork, e.g. the AWS service category color.
     pub color: [u8; 3],
+    /// Body the artwork is drawn on unless another shape is requested.
+    pub mount: Mount,
+    /// The artwork is a white single-color glyph (AWS icons) that may be recolored.
+    pub glyph: bool,
+}
+
+/// Isometric body that carries a piece of artwork.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mount {
+    /// A recessed compute cube with the artwork on its top and front panels.
+    Compute,
+    /// A round network appliance with the artwork lying on its top.
+    Network,
+}
+
+impl Mount {
+    /// The default body for an artwork ID: load balancers use the network appliance.
+    #[must_use]
+    pub fn for_id(id: &str) -> Self {
+        if id.contains("load-balanc") {
+            Self::Network
+        } else {
+            Self::Compute
+        }
+    }
 }
 
 impl Artwork {
@@ -23,13 +48,15 @@ impl Artwork {
     /// Look up embedded artwork by ID.
     ///
     /// AWS icons lose their square category background, so the white glyph sits
-    /// directly on a panel in the category color. CNCF logos keep their colors and
-    /// default to a white panel.
+    /// directly on a panel in the category color; AWS resource icons, which are a
+    /// colored glyph without a background, are turned white the same way. CNCF logos
+    /// keep their colors and default to a white panel.
     #[must_use]
     pub fn builtin(id: &str) -> Option<Self> {
         let index = ARTWORK.binary_search_by_key(&id, |(name, _)| name).ok()?;
         let (_, source) = ARTWORK.get(index)?;
         let white = tone("white").unwrap_or([0xef; 3]);
+        let mount = Mount::for_id(id);
         if id.starts_with("aws/")
             && let Some((ranges, color)) = background(source)
         {
@@ -43,11 +70,29 @@ impl Artwork {
             // Glyphs keep a 12-unit margin inside the 80-unit square; crop most of it
             // so the mark fills the panel.
             let svg = svg.replacen(r#"viewBox="0 0 80 80""#, r#"viewBox="8 8 64 64""#, 1);
-            return Some(Self { svg, color });
+            return Some(Self {
+                svg,
+                color,
+                mount,
+                glyph: true,
+            });
+        }
+        if id.starts_with("aws/")
+            && let Some((fill, color)) = glyph_fill(source)
+        {
+            let svg = unframe(source).unwrap_or_else(|| (*source).to_owned());
+            return Some(Self {
+                svg: svg.replace(&format!(r#"fill="{fill}""#), r##"fill="#FFFFFF""##),
+                color,
+                mount,
+                glyph: true,
+            });
         }
         Some(Self {
             svg: (*source).to_owned(),
             color: white,
+            mount,
+            glyph: false,
         })
     }
 }
@@ -77,6 +122,104 @@ fn background(source: &str) -> Option<(Vec<std::ops::Range<usize>>, [u8; 3])> {
         .collect();
     let color = rects.iter().rev().find_map(|n| fill(*n))?;
     Some((rects.iter().map(Node::range).collect(), color))
+}
+
+/// Drop the circular frame AWS draws around resource glyphs and crop to the glyph.
+///
+/// Laid flat on an isometric top the frame becomes an ellipse that crowds the glyph.
+/// The frame is any subpath spanning most of the viewport; the `viewBox` is then
+/// fitted to what remains. Returns `None` when there is nothing to remove.
+fn unframe(source: &str) -> Option<String> {
+    let doc = crate::parse(source).ok()?;
+    let view_box = doc.root_element().attribute("viewBox")?;
+    let extent: f32 = view_box.split_whitespace().nth(2)?.parse().ok()?;
+    let mut svg = source.to_owned();
+    let mut glyph: Option<Bounds> = None;
+    let mut removed = false;
+    for d in doc.descendants().filter_map(|n| n.attribute("d")) {
+        let mut kept = String::new();
+        for sub in d.split_inclusive('Z') {
+            let b = Bounds::of(sub)?;
+            if b.width() > 0.8 * extent && b.height() > 0.8 * extent {
+                removed = true;
+            } else {
+                glyph = Some(glyph.map_or(b, |g| g.union(b)));
+                kept.push_str(sub);
+            }
+        }
+        svg = svg.replacen(d, kept.trim(), 1);
+    }
+    let glyph = glyph.filter(|_| removed)?;
+    let side = glyph.width().max(glyph.height()) + 4.0;
+    let x = (glyph.x0 + glyph.x1 - side) / 2.0;
+    let y = (glyph.y0 + glyph.y1 - side) / 2.0;
+    Some(svg.replacen(view_box, &format!("{x:.2} {y:.2} {side:.2} {side:.2}"), 1))
+}
+
+/// Axis-aligned bounds of path coordinates.
+#[derive(Clone, Copy)]
+struct Bounds {
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+}
+
+impl Bounds {
+    /// Bounds of an absolute path's coordinate pairs (control points included).
+    fn of(d: &str) -> Option<Self> {
+        let numbers: Vec<f32> = d
+            .split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
+            .filter(|t| !t.is_empty())
+            .map(str::parse)
+            .collect::<Result<_, _>>()
+            .ok()?;
+        numbers
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&[x, y]| Self {
+                x0: x,
+                y0: y,
+                x1: x,
+                y1: y,
+            })
+            .reduce(Self::union)
+    }
+
+    fn union(self, o: Self) -> Self {
+        Self {
+            x0: self.x0.min(o.x0),
+            y0: self.y0.min(o.y0),
+            x1: self.x1.max(o.x1),
+            y1: self.y1.max(o.y1),
+        }
+    }
+
+    fn width(self) -> f32 {
+        self.x1 - self.x0
+    }
+
+    fn height(self) -> f32 {
+        self.y1 - self.y0
+    }
+}
+
+/// The single solid color a background-free glyph is drawn in, as written and as RGB.
+fn glyph_fill(source: &str) -> Option<(String, [u8; 3])> {
+    let doc = crate::parse(source).ok()?;
+    let mut fills = doc
+        .descendants()
+        .filter_map(|n| n.attribute("fill"))
+        .filter(|f| f.starts_with('#'));
+    let first = fills.next()?;
+    if fills.any(|f| f != first) {
+        return None;
+    }
+    let [_, r, g, b] = u32::from_str_radix(first.strip_prefix('#')?, 16)
+        .ok()?
+        .to_be_bytes();
+    (first.len() == 7).then(|| (first.to_owned(), [r, g, b]))
 }
 
 /// Resolve an element's inherited `fill` as an RGB color.
@@ -109,7 +252,8 @@ mod tests {
 
     #[test]
     fn strips_aws_category_background() {
-        for id in Artwork::names().filter(|id| id.starts_with("aws/")) {
+        for id in Artwork::names().filter(|id| id.starts_with("aws/") && !id.ends_with("-balancer"))
+        {
             let source = ARTWORK
                 .iter()
                 .find(|(name, _)| *name == id)
@@ -119,6 +263,36 @@ mod tests {
         }
         let lambda = Artwork::builtin("aws/lambda");
         assert_eq!(lambda.map(|a| a.color), Some([0xed, 0x71, 0x00]));
+    }
+
+    #[test]
+    fn mounts_load_balancers_on_network_appliances() {
+        for id in [
+            "aws/elastic-load-balancing",
+            "aws/application-load-balancer",
+            "aws/network-load-balancer",
+            "aws/gateway-load-balancer",
+            "aws/classic-load-balancer",
+        ] {
+            let art = Artwork::builtin(id);
+            assert_eq!(art.as_ref().map(|a| a.mount), Some(Mount::Network), "{id}");
+            assert_eq!(art.map(|a| a.color), Some([0x8c, 0x4f, 0xff]), "{id}");
+        }
+        assert_eq!(
+            Artwork::builtin("aws/lambda").map(|a| a.mount),
+            Some(Mount::Compute)
+        );
+    }
+
+    #[test]
+    fn removes_the_frame_around_load_balancer_glyphs() {
+        for id in ["application", "network", "gateway", "classic"] {
+            let art = Artwork::builtin(&format!("aws/{id}-load-balancer")).map(|a| a.svg);
+            let svg = art.unwrap_or_default();
+            assert!(!svg.contains(r#"viewBox="0 0 48 48""#), "{id}");
+            let doc = crate::parse(&svg);
+            assert!(doc.is_ok(), "{id}");
+        }
     }
 
     #[test]

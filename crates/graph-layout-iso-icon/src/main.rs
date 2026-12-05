@@ -7,8 +7,8 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, ValueEnum};
 use graph_layout_iso_icon::{
-    Artwork, Catalog, Container, Host, IconOptions, StackIcon, generate_containers, generate_hosts,
-    generate_mixed_stack, tone,
+    Artwork, Catalog, Container, Host, IconOptions, Mount, StackIcon, generate_containers,
+    generate_hosts, generate_mixed_stack, tone,
 };
 use serde::Deserialize;
 
@@ -22,7 +22,9 @@ struct Args {
     /// JSON icon array or object with an ordered hosts list. Artwork paths are relative to the JSON file.
     #[arg(long, conflicts_with_all = ["input", "shape", "panel_color", "recess_depth"])]
     icons: Option<PathBuf>,
-    /// Container shape or catalog ID (e.g. `cloud/aws_front` or `kubernetes/resources/svc`).
+    /// `network` (round appliance with the artwork on top), a container shape, or a catalog ID (e.g.
+    /// `cloud/aws_front` or `kubernetes/resources/svc`). Without it, artwork sits on compute
+    /// modules, except load balancers, which use the network appliance.
     #[arg(long)]
     shape: Option<String>,
     /// Print the available built-in shape IDs.
@@ -67,30 +69,70 @@ fn read_input(path: &Path, output: Option<&Path>) -> Result<String> {
     fs::read_to_string(input).with_context(|| format!("reading {}", path.display()))
 }
 
+/// Artwork read from a file or the embedded collection.
+struct Art {
+    svg: String,
+    /// Panel color suggested by built-in artwork.
+    color: Option<[u8; 3]>,
+    /// Default body; always compute for files.
+    mount: Mount,
+    /// Single-color white glyph that may be recolored.
+    glyph: bool,
+}
+
+impl Art {
+    /// Place the artwork on its body, with an explicit color taking precedence.
+    fn icon(self, mount: Mount, color: Option<[u8; 3]>, recess_depth: u8) -> Result<StackIcon> {
+        let defaults = IconOptions::default();
+        let explicit = color;
+        let color = color.or(self.color).unwrap_or(defaults.panel_color);
+        Ok(match mount {
+            // Built-in (single-color) glyphs are inked; an explicit color picks the ink.
+            Mount::Network => StackIcon::Catalog(Catalog::network(
+                &self.svg,
+                self.glyph.then(|| explicit.unwrap_or(Catalog::GLYPH_INK)),
+            )?),
+            Mount::Compute => StackIcon::Compute {
+                artwork: self.svg,
+                options: IconOptions {
+                    panel_color: color,
+                    recess_depth,
+                },
+            },
+        })
+    }
+}
+
 /// Resolve an artwork argument: an extensionless built-in ID such as `aws/lambda`,
-/// otherwise an SVG file. Built-in artwork also suggests a panel color.
-/// File paths are relative to `dir`.
-fn read_artwork(
-    spec: &Path,
-    dir: &Path,
-    output: Option<&Path>,
-) -> Result<(String, Option<[u8; 3]>)> {
+/// otherwise an SVG file. File paths are relative to `dir`.
+fn read_artwork(spec: &Path, dir: &Path, output: Option<&Path>) -> Result<Art> {
     if spec.extension().is_none()
         && let Some(art) = spec.to_str().and_then(Artwork::builtin)
     {
-        return Ok((art.svg, Some(art.color)));
+        return Ok(Art {
+            svg: art.svg,
+            color: Some(art.color),
+            mount: art.mount,
+            glyph: art.glyph,
+        });
     }
     let path = dir.join(spec);
     if path.extension().is_none() && !path.exists() {
         anyhow::bail!("unknown artwork '{}' (see --list-artwork)", path.display());
     }
-    Ok((read_input(&path, output)?, None))
+    Ok(Art {
+        svg: read_input(&path, output)?,
+        color: None,
+        mount: Mount::Compute,
+        glyph: false,
+    })
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Entry {
-    shape: String,
+    /// Defaults to the artwork's own body (compute, or network for load balancers).
+    shape: Option<String>,
     color: Option<String>,
     artwork: Option<PathBuf>,
     recess_depth: Option<u8>,
@@ -98,12 +140,13 @@ struct Entry {
 
 impl Entry {
     fn load(self, dir: &Path, output: Option<&Path>) -> Result<StackIcon> {
-        if self.shape.contains('/') {
+        let shape = self.shape.unwrap_or_default();
+        if shape.contains('/') {
             ensure!(
                 self.color.is_none() && self.artwork.is_none() && self.recess_depth.is_none(),
                 "catalog shapes use their built-in geometry and color; select the desired variant by ID"
             );
-            return Ok(StackIcon::Catalog(Catalog::load(&self.shape)?));
+            return Ok(StackIcon::Catalog(Catalog::load(&shape)?));
         }
         let color = self
             .color
@@ -111,24 +154,30 @@ impl Entry {
             .map(parse_color)
             .transpose()
             .map_err(anyhow::Error::msg)?;
-        let (artwork, suggested) = match self.artwork {
-            Some(p) => {
-                let (svg, color) = read_artwork(&p, dir, output)?;
-                (Some(svg), color)
-            }
-            None => (None, None),
+        let art = self
+            .artwork
+            .map(|p| read_artwork(&p, dir, output))
+            .transpose()?;
+        let mount = match shape.as_str() {
+            "" => art.as_ref().map(|a| a.mount),
+            "compute" => Some(Mount::Compute),
+            "network" => Some(Mount::Network),
+            _ => None,
         };
-        if self.shape == "compute" {
-            let defaults = IconOptions::default();
-            Ok(StackIcon::Compute {
-                artwork: artwork.context("compute requires artwork")?,
-                options: IconOptions {
-                    panel_color: color.or(suggested).unwrap_or(defaults.panel_color),
-                    recess_depth: self.recess_depth.unwrap_or(defaults.recess_depth),
-                },
-            })
+        if let Some(mount) = mount {
+            let art = art.with_context(|| format!("{} requires artwork", shape_name(mount)))?;
+            ensure!(
+                mount == Mount::Compute || self.recess_depth.is_none(),
+                "recess_depth applies to compute icons"
+            );
+            let depth = self
+                .recess_depth
+                .unwrap_or(IconOptions::default().recess_depth);
+            art.icon(mount, color, depth)
         } else {
-            let shape = Container::from_str(&self.shape, false).map_err(anyhow::Error::msg)?;
+            ensure!(!shape.is_empty(), "supply a shape or artwork");
+            let artwork = art.map(|a| a.svg);
+            let shape = Container::from_str(&shape, false).map_err(anyhow::Error::msg)?;
             ensure!(
                 self.recess_depth.is_none(),
                 "recess_depth applies to compute icons"
@@ -139,6 +188,13 @@ impl Entry {
                 artwork,
             })
         }
+    }
+}
+
+const fn shape_name(mount: Mount) -> &'static str {
+    match mount {
+        Mount::Compute => "compute",
+        Mount::Network => "network",
     }
 }
 
@@ -221,9 +277,10 @@ fn main() -> Result<()> {
             return fs::write(&destination, svg)
                 .with_context(|| format!("writing {}", destination.display()));
         }
+        Some("network") | None => None,
         Some(name) => Some(Container::from_str(name, false).map_err(anyhow::Error::msg)?),
-        None => None,
     };
+    let forced = (args.shape.as_deref() == Some("network")).then_some(Mount::Network);
     if let Some(path) = args.icons.as_ref() {
         let json = read_input(path, output.as_deref())?;
         let dir = path.parent().unwrap_or(Path::new("."));
@@ -233,13 +290,11 @@ fn main() -> Result<()> {
         return fs::write(&destination, svg)
             .with_context(|| format!("writing {}", destination.display()));
     }
-    let (sources, suggested): (Vec<_>, Vec<_>) = args
+    let artworks = args
         .input
         .iter()
         .map(|p| read_artwork(p, Path::new(""), output.as_deref()))
-        .collect::<Result<Vec<_>>>()?
-        .into_iter()
-        .unzip();
+        .collect::<Result<Vec<_>>>()?;
     let title = match args.input.as_slice() {
         [] => match shape {
             Some(Container::SoftwarePackage) => "Software package",
@@ -248,6 +303,7 @@ fn main() -> Result<()> {
             Some(Container::Configuration) => "Configuration binder",
             Some(Container::LibraryBundle) => "Library bundle",
             Some(Container::Cargo) => "Cargo container",
+            None if forced.is_some() => "Network",
             None => "Module",
         }
         .into(),
@@ -255,6 +311,7 @@ fn main() -> Result<()> {
         _ => "Isometric icon stack".into(),
     };
     let svg = if let Some(shape) = shape {
+        let sources: Vec<_> = artworks.into_iter().map(|a| a.svg).collect();
         generate_containers(
             shape,
             &sources,
@@ -262,21 +319,14 @@ fn main() -> Result<()> {
             args.panel_color.unwrap_or_else(|| shape.default_color()),
         )?
     } else {
-        // Built-in artwork brings its own panel color unless one is given.
-        let icons: Vec<_> = sources
+        // Built-in artwork brings its own body and panel color unless one is given.
+        let icons = artworks
             .into_iter()
-            .zip(suggested)
-            .map(|(artwork, suggested)| StackIcon::Compute {
-                artwork,
-                options: IconOptions {
-                    panel_color: args
-                        .panel_color
-                        .or(suggested)
-                        .unwrap_or_else(|| IconOptions::default().panel_color),
-                    recess_depth: args.recess_depth,
-                },
+            .map(|art| {
+                let mount = forced.unwrap_or(art.mount);
+                art.icon(mount, args.panel_color, args.recess_depth)
             })
-            .collect();
+            .collect::<Result<Vec<_>>>()?;
         generate_mixed_stack(&icons, &title)?
     };
     fs::write(&destination, svg).with_context(|| format!("writing {}", destination.display()))

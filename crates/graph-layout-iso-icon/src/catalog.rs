@@ -1,10 +1,11 @@
 //! Built-in, procedural isometric shapes. All geometry is emitted as inline SVG.
 use crate::iso::{
-    Paint, Pt, Rgb, circle, clip, contact_shadow, flat, hex, hull, lid, octagon, on_front, on_left,
-    on_right, on_top, path, prism, project, rounded_rect, shade, walls,
+    ISO_C, ISO_S, Paint, Pt, Rgb, circle, clip, contact_shadow, flat, hex, hull, lid, octagon,
+    on_front, on_left, on_right, on_top, path, prism, project, rounded_rect, shade, walls,
 };
 use crate::{Container, container, escape_title, tone};
 use anyhow::{Result, bail};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::fmt::Write as _;
 
 const PROVIDERS: &[(&str, &str, &str)] = &[
@@ -536,6 +537,152 @@ fn badge(svg: &mut String, z: f32, glyph: &str, label: &str) {
     );
 }
 
+/// Blue-gray disk of the network appliance (load balancer) shape.
+const APPLIANCE: Paint = Paint::new([0xee, 0xf2, 0xf5], [0xcd, 0xd8, 0xe1], [0x8d, 0xa5, 0xb4]);
+impl Catalog {
+    /// Default ink for single-color glyphs on the network appliance.
+    pub const GLYPH_INK: Rgb = [0x84, 0x9b, 0xab];
+
+    /// Draw flat artwork lying on the top of a round network appliance, e.g. a load
+    /// balancer.
+    ///
+    /// With `ink`, white fills in the artwork (single-color glyphs such as the AWS
+    /// icons) are redrawn in that color and slightly emboldened so they read at
+    /// icon size; other artwork keeps its own colors.
+    ///
+    /// # Errors
+    /// Returns an error for invalid SVG artwork.
+    pub fn network(artwork: &str, ink: Option<Rgb>) -> Result<CatalogIcon, crate::Error> {
+        crate::validate_svg(artwork)?;
+        let art = match ink {
+            Some(rgb) => {
+                let ink = hex(rgb);
+                // Embolden by a fixed share of the glyph's own size: the isometric top
+                // foreshortens thin lines, but a fixed width fills in small glyphs.
+                let extent = crate::parse(artwork)
+                    .ok()
+                    .and_then(|doc| {
+                        let view_box = doc.root_element().attribute("viewBox")?.to_owned();
+                        view_box.split_whitespace().nth(2)?.parse::<f32>().ok()
+                    })
+                    .unwrap_or(64.0);
+                let width = extent * 0.012;
+                let painted = format!(
+                    r#"fill="{ink}" stroke="{ink}" stroke-width="{width:.2}" stroke-linejoin="round""#
+                );
+                ["#FFFFFF", "#ffffff", "#FFF", "#fff", "white"]
+                    .iter()
+                    .fold(artwork.to_owned(), |svg, white| {
+                        svg.replace(&format!(r#"fill="{white}""#), &painted)
+                    })
+            }
+            None => artwork.to_owned(),
+        };
+        let mut svg = String::new();
+        let disk = circle(65.0, 65.0, 58.0);
+        prism(&mut svg, &disk, 0.0, 46.0, APPLIANCE);
+        // A faint bevel where the top meets the wall.
+        flat(&mut svg, &circle(65.0, 65.0, 54.0), 46.0, "#f4f7f9");
+        // Lay the glyph as the reference icons do: its x-axis runs toward the top
+        // face's far-right edge (2 o'clock) and its y-axis toward the near-right edge.
+        on_top(&mut svg, 65.0, 65.0, 46.0, &top_glyph(&art));
+        Ok(CatalogIcon {
+            body: svg,
+            shadow: contact_shadow(&disk, 12.0),
+        })
+    }
+}
+
+/// Projected glyph size on the appliance top, in icon units: 78% of the disk's
+/// on-screen width and 77% of its top ellipse's height, as in the reference icons.
+const GLYPH_WIDTH: f32 = 0.78 * 2.0 * ISO_C * std::f32::consts::SQRT_2 * 58.0;
+const GLYPH_HEIGHT: f32 = 0.77 * 2.0 * ISO_S * std::f32::consts::SQRT_2 * 58.0;
+
+/// An `<image>` of `art` laid on the appliance top, centered on its drawn outline and
+/// scaled so the projected outline (not the SVG viewport, nor its unprojected bounding
+/// box) spans the reference glyph size.
+fn top_glyph(art: &str) -> String {
+    let data = STANDARD.encode(art);
+    let (x, y, width, height) = projected_fit(art).unwrap_or((-48.0, -48.0, 96.0, 96.0));
+    format!(
+        r#"<image transform="rotate(-90)" x="{x:.2}" y="{y:.2}" width="{width:.2}" height="{height:.2}" preserveAspectRatio="none" href="data:image/svg+xml;base64,{data}"/>"#
+    )
+}
+
+/// Largest distance from the glyph's center to any of its points, in footprint units:
+/// inside the 54-unit bevel of the 58-unit disk, so no glyph runs over the rim.
+const GLYPH_RADIUS: f32 = 50.0;
+
+/// Place `art` on the appliance top: after `rotate(-90)` and the top-face projection
+/// its outline is centered and spans `GLYPH_WIDTH` × `GLYPH_HEIGHT`, unless that would
+/// carry any point beyond `GLYPH_RADIUS` of the center.
+/// Returns the image's `x`, `y`, `width` and `height` in the rotated frame.
+fn projected_fit(art: &str) -> Option<(f32, f32, f32, f32)> {
+    let tree = usvg::Tree::from_str(art, &usvg::Options::default()).ok()?;
+    let mut points = Vec::new();
+    outline_points(tree.root(), &mut points);
+    // rotate(-90) followed by on_top's matrix: x → (C, −S), y → (C, S).
+    let project = |(x, y): Pt| (ISO_C * (x + y), ISO_S * (y - x));
+    let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+    for &p in &points {
+        let (sx, sy) = project(p);
+        lo = (lo.0.min(sx), lo.1.min(sy));
+        hi = (hi.0.max(sx), hi.1.max(sy));
+    }
+    let (qx, qy) = (f32::midpoint(lo.0, hi.0), f32::midpoint(lo.1, hi.1));
+    // The art point that projects onto the outline's center.
+    let det = 2.0 * ISO_C * ISO_S;
+    let center = (
+        (ISO_S * qx - ISO_C * qy) / det,
+        (ISO_S * qx + ISO_C * qy) / det,
+    );
+    let reach = points
+        .iter()
+        .map(|&(x, y)| (x - center.0).hypot(y - center.1))
+        .fold(0.0_f32, f32::max);
+    let scale = (GLYPH_WIDTH / (hi.0 - lo.0))
+        .min(GLYPH_HEIGHT / (hi.1 - lo.1))
+        .min(GLYPH_RADIUS / reach);
+    if !scale.is_finite() || scale <= 0.0 {
+        return None;
+    }
+    let size = tree.size();
+    Some((
+        -scale * center.0,
+        -scale * center.1,
+        size.width() * scale,
+        size.height() * scale,
+    ))
+}
+
+/// Every path point (control points included) and image or text corner, in canvas units.
+fn outline_points(group: &usvg::Group, out: &mut Vec<Pt>) {
+    for node in group.children() {
+        match node {
+            usvg::Node::Group(g) => outline_points(g, out),
+            usvg::Node::Path(path) => {
+                let transform = path.abs_transform();
+                for &point in path.data().points() {
+                    let mut p = point;
+                    transform.map_point(&mut p);
+                    out.push((p.x, p.y));
+                }
+            }
+            usvg::Node::Image(image) => corners(image.abs_bounding_box(), out),
+            usvg::Node::Text(text) => corners(text.abs_bounding_box(), out),
+        }
+    }
+}
+
+fn corners(rect: usvg::Rect, out: &mut Vec<Pt>) {
+    out.extend([
+        (rect.left(), rect.top()),
+        (rect.right(), rect.top()),
+        (rect.left(), rect.bottom()),
+        (rect.right(), rect.bottom()),
+    ]);
+}
+
 fn resource_icon(key: &str) -> (String, String) {
     let mut svg = String::new();
     let mut footprint = rounded_rect(LO, LO, HI, HI, 10.0);
@@ -700,5 +847,56 @@ mod tests {
             assert!(!svg.contains("href=") && !svg.contains("<image"), "{name}");
         }
         Ok(())
+    }
+
+    #[test]
+    fn network_glyphs_span_the_reference_size_whatever_their_margins() {
+        // The same 10-unit square drawn with a tight and with a generous viewport.
+        for (min, extent) in [(0.0_f32, 10.0_f32), (-20.0, 50.0)] {
+            let art = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="{min} {min} {extent} {extent}"><rect width="10" height="10"/></svg>"#
+            );
+            let fit = projected_fit(&art);
+            assert!(fit.is_some(), "{extent}");
+            let (x, y, width, _) = fit.unwrap_or_default();
+            // Image units per viewBox unit. A square projects to 2·C·side wide and
+            // 2·S·side tall; it fills whichever limit binds first.
+            let unit = width / extent;
+            let fill = (2.0 * ISO_C * 10.0 * unit / GLYPH_WIDTH)
+                .max(2.0 * ISO_S * 10.0 * unit / GLYPH_HEIGHT);
+            assert!((fill - 1.0).abs() < 0.01, "{extent}: {fill}");
+            // The square's center lands on the appliance's center.
+            let center = (x + (5.0 - min) * unit, y + (5.0 - min) * unit);
+            assert!(
+                center.0.abs() < 0.5 && center.1.abs() < 0.5,
+                "{extent}: {center:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn network_glyphs_stay_inside_the_rim() {
+        for id in [
+            "elastic-load-balancing",
+            "gateway-load-balancer",
+            "classic-load-balancer",
+        ] {
+            let art = crate::Artwork::builtin(&format!("aws/{id}")).map(|a| a.svg);
+            let art = art.unwrap_or_default();
+            let fit = projected_fit(&art);
+            assert!(fit.is_some(), "{id}");
+            let (x, y, width, _) = fit.unwrap_or_default();
+            let tree = usvg::Tree::from_str(&art, &usvg::Options::default());
+            assert!(tree.is_ok(), "{id}");
+            let Ok(tree) = tree else { continue };
+            let unit = width / tree.size().width();
+            let mut points = Vec::new();
+            outline_points(tree.root(), &mut points);
+            let reach = points
+                .iter()
+                .map(|&(px, py)| (x + px * unit).hypot(y + py * unit))
+                .fold(0.0_f32, f32::max);
+            assert!(reach <= GLYPH_RADIUS + 0.01, "{id}: {reach}");
+        }
     }
 }

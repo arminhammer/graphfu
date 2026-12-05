@@ -5,7 +5,7 @@
 #
 # AWS: the 64px Architecture Service icons from the official icon package
 #   (https://aws.amazon.com/architecture/icons/), named aws/<service> without the
-#   "AWS-"/"Amazon-" prefix.
+#   "AWS-"/"Amazon-" prefix, plus the Elastic Load Balancing resource icons.
 # CNCF: each project's color icon from https://github.com/cncf/artwork, named
 #   cncf/<project>.
 # Files are copied unmodified; update artwork/README.md with the versions used.
@@ -29,6 +29,12 @@ find "$work/aws" -path '*Architecture-Service-Icons*' -path '*/64/*' -name 'Arch
     slug=$(basename "$file" _64.svg | sed -e 's/^Arch_//' -e 's/^AWS-//' -e 's/^Amazon-//' \
         -e 's/_/-/g' | tr 'A-Z' 'a-z')
     [ -e "$dest/aws/$slug.svg" ] || cp "$file" "$dest/aws/$slug.svg"
+done
+# Load balancer resource icons (glyph only, no background), e.g. aws/application-load-balancer.
+find "$work/aws" -path '*Resource-Icons*' -name 'Res_Elastic-Load-Balancing_*_48.svg' \
+    ! -path '*__MACOSX*' | while read -r file; do
+    slug=$(basename "$file" _48.svg | sed -e 's/^Res_Elastic-Load-Balancing_//' | tr 'A-Z' 'a-z')
+    cp "$file" "$dest/aws/$slug.svg"
 done
 
 git clone -q --depth 1 --filter=blob:none --sparse --branch "$cncf_ref" \
