@@ -1,7 +1,8 @@
 //! Built-in, procedural isometric shapes. All geometry is emitted as inline SVG.
 use crate::iso::{
-    ISO_C, ISO_S, Paint, Pt, Rgb, circle, clip, contact_shadow, flat, frustum, hex, hull, lid,
-    octagon, on_front, on_left, on_right, on_top, path, prism, project, rounded_rect, shade, walls,
+    ISO_C, ISO_S, Paint, Pt, Rgb, circle, clip, contact_shadow, flat, frustum, glass_lid, hex,
+    hull, lid, octagon, on_front, on_left, on_right, on_top, path, prism, project, rounded_rect,
+    shade, top_down, walls,
 };
 use crate::{Container, container, escape_title, tone};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -107,49 +108,70 @@ impl Catalog {
     /// Returns an error for unknown shapes.
     pub fn load(name: &str) -> Result<CatalogIcon, crate::Error> {
         let mut tile = "#eef3f6".to_owned();
-        let (body, shadow) =
-            if let Some(s) = name.strip_prefix("server/").filter(|s| SERVERS.contains(s)) {
-                server(s)
-            } else if let Some((key, view)) = name
-                .strip_prefix("cloud/")
-                .and_then(|s| s.rsplit_once('_'))
-                .filter(|(_, v)| matches!(*v, "front" | "side"))
-            {
-                let side = view == "side";
-                "#f7f8f9".clone_into(&mut tile);
-                if let Some((_, label, accent)) = PROVIDERS.iter().find(|p| p.0 == key) {
-                    cloud(side, WHITE_CLOUD, &logo(label, accent))
-                } else if let Some((_, fill)) = CLOUD_COLORS.iter().find(|p| p.0 == key) {
-                    cloud(side, *fill, "")
+        // Shapes standing on their own footprint are seen from above as their top faces;
+        // the others say what they look like from above.
+        let mut plan = None;
+        let (drawn, top) = top_down(|| -> Result<_, crate::Error> {
+            Ok(
+                if let Some(s) = name.strip_prefix("server/").filter(|s| SERVERS.contains(s)) {
+                    server(s)
+                } else if let Some((key, view)) = name
+                    .strip_prefix("cloud/")
+                    .and_then(|s| s.rsplit_once('_'))
+                    .filter(|(_, v)| matches!(*v, "front" | "side"))
+                {
+                    let side = view == "side";
+                    "#f7f8f9".clone_into(&mut tile);
+                    let (fill, art) =
+                        if let Some((_, label, accent)) = PROVIDERS.iter().find(|p| p.0 == key) {
+                            (WHITE_CLOUD, logo(label, accent))
+                        } else if let Some((_, fill)) = CLOUD_COLORS.iter().find(|p| p.0 == key) {
+                            (*fill, String::new())
+                        } else {
+                            return Err(crate::Error::UnknownShape(name.to_owned()));
+                        };
+                    plan = Some(cloud_plan(fill, &art));
+                    cloud(side, fill, &art)
+                } else if let Some(color) = name
+                    .strip_prefix("storage/configuration/configuration_tone_")
+                    .filter(|t| TONES.contains(t))
+                    .and_then(tone)
+                {
+                    tile = hex(color);
+                    plan = Some(container::plan(Container::Configuration, color, None)?);
+                    (
+                        container::contents(Container::Configuration, color, None)?,
+                        String::new(),
+                    )
+                } else if let Some(resource) = name
+                    .strip_prefix("kubernetes/resources/")
+                    .filter(|r| RESOURCES.contains(r))
+                {
+                    "#dbe7f3".clone_into(&mut tile);
+                    if resource == "configmap" {
+                        plan = Some(container::plan(
+                            Container::CodeStorage,
+                            [0xd9, 0xdc, 0xdf],
+                            None,
+                        )?);
+                    }
+                    resource_icon(resource)
                 } else {
                     return Err(crate::Error::UnknownShape(name.to_owned()));
-                }
-            } else if let Some(color) = name
-                .strip_prefix("storage/configuration/configuration_tone_")
-                .filter(|t| TONES.contains(t))
-                .and_then(tone)
-            {
-                tile = hex(color);
-                (
-                    container::contents(Container::Configuration, color, None)?,
-                    String::new(),
-                )
-            } else if let Some(resource) = name
-                .strip_prefix("kubernetes/resources/")
-                .filter(|r| RESOURCES.contains(r))
-            {
-                "#dbe7f3".clone_into(&mut tile);
-                resource_icon(resource)
-            } else {
-                return Err(crate::Error::UnknownShape(name.to_owned()));
-            };
+                },
+            )
+        });
+        let (body, shadow) = drawn?;
+        let plan = plan.or_else(|| (!top.is_empty()).then_some(top)).unwrap_or_else(|| {
+            format!(
+                r##"<rect x="8" y="8" width="114" height="114" rx="12" fill="{tile}" stroke="#8ea5b4" stroke-width="3"/>"##
+            )
+        });
         Ok(CatalogIcon {
             body,
             shadow,
             height: DEFAULT_HEIGHT,
-            plan: format!(
-                r##"<rect x="8" y="8" width="114" height="114" rx="12" fill="{tile}" stroke="#8ea5b4" stroke-width="3"/>"##
-            ),
+            plan,
         })
     }
 }
@@ -379,7 +401,8 @@ fn vm(svg: &mut String, micro: bool) {
     }
     let glass = rounded_rect(6.0, 6.0, 124.0, 124.0, 6.0);
     svg.push_str(r#"<g opacity=".42">"#);
-    prism(svg, &glass, 0.0, 134.0, GLASS);
+    walls(svg, &glass, 0.0, 134.0, GLASS);
+    glass_lid(svg, &glass, 134.0, GLASS.top, 0.42);
     svg.push_str("</g>");
     let rim = path(glass.iter().map(|p| project(p.0, p.1, 134.0)));
     let (fx, fy) = project(6.0, 6.0, 134.0);
@@ -470,6 +493,33 @@ fn cloud(side_view: bool, front: Rgb, art: &str) -> (String, String) {
         path(hull(ground))
     );
     (svg, shadow)
+}
+
+/// A cloud seen from above, as its face laid flat: a cloud's top is a thin strip, so the
+/// top-down drawing shows its outline and mark instead.
+fn cloud_plan(fill: Rgb, art: &str) -> String {
+    let (u0, v0, u1, v1) = (16.0_f32, 16.0_f32, 156.0_f32, 92.0_f32);
+    let scale = 118.0 / (u1 - u0);
+    let (x, y) = (
+        65.0 - scale * (u0 + u1) / 2.0,
+        65.0 - scale * (v0 + v1) / 2.0,
+    );
+    let shape = BUMPS
+        .iter()
+        .map(|(cu, cv, r)| format!(r#"<circle cx="{cu}" cy="{cv}" r="{r}"/>"#))
+        .chain(std::iter::once(format!(
+            r#"<rect x="{}" y="{}" width="{}" height="{}"/>"#,
+            BASE.0,
+            BASE.1,
+            BASE.2 - BASE.0,
+            BASE.3 - BASE.1
+        )))
+        .collect::<String>();
+    format!(
+        r#"<g transform="translate({x:.1} {y:.1}) scale({scale:.3})"><g fill="{f}" stroke="{r}" stroke-width="5">{shape}</g><g fill="{f}">{shape}</g>{art}</g>"#,
+        f = hex(fill),
+        r = hex(shade(fill, 0.78))
+    )
 }
 
 /// Provider mark drawn in cloud-face units, centred near (86, 62).

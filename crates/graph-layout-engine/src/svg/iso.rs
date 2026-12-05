@@ -529,9 +529,21 @@ fn emit_floor(
     } else {
         Vec::new()
     };
+    // In the isometric view, an edge leaving a level over its front or right edge goes down
+    // the level's side and on along the floor below.
+    let plates: Vec<(Rect, f64)> = match view {
+        View::Isometric => layout
+            .nodes
+            .iter()
+            .filter(|n| n.is_container)
+            .filter_map(|n| n.style.elevation.filter(|h| *h > 0.0).map(|h| (n.bbox, h)))
+            .collect(),
+        View::Plan => Vec::new(),
+    };
     for (idx, edge) in edges.iter().enumerate() {
         let hops = hop_plan.get(idx).map_or(&[][..], Vec::as_slice);
-        emit_floor_edge(out, edge, options.base.edge_corner_radius, hops);
+        let (polyline, hops) = step_over_plates(&edge.polyline, hops, &plates);
+        emit_floor_edge(out, edge, &polyline, options.base.edge_corner_radius, &hops);
     }
 
     // Plain blocks carry their label on top (isometric) or inside the tile (plan).
@@ -790,7 +802,103 @@ fn emit_shadow(out: &mut String, node: &NodeLayout, height: f64) {
     );
 }
 
-fn emit_floor_edge(out: &mut String, edge: &EdgeLayout, corner_radius: f64, hops: &[Vec<Hop>]) {
+/// `polyline` with a step down every plate side it crosses, and `hops` moved onto the pieces
+/// of their segments.
+///
+/// A level's top lies flush with the floor it is drawn on, so the floor around it is really a
+/// plate's height `h` lower: a point drawn at `(x, y)` outside stands below `(x − h, y − h)`.
+/// Crossing the front edge `y = y1` at `x`, an edge drops from `(x, y1)` to the floor, drawn at
+/// `(x + h, y1 + h)`, and runs back along the plate's foot to `(x, y1 + h)`, where its drawn
+/// course goes on; likewise across the right edge. Only segments that cross a whole side
+/// (square to it, inside its span) get a step.
+fn step_over_plates(
+    polyline: &[Point],
+    hops: &[Vec<Hop>],
+    plates: &[(Rect, f64)],
+) -> (Vec<Point>, Vec<Vec<Hop>>) {
+    let mut points = polyline.to_vec();
+    // The original segment each segment of `points` lies on.
+    let mut origin: Vec<usize> = (0..points.len().saturating_sub(1)).collect();
+    for &(b, h) in plates {
+        let mut i = 0;
+        while i + 1 < points.len() {
+            let (Some(&a), Some(&c)) = (points.get(i), points.get(i + 1)) else {
+                break;
+            };
+            let step = if (a.x - c.x).abs() < 0.01 && a.x > b.x && a.x < b.right() {
+                // Across the front edge, down or up the cell's y axis.
+                let (lo, hi) = (a.y.min(c.y), a.y.max(c.y));
+                (lo <= b.bottom() + 0.01 && hi >= b.bottom() + h && lo > b.y).then(|| {
+                    [
+                        Point::new(a.x, b.bottom()),
+                        Point::new(a.x + h, b.bottom() + h),
+                        Point::new(a.x, b.bottom() + h),
+                    ]
+                })
+            } else if (a.y - c.y).abs() < 0.01 && a.y > b.y && a.y < b.bottom() {
+                let (lo, hi) = (a.x.min(c.x), a.x.max(c.x));
+                (lo <= b.right() + 0.01 && hi >= b.right() + h && lo > b.x).then(|| {
+                    [
+                        Point::new(b.right(), a.y),
+                        Point::new(b.right() + h, a.y + h),
+                        Point::new(b.right() + h, a.y),
+                    ]
+                })
+            } else {
+                None
+            };
+            let Some(mut step) = step else {
+                i += 1;
+                continue;
+            };
+            // Entering the plate, the edge climbs the step instead.
+            let leaving = a.distance(step[0]) < a.distance(step[2]);
+            if !leaving {
+                step.reverse();
+            }
+            // An edge ending on the side's top edge (at the level itself) just climbs it.
+            let step: Vec<Point> = step
+                .into_iter()
+                .filter(|p| p.distance(a) > 0.01 && p.distance(c) > 0.01)
+                .collect();
+            let o = origin.get(i).copied().unwrap_or(0);
+            let added = step.len();
+            points.splice((i + 1)..=i, step);
+            origin.splice(i..=i, std::iter::repeat_n(o, added + 1));
+            i += added + 1;
+        }
+    }
+    if points.len() == polyline.len() {
+        return (points, hops.to_vec());
+    }
+    let mut moved = vec![Vec::new(); points.len().saturating_sub(1)];
+    for (o, list) in hops.iter().enumerate() {
+        for hop in list {
+            let piece = origin.iter().enumerate().position(|(j, &oj)| {
+                oj == o
+                    && match (points.get(j), points.get(j + 1)) {
+                        (Some(&p), Some(&q)) => {
+                            (p.distance(hop.center) + hop.center.distance(q) - p.distance(q)).abs()
+                                < 0.01
+                        }
+                        _ => false,
+                    }
+            });
+            if let Some(list) = piece.and_then(|j| moved.get_mut(j)) {
+                list.push(*hop);
+            }
+        }
+    }
+    (points, moved)
+}
+
+fn emit_floor_edge(
+    out: &mut String,
+    edge: &EdgeLayout,
+    polyline: &[Point],
+    corner_radius: f64,
+    hops: &[Vec<Hop>],
+) {
     let stroke = super::edge_stroke(edge);
     let sw = edge.style.stroke_width.unwrap_or(1.6);
     let dash = edge
@@ -808,7 +916,14 @@ fn emit_floor_edge(out: &mut String, edge: &EdgeLayout, corner_radius: f64, hops
     let _ = writeln!(
         out,
         r#"      <path d="{}" fill="none" stroke="{}" stroke-width="{sw:.1}" stroke-linejoin="round"{dash} />"#,
-        polyline_path_d(edge, corner_radius, hops),
+        polyline_path_d(
+            &EdgeLayout {
+                polyline: polyline.to_vec(),
+                ..edge.clone()
+            },
+            corner_radius,
+            hops
+        ),
         escape_xml(stroke)
     );
     if edge.directed || edge.bidirectional {
@@ -1851,6 +1966,48 @@ mod tests {
             .unwrap_or_default();
         assert!(!plate.contains("<polygon"));
         assert!(plate.contains(r#"fill-opacity="1""#));
+    }
+
+    #[test]
+    fn edges_step_down_the_front_and_right_sides_of_levels() {
+        let plate = (Rect::new(0.0, 0.0, 100.0, 80.0), 10.0);
+        let p = Point::new;
+        // Leaving over the front edge: down the side, back along its foot, then on.
+        let (out, _) = step_over_plates(&[p(40.0, 50.0), p(40.0, 150.0)], &[], &[plate]);
+        assert_eq!(
+            out,
+            [
+                p(40.0, 50.0),
+                p(40.0, 80.0),
+                p(50.0, 90.0),
+                p(40.0, 90.0),
+                p(40.0, 150.0)
+            ]
+        );
+        // Arriving at the right edge (the level itself): up the side to its top edge.
+        let (out, _) = step_over_plates(&[p(200.0, 30.0), p(100.0, 30.0)], &[], &[plate]);
+        assert_eq!(
+            out,
+            [
+                p(200.0, 30.0),
+                p(110.0, 30.0),
+                p(110.0, 40.0),
+                p(100.0, 30.0)
+            ]
+        );
+        // Back edges have no side to go down, and the plan view has no plates.
+        let back = [p(40.0, -50.0), p(40.0, 50.0)];
+        assert_eq!(step_over_plates(&back, &[], &[plate]).0, back);
+        // Hops stay on their own piece of the segment.
+        let hop = Hop {
+            center: p(40.0, 120.0),
+            rx: 4.0,
+            ry: 4.0,
+            up: true,
+            members: 1,
+        };
+        let (_, hops) = step_over_plates(&[p(40.0, 50.0), p(40.0, 150.0)], &[vec![hop]], &[plate]);
+        assert_eq!(hops.iter().map(Vec::len).collect::<Vec<_>>(), [0, 0, 0, 1]);
     }
 
     #[test]

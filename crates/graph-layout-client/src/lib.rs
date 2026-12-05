@@ -701,7 +701,8 @@ mod tests {
         };
         let scene = layout_scene(source, &options).unwrap();
         let keys: Vec<_> = scene.icons.keys().map(String::as_str).collect();
-        assert_eq!(keys, ["k8s/configmap", "k8s/node", "k8s/pod"]);
+        // A node with nothing on it is a block of its own, with its name on the chassis.
+        assert_eq!(keys, ["compose:node", "k8s/configmap", "k8s/pod"]);
         let size = |scene: &Scene, id: &str| {
             let node = scene.layout.nodes.iter().find(|n| n.id == id).unwrap();
             (node.bbox.width, node.bbox.height)
@@ -712,12 +713,12 @@ mod tests {
         assert!(size(&scene, "node").0 > 270.0);
 
         let iso = render_scene(&scene, &options);
-        assert!(iso.contains(r#"<title id="gl-k2-title">pod"#));
+        assert!(iso.contains(r#"<title id="gl-k1-title">pod"#));
         // Keys that name no kind still come from the icon pack.
         assert!(iso.contains(r#"href="/icons/svg/kubernetes/resources/svc.svg""#));
         options.projection = Projection::Plan;
         let top = render_scene(&scene, &options);
-        assert!(top.contains(r#"<title id="gl-k2-plan-title">pod"#));
+        assert!(top.contains(r#"<title id="gl-k1-plan-title">pod"#));
 
         options.iso.generated_icons = Some(false);
         let plain = layout_scene(source, &options).unwrap();

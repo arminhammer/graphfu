@@ -493,3 +493,19 @@ What a host or set becomes depends on what the diagram holds:
   name band along the front edge, with the platform badge, platform and name. The band lies
   under the cells, so only a third row of pods covers it. Chassis levels never had a separate
   label.
+
+### Phase 9: steps, bare hosts and top-down catalog shapes (done)
+
+- Steps: in the isometric view an edge crossing a level's front or right edge goes down its
+  side and back along its foot to its drawn course: the floor around a level is a plate's
+  height lower, so `(x, y)` outside stands below `(x − h, y − h)`. Edges ending at the level
+  itself climb to its top edge. Hops move onto the pieces of their segments; badges keep the
+  original polyline. Back edges have no visible side and get no step; the plan view is
+  unchanged.
+- Bare hosts: a host leaf (a node with no pods) becomes a `compose:<id>` block, an empty
+  chassis carrying its name in both views, with `named` set so it has no floor label.
+- Top-down catalog shapes: `Catalog::load` records what each horizontal surface shows (prism
+  tops with their edge, flat polygons, artwork laid on top) while drawing, highest last, as
+  the shape's plan. Clouds are drawn as their face laid flat; configuration and config-map
+  boxes use the container plan, which now shows the front's mark. Glass (the VM case) is
+  recorded see-through.

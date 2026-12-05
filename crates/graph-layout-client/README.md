@@ -56,6 +56,7 @@ Before layout, the diagram's context decides how hosts and sets are layered
   becomes one chassis with its workloads (pods, tasks) standing on its shelves, and its name
   on the chassis in both views instead of a floor label. Other leaves
   inside it (services, config maps, volumes) move out next to it, keeping their IDs and edges.
+  A host with nothing on it is an empty chassis with its name on it.
 - **Level**: a host that holds a set (a deployment, a daemon set, …), and every set
   (`k8s/deployment`, `k8s/cronjob`, …), is a nested level: its children are laid out inside
   it, and it is drawn as a plate under them, sized to fit. Everything on a level stays where
@@ -67,13 +68,16 @@ Before layout, the diagram's context decides how hosts and sets are layered
 - Only things connected to as a whole become blocks: a host with an edge to one of its pods is
   a level instead, so the edge reaches that pod.
 - A plate is any container with `style.elevation` (its thickness in px): in the isometric view
-  its sides hang below its top, so its children stand on it without being lifted.
+  its sides hang below its top, so its children stand on it without being lifted. An edge
+  that crosses a plate's front or right edge runs down (or up) its side.
 - Arrow badges on edges sit on the bend nearest the edge's middle, pointing along the segment
   that leaves it (straight edges keep them at their midpoint).
 - Edges end on a block's base, never in the empty floor reserved behind it.
 - Every pod on a block keeps a `<g data-node-id="…" data-member-of="…">` hover target with its
   label as a tooltip.
 - Tall blocks reserve some empty floor behind them, so their neighbours stay visible.
+- In the top-down view, every catalog shape is drawn as seen from above (its top faces and
+  the artwork on them; clouds and config boxes as their outline and mark), not a plain tile.
 
 Add or override kinds with `--kinds kinds.json` (`iso.kinds` in wasm), by key:
 

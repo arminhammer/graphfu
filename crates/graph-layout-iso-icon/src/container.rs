@@ -84,6 +84,66 @@ pub fn tone(name: &str) -> Option<[u8; 3]> {
     })
 }
 
+/// The mark on a container's front, in face units.
+fn mark(shape: Container) -> &'static str {
+    match shape {
+        Container::SoftwarePackage => {
+            r#"<g fill="white" opacity=".48"><path fill-rule="evenodd" d="M56 13a30 30 0 1 1 0 60 30 30 0 1 1 0-60Zm-8 14v32l25-16Z"/></g>"#
+        }
+        Container::Cargo | Container::OpenCargo => "",
+        Container::Configuration => {
+            r#"<path d="M22 30h60M22 46h60M22 62h60" fill="none" stroke="white" opacity=".55" stroke-width="4"/><path d="M39 24v12m25 4v12m-30 4v12" stroke="white" stroke-width="8"/>"#
+        }
+        Container::LibraryBundle => {
+            r#"<path d="m43 25-16 19 16 15m22-34 16 19-16 15" fill="none" stroke="white" opacity=".65" stroke-width="6"/>"#
+        }
+        Container::CodeStorage => {
+            r#"<path d="m42 29-15 15 15 15m29-30 15 15-15 15m-9-35-11 40" fill="none" stroke="white" opacity=".45" stroke-width="5"/>"#
+        }
+    }
+}
+
+/// A container seen from above in a 130-unit cell: its rim, the opening of an open one, and
+/// its artwork.
+pub(crate) fn plan(
+    shape: Container,
+    color: [u8; 3],
+    artwork: Option<&str>,
+) -> Result<String, Error> {
+    let open = matches!(
+        shape,
+        Container::SoftwarePackage | Container::CodeStorage | Container::OpenCargo
+    );
+    let mut body = format!(
+        r#"<rect x="4" y="4" width="122" height="122" rx="8" fill="{}" stroke="{}" stroke-width="4"/>"#,
+        shade(color, 100),
+        shade(color, 68)
+    );
+    if open {
+        let _ = write!(
+            body,
+            r#"<rect x="16" y="16" width="98" height="98" rx="4" fill="{}"/>"#,
+            shade(color, 68)
+        );
+    }
+    if let Some(art) = artwork {
+        validate_svg(art)?;
+        let _ = write!(
+            body,
+            r#"<image x="29" y="29" width="72" height="72" xlink:href="data:image/svg+xml;base64,{}"/>"#,
+            STANDARD.encode(art)
+        );
+    } else {
+        // The front's mark, laid on the lid.
+        let _ = write!(
+            body,
+            r#"<g transform="translate(9 22)">{}</g>"#,
+            mark(shape)
+        );
+    }
+    Ok(body)
+}
+
 pub(super) fn contents(
     shape: Container,
     color: [u8; 3],
@@ -99,13 +159,7 @@ pub(super) fn contents(
             STANDARD.encode(source)
         )
     } else {
-        match shape {
-            Container::SoftwarePackage => r#"<g fill="white" opacity=".48"><path fill-rule="evenodd" d="M56 13a30 30 0 1 1 0 60 30 30 0 1 1 0-60Zm-8 14v32l25-16Z"/></g>"#,
-            Container::Cargo | Container::OpenCargo => "",
-            Container::Configuration => r#"<path d="M22 30h60M22 46h60M22 62h60" fill="none" stroke="white" opacity=".55" stroke-width="4"/><path d="M39 24v12m25 4v12m-30 4v12" stroke="white" stroke-width="8"/>"#,
-            Container::LibraryBundle => r#"<path d="m43 25-16 19 16 15m22-34 16 19-16 15" fill="none" stroke="white" opacity=".65" stroke-width="6"/>"#,
-            Container::CodeStorage => r#"<path d="m42 29-15 15 15 15m29-30 15 15-15 15m-9-35-11 40" fill="none" stroke="white" opacity=".45" stroke-width="5"/>"#,
-        }.into()
+        mark(shape).into()
     };
     let top = shade(color.map(|c| c + (255 - c) / 3), 100);
     Ok(match shape {

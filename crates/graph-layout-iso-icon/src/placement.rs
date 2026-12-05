@@ -443,33 +443,7 @@ fn write_plan_cell(
             shape,
             color,
             artwork,
-        } => {
-            let open = matches!(
-                shape,
-                Container::SoftwarePackage | Container::CodeStorage | Container::OpenCargo
-            );
-            let mut body = format!(
-                r#"<rect x="4" y="4" width="122" height="122" rx="8" fill="{}" stroke="{}" stroke-width="4"/>"#,
-                shade(*color, 100),
-                shade(*color, 68)
-            );
-            if open {
-                let _ = write!(
-                    body,
-                    r#"<rect x="16" y="16" width="98" height="98" rx="4" fill="{}"/>"#,
-                    shade(*color, 68)
-                );
-            }
-            if let Some(art) = artwork {
-                crate::validate_svg(art)?;
-                let _ = write!(
-                    body,
-                    r#"<image x="29" y="29" width="72" height="72" xlink:href="data:image/svg+xml;base64,{}"/>"#,
-                    STANDARD.encode(art)
-                );
-            }
-            body
-        }
+        } => crate::container::plan(*shape, *color, artwork.as_deref())?,
     };
     let _ = write!(out, r#"<g transform="translate({x:.2} {y:.2})">{body}</g>"#);
     Ok(())

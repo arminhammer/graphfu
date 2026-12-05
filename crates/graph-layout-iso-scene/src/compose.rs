@@ -208,6 +208,12 @@ impl Context<'_> {
         mut containers: Vec<ContainerSpec>,
     ) -> (Vec<NodeSpec>, Vec<ContainerSpec>) {
         self.copy_to_hosts(&mut nodes, &mut containers);
+        // A host with nothing on it is still a chassis with its name on it.
+        for node in &mut nodes {
+            if let Some(block) = self.bare_host(node) {
+                *node = block;
+            }
+        }
         let mut kept = Vec::with_capacity(containers.len());
         for container in containers {
             if let Some((block, hoisted)) = self.collapse(&container) {
@@ -457,6 +463,37 @@ impl Context<'_> {
         }
     }
 
+    /// The block of a host drawn as a leaf: an empty chassis carrying the host's name.
+    fn bare_host(&mut self, node: &NodeSpec) -> Option<NodeSpec> {
+        let kind = self.kind(&node.style)?;
+        if kind.role != Role::Host || node.label.is_empty() {
+            return None;
+        }
+        let host = Host {
+            kind: kind.platform.unwrap_or_default(),
+            name: node.label.clone(),
+            icons: Vec::new(),
+        };
+        let placed = place_host(&host, &node.label, &self.prefix()).ok()?;
+        let container = ContainerSpec {
+            id: node.id.clone(),
+            label: node.label.clone(),
+            direction: None,
+            grid: None,
+            near: node.near.clone(),
+            pinned: node.pinned,
+            style: node.style.clone(),
+            nodes: Vec::new(),
+            containers: Vec::new(),
+        };
+        let mut block = self.block(&container, placed, &[]);
+        block.ports.clone_from(&node.ports);
+        if let Some(icon) = self.icons.get_mut(&format!("compose:{}", node.id)) {
+            icon.named = true;
+        }
+        Some(block)
+    }
+
     /// The tint of the replica group named `name`.
     fn tint(&mut self, name: &str) -> Option<[u8; 3]> {
         if let Some(tint) = self.tints.get(name) {
@@ -673,6 +710,22 @@ c: {
         assert_eq!(ids(&zone.nodes), ["c.n3", "c.n3.cm", "c.svc"]);
         assert_eq!(c.doc.edges, doc.edges);
         assert!(!c.members.contains_key("c.n1.web"));
+    }
+
+    #[test]
+    fn hosts_with_nothing_on_them_carry_their_name_on_the_chassis() {
+        let source =
+            "web: { icon: k8s/pod }\nspare: \"spare node\" { icon: k8s/node }\nweb -> spare\n";
+        let doc = parse_graph(SourceFormat::D2, source).unwrap();
+        let c = prepare(&doc, &Registry::builtin(), 80.0);
+        let spare = c.doc.root_nodes.iter().find(|n| n.id == "spare").unwrap();
+        assert_eq!(spare.style.icon.as_deref(), Some("compose:spare"));
+        let icon = &c.icons["compose:spare"];
+        assert!(icon.named);
+        assert!(icon.plan.as_deref().unwrap().contains(">spare node</text>"));
+        assert!(icon.inline.as_deref().unwrap().contains("spare node"));
+        assert!(!c.icons.contains_key("k8s/node"));
+        assert_eq!(c.doc.edges, doc.edges);
     }
 
     #[test]
