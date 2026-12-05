@@ -4,7 +4,7 @@
 //! small semicircular bump over the vertical edge so readers can see the two edges *cross* rather
 //! than *join*. Hops are purely a rendering refinement: the routed [`EdgeLayout::polyline`]
 //! geometry is unchanged, and the analyzer collapses hops back to their straight baseline
-//! (`graph_layout_analyzer::geometry::collapse_hops`) so they never count as bends, extra length
+//! (`graph_layout_eval::analyzer::geometry::collapse_hops`) so they never count as bends, extra length
 //! or non-orthogonality.
 //!
 //! # Rules

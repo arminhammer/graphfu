@@ -1,4 +1,3 @@
-#![warn(missing_docs)]
 //! Pure-Rust multi-strategy orthogonal and compound graph layout engine.
 //!
 //! ```

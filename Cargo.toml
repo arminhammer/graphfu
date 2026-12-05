@@ -1,19 +1,12 @@
 [workspace]
 resolver = "3"
-members = [
-    "crates/graph-layout-analyzer",
-    "crates/graph-layout-corpus",
-    "crates/graph-layout-engine",
-    "crates/graph-layout-iso-icon",
-    "crates/graph-layout-iso-scene",
-    "crates/graph-layout-cli",
-    "crates/graph-layout-client",
-]
+members = ["crates/*"]
+default-members = ["crates/*"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.100"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
@@ -21,13 +14,13 @@ anyhow = "1.0.105"
 base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive"] }
 cucumber = "0.23.0"
-graph-layout-analyzer = { path = "crates/graph-layout-analyzer" }
-graph-layout-corpus = { path = "crates/graph-layout-corpus" }
 graph-layout-engine = { path = "crates/graph-layout-engine" }
-graph-layout-iso-icon = { path = "crates/graph-layout-iso-icon", default-features = false }
-graph-layout-iso-scene = { path = "crates/graph-layout-iso-scene", default-features = false }
+graph-layout-eval = { path = "crates/graph-layout-eval" }
+graph-layout-iso = { path = "crates/graph-layout-iso", default-features = false }
+kurbo = "0.13.1"
 rand = { version = "0.10.4", default-features = false, features = ["alloc"] }
 rand_chacha = { version = "0.10.0", default-features = false }
+resvg = { version = "0.50.0", default-features = false, features = ["raster-images"] }
 roxmltree = "0.21.2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -37,15 +30,25 @@ thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
 usvg = "0.50.0"
 wasm-bindgen = "0.2.130"
-
 [workspace.lints.rust]
 future_incompatible = { level = "warn", priority = -1 }
 nonstandard_style = { level = "deny", priority = -1 }
-missing_docs = "warn"
+missing_docs = "deny"
+unsafe_code = "deny"
+unused_qualifications = "warn"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
-pedantic = { level = "warn", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+
+# Every lint exception must be an `#[expect(..., reason = "...")]`, so stale ones are reported.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+
+# Leftover debugging
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
 
 # Panic & safety prevention (exempt test modules/harnesses explicitly)
 unwrap_used = "deny"
@@ -64,3 +67,12 @@ must_use_candidate = "deny"
 redundant_clone = "deny"
 needless_collect = "deny"
 large_enum_variant = "deny"
+
+# The layout engine does heavy numeric work; unoptimized it dominates test time (the BDD suite
+# took over 10 minutes). Optimize it (and every dependency) in dev and test builds while
+# keeping debug assertions and overflow checks.
+[profile.dev.package.graph-layout-engine]
+opt-level = 2
+
+[profile.dev.package."*"]
+opt-level = 2

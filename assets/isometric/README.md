@@ -12,7 +12,7 @@ Point the client at the pack directory and it finds where each icon's footprint 
 SVG by itself, so the icon can be scaled and placed on a node's floor cell:
 
 ```sh
-graph-layout-client diagram.d2 --projection isometric \
+graph-layout layout diagram.d2 --projection isometric \
   --icon-pack assets/isometric/cloud-native-isometric-icons -o diagram.svg
 ```
 
@@ -40,7 +40,7 @@ The wasm module cannot read directories, so it takes the measurements as a manif
 with:
 
 ```sh
-graph-layout-client --icon-pack assets/isometric/cloud-native-isometric-icons \
+graph-layout layout --icon-pack assets/isometric/cloud-native-isometric-icons \
   --write-icon-pack cloud-native-isometric-icons.json
 ```
 

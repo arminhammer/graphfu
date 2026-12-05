@@ -404,7 +404,6 @@ fn sibling_gap<'a>(
 }
 
 #[cfg(test)]
-#[allow(clippy::indexing_slicing)]
 mod tests {
     use super::*;
 

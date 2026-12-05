@@ -833,7 +833,7 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::too_many_lines)]
+    #[expect(clippy::too_many_lines, reason = "one scenario per defect class")]
     fn scorer_penalizes_near_parallel_crowding_and_header_defects_and_allows_2d_subflow() {
         // 1) Near-parallel crowding (4.5px vs 14px)
         let n_base = vec![

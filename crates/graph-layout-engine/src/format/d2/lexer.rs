@@ -610,8 +610,7 @@ fn build_stmt(
 
     let path = hops
         .first()
-        .map(|(_, ch)| extract_dotted_path(ch))
-        .unwrap_or_default();
+        .map_or_default(|(_, ch)| extract_dotted_path(ch));
     if path.is_empty() {
         return Ok(None);
     }

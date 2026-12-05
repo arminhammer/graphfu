@@ -613,42 +613,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "graph-layout-analyzer"
-version = "0.1.0"
-dependencies = [
- "base64",
- "cucumber",
- "roxmltree 0.21.2",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror",
- "tokio",
- "usvg",
-]
-
-[[package]]
-name = "graph-layout-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "graph-layout-analyzer",
- "graph-layout-corpus",
- "graph-layout-engine",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "graph-layout-client"
+name = "graph-layout"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64",
  "clap",
  "graph-layout-engine",
- "graph-layout-iso-scene",
+ "graph-layout-eval",
+ "graph-layout-iso",
  "resvg",
  "roxmltree 0.21.2",
  "serde",
@@ -660,27 +633,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "graph-layout-corpus"
-version = "0.1.0"
-dependencies = [
- "cucumber",
- "graph-layout-analyzer",
- "rand",
- "rand_chacha",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror",
- "tokio",
-]
-
-[[package]]
 name = "graph-layout-engine"
 version = "0.1.0"
 dependencies = [
  "cucumber",
- "graph-layout-analyzer",
- "graph-layout-corpus",
+ "graph-layout-eval",
  "kurbo",
  "roxmltree 0.21.2",
  "serde",
@@ -691,30 +648,35 @@ dependencies = [
 ]
 
 [[package]]
-name = "graph-layout-iso-icon"
+name = "graph-layout-eval"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "base64",
- "clap",
+ "cucumber",
+ "rand",
+ "rand_chacha",
  "roxmltree 0.21.2",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror",
+ "tokio",
  "usvg",
 ]
 
 [[package]]
-name = "graph-layout-iso-scene"
+name = "graph-layout-iso"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "cucumber",
  "graph-layout-engine",
- "graph-layout-iso-icon",
+ "roxmltree 0.21.2",
  "serde",
  "serde_json",
  "thiserror",
  "tokio",
+ "usvg",
 ]
 
 [[package]]

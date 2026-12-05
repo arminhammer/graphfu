@@ -1,2 +1,0 @@
-#!/bin/sh
-exec cargo run --quiet --manifest-path "$(dirname "$0")/../crates/graph-layout-iso-icon/Cargo.toml" --bin iso-icon -- "$@"

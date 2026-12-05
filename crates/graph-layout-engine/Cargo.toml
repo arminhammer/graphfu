@@ -12,14 +12,13 @@ name = "features"
 harness = false
 
 [dependencies]
-kurbo = "0.13.1"
+kurbo.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 cucumber.workspace = true
-graph-layout-analyzer.workspace = true
-graph-layout-corpus.workspace = true
+graph-layout-eval.workspace = true
 roxmltree.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
