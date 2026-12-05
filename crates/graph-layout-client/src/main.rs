@@ -13,8 +13,8 @@ mod cli {
     use clap::{Parser, ValueEnum};
     use graph_layout_client::icons::IconDir;
     use graph_layout_client::{
-        IsoIcon, IsoOptions, LayoutOptions, Projection, Strategy, SvgOptions, layout_geometry,
-        layout_svg_with_icons,
+        IsoIcon, IsoOptions, LayoutOptions, LayoutProfile, Projection, Strategy, SvgOptions,
+        layout_geometry, layout_svg_with_icons,
     };
 
     /// Lay out a D2 diagram and write SVG (or geometry JSON).
@@ -51,6 +51,10 @@ mod cli {
         /// Flat 2D drawing or isometric 3D view.
         #[arg(long, value_enum, default_value_t = Projection::Flat)]
         projection: Projection,
+        /// Layout to compute: `diagram` (classic) or `spatial` (floor plan for 3D views).
+        /// Defaults to `spatial` for the isometric projection and `diagram` otherwise.
+        #[arg(long, value_enum)]
+        profile: Option<LayoutProfile>,
         /// Isometric icon pack directory of SVG icons (for example
         /// `assets/isometric/cloud-native-isometric-icons`). Used icons are measured and inlined
         /// into the SVG.
@@ -147,6 +151,7 @@ mod cli {
                 ..SvgOptions::default()
             },
             projection: args.projection,
+            profile: args.profile,
             iso: IsoOptions {
                 footprint: args.footprint,
                 shadows: args.no_shadows.then_some(false),

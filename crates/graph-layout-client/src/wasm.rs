@@ -6,7 +6,7 @@
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
-use crate::LayoutOptions;
+use crate::{LayoutOptions, Scene};
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_TYPES: &str = r#"
@@ -22,6 +22,8 @@ export interface SvgOptions {
 }
 
 export type Projection = "flat" | "isometric";
+
+export type LayoutProfile = "diagram" | "spatial";
 
 export interface IconEntry {
   file: string;
@@ -51,6 +53,7 @@ export interface LayoutOptions {
   svg?: SvgOptions;
   projection?: Projection;
   iso?: IsoOptions;
+  profile?: LayoutProfile;
 }
 "#;
 
@@ -97,6 +100,57 @@ pub fn layout_geometry(source: &str, options: Option<JsLayoutOptions>) -> Result
     let result =
         crate::layout_geometry(source, &options).map_err(|err| JsError::new(&err.to_string()))?;
     to_js(&result)
+}
+
+/// A diagram laid out once by [`layout_scene`], ready to draw in any view.
+#[wasm_bindgen(js_name = Scene)]
+pub struct JsScene(Scene);
+
+#[wasm_bindgen(js_class = Scene)]
+impl JsScene {
+    /// Draw the scene. Only the drawing options (`projection`, `svg`, `iso`) are used; the
+    /// layout is never recomputed.
+    ///
+    /// # Errors
+    ///
+    /// Throws if the options are malformed.
+    pub fn render(&self, options: Option<JsLayoutOptions>) -> Result<String, JsError> {
+        let options = self::options(options.map(Into::into))?;
+        Ok(crate::render_scene(&self.0, &options))
+    }
+
+    /// The laid-out geometry (nodes, ports, edges, canvas).
+    ///
+    /// # Errors
+    ///
+    /// Throws if the geometry cannot be converted to a JS value.
+    pub fn geometry(&self) -> Result<JsValue, JsError> {
+        to_js(&self.0.layout)
+    }
+
+    /// The layout profile the scene was computed with.
+    #[must_use]
+    pub fn profile(&self) -> String {
+        match self.0.profile {
+            crate::LayoutProfile::Diagram => "diagram",
+            crate::LayoutProfile::Spatial => "spatial",
+        }
+        .to_owned()
+    }
+}
+
+/// Lay out D2 source once and return a [`JsScene`] that can be drawn in several views, e.g.
+/// toggled between isometric and top-down, without laying it out again.
+///
+/// # Errors
+///
+/// Throws if the options are malformed or the source cannot be parsed or laid out.
+#[wasm_bindgen(js_name = layoutScene)]
+pub fn layout_scene(source: &str, options: Option<JsLayoutOptions>) -> Result<JsScene, JsError> {
+    let options = self::options(options.map(Into::into))?;
+    crate::layout_scene(source, &options)
+        .map(JsScene)
+        .map_err(|err| JsError::new(&err.to_string()))
 }
 
 /// Crate version string.

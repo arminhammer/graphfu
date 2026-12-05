@@ -1,0 +1,274 @@
+# Semantic isometric diagrams: implementation plan
+
+Join the layout engine (`graph-layout-engine`) and the isometric icon generator
+(`graph-layout-iso-icon`). Icons are generated on the fly from what each node *is* (a pod, a
+Kubernetes node, `aws/lambda`, …). Hosts and replica groups are combined into composite blocks
+before layout. The same layout can be shown as an isometric view or a top-down view without
+being recomputed.
+
+## Goals and constraints
+
+1. **Classic layouts stay unchanged.** Non-isometric diagrams keep today's layout and
+   rendering, byte for byte. Everything new is opt-in.
+2. **The layout does not depend on the view.** The layout is computed once. Switching between the
+   isometric view and the top-down plan view re-renders and never re-runs the layout.
+3. **The engine knows nothing about icons.** Semantics and composition live outside
+   `graph-layout-engine`. The engine only gains small, general rendering features.
+4. **wasm stays possible.** No rasterization (resvg) is needed for generated icons. Their
+   geometry is computed analytically.
+
+## Current state
+
+- **Engine:** parses D2 into a `GraphDocument` and runs the layout (`PortfolioEngine`).
+  `svg/iso.rs` projects the 2D layout as a floor plan. It draws a floor pass (zones, edges,
+  labels) in layout coordinates under one `matrix(…)` transform, then a block pass in screen
+  coordinates. Leaf nodes are prisms or an `IsoIcon` (`<image href>`, `viewBox`, `anchor`,
+  `footprint_width`) fitted to a centered **square** footprint (`emit_icon`).
+- **Client:** in isometric mode `layout_geometry` applies `square_footprints` (80 px default)
+  and `iso_spacing`. **The layout therefore currently differs by projection**, which this plan
+  removes. `icon:` keys are looked up in an external icon pack (a git submodule), measured by
+  rasterizing with resvg (native only).
+- **iso-icon:** procedural compute modules, containers, catalog shapes, network/bucket/disk-stack
+  bodies, and embedded AWS and CNCF artwork. `generate_mixed_stack` composes shelves of up to 27
+  per section. `generate_hosts` draws a chassis per host with workloads on top. Its 128 × 74
+  screen pitch per grid cell already matches the engine's 30° projection.
+
+## Core concepts
+
+### Layout profile vs. view
+
+| Concept | Values | Decides |
+|---|---|---|
+| **Layout profile** | `diagram` (today's classic) · `spatial` (square footprints, iso spacing, composition) | the `LayoutResult` |
+| **View** | `flat` (existing `render_svg`) · `plan` (new, top-down) · `isometric` | only the SVG |
+
+- `isometric` and `plan` both render a `spatial` layout, so switching between them never
+  re-runs the layout.
+- For compatibility, `projection: isometric` with no profile set implies `spatial`.
+- The `diagram` profile skips classification and composition, so its output is unchanged.
+- A `spatial` layout can technically be drawn in `flat` view, but labels won't fit inside
+  80 px squares. Steer users to `plan` view. `flat` stays paired with the `diagram` profile.
+
+### Scene, computed once
+
+```
+D2 ─▶ parse ─▶ [spatial only: classify ─▶ compose ─▶ size] ─▶ layout ─▶ Scene
+Scene ─▶ render(view = isometric | plan | flat) ─▶ SVG          (pure, cheap, repeatable)
+```
+
+`Scene` is a serde type holding the `LayoutResult`, the `CompositeMap`, each node's kind,
+and the generated icon geometry. Rendering is a pure function of `(Scene, View)`.
+
+### Layout depends only on the profile
+
+Footprints, spacing, `container_header_height = 0` (titles go in the front-edge band in both
+views), and the back-side padding for tall composites are all set by the profile, never by the
+view. The one tradeoff: plan view shows that padding as slightly generous empty space behind
+tall hosts.
+
+## Design decisions
+
+1. **New crate `graph-layout-iso-scene`.** It depends on the engine and on iso-icon, and the client
+   depends on it. Classification, composition and sizing can be tested without the CLI or wasm,
+   and iso-icon stays a pure renderer.
+
+2. **How a node says what it is.** Use D2 `icon:` with namespaced keys: `k8s/pod`, `k8s/node`,
+   `k8s/deployment`, `aws/lambda`, `cncf/argo`, `catalog/server/server-cube`.
+   - `icon:` already works on containers as well as leaves:
+     `node-1: { icon: k8s/node; web: { icon: k8s/pod } }`.
+   - D2 `classes` cut the boilerplate: `classes: { pod: { icon: k8s/pod } }` and then
+     `class: pod`.
+   - Unknown keys fall through to the existing icon-pack path.
+   - A dedicated D2 key was rejected because unknown keys become child nodes in the lowering.
+
+3. **`Kind` registry** (a table, not hard-coded branches):
+   `key → { role, body, default color, default footprint }`.
+   - Roles: `Host` (k8s node, EC2, ECS instance), `Workload` (pod, task, container),
+     `ReplicaGroup` (deployment, replicaset, statefulset, ASG), `Resource` (svc, configmap,
+     pv…), `Network`, `Storage`, `Plain`.
+   - Bodies map onto existing iso-icon types: `StackIcon::{Compute, Catalog, Container}`, and
+     `Mount::{Network, Bucket, DiskStack}` through `Artwork::builtin`.
+
+4. **Composition rules**, applied bottom-up and run before layout (`spatial` profile only):
+
+   | Pattern | Becomes |
+   |---|---|
+   | `Host` container whose children are workloads | one leaf rendered with `generate_hosts` (one host) |
+   | Sibling `Host`s inside a cluster or pool | stay separate leaves; the cluster stays a floor zone |
+   | `ReplicaGroup` of workloads, not on a host | one leaf rendered with `generate_mixed_stack` |
+   | `Host > ReplicaGroup > Pods` | pods flattened onto the host's shelves, in order, tinted per group |
+   | Non-workload child of a host (configmap, svc) | hoisted to the host's parent as a sibling, edges kept |
+   | Namespace, VPC, cluster, or unknown containers | unchanged (floor zones) |
+
+   The output is a rewritten `GraphDocument` plus a
+   `CompositeMap { member_id → (composite_id, slot) }`.
+
+5. **Edges into collapsed members.**
+   - First: retarget the edge to the composite node.
+   - Later: end the edge at the member's slot (a floor point). The isometric view adds a
+     vertical drop line from the floor up to the module.
+   - Edges between members of the same composite are dropped, with a count recorded in a
+     `data-` attribute.
+   - Edge IDs are kept so the analyzer and corpus tooling still line up.
+
+6. **Analytic, floor-space geometry.** iso-icon returns its geometry directly instead of having
+   it measured by rasterizing:
+   ```rust
+   pub struct Placed {
+       pub body: String,          // SVG fragment
+       pub view_box: [f64; 4],
+       pub anchor: [f64; 2],      // footprint origin in viewBox units
+       pub footprint: [f64; 2],   // floor extent along x / y
+       pub height: f64,
+       pub slots: Vec<Rect>,      // member slots, in floor coordinates
+   }
+   ```
+   One `Kind` resolves to `{ iso: Placed, plan: Placed }` sharing one footprint. Isometric
+   view projects slots; plan view uses them as they are.
+
+7. **Inline output instead of a base64 `<image>`.** `IsoIcon` gains an inline-fragment source,
+   emitted as `<symbol>`s in `<defs>` with `<use>`, which dedupes repeated pods. This needs an
+   **ID prefix** option in iso-icon, because `art-{i}` and `title` are global IDs today and would
+   collide. Embedded artwork is deduplicated by hash.
+
+8. **Plan view is the isometric floor pass without the projection.** The floor pass uses the
+   identity transform instead of the projection matrix. In the block pass each block becomes its
+   footprint tile with flat artwork. `iso.rs` becomes a renderer parameterized by view (or gets a
+   sibling `plan.rs` that shares the floor helpers). Floor geometry is therefore identical in both
+   views, and `render_svg` is untouched.
+
+9. **Plan renderings in iso-icon.**
+   - Compute module: its top-face artwork on a square.
+   - Network, bucket, disk stack: the round or square top outline with the artwork.
+   - Host: the chassis rectangle with a slot grid.
+   - Stacks: the top module of each cell with a layer-count badge.
+
+## Phases
+
+### Phase 0: make iso-icon embeddable
+- Move `clap` and `anyhow` behind a `cli` feature. `Container` derives `clap::ValueEnum`, and
+  `Catalog::load` returns `anyhow::Result`; switch it to the crate `Error`.
+- Add an ID-prefix option for generated SVG.
+- Add the `Placed` API (floor-space geometry, isometric and plan renderings) for single icons,
+  stacks and hosts. Unit-test its numbers against the shelf and chassis constants.
+- Check `cargo build --target wasm32-unknown-unknown` and measure how much the embedded artwork
+  adds to the wasm size. If it is large, gate it behind an `artwork` feature that is on by
+  default.
+
+### Phase 1: separate layout from view (no behavior change)
+- Client: add `LayoutProfile`, a `Scene` type, and `layout_scene()` and
+  `render_scene(&Scene, View)`. `layout_geometry` and `layout_svg` become thin wrappers.
+- Move `square_footprints` and `iso_spacing` from projection-gated to profile-gated.
+- wasm: `layoutScene(source, opts)` returns a handle, plus `renderScene(handle, view)`, so the
+  view toggles without re-running the layout.
+- Guard tests:
+  - Classic flat output is byte-identical to `main` across the corpus. Analyzer benchmark scores
+    do not move.
+  - Existing isometric output is byte-identical.
+
+### Phase 2: engine rendering support (`svg/iso.rs`, `IsoIcon`)
+- `IsoIcon` gets `footprint: [f64; 2]` alongside `footprint_width`. `emit_icon` maps the icon's
+  footprint onto the node's bbox instead of a centered square.
+- Add an inline-fragment icon source with `<defs>` symbols and `<use>`.
+- Use the icon's height when building the drawing bounds.
+- Add the plan view: the same floor pass with the identity transform, and the block pass drawing
+  footprint tiles.
+- Tests alongside `icons_replace_blocks_when_the_key_resolves`.
+
+### Phase 3: `graph-layout-iso-scene`, classify and render leaves
+- Kind registry and `classify(&GraphDocument) -> Kinds`.
+- Every leaf with a known kind gets a generated icon: `aws/lambda` becomes a compute module in
+  the category color, S3 a bucket, a load balancer a network appliance.
+- Default footprints come from the kind, so a pod is small and a server is large.
+- The client resolves icons through the scene crate. The external icon pack remains the
+  fallback.
+- Milestone: an AWS architecture D2 renders fully generated, without the submodule, in both
+  isometric and plan views.
+
+### Phase 4: composition before layout
+- `compose(doc, kinds) -> (GraphDocument, CompositeMap)` implementing the rules above, including
+  edge retargeting.
+- Sizing: the composite leaf gets `width`/`height` from `Placed.footprint` times one
+  `scene_scale` constant (set from the default 80 px footprint per module cell).
+- Pad tall composites on their back sides in proportion to height, so the layout reserves the
+  floor they hide. This padding is part of the profile and is the same in both views.
+- Milestone: a k8s example with a cluster zone, three nodes carrying mixed pods, a deployment
+  spread across them, and a svc in front.
+
+### Phase 5: edges to members and polish
+- Per-slot endpoints in floor space, plus drop lines in the isometric view. Emit them in the block
+  pass, inside the composite's group, so painter's order stays correct.
+- Member `<g data-node-id>` wrappers so hover and the analyzer still see pods.
+- Color pods per deployment.
+- DaemonSet expansion: one pod per host in the same cluster.
+- Expose the scene options through wasm (`profile: "spatial"`, view, registry overrides as JSON).
+
+### Phase 6: tests and examples
+- Cucumber features in the scene crate covering composition rules, edge remapping and
+  determinism.
+- **View invariance:** render one scene in both views. Map isometric node and edge positions back
+  through the inverse projection and assert they equal the plan positions.
+- **Determinism:** `layout_scene` run twice on the same input serializes to equal results. The
+  `Auto` strategy races several strategies, so it must be deterministic, and nothing
+  view-dependent may reach `LayoutConfig` or the scorer.
+- Snapshot SVGs of the examples, and run the analyzer over composed outputs to catch overlaps.
+- Rewrite `argo-isometric.d2` to use namespaced keys, keeping one icon-pack example.
+
+## Risks and open points
+
+- **Painter's order:** a composite is one block, so the existing back-to-front sort holds. Drop
+  lines must be drawn in the block pass, inside the composite's group.
+- **Units:** the engine uses px and iso-icon uses its 128-pitch grid. A single `scene_scale`
+  converts between them.
+- **Member labels:** the chassis shows the host's name. Pod names would appear only as
+  `<title>` tooltips and `data-` attributes, unless floor labels are wanted.
+- **Defaults to revisit:** `icon:`/`class:` as the semantic hook, and hoisting non-workload
+  children out of hosts (rather than rejecting them).
+
+## Optional later step: animated view switch
+
+Both views are affine transforms of the same floor. A single SVG could contain both and animate
+between them, by tweening the floor matrix and fading blocks into tiles. That gives a smooth
+toggle with no new layout. It only requires keeping the two views structurally parallel.
+
+## Progress
+
+### Phase 0: done
+- `graph-layout-iso-icon` features: `cli` (the `iso-icon` binary; pulls in clap, anyhow, serde)
+  and `artwork` (the embedded AWS and CNCF SVGs). Both are on by default. `Catalog::load` returns
+  the crate `Error` (new `Error::UnknownShape`), and `Container` has `ALL` and `from_name`, so
+  the library builds without clap, including for `wasm32-unknown-unknown`.
+- Measured wasm cost (release, `opt-level = "s"`, LTO): about 3.0 MB with `artwork` (1.08 MB
+  gzipped) and about 600 KB without it. The client's own wasm is 2.0 MB, so web builds should
+  leave out `artwork` unless they need it.
+- Every generated document's IDs (`title`, `art`, `art-{i}`) can take a prefix. With an empty
+  prefix, output is byte-identical to before; this was checked against CLI snapshots.
+- `place_icon`, `place_stack` and `place_host` return a `Placed`: the isometric SVG, a top-down
+  `plan` SVG (its `viewBox` is the footprint), and a `Placement`. A `Placement` holds the
+  `viewBox`, the screen `origin` of the footprint's back corner on the ground, `footprint`
+  (floor units along x and y), `height`, and one floor-space `Slot` per icon, plus `anchor()`
+  and `footprint_width()` for the engine's existing `IsoIcon` fields.
+  - Floor units: one unit projects to `cos 30°` horizontal `viewBox` units, the engine's own
+    projection. Cell 130, pitch 147.8, shelf 444.6, shelf thickness 12, chassis 104, layer
+    pitch 188.
+  - The artwork's 128 × 74 grid is about 0.3 % off true isometric, so vertical positions agree
+    to within about 1.5 units over a shelf.
+- Plan rendering: shelves or the chassis (with a platform accent strip on the front edge), the
+  topmost icon per cell, and an `×n` badge where icons are stacked. Compute modules show their
+  top face; containers and catalog shapes show a tile; network, bucket and disk-stack show a
+  disk with the artwork.
+
+### Phase 1: done
+- Client: `LayoutProfile { Diagram, Spatial }`, `LayoutOptions.profile` (when unset,
+  `isometric` implies `spatial` and `flat` implies `diagram`), `Scene { profile, layout }`,
+  `layout_scene`, `render_scene` and `render_scene_with_icons`. `layout_geometry`, `layout_svg`
+  and `layout_svg_with_icons` are thin wrappers over them.
+- `square_footprints` and `iso_spacing` depend on the profile only.
+- CLI: `--profile diagram|spatial`.
+- wasm: `layoutScene(source, options)` returns a `Scene` handle with `render(options)`,
+  `geometry()` and `profile()`.
+- Tests: the profile decides the layout and the projection does not; rendering a scene equals
+  `layout_svg`; scenes are deterministic and round-trip through JSON exactly (the client's
+  tests enable serde_json's `float_roundtrip`).
+- Regression: flat and isometric SVG and JSON output for all 73 D2 files in the repo match the
+  pre-change client byte for byte.

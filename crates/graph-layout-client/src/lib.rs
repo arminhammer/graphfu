@@ -12,6 +12,19 @@
 //! assert!(svg.starts_with("<svg") || svg.starts_with("<?xml"));
 //! # Ok::<(), graph_layout_client::ClientError>(())
 //! ```
+//!
+//! The layout depends only on the [`LayoutProfile`], never on the view. Lay a diagram out once
+//! with [`layout_scene`] and draw the resulting [`Scene`] as often as needed:
+//!
+//! ```
+//! use graph_layout_client::{LayoutOptions, LayoutProfile, Projection, layout_scene, render_scene};
+//!
+//! let options = LayoutOptions { profile: Some(LayoutProfile::Spatial), ..LayoutOptions::default() };
+//! let scene = layout_scene("a -> b -> c\n", &options)?;
+//! let iso = render_scene(&scene, &LayoutOptions { projection: Projection::Isometric, ..options });
+//! assert!(iso.contains(r#"data-projection="isometric""#));
+//! # Ok::<(), graph_layout_client::ClientError>(())
+//! ```
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -119,6 +132,33 @@ pub struct LayoutOptions {
     pub projection: Projection,
     /// Isometric settings (used when `projection` is [`Projection::Isometric`]).
     pub iso: IsoOptions,
+    /// Kind of layout to compute. When unset, it follows `projection`: flat drawings get
+    /// [`LayoutProfile::Diagram`] and isometric ones [`LayoutProfile::Spatial`].
+    pub profile: Option<LayoutProfile>,
+}
+
+/// Which layout to compute. Views never change the layout; the profile does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
+#[serde(rename_all = "kebab-case")]
+pub enum LayoutProfile {
+    /// Classic diagram: nodes are sized to fit their labels.
+    Diagram,
+    /// Floor plan for 3D views: square footprints, with room around blocks that stand up from
+    /// the floor.
+    Spatial,
+}
+
+/// A laid-out diagram, independent of how it is drawn.
+///
+/// Compute it once with [`layout_scene`], then draw it in any view with [`render_scene`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scene {
+    /// Profile the layout was computed with.
+    pub profile: LayoutProfile,
+    /// Node, port and edge geometry.
+    pub layout: LayoutResult,
 }
 
 /// How the laid-out diagram is drawn.
@@ -219,6 +259,15 @@ pub(crate) fn lookup_key<'a, V>(
 }
 
 impl LayoutOptions {
+    /// The explicit `profile`, or the one implied by `projection`.
+    #[must_use]
+    pub fn layout_profile(&self) -> LayoutProfile {
+        self.profile.unwrap_or(match self.projection {
+            Projection::Flat => LayoutProfile::Diagram,
+            Projection::Isometric => LayoutProfile::Spatial,
+        })
+    }
+
     fn to_config(&self) -> LayoutConfig {
         let defaults = LayoutConfig::default();
         LayoutConfig {
@@ -237,7 +286,7 @@ impl LayoutOptions {
     /// than flat ones, scaled to the footprint, and must not race tighter spacing variants.
     /// Container titles go on the front edge, so the top header reserve shrinks to padding.
     fn iso_spacing(&self, defaults: LayoutConfig) -> LayoutConfig {
-        if self.projection != Projection::Isometric {
+        if self.layout_profile() != LayoutProfile::Spatial {
             return defaults;
         }
         let side = self.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT);
@@ -252,19 +301,32 @@ impl LayoutOptions {
     }
 }
 
-/// Lay out D2 `source` and return the computed geometry.
+/// Lay out D2 `source` once, for drawing in any view.
 ///
-/// In isometric mode nodes without an explicit size get a square footprint first.
+/// Only the layout fields of `options` matter: `strategy`, `targetAspectRatio`, `octolinear`,
+/// `profile` (or the profile `projection` implies) and `iso.footprint`. With the spatial
+/// profile, nodes without an explicit size get a square footprint first.
+///
+/// # Errors
+///
+/// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
+pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, ClientError> {
+    let profile = options.layout_profile();
+    let mut doc = parse_graph(SourceFormat::D2, source)?;
+    if profile == LayoutProfile::Spatial {
+        square_footprints(&mut doc, options.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT));
+    }
+    let layout = PortfolioEngine.layout(&doc, &options.to_config())?;
+    Ok(Scene { profile, layout })
+}
+
+/// Lay out D2 `source` and return the computed geometry.
 ///
 /// # Errors
 ///
 /// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_geometry(source: &str, options: &LayoutOptions) -> Result<LayoutResult, ClientError> {
-    let mut doc = parse_graph(SourceFormat::D2, source)?;
-    if options.projection == Projection::Isometric {
-        square_footprints(&mut doc, options.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT));
-    }
-    Ok(PortfolioEngine.layout(&doc, &options.to_config())?)
+    Ok(layout_scene(source, options)?.layout)
 }
 
 /// Lay out D2 `source` and render it as SVG text.
@@ -275,9 +337,19 @@ pub fn layout_geometry(source: &str, options: &LayoutOptions) -> Result<LayoutRe
 ///
 /// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_svg(source: &str, options: &LayoutOptions) -> Result<String, ClientError> {
+    Ok(render_scene(&layout_scene(source, options)?, options))
+}
+
+/// Draw a laid-out `scene` in `options.projection`.
+///
+/// Only the drawing fields of `options` matter: `projection`, `svg` and `iso` (except
+/// `iso.footprint`, which shaped the layout). Isometric icons link to `iso.iconBaseUrl` + the
+/// icon's file.
+#[must_use]
+pub fn render_scene(scene: &Scene, options: &LayoutOptions) -> String {
     let base = options.iso.icon_base_url.as_deref().unwrap_or_default();
     let pack = options.iso.icon_pack.as_ref();
-    layout_svg_with_icons(source, options, &|name| {
+    render_scene_with_icons(scene, options, &|name| {
         let (_, entry) = pack?.lookup(name)?;
         Some(entry.to_iso_icon(format!("{base}{}", entry.file)))
     })
@@ -295,10 +367,25 @@ pub fn layout_svg_with_icons(
     options: &LayoutOptions,
     resolve: &dyn Fn(&str) -> Option<IsoIcon>,
 ) -> Result<String, ClientError> {
-    let layout = layout_geometry(source, options)?;
+    Ok(render_scene_with_icons(
+        &layout_scene(source, options)?,
+        options,
+        resolve,
+    ))
+}
+
+/// Like [`render_scene`], but `resolve` supplies the icon for each distinct D2 `icon:` value
+/// instead of `iso.iconPack`. Returning `None` draws a plain block instead.
+#[must_use]
+pub fn render_scene_with_icons(
+    scene: &Scene,
+    options: &LayoutOptions,
+    resolve: &dyn Fn(&str) -> Option<IsoIcon>,
+) -> String {
+    let layout = &scene.layout;
     let svg = options.svg.to_render_options();
     if options.projection == Projection::Flat {
-        return Ok(render_svg(&layout, &svg));
+        return render_svg(layout, &svg);
     }
     let defaults = IsoRenderOptions::default();
     let iso = IsoRenderOptions {
@@ -308,9 +395,9 @@ pub fn layout_svg_with_icons(
             .block_height_ratio
             .unwrap_or(defaults.block_height_ratio),
         shadows: options.iso.shadows.unwrap_or(defaults.shadows),
-        icons: resolve_icons(&layout, resolve),
+        icons: resolve_icons(layout, resolve),
     };
-    Ok(render_isometric_svg(&layout, &iso))
+    render_isometric_svg(layout, &iso)
 }
 
 /// Icons for every distinct `icon:` value used in `layout` that `resolve` can place.
@@ -477,6 +564,52 @@ mod tests {
         )
         .unwrap();
         assert_eq!(pack.icons["a/b"].footprint_width, 10.0);
+    }
+
+    #[test]
+    fn the_profile_decides_the_layout_and_the_view_does_not() {
+        let source = "a -> b\nb -> c\ngroup: { d; e }\nc -> group.d\n";
+        let flat = LayoutOptions::default();
+        let iso = LayoutOptions {
+            projection: Projection::Isometric,
+            ..LayoutOptions::default()
+        };
+        assert_eq!(flat.layout_profile(), LayoutProfile::Diagram);
+        assert_eq!(iso.layout_profile(), LayoutProfile::Spatial);
+
+        // An explicit profile overrides the one the projection implies.
+        let spatial_flat = LayoutOptions {
+            profile: Some(LayoutProfile::Spatial),
+            ..flat.clone()
+        };
+        let a = layout_scene(source, &iso).unwrap();
+        let b = layout_scene(source, &spatial_flat).unwrap();
+        assert_eq!(a, b);
+        assert_ne!(a.layout, layout_scene(source, &flat).unwrap().layout);
+
+        // Rendering one scene in several views reuses its layout unchanged.
+        assert_eq!(render_scene(&a, &iso), layout_svg(source, &iso).unwrap());
+        assert_eq!(
+            render_scene(&layout_scene(source, &flat).unwrap(), &flat),
+            layout_svg(source, &flat).unwrap()
+        );
+        assert!(render_scene(&a, &flat).contains("<svg"));
+    }
+
+    #[test]
+    fn scenes_are_deterministic_and_round_trip_through_json() {
+        let source = "a -> b\nb -> c\na -> c\nx: { y -> z }\nc -> x.y\n";
+        for profile in [LayoutProfile::Diagram, LayoutProfile::Spatial] {
+            let options = LayoutOptions {
+                profile: Some(profile),
+                ..LayoutOptions::default()
+            };
+            let scene = layout_scene(source, &options).unwrap();
+            assert_eq!(scene, layout_scene(source, &options).unwrap());
+            let json = serde_json::to_string(&scene).unwrap();
+            let back: Scene = serde_json::from_str(&json).unwrap();
+            assert_eq!(back, scene);
+        }
     }
 
     #[test]
