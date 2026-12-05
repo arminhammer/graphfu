@@ -23,9 +23,10 @@ struct Args {
     #[arg(long, conflicts_with_all = ["input", "shape", "panel_color", "recess_depth"])]
     icons: Option<PathBuf>,
     /// `network` (round appliance with the artwork on top), `bucket` (open bucket with the
-    /// artwork on its front), a container shape, or a catalog ID (e.g.
+    /// artwork on its front), `disk-stack` (platters with the artwork on top), a container
+    /// shape, or a catalog ID (e.g.
     /// `cloud/aws_front` or `kubernetes/resources/svc`). Without it, artwork sits on compute
-    /// modules, except load balancers (network appliance) and S3 (bucket).
+    /// modules, except load balancers (network), S3 (bucket) and EBS/EFS/`FSx` (disk stack).
     #[arg(long)]
     shape: Option<String>,
     /// Print the available built-in shape IDs.
@@ -93,6 +94,12 @@ impl Art {
                 &self.svg,
                 self.glyph.then(|| explicit.unwrap_or(Catalog::GLYPH_INK)),
             )?),
+            // Built-in glyphs are inked slate; the color paints the gaps.
+            Mount::DiskStack => StackIcon::Catalog(Catalog::disk_stack(
+                &self.svg,
+                color,
+                self.glyph.then_some(Catalog::GLYPH_INK),
+            )?),
             // Built-in glyphs are inked slate; the color paints the hoops.
             Mount::Bucket => StackIcon::Catalog(Catalog::bucket(
                 &self.svg,
@@ -138,7 +145,8 @@ fn read_artwork(spec: &Path, dir: &Path, output: Option<&Path>) -> Result<Art> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Entry {
-    /// Defaults to the artwork's own body (compute; network for load balancers; bucket for S3).
+    /// Defaults to the artwork's own body (compute; network for load balancers; bucket for S3;
+    /// disk stack for EBS, EFS and `FSx`).
     shape: Option<String>,
     color: Option<String>,
     artwork: Option<PathBuf>,
@@ -276,7 +284,7 @@ fn main() -> Result<()> {
             return fs::write(&destination, svg)
                 .with_context(|| format!("writing {}", destination.display()));
         }
-        Some("network" | "bucket") | None => None,
+        Some("network" | "bucket" | "disk-stack") | None => None,
         Some(name) => Some(Container::from_str(name, false).map_err(anyhow::Error::msg)?),
     };
     let forced = args
@@ -308,6 +316,7 @@ fn main() -> Result<()> {
             Some(Container::Cargo) => "Cargo container",
             None if forced == Some(Mount::Network) => "Network",
             None if forced == Some(Mount::Bucket) => "Bucket",
+            None if forced == Some(Mount::DiskStack) => "Disk stack",
             None => "Module",
         }
         .into(),

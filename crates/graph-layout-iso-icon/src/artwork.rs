@@ -27,29 +27,42 @@ pub enum Mount {
     Network,
     /// An open, tapered bucket with the artwork on its front, for object storage.
     Bucket,
+    /// A stack of platters with the artwork lying on top, for block and file storage.
+    DiskStack,
 }
 
 impl Mount {
-    /// The default body for an artwork ID: load balancers use the network appliance
-    /// and S3 (object storage) uses the bucket.
+    /// The default body for an artwork ID: load balancers use the network appliance,
+    /// S3 (object storage) the bucket, and EBS, EFS, `FSx` and File Cache the disk stack.
     #[must_use]
     pub fn for_id(id: &str) -> Self {
         if id.contains("load-balanc") {
             Self::Network
         } else if id.contains("simple-storage-service") || id.starts_with("aws/s3-") {
             Self::Bucket
+        } else if [
+            "aws/elastic-block-store",
+            "aws/efs",
+            "aws/fsx",
+            "aws/file-cache",
+        ]
+        .iter()
+        .any(|prefix| id.starts_with(prefix))
+        {
+            Self::DiskStack
         } else {
             Self::Compute
         }
     }
 
-    /// Look up a body by its shape name: `compute`, `network` or `bucket`.
+    /// Look up a body by its shape name: `compute`, `network`, `bucket` or `disk-stack`.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "compute" => Some(Self::Compute),
             "network" => Some(Self::Network),
             "bucket" => Some(Self::Bucket),
+            "disk-stack" => Some(Self::DiskStack),
             _ => None,
         }
     }
@@ -61,6 +74,7 @@ impl Mount {
             Self::Compute => "compute",
             Self::Network => "network",
             Self::Bucket => "bucket",
+            Self::DiskStack => "disk-stack",
         }
     }
 }
@@ -332,9 +346,23 @@ mod tests {
             assert_eq!(art.map(|a| a.mount), Some(Mount::Bucket), "{id}");
         }
         assert_eq!(
-            Artwork::builtin("aws/efs").map(|a| a.mount),
+            Artwork::builtin("aws/backup").map(|a| a.mount),
             Some(Mount::Compute)
         );
+    }
+
+    #[test]
+    fn mounts_block_and_file_storage_on_disk_stacks() {
+        for id in [
+            "aws/elastic-block-store",
+            "aws/efs",
+            "aws/fsx",
+            "aws/fsx-for-lustre",
+            "aws/file-cache",
+        ] {
+            let art = Artwork::builtin(id);
+            assert_eq!(art.map(|a| a.mount), Some(Mount::DiskStack), "{id}");
+        }
     }
 
     #[test]

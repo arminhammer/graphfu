@@ -642,7 +642,46 @@ impl Catalog {
             shadow: contact_shadow(&ring(0.0, 0.0), 12.0),
         })
     }
+
+    /// Draw a stack of three platters with gaps in `accent` and flat artwork lying on
+    /// the top platter, e.g. a block or file storage volume.
+    ///
+    /// With `ink`, white fills in the artwork are redrawn in that color, as for
+    /// [`Catalog::network`].
+    ///
+    /// # Errors
+    /// Returns an error for invalid SVG artwork.
+    pub fn disk_stack(
+        artwork: &str,
+        accent: Rgb,
+        ink: Option<Rgb>,
+    ) -> Result<CatalogIcon, crate::Error> {
+        crate::validate_svg(artwork)?;
+        let art = ink.map_or_else(|| artwork.to_owned(), |rgb| ink_glyph(artwork, rgb));
+        let mut svg = String::new();
+        let platter = circle(65.0, 65.0, 58.0);
+        let spindle = circle(65.0, 65.0, 54.0);
+        let gap = Paint::new(accent, shade(accent, 1.1), shade(accent, 0.7));
+        let mut z = 0.0;
+        for i in 0..3_u8 {
+            if i > 0 {
+                walls(&mut svg, &spindle, z, z + PLATTER_GAP, gap);
+                z += PLATTER_GAP;
+            }
+            prism(&mut svg, &platter, z, z + PLATTER, APPLIANCE);
+            z += PLATTER;
+        }
+        flat(&mut svg, &circle(65.0, 65.0, 54.0), z, "#f4f7f9");
+        on_top(&mut svg, 65.0, 65.0, z, &top_glyph(&art));
+        Ok(CatalogIcon {
+            body: svg,
+            shadow: contact_shadow(&platter, 12.0),
+        })
+    }
 }
+
+const PLATTER: f32 = 20.0;
+const PLATTER_GAP: f32 = 10.0;
 
 const BUCKET_FOOT: f32 = 44.0;
 const BUCKET_MOUTH: f32 = 57.0;

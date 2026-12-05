@@ -20,6 +20,9 @@ Flat SVG marks compiled into `graph-layout-iso-icon` and selectable by ID, e.g.
 - S3 (`aws/simple-storage-service`, `-glacier`, `aws/s3-on-outposts`) sits on the front of an open
   bucket with hoops in the category color (or the `color` given). Any artwork can use it with
   `--shape bucket` or `"shape": "bucket"`.
+- EBS, EFS, the FSx family and File Cache lie on top of a stack of three platters with gaps in the
+  category color (or the `color` given). Any artwork can use it with `--shape disk-stack` or
+  `"shape": "disk-stack"`.
 - Terms: AWS permits customers and partners to use these icons to create architecture diagrams.
   The icons remain AWS trademarks; see the usage guidelines in the icon package.
 
