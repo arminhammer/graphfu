@@ -1,0 +1,704 @@
+//! Built-in, procedural isometric shapes. All geometry is emitted as inline SVG.
+use crate::iso::{
+    Paint, Pt, Rgb, circle, clip, contact_shadow, flat, hex, hull, lid, octagon, on_front, on_left,
+    on_right, on_top, path, prism, project, rounded_rect, shade, walls,
+};
+use crate::{Container, container, escape_title, tone};
+use anyhow::{Result, bail};
+use std::fmt::Write as _;
+
+const PROVIDERS: &[(&str, &str, &str)] = &[
+    ("alibaba", "Alibaba", "#e76b22"),
+    ("aws", "AWS", "#ad6500"),
+    ("azure", "Azure", "#0878bd"),
+    ("digitalocean", "DigitalOcean", "#1264ca"),
+    ("gcp", "Google Cloud", "#326ac1"),
+    ("hetzner", "Hetzner", "#bf283a"),
+    ("ibm", "IBM", "#244b9d"),
+    ("kubernetes", "Kubernetes", "#3569c8"),
+    ("open_telekom_cloud", "OTC", "#bf196c"),
+    ("oracle", "Oracle", "#b53f39"),
+    ("orange", "Orange", "#c76110"),
+    ("outscale", "Outscale", "#3c6194"),
+    ("ovh", "OVH", "#293b82"),
+    ("scaleway", "Scaleway", "#6947b6"),
+];
+const CLOUD_COLORS: &[(&str, Rgb)] = &[
+    ("cloud_black", [0x4a, 0x58, 0x66]),
+    ("cloud_cyan", [0x3c, 0xbf, 0xef]),
+    ("cloud_magenta", [0xd9, 0x5f, 0xb5]),
+    ("cloud_white", [0xf7, 0xf8, 0xf9]),
+    ("cloud_yellow", [0xf6, 0xc8, 0x45]),
+];
+const TONES: &[&str] = &[
+    "white",
+    "poussin",
+    "banana",
+    "carrot",
+    "raspberry",
+    "gray",
+    "lagoon",
+    "azure",
+    "sapphire",
+    "petrol",
+    "green",
+    "emeraude",
+    "magenta",
+    "grape",
+    "black",
+    "metal",
+];
+const RESOURCES: &[&str] = &[
+    "configmap",
+    "pv",
+    "pvc",
+    "secret",
+    "vol-mount_front",
+    "vol-mount_side",
+    "svc",
+    "ingress",
+];
+const SERVERS: &[&str] = &[
+    "micro-virtual-machine",
+    "server_partitionned",
+    "server_single_partition",
+    "server_slim",
+    "server-cube",
+    "server",
+    "storage-extender",
+    "storage-server-hdd",
+    "storage-server-ssd",
+    "virtual-machine",
+];
+
+/// Built-in shape library; requires no icon-pack directory.
+pub struct Catalog;
+
+impl Catalog {
+    /// List the 72 built-in IDs in lexical order.
+    pub fn names() -> impl Iterator<Item = String> {
+        let mut names: Vec<_> = SERVERS.iter().map(|s| format!("server/{s}")).collect();
+        for key in PROVIDERS
+            .iter()
+            .map(|p| p.0)
+            .chain(CLOUD_COLORS.iter().map(|p| p.0))
+        {
+            for view in ["front", "side"] {
+                names.push(format!("cloud/{key}_{view}"));
+            }
+        }
+        names.extend(
+            TONES
+                .iter()
+                .map(|t| format!("storage/configuration/configuration_tone_{t}")),
+        );
+        names.extend(
+            RESOURCES
+                .iter()
+                .map(|r| format!("kubernetes/resources/{r}")),
+        );
+        names.sort_unstable();
+        names.into_iter()
+    }
+
+    /// Generate the named shape from inline vector geometry.
+    ///
+    /// # Errors
+    /// Returns an error for unknown shapes.
+    pub fn load(name: &str) -> Result<CatalogIcon> {
+        let (body, shadow) =
+            if let Some(s) = name.strip_prefix("server/").filter(|s| SERVERS.contains(s)) {
+                server(s)
+            } else if let Some((key, view)) = name
+                .strip_prefix("cloud/")
+                .and_then(|s| s.rsplit_once('_'))
+                .filter(|(_, v)| matches!(*v, "front" | "side"))
+            {
+                let side = view == "side";
+                if let Some((_, label, accent)) = PROVIDERS.iter().find(|p| p.0 == key) {
+                    cloud(side, WHITE_CLOUD, &logo(label, accent))
+                } else if let Some((_, fill)) = CLOUD_COLORS.iter().find(|p| p.0 == key) {
+                    cloud(side, *fill, "")
+                } else {
+                    bail!("unknown cloud: {key}");
+                }
+            } else if let Some(color) = name
+                .strip_prefix("storage/configuration/configuration_tone_")
+                .filter(|t| TONES.contains(t))
+                .and_then(tone)
+            {
+                (
+                    container::contents(Container::Configuration, color, None)?,
+                    String::new(),
+                )
+            } else if let Some(resource) = name
+                .strip_prefix("kubernetes/resources/")
+                .filter(|r| RESOURCES.contains(r))
+            {
+                resource_icon(resource)
+            } else {
+                bail!("unknown built-in shape '{name}' (see --list-assets)");
+            };
+        Ok(CatalogIcon { body, shadow })
+    }
+}
+
+/// Generated vector artwork for standalone icons, shelves and hosts.
+pub struct CatalogIcon {
+    pub(crate) body: String,
+    /// Ground shadow, drawn only for standalone icons so stacks stay clean.
+    shadow: String,
+}
+
+impl CatalogIcon {
+    /// Render as a standalone inline SVG.
+    #[must_use]
+    pub fn render(&self, title: &str) -> String {
+        let title = escape_title(title);
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-16 -32 288 288" role="img" aria-labelledby="title"><title id="title">{title}</title>{}{}</svg>"#,
+            self.shadow, self.body
+        )
+    }
+}
+
+// ---------------------------------------------------------------- servers
+
+const SLAB: Paint = Paint::new([0xee, 0xf3, 0xf6], [0xd7, 0xe1, 0xe8], [0x8e, 0xa5, 0xb4]);
+const GREEN: Paint = Paint::new([0x9f, 0xc8, 0x6a], [0x8c, 0xb9, 0x52], [0x5c, 0x8a, 0x2f]);
+const NAVY: Paint = Paint::new([0x2c, 0x68, 0x91], [0x31, 0x6e, 0x97], [0x1b, 0x46, 0x66]);
+const VM_BASE: Paint = Paint::new([0xc4, 0xd6, 0xe2], [0xa9, 0xc1, 0xd1], [0x6b, 0x8a, 0x9f]);
+const VM_BLOCK: Paint = Paint::new([0xd9, 0xe7, 0xef], [0xbc, 0xd2, 0xe0], [0x86, 0xa3, 0xb7]);
+const GLASS: Paint = Paint::new([0xee, 0xf8, 0xfd], [0xd3, 0xeb, 0xf9], [0xb0, 0xd5, 0xec]);
+const LO: f32 = 8.0;
+const HI: f32 = 122.0;
+
+fn server(name: &str) -> (String, String) {
+    let mut svg = String::new();
+    let shadow = contact_shadow(&rounded_rect(LO, LO, HI, HI, 12.0), 14.0);
+    match name {
+        "server_slim" => slab(&mut svg, 26.0, 1),
+        "server-cube" => server_cube(&mut svg),
+        "storage-extender" => {
+            slab(&mut svg, 44.0, 0);
+            let mut art = String::new();
+            for row in [10.0, 25.0] {
+                for col in [20.0, 46.0, 72.0] {
+                    let _ = write!(
+                        art,
+                        r##"<rect x="{col}" y="{row}" width="22" height="8" rx="3" fill="#b9c8d2" stroke="#7a909f"/>"##
+                    );
+                }
+            }
+            on_right(&mut svg, LO, LO, 44.0, &art);
+        }
+        "server_partitionned" | "server_single_partition" => {
+            slab(&mut svg, 34.0, 2);
+            partition(&mut svg, 34.0, name == "server_partitionned");
+        }
+        "storage-server-hdd" | "storage-server-ssd" => {
+            slab(&mut svg, 42.0, 2);
+            tray(&mut svg, 42.0, name.ends_with("ssd"));
+        }
+        "micro-virtual-machine" | "virtual-machine" => vm(&mut svg, name.starts_with("micro")),
+        _ => slab(&mut svg, 42.0, 2),
+    }
+    (svg, shadow)
+}
+
+/// Rounded server chassis with a power button and `slots` drive bays.
+fn slab(svg: &mut String, h: f32, slots: u8) {
+    prism(svg, &rounded_rect(LO, LO, HI, HI, 12.0), 0.0, h, SLAB);
+    power(svg, LO, HI, h / 2.0);
+    let mut art = String::new();
+    let pitch = h / (f32::from(slots) + 1.0);
+    for i in 1..=slots {
+        let y = pitch * f32::from(i) - 3.5;
+        let _ = write!(
+            art,
+            r##"<rect x="28" y="{y:.1}" width="28" height="7" rx="3" fill="#b9c8d2" stroke="#7a909f"/>"##
+        );
+    }
+    on_right(svg, LO, LO, h, &art);
+}
+
+fn power(svg: &mut String, x: f32, y: f32, v: f32) {
+    on_left(
+        svg,
+        x,
+        y,
+        v,
+        r##"<circle cx="24" r="6" fill="#c8d5dd" stroke="#91a5b2" stroke-width="1.4"/><path d="M21.8-2.2a3.2 3.2 0 1 0 4.4 0M24-4v3" fill="none" stroke="#7d93a2" stroke-width="1.3" stroke-linecap="round"/>"##,
+    );
+}
+
+fn server_cube(svg: &mut String) {
+    let h = 116.0;
+    prism(
+        svg,
+        &rounded_rect(10.0, 10.0, 120.0, 120.0, 12.0),
+        0.0,
+        h,
+        SLAB,
+    );
+    let grooves = r##"<path d="M12 34H110M12 106H110" stroke="#f5f8fa" stroke-width="2.2"/>"##;
+    on_left(svg, 10.0, 120.0, h, grooves);
+    let mut vents = String::from(r##"<path fill="#7f96a5" d=""##);
+    for row in 0..9_u8 {
+        for col in 0..12_u8 {
+            let _ = write!(
+                vents,
+                "M{} {}h3.4v3.4h-3.4Z",
+                22 + 6 * u16::from(col),
+                44 + 6 * u16::from(row)
+            );
+        }
+    }
+    vents.push_str(r##""/><rect x="24" y="14" width="56" height="8" rx="3" fill="#b9c8d2" stroke="#7a909f"/>"##);
+    on_right(svg, 10.0, 10.0, h, &format!("{grooves}{vents}"));
+    power(svg, 10.0, 120.0, 18.0);
+}
+
+fn partition(svg: &mut String, h: f32, quad: bool) {
+    prism(
+        svg,
+        &rounded_rect(16.0, 16.0, 114.0, 114.0, 8.0),
+        h,
+        h + 9.0,
+        GREEN,
+    );
+    let top = h + 19.0;
+    prism(
+        svg,
+        &rounded_rect(14.0, 14.0, 116.0, 116.0, 6.0),
+        h + 9.0,
+        top,
+        NAVY,
+    );
+    let art = if quad {
+        r##"<rect x="-44" y="-44" width="88" height="88" rx="4" fill="#22557a"/><g fill="#a3cb6f"><rect x="-38" y="-38" width="34" height="34" rx="2"/><rect x="4" y="-38" width="34" height="34" rx="2"/><rect x="-38" y="4" width="34" height="34" rx="2"/><rect x="4" y="4" width="34" height="34" rx="2"/></g>"##
+    } else {
+        r##"<rect x="-44" y="-44" width="88" height="88" rx="4" fill="#22557a"/><rect x="-38" y="-38" width="76" height="76" rx="3" fill="#a3cb6f"/>"##
+    };
+    on_top(svg, 65.0, 65.0, top, art);
+}
+
+fn tray(svg: &mut String, h: f32, ssd: bool) {
+    let recess = r##"<rect x="-42" y="-42" width="84" height="84" rx="4" fill="#a8b9c4"/><rect x="-38" y="-38" width="80" height="80" rx="3" fill="#d2dce2"/>"##;
+    let board = if ssd {
+        r##"<rect x="-30" y="-26" width="62" height="58" rx="3" fill="#3b4957"/><g fill="#e2b33c"><rect x="-20" y="-24" width="3" height="6"/><rect x="-14" y="-24" width="3" height="6"/><rect x="-8" y="-24" width="3" height="6"/><rect x="-2" y="-24" width="3" height="6"/><rect x="4" y="-24" width="3" height="6"/><rect x="10" y="-24" width="3" height="6"/><rect x="16" y="-24" width="3" height="6"/></g><rect x="-22" y="-12" width="46" height="36" rx="2" fill="#e4e9ec"/><text x="1" y="11" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="14" fill="#3b4957">SSD</text>"##
+    } else {
+        r##"<rect x="-32" y="-32" width="66" height="66" rx="3" fill="#2f3e50"/><circle cx="-2" cy="-2" r="25" fill="#f3c84b"/><circle cx="-2" cy="-2" r="15" fill="none" stroke="#d6a430" stroke-width="1.6"/><circle cx="-2" cy="-2" r="5" fill="#e9eef1"/><path d="M25 25 7 8" stroke="#cfd8de" stroke-width="5" stroke-linecap="round"/><circle cx="25" cy="25" r="5.5" fill="#cfd8de"/>"##
+    };
+    let tabs = r##"<g fill="#f6f9fa"><rect x="-44" y="-44" width="10" height="10" rx="1"/><rect x="34" y="-44" width="10" height="10" rx="1"/><rect x="-44" y="34" width="10" height="10" rx="1"/><rect x="34" y="34" width="10" height="10" rx="1"/></g>"##;
+    on_top(svg, 65.0, 65.0, h, &format!("{recess}{board}{tabs}"));
+}
+
+fn vm(svg: &mut String, micro: bool) {
+    prism(
+        svg,
+        &rounded_rect(10.0, 10.0, 120.0, 120.0, 10.0),
+        0.0,
+        14.0,
+        VM_BASE,
+    );
+    prism(
+        svg,
+        &rounded_rect(14.0, 14.0, 116.0, 116.0, 8.0),
+        14.0,
+        26.0,
+        VM_BASE,
+    );
+    power(svg, 10.0, 120.0, 7.0);
+    let (lo, hi, top) = if micro {
+        (36.0, 96.0, 104.0)
+    } else {
+        (30.0, 100.0, 94.0)
+    };
+    prism(svg, &rounded_rect(lo, lo, hi, hi, 3.0), 26.0, top, VM_BLOCK);
+    if micro {
+        let mut slats = String::new();
+        for i in 0..5_u8 {
+            let _ = write!(
+                slats,
+                r##"<rect x="{}" y="10" width="4.5" height="58" rx="1" fill="#88a6ba"/>"##,
+                10 + 9 * u16::from(i)
+            );
+        }
+        on_left(svg, lo, hi, top, &slats);
+        let mut vents = String::new();
+        for i in 0..6_u8 {
+            let y = 10 + 10 * u16::from(i);
+            let _ = write!(
+                vents,
+                r##"<rect x="8" y="{y}" width="18" height="3.5" rx="1" fill="#6c8ba0"/><rect x="32" y="{y}" width="18" height="3.5" rx="1" fill="#6c8ba0"/>"##
+            );
+        }
+        on_right(svg, lo, lo, top, &vents);
+    } else {
+        on_left(
+            svg,
+            lo,
+            hi,
+            top,
+            r##"<path d="M14 22l13 10-13 10M32 46h18" fill="none" stroke="#5c7d93" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>"##,
+        );
+        let mut gear = String::from(r##"<g fill="#b4ccdb">"##);
+        for i in 0..8_u16 {
+            let _ = write!(
+                gear,
+                r#"<rect x="-4.5" y="-25" width="9" height="12" rx="1.5" transform="rotate({})"/>"#,
+                i * 45
+            );
+        }
+        gear.push_str(r##"<circle r="18"/></g><circle r="7" fill="#e5eef3"/>"##);
+        on_top(svg, 65.0, 65.0, top, &gear);
+    }
+    let glass = rounded_rect(6.0, 6.0, 124.0, 124.0, 6.0);
+    svg.push_str(r#"<g opacity=".42">"#);
+    prism(svg, &glass, 0.0, 134.0, GLASS);
+    svg.push_str("</g>");
+    let rim = path(glass.iter().map(|p| project(p.0, p.1, 134.0)));
+    let (fx, fy) = project(6.0, 6.0, 134.0);
+    let _ = write!(
+        svg,
+        r##"<path d="{rim}" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.4"/><path d="M{fx:.1} {fy:.1}v134" stroke="#fff" stroke-opacity=".6" stroke-width="1.4"/>"##
+    );
+}
+
+// ---------------------------------------------------------------- clouds
+
+const WHITE_CLOUD: Rgb = [0xf7, 0xf8, 0xf9];
+/// Bumps (u, v, r) and flat base in face-local units, v pointing down.
+const BUMPS: [(f32, f32, f32); 4] = [
+    (38.0, 70.0, 22.0),
+    (72.0, 50.0, 34.0),
+    (110.0, 54.0, 28.0),
+    (134.0, 72.0, 20.0),
+];
+const BASE: (f32, f32, f32, f32) = (38.0, 60.0, 134.0, 92.0);
+const K: f32 = 1.2;
+const DEPTH: f32 = 34.0;
+const LIFT: f32 = 12.0;
+
+fn cloud(side_view: bool, front: Rgb, art: &str) -> (String, String) {
+    let side = shade(front, 0.88);
+    let rim = shade(front, 0.82);
+    let z0 = BASE.3 * K + LIFT;
+    // Face plane and extrusion: front clouds face the right-hand plane, side clouds the left.
+    let to_world = |u: f32, v: f32, d: f32| -> (f32, f32, f32) {
+        if side_view {
+            (65.0 - DEPTH / 2.0 + d, 65.0 + 85.0 * K - u * K, z0 - v * K)
+        } else {
+            (65.0 - 85.0 * K + u * K, 65.0 - DEPTH / 2.0 + d, z0 - v * K)
+        }
+    };
+    let mut primitives: Vec<Vec<Pt>> = BUMPS.iter().map(|&(cu, cv, r)| circle(cu, cv, r)).collect();
+    let (u0, v0, u1, v1) = BASE;
+    primitives.push(vec![(u0, v0), (u1, v0), (u1, v1), (u0, v1)]);
+    let mut svg = String::new();
+    let mut ground = Vec::new();
+    for outline in &primitives {
+        let mut pts = Vec::new();
+        for &(u, v) in outline {
+            for d in [0.0, DEPTH] {
+                let (x, y, z) = to_world(u, v, d);
+                pts.push(project(x, y, z));
+                ground.push(project(x, y - 0.55 * z, 0.0));
+            }
+        }
+        let _ = write!(
+            svg,
+            r#"<path d="{}" fill="{}"/>"#,
+            path(hull(pts)),
+            hex(side)
+        );
+    }
+    let shape = format!(
+        r#"<circle cx="{}" cy="{}" r="{}"/><circle cx="{}" cy="{}" r="{}"/><circle cx="{}" cy="{}" r="{}"/><circle cx="{}" cy="{}" r="{}"/><rect x="{u0}" y="{v0}" width="{}" height="{}"/>"#,
+        BUMPS[0].0,
+        BUMPS[0].1,
+        BUMPS[0].2,
+        BUMPS[1].0,
+        BUMPS[1].1,
+        BUMPS[1].2,
+        BUMPS[2].0,
+        BUMPS[2].1,
+        BUMPS[2].2,
+        BUMPS[3].0,
+        BUMPS[3].1,
+        BUMPS[3].2,
+        u1 - u0,
+        v1 - v0
+    );
+    let face = format!(
+        r#"<g transform="scale({K})"><g fill="{f}" stroke="{r}" stroke-width="3">{shape}</g><g fill="{f}">{shape}</g>{art}</g>"#,
+        f = hex(front),
+        r = hex(rim)
+    );
+    let (x, y, z) = to_world(0.0, 0.0, 0.0);
+    if side_view {
+        on_left(&mut svg, x, y, z, &face);
+    } else {
+        on_right(&mut svg, x, y, z, &face);
+    }
+    let shadow = format!(
+        r##"<path d="{}" fill="#8d979f" fill-opacity=".32" stroke="#8d979f" stroke-opacity=".32" stroke-width="10" stroke-linejoin="round"/>"##,
+        path(hull(ground))
+    );
+    (svg, shadow)
+}
+
+/// Provider mark drawn in cloud-face units, centred near (86, 62).
+fn logo(label: &str, accent: &str) -> String {
+    match label {
+        "AWS" => r##"<text x="86" y="66" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="36" letter-spacing="-1" fill="#232f3e">aws</text><path d="M56 74q30 15 60 0" fill="none" stroke="#ff9900" stroke-width="4.5" stroke-linecap="round"/><path d="M107 70l10 3-5 8" fill="none" stroke="#ff9900" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>"##.into(),
+        "Azure" => r##"<rect x="65" y="40" width="20" height="20" fill="#f25022"/><rect x="88" y="40" width="20" height="20" fill="#7fba00"/><rect x="65" y="63" width="20" height="20" fill="#00a4ef"/><rect x="88" y="63" width="20" height="20" fill="#ffb900"/>"##.into(),
+        "Google Cloud" => r##"<g transform="translate(86 62) scale(.85) translate(-118 -85)" fill="none" stroke-width="10" stroke-linecap="round"><path d="M87 80q6-23 28-23 13 0 22 11" stroke="#ea4335"/><path d="M132 64q9 7 10 19 18 2 17 16-1 13-16 13h-26" stroke="#4285f4"/><path d="M117 112H94q-12 0-17-8" stroke="#34a853"/><path d="M77 104q-9-19 11-25" stroke="#fbbc05"/></g>"##.into(),
+        "Kubernetes" => {
+            let mut s = String::from(r##"<path fill="#326ce5" d="M86 34l21 10 5 23-14 18H74L60 67l5-23Z"/><g transform="translate(86 61)" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"><circle r="11"/>"##);
+            for i in 0..7_u16 {
+                let _ = write!(s, r#"<path d="M0-4V-17" transform="rotate({})"/>"#, f32::from(i) * 360.0 / 7.0);
+            }
+            s.push_str(r##"<circle r="3" fill="#fff"/></g>"##);
+            s
+        }
+        _ => {
+            let size = (190 / label.chars().count().max(1)).clamp(14, 30);
+            format!(
+                r#"<text x="86" y="{}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="{size}" fill="{accent}">{}</text>"#,
+                62 + size / 3,
+                escape_title(label)
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- kubernetes
+
+const CHASSIS: Paint = Paint::new([0xf3, 0xf4, 0xf5], [0xdb, 0xdd, 0xe0], [0x98, 0x9d, 0xa2]);
+const CHASSIS_HI: Paint = Paint::new([0xf7, 0xf8, 0xf9], [0xe6, 0xe8, 0xea], [0xa9, 0xae, 0xb2]);
+const RING: Paint = Paint::new([0xf8, 0xf9, 0xfa], [0xe6, 0xe8, 0xea], [0xae, 0xb3, 0xb8]);
+const BADGE: Paint = Paint::new([0xfb, 0xfc, 0xfd], [0xe8, 0xeb, 0xee], [0xbd, 0xc3, 0xc9]);
+const DISK: Paint = Paint::new([0xf3, 0xf5, 0xf7], [0xe5, 0xe9, 0xed], [0xa9, 0xb4, 0xbe]);
+const BAND: Paint = Paint::new([0x4a, 0x86, 0xf0], [0x3d, 0x7b, 0xec], [0x21, 0x54, 0xb5]);
+const TUBE: Paint = Paint::new([0xee, 0xf2, 0xf5], [0xdc, 0xe5, 0xeb], [0xa3, 0xb3, 0xbf]);
+const BOX: Paint = Paint::new([0xfa, 0xfb, 0xfc], [0xe7, 0xeb, 0xef], [0xb2, 0xbf, 0xc9]);
+
+fn ports(count: u8, start: f32, pitch: f32, v: f32) -> String {
+    let mut art = String::new();
+    for i in 0..count {
+        let u = start + pitch * f32::from(i);
+        let _ = write!(
+            art,
+            r##"<rect x="{u:.1}" y="{v:.1}" width="10" height="8" rx="1" fill="#eceeef" stroke="#5f6469" stroke-width="1.1"/><circle cx="{:.1}" cy="{:.1}" r="1.6" fill="#3d4246"/>"##,
+            u + 5.0,
+            v + 4.6
+        );
+    }
+    art
+}
+
+/// Square gray chassis with port rows on both visible faces.
+fn chassis(svg: &mut String, h: f32) {
+    prism(svg, &rounded_rect(LO, LO, HI, HI, 10.0), 0.0, h, CHASSIS);
+    on_left(svg, LO, HI, h, &ports(3, 58.0, 15.0, h - 14.0));
+    on_right(svg, LO, LO, h, &ports(3, 14.0, 15.0, h - 14.0));
+}
+
+/// Octagonal chassis tier with ports on its three front faces.
+fn octo_chassis(svg: &mut String, z0: f32, z1: f32, apothem: f32, paint: Paint) {
+    prism(svg, &octagon(65.0, 65.0, apothem, 6.0), z0, z1, paint);
+    let edge = 2.0 * apothem * (std::f32::consts::PI / 8.0).tan();
+    let near = 65.0 - apothem;
+    let far = 65.0 + edge / 2.0;
+    let v = (z1 - z0) / 2.0 - 4.0;
+    on_left(svg, near, far, z1, &ports(2, 9.0, 16.0, v));
+    on_right(svg, 65.0 - edge / 2.0, near, z1, &ports(2, 9.0, 16.0, v));
+    on_front(
+        svg,
+        project(near, 65.0 - edge / 2.0, z1),
+        &ports(2, 11.0, 16.0, v),
+    );
+}
+
+fn badge(svg: &mut String, z: f32, glyph: &str, label: &str) {
+    prism(svg, &octagon(65.0, 65.0, 52.0, 5.0), z, z + 8.0, BADGE);
+    flat(svg, &octagon(65.0, 65.0, 46.0, 4.0), z + 8.0, "#326ce5");
+    on_top(
+        svg,
+        65.0,
+        65.0,
+        z + 8.0,
+        &format!(
+            r##"<g fill="#fff">{glyph}</g><text transform="translate(26 28) rotate(-90)" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#fff">{label}</text>"##
+        ),
+    );
+}
+
+fn resource_icon(key: &str) -> (String, String) {
+    let mut svg = String::new();
+    let mut footprint = rounded_rect(LO, LO, HI, HI, 10.0);
+    match key {
+        "configmap" => {
+            svg = format!(
+                include_str!("code-storage.svg"),
+                front = "#d9dcdf",
+                side = "#9a9fa4",
+                inside = "#6f757b",
+                mark = r##"<path d="M14 18h48M14 26h60M14 34h40M14 42h54M14 50h34" stroke="#80868b" stroke-width="2.5"/><g transform="translate(0 64)"><rect x="56" width="10" height="8" rx="1" fill="#eceeef" stroke="#5f6469" stroke-width="1.1"/><rect x="72" width="10" height="8" rx="1" fill="#eceeef" stroke="#5f6469" stroke-width="1.1"/><rect x="88" width="10" height="8" rx="1" fill="#eceeef" stroke="#5f6469" stroke-width="1.1"/></g>"##
+            );
+        }
+        "pvc" => {
+            chassis(&mut svg, 30.0);
+            prism(&mut svg, &circle(65.0, 65.0, 42.0), 30.0, 41.0, RING);
+            let inner = circle(65.0, 65.0, 30.0);
+            lid(&mut svg, &inner, 41.0, [0xbf, 0xc4, 0xc8]);
+            let top: Vec<Pt> = inner.iter().map(|p| project(p.0, p.1, 41.0)).collect();
+            let floor: Vec<Pt> = inner.iter().map(|p| project(p.0, p.1, 31.0)).collect();
+            let _ = write!(
+                svg,
+                r##"<path d="{}" fill="#e9ebed"/>"##,
+                path(clip(&floor, &top))
+            );
+        }
+        "pv" => {
+            chassis(&mut svg, 24.0);
+            prism(&mut svg, &circle(65.0, 65.0, 34.0), 24.0, 30.0, RING);
+            svg.push_str(r#"<g opacity=".55">"#);
+            prism(&mut svg, &circle(65.0, 65.0, 26.0), 30.0, 74.0, TUBE);
+            svg.push_str("</g>");
+            let disk = circle(65.0, 65.0, 40.0);
+            for (z0, z1, paint) in [
+                (74.0, 82.0, DISK),
+                (82.0, 90.0, BAND),
+                (90.0, 102.0, DISK),
+                (102.0, 110.0, BAND),
+                (110.0, 122.0, DISK),
+            ] {
+                walls(&mut svg, &disk, z0, z1, paint);
+            }
+            lid(&mut svg, &disk, 122.0, DISK.top);
+        }
+        "secret" => {
+            footprint = rounded_rect(10.0, 10.0, 120.0, 120.0, 6.0);
+            let body = Paint::new([0xe9, 0xea, 0xeb], [0xd2, 0xd5, 0xd8], [0x8d, 0x92, 0x97]);
+            prism(
+                &mut svg,
+                &rounded_rect(12.0, 12.0, 118.0, 118.0, 6.0),
+                0.0,
+                74.0,
+                body,
+            );
+            on_left(
+                &mut svg,
+                12.0,
+                118.0,
+                74.0,
+                &format!(
+                    r##"<path d="M14 12h44M14 20h56M14 28h32M14 36h50M14 44h38" stroke="#7d8287" stroke-width="2.4"/>{}"##,
+                    ports(3, 52.0, 15.0, 58.0)
+                ),
+            );
+            on_right(&mut svg, 12.0, 12.0, 74.0, &ports(3, 14.0, 15.0, 58.0));
+            prism(&mut svg, &footprint, 74.0, 92.0, CHASSIS_HI);
+            on_top(
+                &mut svg,
+                65.0,
+                65.0,
+                92.0,
+                r##"<g fill="#cdd1d4"><path d="M-14-4v-11a14 14 0 0 1 28 0v11h-7v-11a7 7 0 0 0-14 0v11Z"/><rect x="-24" y="-6" width="48" height="36" rx="5"/></g><path d="M0 0l10 4v7c0 7-5 11-10 13-5-2-10-6-10-13v-7Z" fill="#f4f5f6"/><circle cy="9" r="2.6" fill="#a7adb2"/><path d="M0 10v6" stroke="#a7adb2" stroke-width="2"/>"##,
+            );
+        }
+        "vol-mount_front" | "vol-mount_side" => vol_mount(&mut svg, key.ends_with("side")),
+        "svc" => {
+            footprint = octagon(65.0, 65.0, 58.0, 6.0);
+            octo_chassis(&mut svg, 0.0, 22.0, 58.0, CHASSIS);
+            badge(
+                &mut svg,
+                22.0,
+                r#"<rect x="-28" y="-7" width="14" height="14" rx="2"/><rect x="10" y="-26" width="14" height="14" rx="2"/><rect x="10" y="-7" width="14" height="14" rx="2"/><rect x="10" y="12" width="14" height="14" rx="2"/><path d="M-14-1.5H2v-18h8v3H5v15h5v3H5v15h5v3H2v-18h-16Z"/>"#,
+                "svc",
+            );
+        }
+        _ => {
+            footprint = octagon(65.0, 65.0, 58.0, 6.0);
+            octo_chassis(&mut svg, 0.0, 18.0, 58.0, CHASSIS);
+            octo_chassis(&mut svg, 19.0, 34.0, 56.0, CHASSIS_HI);
+            badge(
+                &mut svg,
+                34.0,
+                r#"<path d="M-26-24-20-30 4-6 18-20H6v-8h26v26h-8V-14L10 0l24 24-6 6L4 6l-24 24-6-6L-2 0Z" transform="scale(.85)"/>"#,
+                "ing",
+            );
+        }
+    }
+    let shadow = if key == "configmap" {
+        String::new()
+    } else {
+        contact_shadow(&footprint, 12.0)
+    };
+    (svg, shadow)
+}
+
+fn vol_mount(svg: &mut String, side: bool) {
+    prism(
+        svg,
+        &rounded_rect(4.0, 4.0, 126.0, 126.0, 3.0),
+        0.0,
+        6.0,
+        BOX,
+    );
+    prism(
+        svg,
+        &rounded_rect(22.0, 22.0, 108.0, 108.0, 4.0),
+        6.0,
+        72.0,
+        BOX,
+    );
+    prism(
+        svg,
+        &rounded_rect(12.0, 12.0, 118.0, 118.0, 3.0),
+        72.0,
+        82.0,
+        BADGE,
+    );
+    let vol = r##"<g fill="none" stroke="#2f6fe0" stroke-width="2"><ellipse cx="43" cy="26" rx="12" ry="5"/><path d="M31 26v10a12 5 0 0 0 24 0V26"/></g><text x="43" y="54" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#2f6fe0">vol</text>"##;
+    let rotate = if side {
+        r#" transform="rotate(-90)""#
+    } else {
+        ""
+    };
+    on_top(
+        svg,
+        65.0,
+        65.0,
+        82.0,
+        &format!(
+            r##"<g{rotate}><rect x="-48" y="-20" width="96" height="40" rx="2" fill="#3d3d3d"/><text y="9" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="26" fill="#fff">mount</text></g>"##
+        ),
+    );
+    if side {
+        on_left(svg, 22.0, 108.0, 72.0, vol);
+    } else {
+        on_right(svg, 22.0, 22.0, 72.0, vol);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_builtin_is_inline_svg() -> Result<()> {
+        let names: Vec<_> = Catalog::names().collect();
+        assert_eq!(names.len(), 72);
+        for name in names {
+            let svg = Catalog::load(&name)?.render(&name);
+            let doc = roxmltree::Document::parse(&svg)?;
+            assert!(doc.descendants().any(|n| n.has_tag_name("path")), "{name}");
+            assert!(!svg.contains("href=") && !svg.contains("<image"), "{name}");
+        }
+        Ok(())
+    }
+}

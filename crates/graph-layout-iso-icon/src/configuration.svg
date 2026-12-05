@@ -1,0 +1,11 @@
+<!-- A hardback binder with a fanned fore-edge. -->
+<path fill="{side}" d="M27 67 137 11l93 54v111l-93 54-110-64Z"/>
+<g stroke="#bdc9d2" stroke-width="2" stroke-linejoin="round">
+  <path fill="#f9fbfc" d="m32 68 99-45 87 49v105l-87 47-99-57Z"/>
+  <path fill="#e8eef1" d="m32 68 90-31 87 49v101l-87 43-90-58Z"/>
+  <path fill="#fff" d="m32 68 82-17 84 48v100l-84 35-82-59Z"/>
+  <path fill="#e6edf1" d="m32 68 75-4 79 45v99l-79 26-75-56Z"/>
+</g>
+<path fill="{front}" d="m24 66 109 62v109L24 175Z"/>
+<path fill="{side}" d="m24 66 8 5v109l-8-5Z"/>
+<g transform="matrix(1 .575 0 1 29 76)">{mark}</g>

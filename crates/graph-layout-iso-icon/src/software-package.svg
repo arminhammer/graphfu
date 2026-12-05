@@ -1,0 +1,20 @@
+<path fill="{inside}" d="M19 72 122 13q6-3 12 0l103 59q6 4 0 8l-103 59q-6 3-12 0L19 80q-7-4 0-8Z"/>
+<!-- Bound manuals, with separate page blocks and curved spines. -->
+<g transform="matrix(1 .575 0 1 113 25)">
+  <path fill="#ccd7df" d="M4 0h67q15 0 15 11v70H4Z"/>
+  <path fill="#fff" d="M4 0h67q12 0 12 6t-12 6H4Z"/>
+  <path fill="#e8eef2" d="M4 4h64q9 0 10 3H4Z"/>
+</g>
+<g transform="matrix(1 .575 0 1 87 40)">
+  <path fill="#b9c9d3" d="M4 0h67q15 0 15 11v70H4Z"/>
+  <path fill="#fff" d="M4 0h67q12 0 12 6t-12 6H4Z"/>
+  <path fill="#e8eef2" d="M4 4h64q9 0 10 3H4Z"/>
+</g>
+<!-- The near wall hides the lower half of the gear. -->
+<g transform="matrix(1 .575 0 1 79 94)">
+  {gear}
+</g>
+<path fill="{front}" d="M15 76l107 61q6 4 12 0v100q-6 4-12 0L19 178q-4-2-4-7Z"/>
+<path fill="{side}" d="M128 139q3 0 6-2l107-61v95q0 5-4 7l-103 59q-3 2-6 2Z"/>
+<path fill="none" stroke="{rim}" stroke-width="4" stroke-linejoin="round" d="m19 72 103-59q6-3 12 0l103 59q6 4 0 8l-103 59q-6 3-12 0L19 80q-7-4 0-8Z"/>
+<g transform="matrix(1 .575 0 1 15 79)">{mark}</g>

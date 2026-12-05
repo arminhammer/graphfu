@@ -1,0 +1,20 @@
+<g class="chassis">
+  <title>{platform} · {name}</title>
+  <path fill="#d5dfe4" d="M128 99l{run} {rise}-385 223-{run}-{rise}Z"/>
+  <path fill="#354854" d="M-257 322l{run} {rise}v104l-{run}-{rise}Z"/>
+  <g transform="translate({run} {rise})">
+    <path fill="#263640" d="M-257 322l385-223v104l-385 223Z"/>
+    <g transform="matrix(1 -.579 0 1 -235 318)" fill="#121f27">
+      <rect y="18" width="334" height="9" rx="3"/><rect y="36" width="334" height="9" rx="3"/>
+      <rect y="54" width="334" height="9" rx="3"/><circle cx="326" cy="82" r="4" fill="{accent}"/>
+    </g>
+  </g>
+  <g transform="matrix(1 .579 0 1 -257 322)">
+    <rect width="{run}" height="5" fill="{accent}"/>
+    <g transform="translate(39 52)" color="{accent}" stroke="{accent}" fill="none">{badge}</g>
+    <g font-family="sans-serif">
+      <text x="75" y="43" fill="{accent}" font-size="24" font-weight="bold">{platform}</text>
+      <text x="75" y="77" fill="#f4f7fa" font-size="{name_size}">{name}</text>
+    </g>
+  </g>
+</g>

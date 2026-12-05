@@ -1,0 +1,23 @@
+[package]
+name = "graph-layout-iso-icon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Generate recessed isometric compute icons from flat SVG artwork"
+
+[[bin]]
+name = "iso-icon"
+path = "src/main.rs"
+
+[dependencies]
+base64.workspace = true
+roxmltree.workspace = true
+thiserror.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

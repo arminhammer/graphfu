@@ -1,0 +1,31 @@
+<!-- The doors slide past opposite ends of the opening. Fit their full travel in the icon. -->
+<g transform="translate(5 2) scale(.61)">
+  <path fill="{inside}" d="M0 91 157 0l158 91v182l-157 91L0 273Z"/>
+  <path fill="{front}" opacity=".62" d="m157 0 158 91v182l-158-91Z"/>
+  <path fill="{top}" d="m0 273 157-91 158 91-157 91Z"/>
+
+  <!-- Rounded spines behind the gear, inside the cutaway. -->
+  <g transform="matrix(1 .575 0 1 232 109)">
+    <path fill="#9badba" d="M0 0h29q17 0 17 10v120q0 11-17 11H0Z"/>
+    <path fill="#edf2f5" d="M0 0h30q16 0 16 8t-16 8H0Z"/>
+  </g>
+  <g transform="matrix(1 .575 0 1 208 123)">
+    <path fill="#b6c6d0" d="M0 0h29q17 0 17 10v120q0 11-17 11H0Z"/>
+    <path fill="white" d="M0 0h30q16 0 16 8t-16 8H0Z"/>
+  </g>
+  <g transform="matrix(1.55 .89 0 1.55 165 235)" fill-rule="evenodd">
+    {gear}
+  </g>
+
+  <path fill="{top}" d="M0 91 157 0l158 91-157 91Z"/>
+  <path fill="{front}" d="m0 91 158 91v182L0 273Z"/>
+  <g transform="matrix(1 .575 0 1 0 91)">
+    <path d="M18 14v153m26-153v153m26-153v153m26-153v153m26-153v153m26-153v153" fill="none" stroke="#000" opacity=".17" stroke-width="11"/>
+    <g transform="translate(15 22) scale(1.2)">{mark}</g>
+  </g>
+
+  <g transform="matrix(1 -.575 0 1 79 228)">
+    <path fill="{side}" d="M0 0h79v181H0Zm236 0h79v181h-79Z"/>
+    <path d="M13 30h53m-53 26h53m-53 43h53m-53 27h53m183-96h53m-53 26h53m-53 43h53m-53 27h53" fill="none" stroke="#000" opacity=".2" stroke-width="12"/>
+  </g>
+</g>

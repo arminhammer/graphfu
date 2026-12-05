@@ -1,0 +1,11 @@
+[
+  {"shape": "compute", "artwork": "aws/lambda"},
+  {"shape": "compute", "artwork": "aws/api-gateway"},
+  {"shape": "compute", "artwork": "aws/dynamodb"},
+  {"shape": "compute", "artwork": "aws/simple-queue-service"},
+  {"shape": "compute", "artwork": "cncf/argo"},
+  {"shape": "compute", "artwork": "cncf/prometheus"},
+  {"shape": "compute", "artwork": "cncf/envoy", "color": "petrol"},
+  {"shape": "cargo", "artwork": "cncf/helm"},
+  {"shape": "software-package", "artwork": "cncf/kubernetes"}
+]

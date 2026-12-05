@@ -4,6 +4,7 @@ members = [
     "crates/graph-layout-analyzer",
     "crates/graph-layout-corpus",
     "crates/graph-layout-engine",
+    "crates/graph-layout-iso-icon",
     "crates/graph-layout-cli",
     "crates/graph-layout-client",
 ]

@@ -1,0 +1,14 @@
+[
+  {"shape": "server/micro-virtual-machine"},
+  {"shape": "server/server_partitionned"},
+  {"shape": "server/storage-server-ssd"},
+  {"shape": "cloud/aws_front"},
+  {"shape": "cloud/azure_side"},
+  {"shape": "cloud/gcp_front"},
+  {"shape": "storage/configuration/configuration_tone_grape"},
+  {"shape": "kubernetes/resources/configmap"},
+  {"shape": "kubernetes/resources/pvc"},
+  {"shape": "kubernetes/resources/vol-mount_side"},
+  {"shape": "kubernetes/resources/svc"},
+  {"shape": "kubernetes/resources/ingress"}
+]

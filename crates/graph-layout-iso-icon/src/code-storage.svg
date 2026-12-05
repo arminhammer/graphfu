@@ -1,0 +1,16 @@
+<path fill="{inside}" d="m15 85 113-65 113 65-113 65Z"/>
+<!-- Upright sheets, ordered from the rear wall toward the viewer. -->
+<g fill="#fbfcfd" stroke="#c9d2d9" stroke-width="2" stroke-linejoin="round">
+  <path d="M25 81 127 22v80l-102 59Z"/>
+  <path d="M38 71 139 12v93l-101 58Z"/>
+  <path d="M46 91 147 32v77l-101 59Z"/>
+  <path d="M58 91 159 32v85l-101 59Z"/>
+  <path d="M67 106 168 47v74l-101 59Z"/>
+  <path d="M81 101 182 42v89l-101 59Z"/>
+  <path d="M91 118 192 59v77l-101 59Z"/>
+  <path d="M101 120 202 61v82l-101 59Z"/>
+  <path d="M112 131 213 72v78l-101 59Z"/>
+</g>
+<path fill="{front}" d="m15 85 113 65v89L15 174Z"/>
+<path fill="{side}" d="m128 150 113-65v89l-113 65Z"/>
+<g transform="matrix(1 .575 0 1 15 85)">{mark}</g>

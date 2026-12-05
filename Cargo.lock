@@ -689,6 +689,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "graph-layout-iso-icon"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "clap",
+ "roxmltree 0.21.2",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "harfrust"
 version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

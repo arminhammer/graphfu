@@ -1,0 +1,9 @@
+<!-- Each volume has a cover, a rounded spine and a cream page block. -->
+<g transform="translate({x} {y})">
+  <path fill="{side}" d="m96 29 99 57 27-15v99l-27 16-99-57Z"/>
+  <path fill="{front}" d="m96 29 99 57v100l-99-57Z"/>
+  <path fill="{side}" d="m96 29 26-15 96 55q7 4 1 8l-24 13Z"/>
+  <path fill="#f6f8fa" d="m102 29 20-11 93 53q4 2 0 5l-19 10Z"/>
+  <path fill="none" stroke="white" stroke-opacity=".4" stroke-width="3" d="m200 102 17-10m-17 78 17-10"/>
+  <g transform="matrix(1 .575 0 1 90 35)">{mark}</g>
+</g>
