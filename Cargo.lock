@@ -681,6 +681,7 @@ dependencies = [
  "graph-layout-analyzer",
  "graph-layout-corpus",
  "kurbo",
+ "roxmltree 0.21.2",
  "serde",
  "serde_json",
  "tempfile",

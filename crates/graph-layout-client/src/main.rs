@@ -48,11 +48,11 @@ mod cli {
         /// Hide port anchor dots.
         #[arg(long)]
         no_ports: bool,
-        /// Flat 2D drawing or isometric 3D view.
+        /// Flat 2D drawing, isometric 3D view, or top-down plan of the isometric floor.
         #[arg(long, value_enum, default_value_t = Projection::Flat)]
         projection: Projection,
         /// Layout to compute: `diagram` (classic) or `spatial` (floor plan for 3D views).
-        /// Defaults to `spatial` for the isometric projection and `diagram` otherwise.
+        /// Defaults to `spatial` for the isometric and plan projections and `diagram` otherwise.
         #[arg(long, value_enum)]
         profile: Option<LayoutProfile>,
         /// Isometric icon pack directory of SVG icons (for example

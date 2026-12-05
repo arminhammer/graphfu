@@ -18,6 +18,10 @@
 //! A vertical prism only ever covers floor *behind* it on screen, so painting the whole floor
 //! first and the blocks afterwards gives correct occlusion without a depth buffer, as long as node
 //! footprints do not overlap (which the layout engine guarantees).
+//!
+//! [`render_plan_svg`] draws the same layout from directly above. It emits the identical floor
+//! pass without the projection, and each block as its footprint tile, so switching between the two
+//! views never moves anything.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -42,10 +46,10 @@ const BAND: f64 = 20.0;
 const ROUND_FACETS: u32 = 32;
 
 /// An isometric icon and where its footprint sits inside its own `viewBox`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IsoIcon {
-    /// Image reference: a URL, a path, or a `data:` URI.
+    /// Image reference: a URL, a path, or a `data:` URI. Ignored when `inline` is set.
     pub href: String,
     /// The icon's `viewBox` as `[x, y, width, height]`.
     pub view_box: [f64; 4],
@@ -54,6 +58,31 @@ pub struct IsoIcon {
     /// Horizontal distance between the footprint's left and right floor corners, in `viewBox`
     /// units.
     pub footprint_width: f64,
+    /// Footprint extent along the floor's `x` and `y` axes, in floor units of the `viewBox` (one
+    /// unit projects to `cos 30°` horizontal `viewBox` units). When set, the footprint is fitted
+    /// inside the node's rectangular footprint; otherwise it fills a centered square.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footprint: Option<[f64; 2]>,
+    /// A standalone SVG document embedded in the output instead of linking `href`. Its IDs must
+    /// not collide with other icons' IDs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inline: Option<String>,
+    /// A standalone SVG document drawn in the top-down view. Its `viewBox` must be the footprint:
+    /// `0 0 footprint[0] footprint[1]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
+}
+
+impl IsoIcon {
+    /// Footprint extent along `x` and `y` in floor units.
+    fn floor_extent(&self) -> Option<[f64; 2]> {
+        self.footprint
+            .or_else(|| {
+                let side = self.footprint_width / (2.0 * COS);
+                Some([side, side])
+            })
+            .filter(|[fx, fy]| *fx > f64::EPSILON && *fy > f64::EPSILON)
+    }
 }
 
 /// Options for [`render_isometric_svg`].
@@ -87,9 +116,32 @@ pub fn project(p: Point, z: f64) -> Point {
     Point::new((p.x - p.y) * COS, (p.x + p.y) * SIN - z)
 }
 
+/// How the floor plan is looked at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum View {
+    /// 30° isometric: blocks stand up from the projected floor.
+    Isometric,
+    /// Straight down: the floor in layout coordinates, blocks as their footprints.
+    Plan,
+}
+
 /// Render a [`LayoutResult`] as an isometric SVG.
 #[must_use]
 pub fn render_isometric_svg(layout: &LayoutResult, options: &IsoRenderOptions) -> String {
+    render_view(layout, options, View::Isometric)
+}
+
+/// Render a [`LayoutResult`] from directly above: the isometric view's floor without the
+/// projection, with every block drawn as its footprint (or its icon's `plan` drawing).
+///
+/// Floor content (zones, edges, hops, badges and labels) is emitted with exactly the same
+/// coordinates as in [`render_isometric_svg`], so the two views of one layout always agree.
+#[must_use]
+pub fn render_plan_svg(layout: &LayoutResult, options: &IsoRenderOptions) -> String {
+    render_view(layout, options, View::Plan)
+}
+
+fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) -> String {
     let (edges, _) = super::attachments::resolve(layout);
     let blocks = block_order(layout);
 
@@ -101,37 +153,57 @@ pub fn render_isometric_svg(layout: &LayoutResult, options: &IsoRenderOptions) -
         Point::new(canvas.x, canvas.bottom()),
         Point::new(canvas.right(), canvas.bottom()),
     ] {
-        bounds.add(project(corner, 0.0));
+        bounds.add(match view {
+            View::Isometric => project(corner, 0.0),
+            View::Plan => corner,
+        });
     }
 
+    let symbols = Symbols::collect(&blocks, options, view);
     let mut block_svg = String::new();
     for node in &blocks {
-        emit_block(&mut block_svg, node, options, &mut bounds);
+        match view {
+            View::Isometric => emit_block(&mut block_svg, node, options, &symbols, &mut bounds),
+            View::Plan => emit_tile(&mut block_svg, node, options, &symbols),
+        }
     }
 
     let mut floor = String::new();
-    emit_floor(&mut floor, layout, &edges, &blocks, options);
+    emit_floor(&mut floor, layout, &edges, &blocks, options, view);
 
     let (x, y, w, h) = bounds.view_box();
     let mut out = String::with_capacity(floor.len() + block_svg.len() + 1024);
+    let (projection, xlink) = match (view, symbols.is_empty()) {
+        (View::Isometric, true) => ("isometric", ""),
+        (View::Isometric, false) => ("isometric", XLINK),
+        (View::Plan, true) => ("plan", ""),
+        (View::Plan, false) => ("plan", XLINK),
+    };
     let _ = writeln!(
         out,
-        r#"<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graph-layout-engine" data-projection="isometric" viewBox="{x:.2} {y:.2} {w:.2} {h:.2}" width="{w:.2}" height="{h:.2}" font-family="{}">"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg"{xlink} data-layout-engine="graph-layout-engine" data-projection="{projection}" viewBox="{x:.2} {y:.2} {w:.2} {h:.2}" width="{w:.2}" height="{h:.2}" font-family="{}">"#,
         escape_xml(&options.base.font_family)
     );
     out.push_str(
-        "  <defs>\n    <filter id=\"gl-iso-blur\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feGaussianBlur stdDeviation=\"3\" /></filter>\n  </defs>\n",
+        "  <defs>\n    <filter id=\"gl-iso-blur\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feGaussianBlur stdDeviation=\"3\" /></filter>\n",
     );
+    symbols.write_defs(&mut out);
+    out.push_str("  </defs>\n");
     let _ = writeln!(
         out,
         r#"  <rect x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" fill="{}" />"#,
         escape_xml(&options.base.background)
     );
-    let _ = writeln!(
-        out,
-        r#"  <g data-iso-layer="floor" transform="matrix({COS:.6} {SIN:.6} {:.6} {SIN:.6} 0 0)">"#,
-        -COS
-    );
+    match view {
+        View::Isometric => {
+            let _ = writeln!(
+                out,
+                r#"  <g data-iso-layer="floor" transform="matrix({COS:.6} {SIN:.6} {:.6} {SIN:.6} 0 0)">"#,
+                -COS
+            );
+        }
+        View::Plan => out.push_str("  <g data-iso-layer=\"floor\">\n"),
+    }
     out.push_str(&floor);
     out.push_str("  </g>\n  <g data-iso-layer=\"blocks\">\n");
     out.push_str(&block_svg);
@@ -247,12 +319,107 @@ fn block_order(layout: &LayoutResult) -> Vec<&NodeLayout> {
 // Floor pass (layout coordinates; the enclosing group applies the projection).
 // ---------------------------------------------------------------------------------------------
 
+const XLINK: &str = r#" xmlns:xlink="http://www.w3.org/1999/xlink""#;
+
+/// Inline icon documents, each emitted once in `<defs>` as a `<symbol>` and drawn with `<use>`.
+struct Symbols {
+    /// `(icon key, symbol id, viewBox, document)` in first-use order.
+    entries: Vec<(String, String, [f64; 4], String)>,
+}
+
+impl Symbols {
+    fn collect(blocks: &[&NodeLayout], options: &IsoRenderOptions, view: View) -> Self {
+        let mut entries: Vec<(String, String, [f64; 4], String)> = Vec::new();
+        for node in blocks {
+            let Some((key, icon)) = node
+                .style
+                .icon
+                .as_ref()
+                .and_then(|key| options.icons.get_key_value(key))
+            else {
+                continue;
+            };
+            if entries.iter().any(|(k, ..)| k == key) {
+                continue;
+            }
+            let found = match view {
+                View::Isometric => icon.inline.as_ref().map(|doc| (icon.view_box, doc)),
+                View::Plan => icon
+                    .plan
+                    .as_ref()
+                    .zip(icon.floor_extent())
+                    .map(|(doc, [fx, fy])| ([0.0, 0.0, fx, fy], doc)),
+            };
+            if let Some((view_box, doc)) = found {
+                let id = format!("gl-iso-icon-{}", entries.len());
+                entries.push((key.clone(), id, view_box, doc.clone()));
+            }
+        }
+        Self { entries }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    fn id(&self, key: &str) -> Option<&str> {
+        self.entries
+            .iter()
+            .find(|(k, ..)| k == key)
+            .map(|(_, id, ..)| id.as_str())
+    }
+
+    fn write_defs(&self, out: &mut String) {
+        for (_, id, [vx, vy, vw, vh], doc) in &self.entries {
+            let _ = writeln!(
+                out,
+                r#"    <symbol id="{id}" viewBox="{vx} {vy} {vw} {vh}" preserveAspectRatio="none" overflow="visible">{}</symbol>"#,
+                svg_children(doc)
+            );
+        }
+    }
+}
+
+/// The markup inside a standalone SVG document's root element.
+fn svg_children(doc: &str) -> &str {
+    let Some(start) = doc.find("<svg") else {
+        return "";
+    };
+    let rest = doc.get(start..).unwrap_or_default();
+    let (Some(open), Some(close)) = (rest.find('>'), rest.rfind("</svg>")) else {
+        return "";
+    };
+    rest.get(open + 1..close).unwrap_or_default()
+}
+
+/// A drawing of `href` or of an inline symbol, stretched over `x, y, w, h`.
+fn emit_picture(
+    out: &mut String,
+    symbol: Option<&str>,
+    href: &str,
+    (x, y, w, h): (f64, f64, f64, f64),
+) {
+    if let Some(id) = symbol {
+        let _ = writeln!(
+            out,
+            r##"      <use href="#{id}" x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" />"##
+        );
+    } else {
+        let _ = writeln!(
+            out,
+            r#"      <image href="{}" x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" preserveAspectRatio="none" />"#,
+            escape_xml(href)
+        );
+    }
+}
+
 fn emit_floor(
     out: &mut String,
     layout: &LayoutResult,
     edges: &[EdgeLayout],
     blocks: &[&NodeLayout],
     options: &IsoRenderOptions,
+    view: View,
 ) {
     let depths = super::compute_container_depths(&layout.nodes);
     let mut containers: Vec<&NodeLayout> = layout.nodes.iter().filter(|n| n.is_container).collect();
@@ -261,7 +428,7 @@ fn emit_floor(
         emit_zone(out, container);
     }
 
-    if options.shadows {
+    if options.shadows && view == View::Isometric {
         for node in blocks {
             if !has_icon(node, options) {
                 emit_shadow(out, node, block_height(node, options));
@@ -284,6 +451,7 @@ fn emit_floor(
         emit_floor_edge(out, edge, options.base.edge_corner_radius, hops);
     }
 
+    // Plain blocks carry their label on top (isometric) or inside the tile (plan).
     for node in layout.nodes.iter().filter(|n| !n.is_container) {
         if !is_block(node) || has_icon(node, options) {
             emit_floor_label(out, node);
@@ -531,46 +699,109 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
 // Block pass (screen coordinates).
 // ---------------------------------------------------------------------------------------------
 
+fn node_icon<'a>(
+    node: &NodeLayout,
+    options: &'a IsoRenderOptions,
+) -> Option<(&'a str, &'a IsoIcon)> {
+    let (key, icon) = options.icons.get_key_value(node.style.icon.as_ref()?)?;
+    Some((key.as_str(), icon))
+}
+
 fn emit_block(
     out: &mut String,
     node: &NodeLayout,
     options: &IsoRenderOptions,
+    symbols: &Symbols,
     bounds: &mut Bounds,
 ) {
     let _ = writeln!(out, r#"    <g data-node-id="{}">"#, escape_xml(&node.id));
-    let icon = node
-        .style
-        .icon
-        .as_ref()
-        .and_then(|key| options.icons.get(key));
-    if let Some(icon) = icon {
-        emit_icon(out, node.bbox, icon, bounds);
+    if let Some((key, icon)) = node_icon(node, options) {
+        emit_icon(out, node.bbox, icon, symbols.id(key), bounds);
     } else {
         emit_prism(out, node, block_height(node, options), bounds);
     }
     out.push_str("    </g>\n");
 }
 
-fn emit_icon(out: &mut String, cell: Rect, icon: &IsoIcon, bounds: &mut Bounds) {
+/// Scale that fits a `fx × fy` footprint inside `cell`, preserving its proportions.
+fn fit_scale(cell: Rect, [fx, fy]: [f64; 2]) -> f64 {
+    (cell.width / fx).min(cell.height / fy)
+}
+
+fn emit_icon(
+    out: &mut String,
+    cell: Rect,
+    icon: &IsoIcon,
+    symbol: Option<&str>,
+    bounds: &mut Bounds,
+) {
     let [vx, vy, vw, vh] = icon.view_box;
     let [ax, ay] = icon.anchor;
-    if icon.footprint_width <= f64::EPSILON {
+    let Some(extent) = icon.floor_extent() else {
         return;
-    }
-    // Fit the icon's footprint to a centered square on the node's footprint.
-    let side = cell.width.min(cell.height);
-    let scale = 2.0 * side * COS / icon.footprint_width;
+    };
+    // Fit the icon's footprint inside the node's, centered on it.
+    let scale = fit_scale(cell, extent);
     let center = project(cell.center(), 0.0);
     let x = center.x - (ax - vx) * scale;
     let y = center.y - (ay - vy) * scale;
     let (w, h) = (vw * scale, vh * scale);
     bounds.add(Point::new(x, y));
     bounds.add(Point::new(x + w, y + h));
-    let _ = writeln!(
+    emit_picture(out, symbol, &icon.href, (x, y, w, h));
+}
+
+/// A block seen from above: its icon's plan drawing, or its footprint with the label inside.
+fn emit_tile(out: &mut String, node: &NodeLayout, options: &IsoRenderOptions, symbols: &Symbols) {
+    let _ = writeln!(out, r#"    <g data-node-id="{}">"#, escape_xml(&node.id));
+    let icon =
+        node_icon(node, options).and_then(|(key, icon)| Some((key, icon, icon.floor_extent()?)));
+    if let Some((key, icon, extent)) = icon {
+        let scale = fit_scale(node.bbox, extent);
+        let [fx, fy] = extent;
+        let (w, h) = (fx * scale, fy * scale);
+        let c = node.bbox.center();
+        let place = (c.x - w * 0.5, c.y - h * 0.5, w, h);
+        if let Some(id) = symbols.id(key) {
+            emit_picture(out, Some(id), "", place);
+        } else {
+            // No plan drawing: show the isometric artwork inside a plain footprint tile.
+            emit_flat_tile(out, node, false);
+            let [_, _, vw, vh] = icon.view_box;
+            let fit = (w / vw).min(h / vh) * 0.9;
+            let (iw, ih) = (vw * fit, vh * fit);
+            emit_picture(
+                out,
+                None,
+                &icon.href,
+                (c.x - iw * 0.5, c.y - ih * 0.5, iw, ih),
+            );
+        }
+    } else {
+        emit_flat_tile(out, node, true);
+    }
+    out.push_str("    </g>\n");
+}
+
+fn emit_flat_tile(out: &mut String, node: &NodeLayout, label: bool) {
+    let fill = node.style.fill.as_deref().unwrap_or("#e2e8f0");
+    let sw = node.style.stroke_width.unwrap_or(1.0);
+    emit_polygon(
         out,
-        r#"      <image href="{}" x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" preserveAspectRatio="none" />"#,
-        escape_xml(&icon.href)
+        &footprint(node),
+        &shade(fill, 1.0),
+        &shade(fill, 0.55),
+        sw,
     );
+    let text = clean_display_text(node.shape, &node.label);
+    if label && !text.trim().is_empty() {
+        let color = node
+            .style
+            .font_color
+            .clone()
+            .unwrap_or_else(|| contrast_text(fill).to_owned());
+        emit_centered_text(out, node, &text, &color);
+    }
 }
 
 /// Footprint outline on the floor (either winding order).
@@ -829,6 +1060,7 @@ mod tests {
                 view_box: [0.0, 0.0, 100.0, 120.0],
                 anchor: [50.0, 90.0],
                 footprint_width: 100.0,
+                ..IsoIcon::default()
             },
         );
         let svg = render_isometric_svg(&layout(vec![a.clone()]), &options);
@@ -839,6 +1071,125 @@ mod tests {
         a.style.icon = Some("missing".to_owned());
         let svg = render_isometric_svg(&layout(vec![a]), &options);
         assert!(!svg.contains("<image"));
+    }
+
+    /// A 2 × 1 footprint icon, drawn inline, with a plan drawing.
+    fn host_icon() -> IsoIcon {
+        IsoIcon {
+            view_box: [0.0, 0.0, 400.0, 300.0],
+            anchor: [200.0, 200.0],
+            footprint_width: 300.0 * COS,
+            footprint: Some([200.0, 100.0]),
+            inline: Some(
+                r#"<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect id="h-body" width="10" height="10"/></svg>"#
+                    .to_owned(),
+            ),
+            plan: Some(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect id="h-plan" width="200" height="100"/></svg>"#
+                    .to_owned(),
+            ),
+            ..IsoIcon::default()
+        }
+    }
+
+    #[test]
+    fn inline_icons_become_shared_symbols_fitted_to_rectangular_footprints() {
+        let mut a = node("a", 0.0, 0.0);
+        a.bbox = Rect::new(0.0, 0.0, 160.0, 80.0);
+        a.style.icon = Some("host".to_owned());
+        let mut b = node("b", 300.0, 0.0);
+        b.bbox = Rect::new(300.0, 0.0, 160.0, 80.0);
+        b.style.icon = Some("host".to_owned());
+        let mut options = IsoRenderOptions::default();
+        options.icons.insert("host".to_owned(), host_icon());
+        let svg = render_isometric_svg(&layout(vec![a, b]), &options);
+        // One symbol, two uses; the document's prolog and root are stripped.
+        assert_eq!(svg.matches("<symbol ").count(), 1);
+        assert_eq!(svg.matches(r##"<use href="#gl-iso-icon-0""##).count(), 2);
+        assert!(svg.contains(r#"<rect id="h-body""#) && !svg.contains("<?xml"));
+        assert!(svg.contains("xmlns:xlink"));
+        // A 200 × 100 footprint fills a 160 × 80 node at scale 0.8: 400 × 300 → 320 × 240, with
+        // the anchor on the node's projected center.
+        assert!(svg.contains(r#"width="320.00" height="240.00""#));
+        let center = project(Point::new(80.0, 40.0), 0.0);
+        let (left, top) = (center.x - 200.0 * 0.8, center.y - 200.0 * 0.8);
+        assert!(
+            svg.contains(&format!(r#"x="{left:.2}" y="{top:.2}""#)),
+            "{svg}"
+        );
+        assert!(roxmltree::Document::parse(&svg).is_ok());
+    }
+
+    #[test]
+    fn plan_view_keeps_the_floor_and_draws_footprints() {
+        let mut a = node("a", 0.0, 0.0);
+        a.style.fill = Some("#3b82f6".to_owned());
+        let mut b = node("b", 200.0, 0.0);
+        b.bbox = Rect::new(200.0, 0.0, 160.0, 80.0);
+        b.style.icon = Some("host".to_owned());
+        let mut c = node("c", 0.0, 200.0);
+        c.style.icon = Some("pack".to_owned());
+        let mut result = layout(vec![a, b, c]);
+        result.edges.push(EdgeLayout {
+            id: "a->b".to_owned(),
+            source: crate::ir::EndpointRef::node("a"),
+            target: crate::ir::EndpointRef::node("b"),
+            label: None,
+            directed: true,
+            bidirectional: false,
+            polyline: vec![Point::new(80.0, 40.0), Point::new(200.0, 40.0)],
+            label_pos: None,
+            style: crate::ir::EdgeVisualStyle::default(),
+        });
+        let mut options = IsoRenderOptions::default();
+        options.icons.insert("host".to_owned(), host_icon());
+        options.icons.insert(
+            "pack".to_owned(),
+            IsoIcon {
+                href: "pod.svg".to_owned(),
+                view_box: [0.0, 0.0, 100.0, 120.0],
+                anchor: [50.0, 90.0],
+                footprint_width: 100.0,
+                ..IsoIcon::default()
+            },
+        );
+        let iso = render_isometric_svg(&result, &options);
+        let plan = render_plan_svg(&result, &options);
+        assert!(plan.contains(r#"data-projection="plan""#));
+        assert!(plan.contains(r#"<g data-iso-layer="floor">"#));
+
+        // The floor layer is identical in both views; only its transform differs.
+        let floor = |svg: &str| -> String {
+            let start = svg.find(r#"data-iso-layer="floor""#).unwrap_or(0);
+            let body = svg.get(start..).unwrap_or_default();
+            let open = body.find('>').unwrap_or(0);
+            let end = body
+                .find(r#"<g data-iso-layer="blocks">"#)
+                .unwrap_or(body.len());
+            body.get(open..end)
+                .unwrap_or_default()
+                // The isometric view also paints floor shadows.
+                .lines()
+                .filter(|l| !l.contains("gl-iso-blur"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        assert_eq!(floor(&iso), floor(&plan));
+        assert!(floor(&plan).contains("data-edge-id"));
+
+        // Plain blocks become their footprint with the label inside.
+        assert!(plan.contains(
+            r##"<path d="M 0.00 0.00 L 80.00 0.00 L 80.00 80.00 L 0.00 80.00 Z" fill="#3b82f6""##
+        ));
+        assert!(plan.contains(r#"data-label-for="a""#));
+        // Icons with a plan drawing use it, fitted to the footprint (scale 0.8: 160 × 80).
+        assert!(plan.contains(r#"<rect id="h-plan""#) && !plan.contains(r#"id="h-body""#));
+        assert!(plan.contains(
+            r##"<use href="#gl-iso-icon-0" x="200.00" y="0.00" width="160.00" height="80.00" />"##
+        ));
+        // Icons without one show their artwork on a tile.
+        assert!(plan.contains(r#"<image href="pod.svg""#));
+        assert!(roxmltree::Document::parse(&plan).is_ok());
     }
 
     #[test]

@@ -272,3 +272,27 @@ toggle with no new layout. It only requires keeping the two views structurally p
   tests enable serde_json's `float_roundtrip`).
 - Regression: flat and isometric SVG and JSON output for all 73 D2 files in the repo match the
   pre-change client byte for byte.
+
+### Phase 2: done
+- `IsoIcon` gains optional `footprint` (rectangular floor extent), `inline` (an SVG document
+  embedded instead of linking `href`) and `plan` (the top-down drawing). Icons with a
+  `footprint` are fitted inside the node's rectangular footprint. Icons without one keep the
+  old centered square, with the same output.
+- Inline documents become one `<symbol>` per icon key in `<defs>`, drawn with `<use>`. The root
+  declares `xmlns:xlink` only when symbols are present, so output without inline icons is
+  unchanged.
+- `render_plan_svg` (engine) and `Projection::Plan` (client, CLI `--projection plan`, wasm
+  `"plan"`, implying the spatial profile).
+  - It emits the same floor pass as the isometric view under the identity transform, without
+    floor shadows.
+  - Blocks become their footprint with the label inside. Icons use their `plan` drawing; icons
+    without one show their artwork on a footprint tile.
+- Tests:
+  - The floor layer is byte-identical between the two views.
+  - Plan tiles sit exactly on the layout's bounding boxes.
+  - Inline icons are shared symbols, correctly scaled and anchored on rectangular footprints.
+- Regression: all 438 snapshot outputs are unchanged, and the engine's 56 cucumber scenarios
+  pass.
+- Found while previewing: identical artwork repeats in every stacked cell (a 28-module stack is
+  about 275 KB and compresses 15×). The artwork deduplication item in the plan matters for
+  real diagrams.

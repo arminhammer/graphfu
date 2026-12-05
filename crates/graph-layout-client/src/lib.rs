@@ -33,7 +33,7 @@ use graph_layout_engine::layout::RoutingStyle;
 use graph_layout_engine::{
     ContainerSpec, GraphDocument, IsoRenderOptions, LayoutConfig, LayoutEngine as _, LayoutError,
     LayoutResult, NodeShape, NodeSpec, PortfolioEngine, SourceFormat, StrategyKind,
-    SvgRenderOptions, parse_graph, render_isometric_svg, render_svg,
+    SvgRenderOptions, parse_graph, render_isometric_svg, render_plan_svg, render_svg,
 };
 use serde::{Deserialize, Serialize};
 
@@ -130,7 +130,7 @@ pub struct LayoutOptions {
     pub svg: SvgOptions,
     /// Flat 2D drawing or isometric 3D view.
     pub projection: Projection,
-    /// Isometric settings (used when `projection` is [`Projection::Isometric`]).
+    /// Isometric settings (used by the [`Projection::Isometric`] and [`Projection::Plan`] views).
     pub iso: IsoOptions,
     /// Kind of layout to compute. When unset, it follows `projection`: flat drawings get
     /// [`LayoutProfile::Diagram`] and isometric ones [`LayoutProfile::Spatial`].
@@ -171,6 +171,9 @@ pub enum Projection {
     Flat,
     /// 30° isometric view: the layout becomes a floor plan and nodes stand up as blocks.
     Isometric,
+    /// Top-down view of the same floor plan the isometric view stands on: blocks are drawn as
+    /// their footprints, so switching between the two views moves nothing.
+    Plan,
 }
 
 /// Default footprint side, in px, of a node in isometric mode.
@@ -237,6 +240,7 @@ impl IconEntry {
             view_box: self.view_box,
             anchor: self.anchor,
             footprint_width: self.footprint_width,
+            ..IsoIcon::default()
         }
     }
 }
@@ -264,7 +268,7 @@ impl LayoutOptions {
     pub fn layout_profile(&self) -> LayoutProfile {
         self.profile.unwrap_or(match self.projection {
             Projection::Flat => LayoutProfile::Diagram,
-            Projection::Isometric => LayoutProfile::Spatial,
+            Projection::Isometric | Projection::Plan => LayoutProfile::Spatial,
         })
     }
 
@@ -397,7 +401,11 @@ pub fn render_scene_with_icons(
         shadows: options.iso.shadows.unwrap_or(defaults.shadows),
         icons: resolve_icons(layout, resolve),
     };
-    render_isometric_svg(layout, &iso)
+    if options.projection == Projection::Plan {
+        render_plan_svg(layout, &iso)
+    } else {
+        render_isometric_svg(layout, &iso)
+    }
 }
 
 /// Icons for every distinct `icon:` value used in `layout` that `resolve` can place.
@@ -594,6 +602,35 @@ mod tests {
             layout_svg(source, &flat).unwrap()
         );
         assert!(render_scene(&a, &flat).contains("<svg"));
+    }
+
+    #[test]
+    fn isometric_and_plan_views_draw_one_scene() {
+        let source = "a -> b\nb -> c\ngroup: { d; e }\nc -> group.d\nd2: { shape: cylinder }\n";
+        let iso = LayoutOptions {
+            projection: Projection::Isometric,
+            ..LayoutOptions::default()
+        };
+        let plan = LayoutOptions {
+            projection: Projection::Plan,
+            ..LayoutOptions::default()
+        };
+        assert_eq!(plan.layout_profile(), LayoutProfile::Spatial);
+        let scene = layout_scene(source, &iso).unwrap();
+        assert_eq!(scene, layout_scene(source, &plan).unwrap());
+        let top = render_scene(&scene, &plan);
+        assert!(top.contains(r#"data-projection="plan""#));
+        // Every node's footprint is drawn exactly where the layout put it.
+        for node in scene.layout.nodes.iter().filter(|n| !n.is_container) {
+            let b = node.bbox;
+            let corner = format!("M {:.2} {:.2} L {:.2} {:.2}", b.x, b.y, b.right(), b.y);
+            assert!(
+                node.shape != NodeShape::Rectangle || top.contains(&corner),
+                "{}",
+                node.id
+            );
+        }
+        assert_eq!(top, layout_svg(source, &plan).unwrap());
     }
 
     #[test]

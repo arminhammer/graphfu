@@ -21,7 +21,7 @@ export interface SvgOptions {
   edgeHops?: boolean;
 }
 
-export type Projection = "flat" | "isometric";
+export type Projection = "flat" | "isometric" | "plan";
 
 export type LayoutProfile = "diagram" | "spatial";
 

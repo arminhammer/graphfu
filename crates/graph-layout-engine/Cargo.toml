@@ -20,6 +20,7 @@ thiserror.workspace = true
 cucumber.workspace = true
 graph-layout-analyzer.workspace = true
 graph-layout-corpus.workspace = true
+roxmltree.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
