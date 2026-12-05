@@ -96,7 +96,7 @@ The icon pack is a git submodule (see `assets/isometric/README.md`):
 
 ```sh
 git submodule update --init
-cargo run -p graph-layout-client -- crates/graph-layout-client/examples/argo-isometric.d2 \
+cargo run -p graph-layout-client -- crates/graph-layout-client/examples/argo-icon-pack.d2 \
   --projection isometric \
   --icon-pack assets/isometric/cloud-native-isometric-icons -o argo.svg
 ```

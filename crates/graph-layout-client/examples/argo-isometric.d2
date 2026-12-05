@@ -1,49 +1,61 @@
-# Argo Workflows on Kubernetes, drawn with the cloud-native isometric icons
-# (a git submodule; run `git submodule update --init` first):
+# Argo Workflows on Kubernetes, drawn from what each node is: no icon pack needed. The
+# Argo server and workflow controller are deployments (one stack of pods each), workflow
+# steps run as pods on a node, and project logos come from the embedded CNCF artwork.
 #   cargo run -p graph-layout-client -- crates/graph-layout-client/examples/argo-isometric.d2 \
-#     --projection isometric \
-#     --icon-pack assets/isometric/cloud-native-isometric-icons -o argo.svg
+#     --projection isometric -o argo.svg
+# The same scene drawn top-down: --projection plan. See argo-icon-pack.d2 for the same
+# system drawn with an icon pack.
 direction: right
 
-workflow: "workflow definition" { icon: storage/code/code_tone_carrot }
+classes: {
+  pod: { icon: k8s/pod }
+}
+
+workflow: "workflow definition" { icon: catalog/storage/configuration/configuration_tone_carrot }
 
 kubernetes: {
+  icon: k8s/cluster
+
   control-plane: "control plane" {
-    grid-columns: 2
-    grid-gap: 56
-    api: "api-server" { icon: apiserver }
-    kcm: "kube-controller" { icon: controller-manager }
-    ccm: "cloud-controller" { icon: cloud-controller-manager }
-    sched: scheduler { icon: scheduler }
+    api: "api-server" { icon: cncf/kubernetes }
+    etcd: etcd { icon: cncf/etcd }
+    api -> etcd
   }
 
-  server: "argo-server" {
-    svc: svc { icon: kubernetes/resources/svc }
-    pod: pod { icon: kubernetes/resources/v6/pod_orange }
-    svc -> pod
+  argo: {
+    icon: k8s/namespace
+
+    ui: "argo UI" { icon: cncf/argo }
+    server-svc: "argo-server" { icon: k8s/svc }
+    server: "argo-server" { icon: k8s/deployment; s1.class: pod; s2.class: pod }
+    controller: "workflow-controller" { icon: k8s/deployment; c1.class: pod }
+    config: "controller config" { icon: k8s/configmap }
+
+    ui -> server-svc
+    server-svc -> server
+    controller -> config
   }
 
-  controller: "argo-workflow-controller" {
-    pod: pod { icon: kubernetes/resources/v6/pod_orange }
-    cm: configmap { icon: kubernetes/resources/configmap }
-    pod -> cm
+  # Each workflow step runs as a pod; the node carries them.
+  worker: "worker node" {
+    icon: k8s/node
+    step-1.class: pod
+    step-2.class: pod
+    step-3.class: pod
   }
 
   minio: minio {
-    svc: svc { icon: kubernetes/resources/svc }
-    pods: deployment {
-      grid-columns: 2
-      grid-gap: 56
-      p1: pod { icon: kubernetes/resources/v6/pod_white }
-      p2: pod { icon: kubernetes/resources/v6/pod_white }
-    }
-    pv: volume { icon: kubernetes/resources/pv }
-    svc -> pods
-    pods -> pv
+    icon: k8s/namespace
+    svc: svc { icon: k8s/svc }
+    store: minio { icon: k8s/statefulset; m1.class: pod; m2.class: pod }
+    pv: volume { icon: k8s/pv }
+    svc -> store
+    store -> pv
   }
 }
 
-workflow -> kubernetes.control-plane.api
-kubernetes.server.pod -> kubernetes.control-plane.api
-kubernetes.controller.pod -> kubernetes.control-plane.api
-kubernetes.controller.pod -> kubernetes.minio.svc
+workflow -> kubernetes.argo.server-svc
+kubernetes.argo.server -> kubernetes.control-plane.api
+kubernetes.argo.controller -> kubernetes.control-plane.api
+kubernetes.argo.controller -> kubernetes.worker
+kubernetes.worker -> kubernetes.minio.svc

@@ -409,3 +409,44 @@ toggle with no new layout. It only requires keeping the two views structurally p
   - `profile` and the view (`projection`) were already exposed in Phase 1.
 - The k8s example adds a `log agent` daemon set, giving one teal pod per node.
 - Regression: all original outputs are unchanged.
+
+### Phase 6: done
+
+- Scene BDD features: `crates/graph-layout-iso-scene/tests/features/composition.feature`, a
+  cucumber runner like the engine's, with 9 scenarios:
+  - hosts become blocks with their pods in slot order and one hover target per member;
+  - non-workloads move out of a host, and a replica group on no host becomes a stack;
+  - other containers stay zones, and edges are kept as they are;
+  - a host or group with an edge into it stays a zone;
+  - daemon set copies, and edges to a daemon set fan out;
+  - composing is deterministic.
+- `crates/graph-layout-client/tests/views.rs`, on the k8s, AWS and Argo examples:
+  - In both views every icon stands on the same floor spot: the isometric `<use>` anchor,
+    projected back to the floor, is the plan picture's center.
+  - Layout is deterministic, comparing the scene JSON across runs.
+  - No two leaves overlap.
+- Examples: the icon-pack Argo example is now `argo-icon-pack.d2`, and the README points to
+  it. A new `argo-isometric.d2` uses only generated kinds (`k8s/*`, `cncf/argo`,
+  `cncf/kubernetes`, `cncf/etcd`, a catalog shape), with deployments, a stateful set and a
+  worker node.
+- Regression: all original outputs are byte-identical, including the renamed icon-pack
+  example and its pack render.
+
+### Next: context-driven layering (Phase 7, agreed after Phase 6)
+
+Groupings form a ladder: node ⊃ set (deployment, daemon set, …) ⊃ pod ⊃ container. What a
+grouping becomes depends on what the diagram holds:
+
+- **Block**: the lowest grouping above the leaves is one generated icon with its leaves
+  standing on it.
+  - Nodes holding only pods: the node is the layer.
+  - Sets with no nodes: the set is the layer under its pods.
+  - A pod that lists its containers: the pod is the layer.
+- **Level**: a grouping that holds other groupings, such as a node with deployments and a
+  daemon set, is a nested graph level. The engine lays its children out inside it, and it is
+  drawn as a plate under them, sized to fit. The sets on it are still blocks of their pods.
+- **Edges**: a block with an edge to one of its leaves becomes a level, not a zone.
+- **Non-workloads**: inside a block they move out beside it; inside a level they stay put.
+- **Daemon sets**: one copy goes onto every node as a one-pod set, so those nodes become levels.
+- **Look**: a plate's top is flush with the floor and its sides go down, so nothing is lifted
+  and edges stay flat. A nested plate steps down per level. In plan, a level is a named tile.

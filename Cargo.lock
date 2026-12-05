@@ -708,11 +708,13 @@ dependencies = [
 name = "graph-layout-iso-scene"
 version = "0.1.0"
 dependencies = [
+ "cucumber",
  "graph-layout-engine",
  "graph-layout-iso-icon",
  "serde",
  "serde_json",
  "thiserror",
+ "tokio",
 ]
 
 [[package]]
