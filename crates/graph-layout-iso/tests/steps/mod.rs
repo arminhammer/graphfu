@@ -197,3 +197,63 @@ fn deterministic(world: &mut SceneWorld) {
     let again = prepare(world.doc(), &Registry::builtin(), SIDE);
     assert_eq!(&again, world.composed());
 }
+
+#[then(expr = "there is one edge from {string} to {string} labeled {string}")]
+fn one_edge(world: &mut SceneWorld, from: String, to: String, label: String) {
+    let edges: Vec<_> = world
+        .composed()
+        .doc
+        .edges
+        .iter()
+        .filter(|e| e.source.node_id == from && e.target.node_id == to)
+        .collect();
+    assert_eq!(edges.len(), 1, "edges {from} -> {to}: {edges:?}");
+    assert_eq!(edges[0].label.as_deref(), Some(label.as_str()));
+}
+
+#[then(expr = "no edge ends inside {string}")]
+fn no_edge_inside(world: &mut SceneWorld, block: String) {
+    let prefix = format!("{block}.");
+    for edge in &world.composed().doc.edges {
+        for end in [&edge.source.node_id, &edge.target.node_id] {
+            assert!(!end.starts_with(&prefix), "edge {} ends at {end}", edge.id);
+        }
+    }
+}
+
+#[then(expr = "{string} is dressed as a {string} chassis")]
+fn chassis(world: &mut SceneWorld, id: String, platform: String) {
+    let c = world.composed();
+    let level = find_container(&c.doc.containers, &id).unwrap_or_else(|| panic!("{id} is gone"));
+    assert!(level.style.elevation.is_some(), "{id} is no level");
+    let key = level.style.icon.as_deref().expect("an icon");
+    let skin = c
+        .plates
+        .get(key)
+        .unwrap_or_else(|| panic!("{id} has no chassis"));
+    assert_eq!(skin.platform, platform);
+}
+
+#[then(expr = "the edge from {string} to {string} is labeled {string}")]
+fn edge_labeled(world: &mut SceneWorld, from: String, to: String, label: String) {
+    let edges: Vec<_> = world
+        .composed()
+        .doc
+        .edges
+        .iter()
+        .filter(|e| e.source.node_id == from && e.target.node_id == to)
+        .map(|e| e.label.clone().unwrap_or_default())
+        .collect();
+    assert!(edges.contains(&label), "edges {from} -> {to}: {edges:?}");
+}
+
+#[then(expr = "no edge ends at {string}")]
+fn no_edge_at(world: &mut SceneWorld, id: String) {
+    for edge in &world.composed().doc.edges {
+        assert!(
+            edge.source.node_id != id && edge.target.node_id != id,
+            "edge {} ends at {id}",
+            edge.id
+        );
+    }
+}

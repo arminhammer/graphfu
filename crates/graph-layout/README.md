@@ -18,6 +18,39 @@ cargo run -- layout diagram.d2 --format json   # geometry JSON
 printf 'a -> b\nb -> c\n' | graph-layout layout > diagram.svg
 ```
 
+## Kubernetes manifests and Helm charts
+
+Besides D2, `layout` reads Kubernetes manifests (multi-document YAML) and Helm charts. A chart
+is rendered with `helm template` (CRDs and hooks included), using the chart's default values
+unless values are given, and then drawn like manifests: nothing is translated to D2.
+
+```sh
+# A chart directory or .tgz is detected; values files and --set work as in Helm.
+cargo run -- layout fixtures/argo-helm/charts/argo-cd --release argocd -n argocd \
+  -f my-values.yaml --set server.replicas=2 --group-by component -o argo-cd.svg
+# Manifests from anywhere (kustomize, kubectl, a CI artifact):
+kubectl kustomize overlays/prod | cargo run -- layout --input-format kubernetes > prod.svg
+```
+
+Every resource is drawn. Workloads are containers holding their pod, which holds its
+containers and pod-local volumes (`emptyDir`, claim templates, …). Config maps, secrets and
+claims point at the containers that mount them, labeled with the mount path, or read them
+(`env`, dashed). Services point at the containers their target ports reach; service accounts at
+the workloads that run as them; roles at the subjects bound to them (a binding is an
+edge, labeled with the binding's name); network policies,
+budgets and autoscalers at the workloads they select or scale. Things referenced but not
+created by the chart (a secret made by a hook, an optional TLS secret) are dashed nodes.
+Each namespace is grouped by `app.kubernetes.io/component` (`--group-by namespace` turns that
+off); config maps, secrets, claims, service accounts and cluster roles go with the component
+that uses them, or into `shared` when several do. Components are packed in a grid with
+`shared` in the middle. Network policies sit between the pods they let traffic in
+from and the pods they guard; peers outside the release (other namespaces, address blocks,
+anywhere) and users and groups bound to roles are dashed nodes in an `outside the release`
+group. In the isometric and plan views each workload is a chassis carrying its pod's contents:
+containers are thin plates with their mounts as low tiles on them, beside the pod's volumes.
+
+From JavaScript, pass `{ input: "kubernetes", kubernetes: { namespace, grouping } }`.
+
 ## Isometric view
 
 `--projection isometric` draws the layout as a 30° isometric floor plan. Nodes become blocks
@@ -53,6 +86,12 @@ cargo run -- layout crates/graph-layout/examples/aws-isometric.d2 \
 Before layout, the diagram's context decides how hosts and sets are layered
 ([k8s-isometric.d2](examples/k8s-isometric.d2)):
 
+- **What the shelf is depends on context.** With hosts in the diagram, hosts are the shelves
+  (below). Without any (a Helm chart, a list of manifests), each set (`k8s/deployment`,
+  `k8s/statefulset`, `k8s/job`, …) is the shelf. A set of pods is one block with the pods on
+  it. A set holding a pod that lists what runs in it (a Helm workload: containers, volumes,
+  volume mounts) is drawn as a chassis with the pod's contents standing on it, laid out and
+  wired as in the flat view; edges to the pod itself end at the set.
 - **Block**: a host container (`k8s/node`, `ecs/instance`, `aws/ec2`) that holds only pods
   becomes one chassis with its workloads (pods, tasks) standing on its shelves, and its name
   on the chassis in both views instead of a floor label. Other leaves

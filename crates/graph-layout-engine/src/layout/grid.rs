@@ -24,6 +24,20 @@ pub fn layout_grid_pack(
     }
 
     let gap = grid.map_or(default_gap, |g| g.gap.max(12.0));
+    // Without flow, edges only pull their ends together.
+    let unflowed: Vec<PlaceEdge>;
+    let edges = if grid.is_some_and(|g| !g.flow) {
+        unflowed = edges
+            .iter()
+            .map(|e| PlaceEdge {
+                directed: false,
+                ..*e
+            })
+            .collect();
+        &unflowed
+    } else {
+        edges
+    };
     let (cols, rows) = choose_grid_dims(items, grid, target_ar.unwrap_or(1.35));
     let mut order = topo_flow_order(n, edges);
     center_dominant_hub(&mut order, edges, cols, rows, direction);

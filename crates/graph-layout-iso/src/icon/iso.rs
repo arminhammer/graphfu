@@ -60,6 +60,42 @@ fn record_polygon(outline: &[Pt], z: f32, fill: &str, opacity: Option<f32>) {
     });
 }
 
+/// Run `draw` with everything it draws scaled `s` times about the floor point `center` and
+/// lifted by `lift`, in both the isometric and the top-down drawing.
+pub(crate) fn scaled<T>(
+    svg: &mut String,
+    s: f32,
+    center: Pt,
+    lift: f32,
+    draw: impl FnOnce(&mut String) -> T,
+) -> T {
+    // Projection is affine, so scaling the world about a floor point scales the picture about
+    // that point's projection.
+    let (ax, ay) = project(center.0, center.1, 0.0);
+    let (bx, by) = project(center.0, center.1, lift);
+    let _ = write!(
+        svg,
+        r#"<g transform="translate({bx:.2} {by:.2}) scale({s}) translate({:.2} {:.2})">"#,
+        -ax, -ay
+    );
+    let start = PLAN.with(|p| p.borrow().as_ref().map_or(0, Vec::len));
+    let value = draw(svg);
+    svg.push_str("</g>");
+    let (fx, fy) = floor(center);
+    PLAN.with(|p| {
+        if let Some(parts) = p.borrow_mut().as_mut() {
+            for part in parts.iter_mut().skip(start) {
+                part.0 = lift + part.0 * s;
+                part.1 = format!(
+                    r#"<g transform="translate({fx:.2} {fy:.2}) scale({s}) translate({:.2} {:.2})">{}</g>"#,
+                    -fx, -fy, part.1
+                );
+            }
+        }
+    });
+    value
+}
+
 pub(crate) fn project(x: f32, y: f32, z: f32) -> Pt {
     (128.0 + C * (x - y), 239.0 - S * (x + y) - z)
 }
@@ -287,6 +323,39 @@ pub(crate) fn glass_lid(svg: &mut String, outline: &[Pt], z: f32, color: Rgb, op
     let d = path(outline.iter().map(|p| project(p.0, p.1, z)));
     let _ = write!(svg, r#"<path d="{d}" fill="{}"/>"#, hex(color));
     record_polygon(outline, z, &hex(color), Some(opacity));
+}
+
+/// How much the projection enlarges world lengths: a sphere of radius `r` is a circle of radius
+/// `r * SPHERE_SCALE` on screen.
+pub(crate) const SPHERE_SCALE: f32 = 1.224_744_9;
+
+/// A shaded ball of radius `r` centred on (`x`, `y`, `z`), lit from the upper left.
+///
+/// Returns the ball's centre and radius on screen, for artwork drawn over it.
+pub(crate) fn sphere(svg: &mut String, x: f32, y: f32, z: f32, r: f32, color: Rgb) -> (Pt, f32) {
+    let (cx, cy) = project(x, y, z);
+    let sr = r * SPHERE_SCALE;
+    let _ = write!(
+        svg,
+        r##"<circle cx="{cx:.1}" cy="{cy:.1}" r="{sr:.1}" fill="{}"/><circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="{}"/><circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="#fff" fill-opacity=".45"/>"##,
+        hex(shade(color, 0.78)),
+        cx - 0.1 * sr,
+        cy - 0.1 * sr,
+        0.85 * sr,
+        hex(color),
+        cx - 0.38 * sr,
+        cy - 0.38 * sr,
+        0.16 * sr,
+    );
+    record(z + r, || {
+        format!(
+            r#"<path d="{}" fill="{}" stroke="{}" stroke-width="2.5"/>"#,
+            path(circle(x, y, r).iter().map(|p| floor(*p))),
+            hex(color),
+            hex(shade(color, 0.72))
+        )
+    });
+    ((cx, cy), sr)
 }
 
 fn matrix(u: Pt, v: Pt, origin: Pt) -> String {

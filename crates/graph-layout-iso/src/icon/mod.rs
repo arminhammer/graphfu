@@ -14,6 +14,7 @@ mod artwork;
 mod catalog;
 pub use artwork::{Artwork, Mount};
 mod iso;
+mod kube;
 pub use catalog::Catalog;
 pub use catalog::CatalogIcon;
 mod container;

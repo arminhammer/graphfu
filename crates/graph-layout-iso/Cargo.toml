@@ -19,7 +19,7 @@ graph-layout-engine.workspace = true
 roxmltree.workspace = true
 serde.workspace = true
 thiserror.workspace = true
-usvg = { workspace = true, default-features = false }
+usvg = { workspace = true, default-features = false, features = ["writer"] }
 
 [dev-dependencies]
 cucumber.workspace = true

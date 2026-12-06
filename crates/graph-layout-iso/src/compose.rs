@@ -2,8 +2,8 @@
 use crate::icon::{CELL, Host, Placed, StackIcon, place_host, platform, tone};
 use crate::{Icons, Kind, Registry, Role, generate_icons, size_leaves, to_iso_icon};
 use graph_layout_engine::{
-    ContainerSpec, EdgeSpec, GraphDocument, GridSpec, IconMember, NodeShape, NodeSpec, PlateSkin,
-    VisualStyle,
+    ContainerSpec, EdgeSpec, EndpointRef, GraphDocument, GridSpec, IconMember, NodeShape, NodeSpec,
+    PlateSkin, VisualStyle,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -37,6 +37,7 @@ fn square_grid(count: usize, side: f64) -> GridSpec {
         columns: Some(columns),
         rows: None,
         gap: side * 0.3,
+        flow: true,
     }
 }
 
@@ -105,6 +106,14 @@ pub struct Composition {
 ///   several nodes reads as one. A set's pods are laid out in a near-square grid.
 /// - Any other container stays a floor zone.
 ///
+/// What the shelf is depends on context. When the document has hosts, hosts are the shelves
+/// and sets are levels on them. When it has none (a Helm chart, a list of manifests), each
+/// set is the shelf instead. A set of pod leaves becomes one block with its pods standing on
+/// it. A set holding a pod that lists what runs in it (a pod container: its containers,
+/// volumes, mounts) is a level dressed as a chassis, and the pod dissolves into it: its
+/// contents stand on the shelf with their edges, and edges to the pod end at the set, with
+/// the labels of edges that now run between the same two ends joined into one.
+///
 /// Only things that are connected to as a whole are combined into a block: a host with an edge
 /// to one of its workloads is a level instead, so no edge ever has to reach into a block.
 ///
@@ -124,6 +133,9 @@ pub fn compose(doc: &GraphDocument, registry: &Registry, side: f64) -> Compositi
         tints: BTreeMap::new(),
         copies: BTreeMap::new(),
         plates: BTreeMap::new(),
+        shelves_are_sets: !has_hosts(doc, registry),
+        folded: BTreeMap::new(),
+        chassis: BTreeSet::new(),
         connected: doc
             .edges
             .iter()
@@ -131,7 +143,7 @@ pub fn compose(doc: &GraphDocument, registry: &Registry, side: f64) -> Compositi
             .collect(),
     };
     let (root_nodes, containers) = ctx.children(doc.root_nodes.clone(), doc.containers.clone());
-    let edges = fan_out(&doc.edges, &ctx.copies);
+    let edges = retarget(&fan_out(&doc.edges, &ctx.copies), &ctx.folded);
     Composition {
         doc: GraphDocument {
             root_nodes,
@@ -155,6 +167,69 @@ pub fn prepare(doc: &GraphDocument, registry: &Registry, side: f64) -> Compositi
     size_leaves(&mut composition.doc, &leaves, registry, side);
     composition.icons.extend(leaves);
     composition
+}
+
+/// Whether any node or container of `doc` is a host.
+fn has_hosts(doc: &GraphDocument, registry: &Registry) -> bool {
+    fn walk(c: &ContainerSpec, host: &dyn Fn(&VisualStyle) -> bool) -> bool {
+        host(&c.style)
+            || c.nodes.iter().any(|n| host(&n.style))
+            || c.containers.iter().any(|child| walk(child, host))
+    }
+    let host = |style: &VisualStyle| {
+        style
+            .icon
+            .as_deref()
+            .and_then(|key| registry.kind(key))
+            .is_some_and(|k| k.role == Role::Host)
+    };
+    doc.root_nodes.iter().any(|n| host(&n.style)) || doc.containers.iter().any(|c| walk(c, &host))
+}
+
+/// Edges with endpoints folded into a block moved to the block. Edges that now start and end
+/// at the same block are dropped; edges that now run between the same two ends with the same
+/// style become one, their labels joined.
+fn retarget(edges: &[EdgeSpec], folded: &BTreeMap<String, String>) -> Vec<EdgeSpec> {
+    if folded.is_empty() {
+        return edges.to_vec();
+    }
+    let mut out: Vec<EdgeSpec> = Vec::with_capacity(edges.len());
+    for edge in edges {
+        let source = folded.get(&edge.source.node_id);
+        let target = folded.get(&edge.target.node_id);
+        if source.is_none() && target.is_none() {
+            out.push(edge.clone());
+            continue;
+        }
+        let mut moved = edge.clone();
+        if let Some(block) = source {
+            moved.source = EndpointRef::node(block.clone());
+        }
+        if let Some(block) = target {
+            moved.target = EndpointRef::node(block.clone());
+        }
+        if moved.source.node_id == moved.target.node_id {
+            continue;
+        }
+        let same = out.iter_mut().find(|e| {
+            e.source == moved.source && e.target == moved.target && e.style == moved.style
+        });
+        match same {
+            Some(existing) => {
+                if let Some(label) = moved.label.filter(|l| !l.is_empty()) {
+                    let labels = existing.label.get_or_insert_with(String::new);
+                    if !labels.split(", ").any(|l| l == label) {
+                        if !labels.is_empty() {
+                            labels.push_str(", ");
+                        }
+                        labels.push_str(&label);
+                    }
+                }
+            }
+            None => out.push(moved),
+        }
+    }
+    out
 }
 
 /// One edge per copy of a copied endpoint, paired in host order.
@@ -198,6 +273,12 @@ struct Context<'a> {
     plates: BTreeMap<String, PlateSkin>,
     /// IDs edges end at, including copies of them.
     connected: BTreeSet<String>,
+    /// The document has no hosts, so sets are the shelves.
+    shelves_are_sets: bool,
+    /// IDs folded away (pods dissolved into their set), to the ID that stands for them.
+    folded: BTreeMap<String, String>,
+    /// Sets that are the shelf for their pod's contents, dressed as a chassis.
+    chassis: BTreeSet<String>,
 }
 
 impl Context<'_> {
@@ -216,6 +297,7 @@ impl Context<'_> {
         }
         let mut kept = Vec::with_capacity(containers.len());
         for container in containers {
+            let container = self.open_pod(container);
             if let Some((block, hoisted)) = self.collapse(&container) {
                 nodes.push(block);
                 nodes.extend(hoisted);
@@ -246,9 +328,40 @@ impl Context<'_> {
 
     /// The style of a host or set that stays a container: a level, drawn as a plate under its
     /// children. Other containers keep their style.
+    /// Without hosts, a set holding a pod that lists what runs in it is the shelf for those
+    /// contents: the pod dissolves into the set, which keeps the pod's containers, volumes and
+    /// whatever they hold (with their edges), and is dressed as a chassis. Edges to the pod
+    /// end at the set.
+    fn open_pod(&mut self, mut container: ContainerSpec) -> ContainerSpec {
+        let is_set = self
+            .kind(&container.style)
+            .is_some_and(|k| k.role == Role::ReplicaGroup);
+        let pods_only = !container.containers.is_empty()
+            && container.containers.iter().all(|c| {
+                self.kind(&c.style)
+                    .is_some_and(|k| k.role == Role::Workload)
+            });
+        if !self.shelves_are_sets || !is_set || !pods_only {
+            return container;
+        }
+        for pod in std::mem::take(&mut container.containers) {
+            self.folded.insert(pod.id.clone(), container.id.clone());
+            container.nodes.extend(pod.nodes);
+            container.containers.extend(pod.containers);
+        }
+        self.chassis.insert(container.id.clone());
+        container
+    }
+
     fn level(&mut self, container: &ContainerSpec, kind: &Kind) -> VisualStyle {
-        let color = match kind.role {
-            // A host level is dressed as its machine's chassis, as thick as the plate allows.
+        let role = if self.chassis.contains(&container.id) {
+            Role::Host
+        } else {
+            kind.role
+        };
+        let color = match role {
+            // A host level is dressed as its machine's chassis, as thick as the plate allows;
+            // so is a set that is the shelf for its pod's contents.
             Role::Host => {
                 if let Some(key) = &container.style.icon {
                     let (name, accent, badge) = platform(kind.platform.as_deref().unwrap_or(""));
@@ -453,6 +566,7 @@ impl Context<'_> {
                 }
                 Some((block, hoisted))
             }
+            Role::ReplicaGroup if self.shelves_are_sets => self.shelf(container, &kind),
             Role::ReplicaGroup
             | Role::Workload
             | Role::Resource
@@ -461,6 +575,61 @@ impl Context<'_> {
             | Role::Plain
             | Role::Zone => None,
         }
+    }
+
+    /// A set of pod leaves drawn as the shelf its pods stand on, when the document has no
+    /// hosts.
+    fn shelf(
+        &mut self,
+        container: &ContainerSpec,
+        kind: &Kind,
+    ) -> Option<(NodeSpec, Vec<NodeSpec>)> {
+        let id = container.id.clone();
+        let mut icons = Vec::new();
+        let mut workloads: Vec<NodeSpec> = Vec::new();
+        let mut hoisted = Vec::new();
+        let mut inside = Vec::new();
+        if !container.containers.is_empty() {
+            return None;
+        }
+        for node in &container.nodes {
+            if let Some(icon) = self.workload(node, None) {
+                icons.push(icon);
+                inside.push(node.id.clone());
+                workloads.push(node.clone());
+            } else {
+                hoisted.push(node.clone());
+            }
+        }
+        if icons.is_empty() {
+            return None;
+        }
+        let host = Host {
+            kind: kind.platform.clone().unwrap_or_default(),
+            name: container.label.clone(),
+            icons,
+        };
+        let placed = place_host(&host, &container.label, &self.prefix()).ok()?;
+        let members: Vec<&NodeSpec> = workloads.iter().collect();
+        for (slot, member) in workloads.iter().enumerate() {
+            self.join(&member.id, &id, Some(slot));
+        }
+        for member in inside {
+            if !self.members.contains_key(&member) {
+                // What a pod lists stands on the shelf with the pod.
+                let slot = self.members.iter().find_map(|(m, info)| {
+                    (info.composite == id && member.starts_with(&format!("{m}.")))
+                        .then_some(info.slot)
+                });
+                self.join(&member, &id, slot.flatten());
+            }
+            self.folded.insert(member, id.clone());
+        }
+        let block = self.block(container, placed, &members);
+        if let Some(icon) = self.icons.get_mut(&format!("compose:{id}")) {
+            icon.named = !container.label.is_empty();
+        }
+        Some((block, hoisted))
     }
 
     /// The block of a host drawn as a leaf: an empty chassis carrying the host's name.

@@ -25,6 +25,7 @@ artwork = ["graph-layout-iso/artwork"]
 [dependencies]
 graph-layout-engine.workspace = true
 graph-layout-iso.workspace = true
+graph-layout-k8s = { workspace = true, default-features = false }
 serde.workspace = true
 thiserror.workspace = true
 
@@ -33,6 +34,7 @@ anyhow.workspace = true
 base64.workspace = true
 clap.workspace = true
 graph-layout-eval.workspace = true
+graph-layout-k8s = { workspace = true, features = ["helm"] }
 resvg = { workspace = true }
 roxmltree.workspace = true
 serde_json.workspace = true

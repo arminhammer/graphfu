@@ -1,5 +1,5 @@
-//! `graph-layout layout`: read D2 from a file (or stdin) and write the laid-out SVG (or geometry
-//! JSON) to a file (or stdout).
+//! `graph-layout layout`: read a D2 diagram, Kubernetes manifests or a Helm chart from a file
+//! (or stdin) and write the laid-out SVG (or geometry JSON) to a file (or stdout).
 
 use std::collections::HashSet;
 use std::io::{Read as _, Write as _};
@@ -10,18 +10,42 @@ use base64::Engine as _;
 use clap::{Args, ValueEnum};
 use graph_layout::icons::IconDir;
 use graph_layout::{
-    IsoIcon, IsoOptions, LayoutOptions, LayoutProfile, Projection, Strategy, SvgOptions,
-    layout_geometry, layout_svg_with_icons,
+    Grouping, InputFormat, IsoIcon, IsoOptions, KubernetesOptions, LayoutOptions, LayoutProfile,
+    Projection, Strategy, SvgOptions, layout_geometry, layout_svg_with_icons, parse_source,
 };
 use graph_layout_engine::layout::scorer::defect_vector;
-use graph_layout_engine::{PortfolioEngine, SourceFormat, parse_graph, render_svg};
+use graph_layout_engine::{PortfolioEngine, render_svg};
+use graph_layout_k8s::helm::{Chart, is_chart};
 
-/// Lay out a D2 diagram and write SVG (or geometry JSON).
+/// Lay out a D2 diagram, Kubernetes manifests or a Helm chart and write SVG (or geometry JSON).
 #[derive(Debug, Args)]
 #[expect(clippy::struct_excessive_bools, reason = "independent CLI flags")]
 pub(crate) struct LayoutArgs {
-    /// Input `.d2` file (`-` or omitted reads stdin).
+    /// Input: a `.d2` file, a `.yaml` file of Kubernetes manifests, or a Helm chart (a
+    /// directory with a `Chart.yaml`, or a packaged `.tgz`). `-` or omitted reads stdin.
     input: Option<PathBuf>,
+    /// What the input is. `auto` reads a chart directory or `.tgz` as `helm`, `.yaml` and
+    /// `.yml` files as `kubernetes`, and anything else as `d2`.
+    #[arg(long, value_enum, default_value_t = InputKind::Auto)]
+    input_format: InputKind,
+    /// Helm values file (repeatable; later files win). Without any, the chart's defaults.
+    #[arg(long = "values", short = 'f')]
+    values: Vec<PathBuf>,
+    /// Helm `--set key=value` override (repeatable), applied after values files.
+    #[arg(long)]
+    set: Vec<String>,
+    /// Helm release name.
+    #[arg(long, default_value = "release")]
+    release: String,
+    /// Namespace of resources that do not name one (the Helm release namespace).
+    #[arg(long, short = 'n', default_value = "default")]
+    namespace: String,
+    /// Fetch a chart's missing dependencies (subcharts) before rendering it.
+    #[arg(long)]
+    dependency_update: bool,
+    /// How Kubernetes resources are grouped inside their namespace.
+    #[arg(long, value_enum, default_value_t = Grouping::Component)]
+    group_by: Grouping,
     /// Output file (omitted writes stdout).
     #[arg(long, short = 'o')]
     output: Option<PathBuf>,
@@ -81,6 +105,18 @@ pub(crate) struct LayoutArgs {
     /// provenance (`candidates.json`) to this directory. Flat diagram layouts only.
     #[arg(long, conflicts_with_all = ["projection", "profile"])]
     candidates: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum InputKind {
+    /// Decide from the input path.
+    Auto,
+    /// A D2 diagram.
+    D2,
+    /// Kubernetes manifests (multi-document YAML).
+    Kubernetes,
+    /// A Helm chart, rendered with `helm template`.
+    Helm,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -147,6 +183,20 @@ fn write_icon_pack(pack_dir: &Path, out: &Path) -> Result<()> {
 }
 
 impl LayoutArgs {
+    /// The input kind, with `auto` decided from the input path.
+    fn input_kind(&self) -> InputKind {
+        if self.input_format != InputKind::Auto {
+            return self.input_format;
+        }
+        match self.input.as_deref() {
+            Some(path) if is_chart(path) => InputKind::Helm,
+            Some(path) if path.extension().is_some_and(|e| e == "yaml" || e == "yml") => {
+                InputKind::Kubernetes
+            }
+            _ => InputKind::D2,
+        }
+    }
+
     fn options(&self) -> Result<LayoutOptions> {
         let kinds = self
             .kinds
@@ -159,6 +209,11 @@ impl LayoutArgs {
             .transpose()?
             .unwrap_or_default();
         Ok(LayoutOptions {
+            input: InputFormat::D2,
+            kubernetes: KubernetesOptions {
+                namespace: Some(self.namespace.clone()),
+                grouping: self.group_by,
+            },
             strategy: self.strategy,
             target_aspect_ratio: self.target_ar,
             octolinear: self.octolinear,
@@ -189,7 +244,7 @@ fn layout_with_candidates(
     format: OutputFormat,
     dir: &Path,
 ) -> Result<String> {
-    let doc = parse_graph(SourceFormat::D2, source)?;
+    let doc = parse_source(source, options)?;
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let render = options.svg.to_render_options();
     let mut records = Vec::new();
@@ -236,8 +291,25 @@ pub(crate) fn run(args: &LayoutArgs) -> Result<()> {
     if let (Some(pack), Some(out)) = (&args.icon_pack, &args.write_icon_pack) {
         return write_icon_pack(pack, out);
     }
-    let source = read_input(args.input.as_ref())?;
-    let options = args.options()?;
+    let mut options = args.options()?;
+    let source = match args.input_kind() {
+        InputKind::Helm => {
+            let path = args.input.clone().context("a Helm chart needs a path")?;
+            options.input = InputFormat::Kubernetes;
+            Chart {
+                values: args.values.clone(),
+                set: args.set.clone(),
+                dependency_update: args.dependency_update,
+                ..Chart::new(path, &args.release, &args.namespace)
+            }
+            .render()?
+        }
+        InputKind::Kubernetes => {
+            options.input = InputFormat::Kubernetes;
+            read_input(args.input.as_ref())?
+        }
+        InputKind::D2 | InputKind::Auto => read_input(args.input.as_ref())?,
+    };
     if let Some(dir) = &args.candidates {
         ensure!(
             options.layout_profile() == LayoutProfile::Diagram,

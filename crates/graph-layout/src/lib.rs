@@ -54,6 +54,46 @@ pub enum ClientError {
     /// An entry of `iso.kinds` does not describe a kind.
     #[error(transparent)]
     Kind(#[from] SpecError),
+    /// Kubernetes manifests could not be read.
+    #[error(transparent)]
+    Manifest(#[from] graph_layout_k8s::ManifestError),
+}
+
+/// What the source text is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum InputFormat {
+    /// A D2 diagram.
+    #[default]
+    D2,
+    /// Kubernetes manifests: multi-document YAML, such as `helm template` or
+    /// `kubectl kustomize` output. Every resource is drawn, with workloads as containers of
+    /// their pods' containers and volumes.
+    Kubernetes,
+}
+
+/// How resources are grouped inside their namespace ([`InputFormat::Kubernetes`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
+#[serde(rename_all = "kebab-case")]
+pub enum Grouping {
+    /// All of a namespace's resources side by side.
+    Namespace,
+    /// One container per `app.kubernetes.io/component` label value; config used by several
+    /// components goes into a `shared` container.
+    #[default]
+    Component,
+}
+
+/// Options for [`InputFormat::Kubernetes`] sources.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct KubernetesOptions {
+    /// Namespace of resources that do not name one (Helm's release namespace); `default` if
+    /// unset.
+    pub namespace: Option<String>,
+    /// How resources are grouped inside their namespace.
+    pub grouping: Grouping,
 }
 
 /// Placement strategy selection.
@@ -127,6 +167,10 @@ impl SvgOptions {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LayoutOptions {
+    /// What the source text is.
+    pub input: InputFormat,
+    /// Options for Kubernetes sources.
+    pub kubernetes: KubernetesOptions,
     /// Placement strategy.
     pub strategy: Strategy,
     /// Target `width / height` aspect ratio.
@@ -313,8 +357,12 @@ impl LayoutOptions {
 
     /// Standing blocks hide the floor behind them, so isometric layouts need roomier spacing
     /// than flat ones, scaled to the footprint, and must not race tighter spacing variants.
-    /// Container titles go on the front edge, so the top header reserve shrinks to padding.
+    /// Container titles go on the front edge, so the top header reserve shrinks to padding and
+    /// the bottom gains room for the title band and the labels of the blocks just above it.
     fn iso_spacing(&self, defaults: LayoutConfig) -> LayoutConfig {
+        // Below a container's last row: 1.5 × padding (60) plus this must hold a block's label
+        // (up to four 15px lines, about 65) and the 20px title band under it.
+        const ISO_FOOTER: f64 = 30.0;
         if self.layout_profile() != LayoutProfile::Spatial {
             return defaults;
         }
@@ -324,13 +372,14 @@ impl LayoutOptions {
             layer_spacing: defaults.layer_spacing.max(side * 1.1),
             container_padding: 40.0,
             container_header_height: 0.0,
+            container_footer_height: ISO_FOOTER,
             spacing_scales: vec![1.0],
             ..defaults
         }
     }
 }
 
-/// Lay out D2 `source` once, for drawing in any view.
+/// Lay out `source` (D2, or whatever `options.input` says) once, for drawing in any view.
 ///
 /// Only the layout fields of `options` matter: `strategy`, `targetAspectRatio`, `octolinear`,
 /// `profile` (or the profile `projection` implies) and `iso.footprint`. With the spatial
@@ -341,7 +390,7 @@ impl LayoutOptions {
 /// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, ClientError> {
     let profile = options.layout_profile();
-    let mut doc = parse_graph(SourceFormat::D2, source)?;
+    let mut doc = parse_source(source, options)?;
     let mut composition = None;
     if profile == LayoutProfile::Spatial {
         let side = options.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT);
@@ -372,6 +421,31 @@ pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, Clie
             members: BTreeMap::new(),
             plates: BTreeMap::new(),
         },
+    })
+}
+
+/// Parse `source` as `options.input` into the document the engine lays out.
+///
+/// # Errors
+///
+/// Returns [`ClientError`] if the source cannot be parsed.
+pub fn parse_source(source: &str, options: &LayoutOptions) -> Result<GraphDocument, ClientError> {
+    Ok(match options.input {
+        InputFormat::D2 => parse_graph(SourceFormat::D2, source)?,
+        InputFormat::Kubernetes => {
+            let k8s = &options.kubernetes;
+            let graph = graph_layout_k8s::manifests_to_graph(
+                source,
+                k8s.namespace.as_deref().unwrap_or("default"),
+                &graph_layout_k8s::GraphOptions {
+                    grouping: match k8s.grouping {
+                        Grouping::Namespace => graph_layout_k8s::Grouping::Namespace,
+                        Grouping::Component => graph_layout_k8s::Grouping::Component,
+                    },
+                },
+            )?;
+            graph.doc
+        }
     })
 }
 

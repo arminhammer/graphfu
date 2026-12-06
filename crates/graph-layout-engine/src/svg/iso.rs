@@ -1028,16 +1028,81 @@ fn emit_floor_label(out: &mut String, node: &NodeLayout) {
     if is_block(node) {
         let size = node.style.font_size.unwrap_or(12.0);
         let b = node.bbox;
+        // A label may run a little past its block, but not into the next one.
+        let max_chars = ((b.width + LABEL_OVERHANG) / (size * CHAR_WIDTH)).floor();
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a small positive character count"
+        )]
+        let wrapped = wrap_label(
+            &text,
+            (max_chars.max(8.0)) as usize,
+            MAX_LABEL_LINES,
+            MAX_LABEL_TOTAL,
+        );
+        // A label cut short keeps its full text as a tooltip.
+        let full = wrapped.contains('…').then_some(text.as_str());
         emit_text_lines(
             out,
             node,
-            &text,
+            &wrapped,
             Point::new(b.x + 2.0, b.bottom() + size + 4.0),
             "start",
             color,
+            full,
         );
     } else {
         emit_centered_text(out, node, &text, color);
+    }
+}
+
+/// How far a block's label may run past the block's footprint.
+const LABEL_OVERHANG: f64 = 40.0;
+/// Average glyph advance of label text, as a fraction of the font size.
+const CHAR_WIDTH: f64 = 0.6;
+/// Lines each line of a block's label wraps to before it is cut short.
+const MAX_LABEL_LINES: usize = 2;
+/// Lines a block's whole label may take: layouts for this view leave room for this many
+/// below a container's last row, above its title band.
+const MAX_LABEL_TOTAL: usize = 4;
+
+/// `text` with every line wrapped to `max_chars`, breaking after a path or word separator
+/// where there is one, and each cut short with an ellipsis after `max_lines` lines, so a
+/// long name never hides the lines after it. The whole label is cut short after `max_total`
+/// lines.
+fn wrap_label(text: &str, max_chars: usize, max_lines: usize, max_total: usize) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let mut lines: Vec<String> = Vec::new();
+        let mut rest: Vec<char> = line.chars().collect();
+        while rest.len() > max_chars {
+            // Break after the last separator that leaves a useful first part.
+            let cut = (max_chars / 3..max_chars)
+                .rev()
+                .find(|&i| rest.get(i).is_some_and(|c| "/-_. ,:".contains(*c)))
+                .map_or(max_chars, |i| i + 1);
+            let tail = rest.split_off(cut);
+            lines.push(rest.iter().collect::<String>().trim_end().to_owned());
+            rest = tail;
+        }
+        lines.push(rest.into_iter().collect());
+        ellipsize(&mut lines, max_lines, max_chars);
+        out.append(&mut lines);
+    }
+    ellipsize(&mut out, max_total, max_chars);
+    out.join("\n")
+}
+
+/// Keep the first `max_lines` of `lines`, marking the last kept one when any were dropped.
+fn ellipsize(lines: &mut Vec<String>, max_lines: usize, max_chars: usize) {
+    if lines.len() <= max_lines {
+        return;
+    }
+    lines.truncate(max_lines);
+    if let Some(last) = lines.last_mut() {
+        let kept: String = last.chars().take(max_chars.saturating_sub(1)).collect();
+        *last = format!("{}…", kept.trim_end().trim_end_matches('…'));
     }
 }
 
@@ -1048,7 +1113,7 @@ fn emit_centered_text(out: &mut String, node: &NodeLayout, text: &str, color: &s
     let block_h = size * 1.25 * f64::from(u32::try_from(lines).unwrap_or(u32::MAX));
     let c = node.bbox.center();
     let first = Point::new(c.x, c.y - block_h * 0.5 + size * 0.95);
-    emit_text_lines(out, node, text, first, "middle", color);
+    emit_text_lines(out, node, text, first, "middle", color, None);
 }
 
 fn emit_text_lines(
@@ -1058,6 +1123,7 @@ fn emit_text_lines(
     first: Point,
     anchor: &str,
     color: &str,
+    title: Option<&str>,
 ) {
     let size = node.style.font_size.unwrap_or(12.0);
     let weight = if node.style.bold { "700" } else { "500" };
@@ -1069,6 +1135,9 @@ fn emit_text_lines(
         escape_xml(&node.id),
         escape_xml(color)
     );
+    if let Some(title) = title {
+        let _ = writeln!(out, "      <title>{}</title>", escape_xml(title));
+    }
     for line in text.lines() {
         let _ = writeln!(
             out,
@@ -1120,8 +1189,35 @@ fn emit_block(
 ) {
     let _ = writeln!(out, r#"    <g data-node-id="{}">"#, escape_xml(&node.id));
     if let Some((key, icon)) = node_icon(node, options) {
+        if let (Some(dash), Some(_)) = (
+            node.style.stroke_dash,
+            node.style.opacity.filter(|o| *o < 1.0),
+        ) {
+            // A dashed ghost is a placeholder: outline the floor it would stand on.
+            let floor = body_rect(node, icon).unwrap_or(node.bbox);
+            let corners = [
+                Point::new(floor.x, floor.y),
+                Point::new(floor.x + floor.width, floor.y),
+                Point::new(floor.x + floor.width, floor.y + floor.height),
+                Point::new(floor.x, floor.y + floor.height),
+            ]
+            .map(|p| {
+                let q = project(p, 0.0);
+                format!("{:.2},{:.2}", q.x, q.y)
+            });
+            let _ = writeln!(
+                out,
+                r#"      <polygon points="{}" fill="none" stroke="{}" stroke-width="1.2" stroke-dasharray="{dash:.1}" />"#,
+                corners.join(" "),
+                escape_xml(node.style.stroke.as_deref().unwrap_or("#757575"))
+            );
+        }
+        let ghost = ghost_open(out, node);
         emit_icon(out, node.bbox, icon, symbols.id(key), bounds);
         emit_members(out, node, icon, View::Isometric);
+        if ghost {
+            out.push_str("      </g>\n");
+        }
     } else {
         emit_prism(out, node, block_height(node, options), bounds);
     }
@@ -1416,6 +1512,7 @@ fn emit_tile(out: &mut String, node: &NodeLayout, options: &IsoRenderOptions, sy
     let icon =
         node_icon(node, options).and_then(|(key, icon)| Some((key, icon, icon.floor_extent()?)));
     if let Some((key, icon, extent)) = icon {
+        let ghost = ghost_open(out, node);
         let scale = fit_scale(node.bbox, extent);
         let [fx, fy] = extent;
         let (w, h) = (fx * scale, fy * scale);
@@ -1437,10 +1534,23 @@ fn emit_tile(out: &mut String, node: &NodeLayout, options: &IsoRenderOptions, sy
             );
         }
         emit_members(out, node, icon, View::Plan);
+        if ghost {
+            out.push_str("      </g>\n");
+        }
     } else {
         emit_flat_tile(out, node, true);
     }
     out.push_str("    </g>\n");
+}
+
+/// Open a see-through group for a node whose style sets an opacity below 1 (a ghost of
+/// something that is referenced but not there); returns whether a group was opened.
+fn ghost_open(out: &mut String, node: &NodeLayout) -> bool {
+    let Some(opacity) = node.style.opacity.filter(|o| *o < 1.0) else {
+        return false;
+    };
+    let _ = writeln!(out, r#"      <g opacity="{:.2}">"#, opacity.clamp(0.0, 1.0));
+    true
 }
 
 fn emit_flat_tile(out: &mut String, node: &NodeLayout, label: bool) {
@@ -1639,6 +1749,31 @@ mod tests {
     use crate::ir::VisualStyle;
     use crate::layout::StrategyKind;
 
+    #[test]
+    fn long_labels_wrap_at_separators_and_are_cut_short() {
+        assert_eq!(wrap_label("/tmp", 12, 4, 4), "/tmp");
+        assert_eq!(
+            wrap_label("/app/config/controller/tls", 12, 4, 4),
+            "/app/config/\ncontroller/\ntls"
+        );
+        // A long name is cut short, but the line after it stays.
+        assert_eq!(
+            wrap_label("argocd-application-controller-tmp\nemptyDir", 14, 2, 4),
+            "argocd-\napplication-…\nemptyDir"
+        );
+        assert_eq!(wrap_label("abcdefghijkl", 5, 2, 4), "abcde\nfghi…");
+        // No label is taller than the room left for it.
+        assert_eq!(
+            wrap_label(
+                "ClusterRole\nargo-workflows-crd-install\nhook: pre-install",
+                16,
+                2,
+                4
+            ),
+            "ClusterRole\nargo-workflows-\ncrd-install\nhook: pre-…"
+        );
+    }
+
     fn node(id: &str, x: f64, y: f64) -> NodeLayout {
         NodeLayout {
             id: id.to_owned(),
@@ -1731,6 +1866,36 @@ mod tests {
         a.style.icon = Some("missing".to_owned());
         let svg = render_isometric_svg(&layout(vec![a]), &options);
         assert!(!svg.contains("<image"));
+    }
+
+    #[test]
+    fn see_through_dashed_icons_are_ghosts_on_an_outlined_floor() {
+        let mut a = node("a", 0.0, 0.0);
+        a.style.icon = Some("k8s/pod".to_owned());
+        a.style.stroke_dash = Some(5.0);
+        let mut options = IsoRenderOptions::default();
+        options.icons.insert(
+            "k8s/pod".to_owned(),
+            IsoIcon {
+                href: "pod.svg".to_owned(),
+                view_box: [0.0, 0.0, 100.0, 120.0],
+                anchor: [50.0, 90.0],
+                footprint_width: 100.0,
+                ..IsoIcon::default()
+            },
+        );
+        // Dashed alone (a hook, an outside peer) is not a ghost.
+        let svg = render_isometric_svg(&layout(vec![a.clone()]), &options);
+        assert!(!svg.contains("opacity=\"0.30\""));
+        assert!(!svg.contains("stroke-dasharray=\"5.0\" />"));
+
+        a.style.opacity = Some(0.3);
+        let svg = render_isometric_svg(&layout(vec![a]), &options);
+        let ghost = svg.find(r#"<g opacity="0.30">"#).unwrap();
+        let outline = svg.find(r#"stroke-dasharray="5.0" />"#).unwrap();
+        let image = svg.find(r#"<image href="pod.svg""#).unwrap();
+        // The outline stays crisp under the faded icon.
+        assert!(outline < ghost && ghost < image);
     }
 
     /// A 2 × 1 footprint icon, drawn inline, with a plan drawing.
