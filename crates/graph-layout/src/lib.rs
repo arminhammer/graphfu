@@ -57,6 +57,9 @@ pub enum ClientError {
     /// Kubernetes manifests could not be read.
     #[error(transparent)]
     Manifest(#[from] graph_layout_k8s::ManifestError),
+    /// `CloudFormation` templates could not be read.
+    #[error(transparent)]
+    Template(#[from] graph_layout_cfn::TemplateError),
 }
 
 /// What the source text is.
@@ -70,6 +73,32 @@ pub enum InputFormat {
     /// `kubectl kustomize` output. Every resource is drawn, with workloads as containers of
     /// their pods' containers and volumes.
     Kubernetes,
+    /// `CloudFormation` templates, as JSON or YAML: plain templates and what `cdk synth` writes.
+    /// Several are separated by `---` lines (the rest of the line names the stack). Every stack
+    /// is a container of its network (VPCs and subnets), its constructs and what belongs
+    /// together; permissions, routes and security group rules are the edges they stand for.
+    #[serde(rename = "cloudformation")]
+    CloudFormation,
+}
+
+/// How resources are grouped inside their stack ([`InputFormat::CloudFormation`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
+#[serde(rename_all = "kebab-case")]
+pub enum StackGrouping {
+    /// Only the network and what belongs together group resources.
+    Stack,
+    /// Also one container per CDK construct that made several resources.
+    #[default]
+    Construct,
+}
+
+/// Options for [`InputFormat::CloudFormation`] sources.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CloudFormationOptions {
+    /// How resources are grouped inside their stack.
+    pub grouping: StackGrouping,
 }
 
 /// How resources are grouped inside their namespace ([`InputFormat::Kubernetes`]).
@@ -171,6 +200,8 @@ pub struct LayoutOptions {
     pub input: InputFormat,
     /// Options for Kubernetes sources.
     pub kubernetes: KubernetesOptions,
+    /// Options for `CloudFormation` sources.
+    pub cloudformation: CloudFormationOptions,
     /// Placement strategy.
     pub strategy: Strategy,
     /// Target `width / height` aspect ratio.
@@ -445,6 +476,18 @@ pub fn parse_source(source: &str, options: &LayoutOptions) -> Result<GraphDocume
                 },
             )?;
             graph.doc
+        }
+        InputFormat::CloudFormation => {
+            graph_layout_cfn::templates_to_graph(
+                source,
+                &graph_layout_cfn::GraphOptions {
+                    grouping: match options.cloudformation.grouping {
+                        StackGrouping::Stack => graph_layout_cfn::Grouping::Stack,
+                        StackGrouping::Construct => graph_layout_cfn::Grouping::Construct,
+                    },
+                },
+            )?
+            .doc
         }
     })
 }

@@ -133,7 +133,7 @@ pub fn compose(doc: &GraphDocument, registry: &Registry, side: f64) -> Compositi
         tints: BTreeMap::new(),
         copies: BTreeMap::new(),
         plates: BTreeMap::new(),
-        shelves_are_sets: !has_hosts(doc, registry),
+        host_platforms: host_platforms(doc, registry),
         folded: BTreeMap::new(),
         chassis: BTreeSet::new(),
         connected: doc
@@ -169,21 +169,29 @@ pub fn prepare(doc: &GraphDocument, registry: &Registry, side: f64) -> Compositi
     composition
 }
 
-/// Whether any node or container of `doc` is a host.
-fn has_hosts(doc: &GraphDocument, registry: &Registry) -> bool {
-    fn walk(c: &ContainerSpec, host: &dyn Fn(&VisualStyle) -> bool) -> bool {
-        host(&c.style)
-            || c.nodes.iter().any(|n| host(&n.style))
-            || c.containers.iter().any(|child| walk(child, host))
+/// The platforms of the hosts of `doc`.
+fn host_platforms(doc: &GraphDocument, registry: &Registry) -> BTreeSet<Option<String>> {
+    fn walk(
+        c: &ContainerSpec,
+        host: &dyn Fn(&VisualStyle) -> Option<Option<String>>,
+        found: &mut BTreeSet<Option<String>>,
+    ) {
+        found.extend(host(&c.style));
+        found.extend(c.nodes.iter().filter_map(|n| host(&n.style)));
+        for child in &c.containers {
+            walk(child, host, found);
+        }
     }
     let host = |style: &VisualStyle| {
-        style
-            .icon
-            .as_deref()
-            .and_then(|key| registry.kind(key))
-            .is_some_and(|k| k.role == Role::Host)
+        let kind = style.icon.as_deref().and_then(|key| registry.kind(key))?;
+        (kind.role == Role::Host).then_some(kind.platform)
     };
-    doc.root_nodes.iter().any(|n| host(&n.style)) || doc.containers.iter().any(|c| walk(c, &host))
+    let mut found = BTreeSet::new();
+    found.extend(doc.root_nodes.iter().filter_map(|n| host(&n.style)));
+    for container in &doc.containers {
+        walk(container, &host, &mut found);
+    }
+    found
 }
 
 /// Edges with endpoints folded into a block moved to the block. Edges that now start and end
@@ -273,8 +281,9 @@ struct Context<'a> {
     plates: BTreeMap<String, PlateSkin>,
     /// IDs edges end at, including copies of them.
     connected: BTreeSet<String>,
-    /// The document has no hosts, so sets are the shelves.
-    shelves_are_sets: bool,
+    /// Platforms of the document's hosts (`None` for hosts without one). A set is the shelf
+    /// unless a host runs its platform; a set without a platform, only when there are no hosts.
+    host_platforms: BTreeSet<Option<String>>,
     /// IDs folded away (pods dissolved into their set), to the ID that stands for them.
     folded: BTreeMap<String, String>,
     /// Sets that are the shelf for their pod's contents, dressed as a chassis.
@@ -335,13 +344,13 @@ impl Context<'_> {
     fn open_pod(&mut self, mut container: ContainerSpec) -> ContainerSpec {
         let is_set = self
             .kind(&container.style)
-            .is_some_and(|k| k.role == Role::ReplicaGroup);
+            .is_some_and(|k| k.role == Role::ReplicaGroup && self.sets_are_shelves(&k));
         let pods_only = !container.containers.is_empty()
             && container.containers.iter().all(|c| {
                 self.kind(&c.style)
                     .is_some_and(|k| k.role == Role::Workload)
             });
-        if !self.shelves_are_sets || !is_set || !pods_only {
+        if !is_set || !pods_only {
             return container;
         }
         for pod in std::mem::take(&mut container.containers) {
@@ -507,6 +516,16 @@ impl Context<'_> {
             .push(copy.to_owned());
     }
 
+    /// Whether a set of `kind` is the shelf for its workloads: no host runs what it runs on.
+    /// Hosts of another platform do not count: an EC2 instance does not make an ECS service a
+    /// level.
+    fn sets_are_shelves(&self, kind: &Kind) -> bool {
+        match &kind.platform {
+            Some(_) => !self.host_platforms.contains(&kind.platform),
+            None => self.host_platforms.is_empty(),
+        }
+    }
+
     fn kind(&self, style: &VisualStyle) -> Option<Kind> {
         style
             .icon
@@ -566,7 +585,7 @@ impl Context<'_> {
                 }
                 Some((block, hoisted))
             }
-            Role::ReplicaGroup if self.shelves_are_sets => self.shelf(container, &kind),
+            Role::ReplicaGroup if self.sets_are_shelves(&kind) => self.shelf(container, &kind),
             Role::ReplicaGroup
             | Role::Workload
             | Role::Resource

@@ -134,3 +134,21 @@ $bin layout $chart --release argocd -n argocd -f $chart/ci/ha-autoscaling-values
 for f in out/helm/*.svg; do command -v rsvg-convert >/dev/null && rsvg-convert -w 2400 "$f" -o "${f%.svg}.png" || true; done
 ls out/helm
 """
+
+[tasks.cfn-fixtures]
+description = "Synthesize the aws-cdk-examples TypeScript apps into fixtures/cloudformation (needs git, node, npm)"
+run = "scripts/synth-cdk-examples.sh"
+
+[tasks.cfn-renders]
+description = "Draw a few CDK examples (flat and isometric) into out/cfn/ for review"
+run = """
+set -e
+mkdir -p out/cfn
+bin="cargo run --release --locked --quiet --"
+for ex in application-load-balancer codepipeline-build-deploy api-gateway-lambda-token-authorizer appsync-graphql-dynamodb neptune-with-vpc; do
+  $bin layout fixtures/cloudformation/$ex -o out/cfn/$ex.svg
+  $bin layout fixtures/cloudformation/$ex --projection isometric -o out/cfn/$ex-isometric.svg
+done
+for f in out/cfn/*.svg; do command -v rsvg-convert >/dev/null && rsvg-convert -w 2400 "$f" -o "${f%.svg}.png" || true; done
+ls out/cfn
+"""

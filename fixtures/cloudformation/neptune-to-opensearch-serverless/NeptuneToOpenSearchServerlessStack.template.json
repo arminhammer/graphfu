@@ -1,0 +1,1076 @@
+{
+ "Description": "Neptune-to-OpenSearch Serverless replication for full-text search",
+ "Resources": {
+  "Vpc8378EB38": {
+   "Type": "AWS::EC2::VPC",
+   "Properties": {
+    "CidrBlock": "10.192.0.0/16",
+    "EnableDnsHostnames": true,
+    "EnableDnsSupport": true,
+    "InstanceTenancy": "default",
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "NeptuneToOpenSearchServerlessStack/Vpc"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Vpc/Resource"
+   }
+  },
+  "VpcdbSubnet1Subnet1B82B149": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      0,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.192.0.0/24",
+    "MapPublicIpOnLaunch": false,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "db"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Isolated"
+     },
+     {
+      "Key": "Name",
+      "Value": "NeptuneToOpenSearchServerlessStack/Vpc/dbSubnet1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "Vpc8378EB38"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Vpc/dbSubnet1/Subnet"
+   }
+  },
+  "VpcdbSubnet1RouteTable04184FDD": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "NeptuneToOpenSearchServerlessStack/Vpc/dbSubnet1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "Vpc8378EB38"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Vpc/dbSubnet1/RouteTable"
+   }
+  },
+  "VpcdbSubnet1RouteTableAssociation3FF66701": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "VpcdbSubnet1RouteTable04184FDD"
+    },
+    "SubnetId": {
+     "Ref": "VpcdbSubnet1Subnet1B82B149"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Vpc/dbSubnet1/RouteTableAssociation"
+   }
+  },
+  "VpcdbSubnet2Subnet01192A3B": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      1,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.192.1.0/24",
+    "MapPublicIpOnLaunch": false,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "db"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Isolated"
+     },
+     {
+      "Key": "Name",
+      "Value": "NeptuneToOpenSearchServerlessStack/Vpc/dbSubnet2"
+     }
+    ],
+    "VpcId": {
+     "Ref": "Vpc8378EB38"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Vpc/dbSubnet2/Subnet"
+   }
+  },
+  "VpcdbSubnet2RouteTable7BBEF14D": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "NeptuneToOpenSearchServerlessStack/Vpc/dbSubnet2"
+     }
+    ],
+    "VpcId": {
+     "Ref": "Vpc8378EB38"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Vpc/dbSubnet2/RouteTable"
+   }
+  },
+  "VpcdbSubnet2RouteTableAssociation3D000840": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "VpcdbSubnet2RouteTable7BBEF14D"
+    },
+    "SubnetId": {
+     "Ref": "VpcdbSubnet2Subnet01192A3B"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Vpc/dbSubnet2/RouteTableAssociation"
+   }
+  },
+  "VpcRestrictDefaultSecurityGroupCustomResourceC73DA2BE": {
+   "Type": "Custom::VpcRestrictDefaultSG",
+   "Properties": {
+    "ServiceToken": {
+     "Fn::GetAtt": [
+      "CustomVpcRestrictDefaultSGCustomResourceProviderHandlerDC833E5E",
+      "Arn"
+     ]
+    },
+    "DefaultSecurityGroupId": {
+     "Fn::GetAtt": [
+      "Vpc8378EB38",
+      "DefaultSecurityGroup"
+     ]
+    },
+    "Account": {
+     "Ref": "AWS::AccountId"
+    }
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Vpc/RestrictDefaultSecurityGroupCustomResource/Default"
+   }
+  },
+  "VpcDynamoDbEndpoint564903D1": {
+   "Type": "AWS::EC2::VPCEndpoint",
+   "Properties": {
+    "RouteTableIds": [
+     {
+      "Ref": "VpcdbSubnet1RouteTable04184FDD"
+     },
+     {
+      "Ref": "VpcdbSubnet2RouteTable7BBEF14D"
+     }
+    ],
+    "ServiceName": {
+     "Fn::Join": [
+      "",
+      [
+       "com.amazonaws.",
+       {
+        "Ref": "AWS::Region"
+       },
+       ".dynamodb"
+      ]
+     ]
+    },
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "NeptuneToOpenSearchServerlessStack/Vpc"
+     }
+    ],
+    "VpcEndpointType": "Gateway",
+    "VpcId": {
+     "Ref": "Vpc8378EB38"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Vpc/DynamoDbEndpoint/Resource"
+   }
+  },
+  "CustomVpcRestrictDefaultSGCustomResourceProviderRole26592FE0": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ]
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+     }
+    ],
+    "Policies": [
+     {
+      "PolicyName": "Inline",
+      "PolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Action": [
+          "ec2:AuthorizeSecurityGroupIngress",
+          "ec2:AuthorizeSecurityGroupEgress",
+          "ec2:RevokeSecurityGroupIngress",
+          "ec2:RevokeSecurityGroupEgress"
+         ],
+         "Resource": [
+          {
+           "Fn::Join": [
+            "",
+            [
+             "arn:aws:ec2:us-east-1:",
+             {
+              "Ref": "AWS::AccountId"
+             },
+             ":security-group/",
+             {
+              "Fn::GetAtt": [
+               "Vpc8378EB38",
+               "DefaultSecurityGroup"
+              ]
+             }
+            ]
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Custom::VpcRestrictDefaultSGCustomResourceProvider/Role"
+   }
+  },
+  "CustomVpcRestrictDefaultSGCustomResourceProviderHandlerDC833E5E": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": {
+      "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-us-east-1"
+     },
+     "S3Key": "02b51ab524e7bcf8f477de3e71e5f9a72e448301b26ba62e9e75a14f9c55a093.zip"
+    },
+    "Timeout": 900,
+    "MemorySize": 128,
+    "Handler": "__entrypoint__.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "CustomVpcRestrictDefaultSGCustomResourceProviderRole26592FE0",
+      "Arn"
+     ]
+    },
+    "Runtime": "nodejs24.x",
+    "Description": "Lambda function for removing all inbound/outbound rules from the VPC default security group"
+   },
+   "DependsOn": [
+    "CustomVpcRestrictDefaultSGCustomResourceProviderRole26592FE0"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Custom::VpcRestrictDefaultSGCustomResourceProvider/Handler",
+    "aws:asset:path": "/tmp/cdk-custom-resourceTYRHvs",
+    "aws:asset:property": "Code"
+   }
+  },
+  "ClusterParams0B94958F": {
+   "Type": "AWS::Neptune::DBClusterParameterGroup",
+   "Properties": {
+    "Description": "Enables Neptune Streams for OpenSearch replication",
+    "Family": "neptune1.3",
+    "Parameters": {
+     "neptune_streams": "1"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/ClusterParams/Resource"
+   }
+  },
+  "ClusterSubnetsD28F5C48": {
+   "Type": "AWS::Neptune::DBSubnetGroup",
+   "Properties": {
+    "DBSubnetGroupDescription": "Subnets for Cluster database",
+    "SubnetIds": [
+     {
+      "Ref": "VpcdbSubnet1Subnet1B82B149"
+     },
+     {
+      "Ref": "VpcdbSubnet2Subnet01192A3B"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Cluster/Subnets/Resource"
+   }
+  },
+  "ClusterSecurityGroup0921994B": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "GroupDescription": "Neptune security group",
+    "SecurityGroupEgress": [
+     {
+      "CidrIp": "0.0.0.0/0",
+      "Description": "Allow all outbound traffic by default",
+      "IpProtocol": "-1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "Vpc8378EB38"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Cluster/SecurityGroup/Resource"
+   }
+  },
+  "ClusterSecurityGroupfromNeptuneToOpenSearchServerlessStackPollerSecurityGroup37595132IndirectPortEFD7D3BB": {
+   "Type": "AWS::EC2::SecurityGroupIngress",
+   "Properties": {
+    "Description": "Neptune stream reads",
+    "FromPort": {
+     "Fn::GetAtt": [
+      "ClusterEB0386A7",
+      "Port"
+     ]
+    },
+    "GroupId": {
+     "Fn::GetAtt": [
+      "ClusterSecurityGroup0921994B",
+      "GroupId"
+     ]
+    },
+    "IpProtocol": "tcp",
+    "SourceSecurityGroupId": {
+     "Fn::GetAtt": [
+      "PollerSecurityGroupCD249EA2",
+      "GroupId"
+     ]
+    },
+    "ToPort": {
+     "Fn::GetAtt": [
+      "ClusterEB0386A7",
+      "Port"
+     ]
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Cluster/SecurityGroup/from NeptuneToOpenSearchServerlessStackPollerSecurityGroup37595132:{IndirectPort}"
+   }
+  },
+  "ClusterEB0386A7": {
+   "Type": "AWS::Neptune::DBCluster",
+   "Properties": {
+    "DBClusterParameterGroupName": {
+     "Ref": "ClusterParams0B94958F"
+    },
+    "DBSubnetGroupName": {
+     "Ref": "ClusterSubnetsD28F5C48"
+    },
+    "DeletionProtection": false,
+    "EngineVersion": "1.3.0.0",
+    "IamAuthEnabled": true,
+    "StorageEncrypted": true,
+    "VpcSecurityGroupIds": [
+     {
+      "Fn::GetAtt": [
+       "ClusterSecurityGroup0921994B",
+       "GroupId"
+      ]
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Cluster/Resource"
+   }
+  },
+  "ClusterInstance1448F06E4": {
+   "Type": "AWS::Neptune::DBInstance",
+   "Properties": {
+    "AutoMinorVersionUpgrade": false,
+    "DBClusterIdentifier": {
+     "Ref": "ClusterEB0386A7"
+    },
+    "DBInstanceClass": "db.r5.large"
+   },
+   "DependsOn": [
+    "VpcdbSubnet1RouteTableAssociation3FF66701",
+    "VpcdbSubnet2RouteTableAssociation3D000840"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Cluster/Instance1"
+   }
+  },
+  "CollectionGroup": {
+   "Type": "AWS::OpenSearchServerless::CollectionGroup",
+   "Properties": {
+    "CapacityLimits": {
+     "MaxIndexingCapacityInOcu": 2,
+     "MaxSearchCapacityInOcu": 2,
+     "MinIndexingCapacityInOcu": 0,
+     "MinSearchCapacityInOcu": 0
+    },
+    "Generation": "NEXTGEN",
+    "Name": "neptune-fts-group",
+    "StandbyReplicas": "DISABLED"
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/CollectionGroup"
+   }
+  },
+  "EncryptionPolicy": {
+   "Type": "AWS::OpenSearchServerless::SecurityPolicy",
+   "Properties": {
+    "Name": "neptune-fts-encryption",
+    "Policy": "{\"Rules\":[{\"ResourceType\":\"collection\",\"Resource\":[\"collection/neptune-fts\"]}],\"AWSOwnedKey\":true}",
+    "Type": "encryption"
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/EncryptionPolicy"
+   }
+  },
+  "CollectionEndpointSgB53B977B": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "GroupDescription": "OpenSearch Serverless data plane endpoint",
+    "SecurityGroupEgress": [
+     {
+      "CidrIp": "0.0.0.0/0",
+      "Description": "Allow all outbound traffic by default",
+      "IpProtocol": "-1"
+     }
+    ],
+    "SecurityGroupIngress": [
+     {
+      "CidrIp": {
+       "Fn::GetAtt": [
+        "Vpc8378EB38",
+        "CidrBlock"
+       ]
+      },
+      "Description": {
+       "Fn::Join": [
+        "",
+        [
+         "from ",
+         {
+          "Fn::GetAtt": [
+           "Vpc8378EB38",
+           "CidrBlock"
+          ]
+         },
+         ":443"
+        ]
+       ]
+      },
+      "FromPort": 443,
+      "IpProtocol": "tcp",
+      "ToPort": 443
+     }
+    ],
+    "VpcId": {
+     "Ref": "Vpc8378EB38"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/CollectionEndpointSg/Resource"
+   }
+  },
+  "CollectionEndpointSgfromNeptuneToOpenSearchServerlessStackPollerSecurityGroup3759513244396912F09": {
+   "Type": "AWS::EC2::SecurityGroupIngress",
+   "Properties": {
+    "Description": "Poller writes to the collection",
+    "FromPort": 443,
+    "GroupId": {
+     "Fn::GetAtt": [
+      "CollectionEndpointSgB53B977B",
+      "GroupId"
+     ]
+    },
+    "IpProtocol": "tcp",
+    "SourceSecurityGroupId": {
+     "Fn::GetAtt": [
+      "PollerSecurityGroupCD249EA2",
+      "GroupId"
+     ]
+    },
+    "ToPort": 443
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/CollectionEndpointSg/from NeptuneToOpenSearchServerlessStackPollerSecurityGroup37595132:443"
+   }
+  },
+  "CollectionEndpointSgfromNeptuneToOpenSearchServerlessStackClusterSecurityGroupF8CA868E44319E64CD8": {
+   "Type": "AWS::EC2::SecurityGroupIngress",
+   "Properties": {
+    "Description": "Neptune runs full-text search queries against the collection",
+    "FromPort": 443,
+    "GroupId": {
+     "Fn::GetAtt": [
+      "CollectionEndpointSgB53B977B",
+      "GroupId"
+     ]
+    },
+    "IpProtocol": "tcp",
+    "SourceSecurityGroupId": {
+     "Fn::GetAtt": [
+      "ClusterSecurityGroup0921994B",
+      "GroupId"
+     ]
+    },
+    "ToPort": 443
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/CollectionEndpointSg/from NeptuneToOpenSearchServerlessStackClusterSecurityGroupF8CA868E:443"
+   }
+  },
+  "CollectionVpcEndpoint3EEF2CB4": {
+   "Type": "AWS::EC2::VPCEndpoint",
+   "Properties": {
+    "PrivateDnsEnabled": true,
+    "SecurityGroupIds": [
+     {
+      "Fn::GetAtt": [
+       "CollectionEndpointSgB53B977B",
+       "GroupId"
+      ]
+     }
+    ],
+    "ServiceName": "com.amazonaws.us-east-1.aoss-data",
+    "SubnetIds": [
+     {
+      "Ref": "VpcdbSubnet1Subnet1B82B149"
+     },
+     {
+      "Ref": "VpcdbSubnet2Subnet01192A3B"
+     }
+    ],
+    "VpcEndpointType": "Interface",
+    "VpcId": {
+     "Ref": "Vpc8378EB38"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/CollectionVpcEndpoint/Resource"
+   }
+  },
+  "NetworkPolicy": {
+   "Type": "AWS::OpenSearchServerless::SecurityPolicy",
+   "Properties": {
+    "Name": "neptune-fts-network",
+    "Policy": {
+     "Fn::Join": [
+      "",
+      [
+       "[{\"Rules\":[{\"ResourceType\":\"collection\",\"Resource\":[\"collection/neptune-fts\"]}],\"AllowFromPublic\":false,\"SourceVPCEs\":[\"",
+       {
+        "Ref": "CollectionVpcEndpoint3EEF2CB4"
+       },
+       "\"]}]"
+      ]
+     ]
+    },
+    "Type": "network"
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/NetworkPolicy"
+   }
+  },
+  "Collection": {
+   "Type": "AWS::OpenSearchServerless::Collection",
+   "Properties": {
+    "CollectionGroupName": "neptune-fts-group",
+    "Description": "Full-text search index replicated from Neptune",
+    "Name": "neptune-fts",
+    "Type": "SEARCH"
+   },
+   "DependsOn": [
+    "CollectionGroup",
+    "EncryptionPolicy",
+    "NetworkPolicy"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Collection"
+   }
+  },
+  "CheckpointTableBFD208F9": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "pk",
+      "AttributeType": "S"
+     }
+    ],
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "pk",
+      "KeyType": "HASH"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/CheckpointTable/Resource"
+   }
+  },
+  "PollerSecurityGroupCD249EA2": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "GroupDescription": "Neptune stream poller",
+    "SecurityGroupEgress": [
+     {
+      "CidrIp": "0.0.0.0/0",
+      "Description": "Allow all outbound traffic by default",
+      "IpProtocol": "-1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "Vpc8378EB38"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/PollerSecurityGroup/Resource"
+   }
+  },
+  "PollerServiceRoleE2C79911": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     },
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+       ]
+      ]
+     }
+    ]
+   },
+   "DependsOn": [
+    "VpcdbSubnet1RouteTableAssociation3FF66701",
+    "VpcdbSubnet2RouteTableAssociation3D000840"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Poller/ServiceRole/Resource"
+   }
+  },
+  "PollerServiceRoleDefaultPolicy6BA3D6F9": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:DescribeTable",
+        "dynamodb:GetItem",
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator",
+        "dynamodb:PutItem",
+        "dynamodb:Query",
+        "dynamodb:Scan",
+        "dynamodb:UpdateItem"
+       ],
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "CheckpointTableBFD208F9",
+         "Arn"
+        ]
+       }
+      },
+      {
+       "Action": "neptune-db:*",
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::Join": [
+         "",
+         [
+          "arn:",
+          {
+           "Ref": "AWS::Partition"
+          },
+          ":neptune-db:",
+          {
+           "Ref": "AWS::Region"
+          },
+          ":",
+          {
+           "Ref": "AWS::AccountId"
+          },
+          ":",
+          {
+           "Fn::GetAtt": [
+            "ClusterEB0386A7",
+            "ClusterResourceId"
+           ]
+          },
+          "/*"
+         ]
+        ]
+       }
+      },
+      {
+       "Action": "aoss:APIAccessAll",
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "Collection",
+         "Arn"
+        ]
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "PollerServiceRoleDefaultPolicy6BA3D6F9",
+    "Roles": [
+     {
+      "Ref": "PollerServiceRoleE2C79911"
+     }
+    ]
+   },
+   "DependsOn": [
+    "VpcdbSubnet1RouteTableAssociation3FF66701",
+    "VpcdbSubnet2RouteTableAssociation3D000840"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Poller/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "Poller8D8A3186": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": {
+      "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-us-east-1"
+     },
+     "S3Key": "f9fcfa69f78590d8d54d7890c662f0c150e19f643ca0b3738198314e1232d87b.zip"
+    },
+    "Environment": {
+     "Variables": {
+      "NEPTUNE_STREAM_ENDPOINT": {
+       "Fn::Join": [
+        "",
+        [
+         "https://",
+         {
+          "Fn::GetAtt": [
+           "ClusterEB0386A7",
+           "ReadEndpoint"
+          ]
+         },
+         ":",
+         {
+          "Fn::GetAtt": [
+           "ClusterEB0386A7",
+           "Port"
+          ]
+         },
+         "/propertygraph/stream"
+        ]
+       ]
+      },
+      "COLLECTION_ENDPOINT": {
+       "Fn::GetAtt": [
+        "Collection",
+        "CollectionEndpoint"
+       ]
+      },
+      "CHECKPOINT_TABLE": {
+       "Ref": "CheckpointTableBFD208F9"
+      },
+      "INDEX_NAME": "amazon_neptune"
+     }
+    },
+    "Handler": "index.handler",
+    "MemorySize": 2048,
+    "ReservedConcurrentExecutions": 1,
+    "Role": {
+     "Fn::GetAtt": [
+      "PollerServiceRoleE2C79911",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.13",
+    "Timeout": 240,
+    "VpcConfig": {
+     "SecurityGroupIds": [
+      {
+       "Fn::GetAtt": [
+        "PollerSecurityGroupCD249EA2",
+        "GroupId"
+       ]
+      }
+     ],
+     "SubnetIds": [
+      {
+       "Ref": "VpcdbSubnet1Subnet1B82B149"
+      },
+      {
+       "Ref": "VpcdbSubnet2Subnet01192A3B"
+      }
+     ]
+    }
+   },
+   "DependsOn": [
+    "PollerServiceRoleDefaultPolicy6BA3D6F9",
+    "PollerServiceRoleE2C79911",
+    "VpcdbSubnet1RouteTableAssociation3FF66701",
+    "VpcdbSubnet2RouteTableAssociation3D000840"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Poller/Resource",
+    "aws:asset:path": "/tmp/tmp.9GQEpRhJyg/repo/typescript/neptune-to-opensearch-serverless/lambda/poller",
+    "aws:asset:is-bundled": false,
+    "aws:asset:property": "Code"
+   }
+  },
+  "PollerLogGroup2664A107": {
+   "Type": "AWS::Logs::LogGroup",
+   "Properties": {
+    "LogGroupName": {
+     "Fn::Join": [
+      "",
+      [
+       "/aws/lambda/",
+       {
+        "Ref": "Poller8D8A3186"
+       }
+      ]
+     ]
+    },
+    "RetentionInDays": 731
+   },
+   "DependsOn": [
+    "VpcdbSubnet1RouteTableAssociation3FF66701",
+    "VpcdbSubnet2RouteTableAssociation3D000840"
+   ],
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/Poller/LogGroup/Resource"
+   }
+  },
+  "DataAccessPolicy": {
+   "Type": "AWS::OpenSearchServerless::AccessPolicy",
+   "Properties": {
+    "Name": "neptune-fts-data-access",
+    "Policy": {
+     "Fn::Join": [
+      "",
+      [
+       "[{\"Rules\":[{\"ResourceType\":\"index\",\"Resource\":[\"index/neptune-fts/*\"],\"Permission\":[\"aoss:CreateIndex\",\"aoss:DescribeIndex\",\"aoss:UpdateIndex\",\"aoss:ReadDocument\",\"aoss:WriteDocument\"]}],\"Principal\":[\"",
+       {
+        "Fn::GetAtt": [
+         "PollerServiceRoleE2C79911",
+         "Arn"
+        ]
+       },
+       "\"]}]"
+      ]
+     ]
+    },
+    "Type": "data"
+   },
+   "DependsOn": [
+    "CollectionGroup"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/DataAccessPolicy"
+   }
+  },
+  "PollScheduleFDDF254A": {
+   "Type": "AWS::Events::Rule",
+   "Properties": {
+    "Description": "Drives the Neptune stream poller",
+    "ScheduleExpression": "rate(5 minutes)",
+    "State": "ENABLED",
+    "Targets": [
+     {
+      "Arn": {
+       "Fn::GetAtt": [
+        "Poller8D8A3186",
+        "Arn"
+       ]
+      },
+      "Id": "Target0"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/PollSchedule/Resource"
+   }
+  },
+  "PollScheduleAllowEventRuleNeptuneToOpenSearchServerlessStackPoller9881E31F9A6C8004": {
+   "Type": "AWS::Lambda::Permission",
+   "Properties": {
+    "Action": "lambda:InvokeFunction",
+    "FunctionName": {
+     "Fn::GetAtt": [
+      "Poller8D8A3186",
+      "Arn"
+     ]
+    },
+    "Principal": "events.amazonaws.com",
+    "SourceArn": {
+     "Fn::GetAtt": [
+      "PollScheduleFDDF254A",
+      "Arn"
+     ]
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneToOpenSearchServerlessStack/PollSchedule/AllowEventRuleNeptuneToOpenSearchServerlessStackPoller9881E31F"
+   }
+  }
+ },
+ "Outputs": {
+  "CollectionEndpoint": {
+   "Description": "Set this as the Neptune full-text search endpoint",
+   "Value": {
+    "Fn::GetAtt": [
+     "Collection",
+     "CollectionEndpoint"
+    ]
+   }
+  },
+  "NeptuneClusterEndpoint": {
+   "Description": "Neptune cluster write endpoint",
+   "Value": {
+    "Fn::Join": [
+     "",
+     [
+      {
+       "Fn::GetAtt": [
+        "ClusterEB0386A7",
+        "Endpoint"
+       ]
+      },
+      ":",
+      {
+       "Fn::GetAtt": [
+        "ClusterEB0386A7",
+        "Port"
+       ]
+      }
+     ]
+    ]
+   }
+  },
+  "NeptuneClusterResourceId": {
+   "Description": "Needed when granting IAM data access to Neptune",
+   "Value": {
+    "Fn::GetAtt": [
+     "ClusterEB0386A7",
+     "ClusterResourceId"
+    ]
+   }
+  }
+ },
+ "Parameters": {
+  "BootstrapVersion": {
+   "Type": "AWS::SSM::Parameter::Value<String>",
+   "Default": "/cdk-bootstrap/hnb659fds/version",
+   "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
+  }
+ },
+ "Rules": {
+  "CheckBootstrapVersion": {
+   "Assertions": [
+    {
+     "Assert": {
+      "Fn::Not": [
+       {
+        "Fn::Contains": [
+         [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+         ],
+         {
+          "Ref": "BootstrapVersion"
+         }
+        ]
+       }
+      ]
+     },
+     "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI."
+    }
+   ]
+  }
+ }
+}

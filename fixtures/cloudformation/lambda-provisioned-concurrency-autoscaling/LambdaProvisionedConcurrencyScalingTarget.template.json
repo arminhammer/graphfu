@@ -1,0 +1,240 @@
+{
+ "Resources": {
+  "LambdaFunctionServiceRoleC555A460": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "LambdaProvisionedConcurrencyScalingTarget/LambdaFunction/ServiceRole/Resource"
+   }
+  },
+  "LambdaFunctionBF21E41F": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": {
+      "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+     },
+     "S3Key": "ae6b0e4d57797f8771a111bf846e92574774d3419a430142c9bda8ab8dbb13fb.zip"
+    },
+    "FunctionName": "LambdaPCAutoScalingExampleTarget",
+    "Handler": "index.handler",
+    "MemorySize": 512,
+    "Role": {
+     "Fn::GetAtt": [
+      "LambdaFunctionServiceRoleC555A460",
+      "Arn"
+     ]
+    },
+    "Runtime": "nodejs24.x",
+    "Timeout": 6
+   },
+   "DependsOn": [
+    "LambdaFunctionServiceRoleC555A460"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "LambdaProvisionedConcurrencyScalingTarget/LambdaFunction/Resource",
+    "aws:asset:path": "/tmp/tmp.9GQEpRhJyg/out/lambda-provisioned-concurrency-autoscaling/asset.ae6b0e4d57797f8771a111bf846e92574774d3419a430142c9bda8ab8dbb13fb",
+    "aws:asset:is-bundled": true,
+    "aws:asset:property": "Code"
+   }
+  },
+  "LambdaFunctionLogGroup286B0B9E": {
+   "Type": "AWS::Logs::LogGroup",
+   "Properties": {
+    "LogGroupName": {
+     "Fn::Join": [
+      "",
+      [
+       "/aws/lambda/",
+       {
+        "Ref": "LambdaFunctionBF21E41F"
+       }
+      ]
+     ]
+    },
+    "RetentionInDays": 731
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "aws:cdk:path": "LambdaProvisionedConcurrencyScalingTarget/LambdaFunction/LogGroup/Resource"
+   }
+  },
+  "LambdaFunctionCurrentVersion7D5C86E3362f85354eb417a54f799102241d65d0": {
+   "Type": "AWS::Lambda::Version",
+   "Properties": {
+    "FunctionName": {
+     "Ref": "LambdaFunctionBF21E41F"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LambdaProvisionedConcurrencyScalingTarget/LambdaFunction/CurrentVersion/Resource",
+    "aws:cdk:do-not-refactor": true
+   }
+  },
+  "LambdaFunctionAlias7F44BB3A": {
+   "Type": "AWS::Lambda::Alias",
+   "Properties": {
+    "FunctionName": {
+     "Ref": "LambdaFunctionBF21E41F"
+    },
+    "FunctionVersion": {
+     "Fn::GetAtt": [
+      "LambdaFunctionCurrentVersion7D5C86E3362f85354eb417a54f799102241d65d0",
+      "Version"
+     ]
+    },
+    "Name": "provisioned",
+    "ProvisionedConcurrencyConfig": {
+     "ProvisionedConcurrentExecutions": 1
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LambdaProvisionedConcurrencyScalingTarget/LambdaFunctionAlias/Resource"
+   }
+  },
+  "LambdaPCAutoScalingExampleTargetScalableTargetRole9E865C96": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "application-autoscaling.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LambdaProvisionedConcurrencyScalingTarget/LambdaPCAutoScalingExampleTargetScalableTarget/Role/Resource"
+   }
+  },
+  "LambdaPCAutoScalingExampleTargetScalableTarget5F0072B1": {
+   "Type": "AWS::ApplicationAutoScaling::ScalableTarget",
+   "Properties": {
+    "MaxCapacity": 2,
+    "MinCapacity": 1,
+    "ResourceId": "function:LambdaPCAutoScalingExampleTarget:provisioned",
+    "RoleARN": {
+     "Fn::GetAtt": [
+      "LambdaPCAutoScalingExampleTargetScalableTargetRole9E865C96",
+      "Arn"
+     ]
+    },
+    "ScalableDimension": "lambda:function:ProvisionedConcurrency",
+    "ServiceNamespace": "lambda"
+   },
+   "Metadata": {
+    "aws:cdk:path": "LambdaProvisionedConcurrencyScalingTarget/LambdaPCAutoScalingExampleTargetScalableTarget/Resource"
+   }
+  },
+  "LambdaPCAutoScalingExampleTargetScalableTargetLambdaPCAutoScalingExampleTargetPCScaleTracking02BAB3EF": {
+   "Type": "AWS::ApplicationAutoScaling::ScalingPolicy",
+   "Properties": {
+    "PolicyName": "LambdaProvisionedConcurrencyScalingTargetLambdaPCAutoScalingExampleTargetScalableTargetLambdaPCAutoScalingExampleTargetPCScaleTracking06E1A597",
+    "PolicyType": "TargetTrackingScaling",
+    "ScalingTargetId": {
+     "Ref": "LambdaPCAutoScalingExampleTargetScalableTarget5F0072B1"
+    },
+    "TargetTrackingScalingPolicyConfiguration": {
+     "CustomizedMetricSpecification": {
+      "Dimensions": [
+       {
+        "Name": "FunctionName",
+        "Value": {
+         "Ref": "LambdaFunctionBF21E41F"
+        }
+       },
+       {
+        "Name": "Resource",
+        "Value": {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Ref": "LambdaFunctionBF21E41F"
+           },
+           ":'provisioned"
+          ]
+         ]
+        }
+       }
+      ],
+      "MetricName": "ProvisionedConcurrencyUtilization",
+      "Namespace": "AWS/Lambda",
+      "Statistic": "Maximum"
+     },
+     "TargetValue": 0.8
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LambdaProvisionedConcurrencyScalingTarget/LambdaPCAutoScalingExampleTargetScalableTarget/LambdaPCAutoScalingExampleTargetPCScaleTracking/Resource"
+   }
+  }
+ },
+ "Parameters": {
+  "BootstrapVersion": {
+   "Type": "AWS::SSM::Parameter::Value<String>",
+   "Default": "/cdk-bootstrap/hnb659fds/version",
+   "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
+  }
+ },
+ "Rules": {
+  "CheckBootstrapVersion": {
+   "Assertions": [
+    {
+     "Assert": {
+      "Fn::Not": [
+       {
+        "Fn::Contains": [
+         [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+         ],
+         {
+          "Ref": "BootstrapVersion"
+         }
+        ]
+       }
+      ]
+     },
+     "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI."
+    }
+   ]
+  }
+ }
+}

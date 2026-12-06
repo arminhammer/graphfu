@@ -625,6 +625,7 @@ dependencies = [
  "anyhow",
  "base64",
  "clap",
+ "graph-layout-cfn",
  "graph-layout-engine",
  "graph-layout-eval",
  "graph-layout-iso",
@@ -637,6 +638,19 @@ dependencies = [
  "tempfile",
  "thiserror",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "graph-layout-cfn"
+version = "0.1.0"
+dependencies = [
+ "cucumber",
+ "graph-layout-engine",
+ "graph-layout-iso",
+ "serde_json",
+ "serde_norway",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
