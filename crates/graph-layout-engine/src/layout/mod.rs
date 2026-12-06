@@ -69,6 +69,10 @@ pub struct LayoutConfig {
     pub container_padding: f64,
     /// Height reserved for container header titles.
     pub container_header_height: f64,
+    /// Extra height reserved along a container's bottom edge, below its padding, for views
+    /// that draw titles there and hang labels below their blocks.
+    #[serde(default)]
+    pub container_footer_height: f64,
     /// Spacing multipliers raced by [`PortfolioEngine`] in auto mode (`1.0` = the spacing values
     /// above). Tighter scales produce denser layouts; the ranker keeps one only when routing stays
     /// clean. Use `vec![1.0]` to disable the race.
@@ -116,6 +120,7 @@ impl Default for LayoutConfig {
             layer_spacing: 64.0,
             container_padding: 28.0,
             container_header_height: 36.0,
+            container_footer_height: 0.0,
             spacing_scales: default_spacing_scales(),
             pack_blocks: false,
             pack_channel: default_pack_channel(),
@@ -953,7 +958,7 @@ fn solve_container(
     let min_w = label_w + pad * 2.0 + 16.0;
 
     let total_w = (solved.width + pad * 2.0).max(min_w).max(140.0);
-    let total_h = (solved.height + header_h + pad * 2.0).max(88.0);
+    let total_h = (solved.height + header_h + pad * 2.0 + config.container_footer_height).max(88.0);
 
     for node in &mut solved.nodes {
         node.bbox.x += pad;

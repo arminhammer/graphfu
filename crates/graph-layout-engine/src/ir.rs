@@ -260,6 +260,14 @@ pub struct GridSpec {
     pub rows: Option<usize>,
     /// Inter-cell gutter spacing in pixels.
     pub gap: f64,
+    /// Cells follow the flow direction, so edges tend to point along it. When `false`, cells
+    /// are placed by closeness alone and the most connected item goes in the middle.
+    #[serde(default = "flows")]
+    pub flow: bool,
+}
+
+const fn flows() -> bool {
+    true
 }
 
 impl Default for GridSpec {
@@ -268,6 +276,7 @@ impl Default for GridSpec {
             columns: None,
             rows: None,
             gap: 24.0,
+            flow: true,
         }
     }
 }

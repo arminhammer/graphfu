@@ -4,7 +4,7 @@ use crate::icon::iso::{
     hull, lid, octagon, on_front, on_left, on_right, on_top, path, prism, project, rounded_rect,
     shade, top_down, walls,
 };
-use crate::icon::{Container, container, escape_title, tone};
+use crate::icon::{Container, container, escape_title, kube, tone};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::fmt::Write as _;
 
@@ -76,7 +76,7 @@ const SERVERS: &[&str] = &[
 pub struct Catalog;
 
 impl Catalog {
-    /// List the 72 built-in IDs in lexical order.
+    /// List the built-in IDs in lexical order.
     pub fn names() -> impl Iterator<Item = String> {
         let mut names: Vec<_> = SERVERS.iter().map(|s| format!("server/{s}")).collect();
         for key in PROVIDERS
@@ -96,6 +96,7 @@ impl Catalog {
         names.extend(
             RESOURCES
                 .iter()
+                .chain(kube::SHAPES)
                 .map(|r| format!("kubernetes/resources/{r}")),
         );
         names.sort_unstable();
@@ -145,7 +146,7 @@ impl Catalog {
                     )
                 } else if let Some(resource) = name
                     .strip_prefix("kubernetes/resources/")
-                    .filter(|r| RESOURCES.contains(r))
+                    .filter(|r| RESOURCES.contains(r) || kube::SHAPES.contains(r))
                 {
                     "#dbe7f3".clone_into(&mut tile);
                     if resource == "configmap" {
@@ -916,6 +917,9 @@ fn corners(rect: usvg::Rect, out: &mut Vec<Pt>) {
 }
 
 fn resource_icon(key: &str) -> (String, String) {
+    if let Some((svg, footprint)) = kube::draw(key) {
+        return (svg, contact_shadow(&footprint, 12.0));
+    }
     let mut svg = String::new();
     let mut footprint = rounded_rect(LO, LO, HI, HI, 10.0);
     match key {
@@ -1071,7 +1075,7 @@ mod tests {
     #[test]
     fn every_builtin_is_inline_svg() -> Result<(), Box<dyn std::error::Error>> {
         let names: Vec<_> = Catalog::names().collect();
-        assert_eq!(names.len(), 72);
+        assert_eq!(names.len(), 116);
         for name in names {
             let svg = Catalog::load(&name)?.render(&name);
             let doc = roxmltree::Document::parse(&svg)?;

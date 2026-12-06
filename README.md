@@ -9,6 +9,7 @@ views, usable as a library, a WebAssembly module, or the `graph-layout` command-
 |---|---|
 | [`graph-layout-engine`](crates/graph-layout-engine) | D2 parser, compound graph IR, portfolio layout engine (layered, tree, grid, stress, HOLA), orthogonal router and SVG renderer. Pure Rust. |
 | [`graph-layout-iso`](crates/graph-layout-iso) | Isometric icons (compute modules, containers, hosts, catalog shapes, embedded AWS/CNCF artwork) and semantic scenes (what each node *is*). |
+| [`graph-layout-k8s`](crates/graph-layout-k8s) | Kubernetes manifests and Helm charts as compound graphs: every resource, workloads as their pods' containers and volumes, and what mounts, reads, selects, binds, routes to or scales what. |
 | [`graph-layout-eval`](crates/graph-layout-eval) | Evaluation tooling: SVG layout quality analyzer and deterministic D2 corpus generator / multi-engine renderer. |
 | [`graph-layout`](crates/graph-layout) | The public library, the WebAssembly module, and the `graph-layout` binary. |
 
@@ -17,6 +18,8 @@ views, usable as a library, a WebAssembly module, or the `graph-layout` command-
 ```sh
 cargo run --release -- layout diagram.d2 -o diagram.svg
 cargo run --release -- layout diagram.d2 --projection isometric -o diagram-iso.svg
+cargo run --release -- layout path/to/chart -f my-values.yaml -n argocd -o chart.svg
+cargo run --release -- layout manifests.yaml -o manifests.svg
 cargo run --release -- icon aws/lambda cncf/argo -o stack.svg
 cargo run --release -- analyze out/*.svg
 cargo run --release -- --help
@@ -33,7 +36,9 @@ Tasks are defined in [`mise.toml`](mise.toml); the toolchain is pinned in
 ```sh
 mise tasks          # list tasks
 mise run ci         # fmt, clippy (native + wasm), tests, docs
-mise run test       # unit, BDD and doc tests
+mise run fixtures   # check out fixtures/argo-helm and fetch its subcharts
+mise run test       # unit, BDD and doc tests (the Helm features need `helm`: `mise install`)
+mise run helm-renders  # draw the argo-cd chart into out/helm/ for review
 mise run corpus     # generate and render the 50-diagram corpus (needs `d2`)
 mise run benchmark  # compare against the d2 engines
 ```

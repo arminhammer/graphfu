@@ -59,7 +59,16 @@ export interface KindSpec {
   everyHost?: boolean;
 }
 
+export type InputFormat = "d2" | "kubernetes";
+
+export interface KubernetesOptions {
+  namespace?: string;
+  grouping?: "namespace" | "component";
+}
+
 export interface LayoutOptions {
+  input?: InputFormat;
+  kubernetes?: KubernetesOptions;
   strategy?: Strategy;
   targetAspectRatio?: number;
   octolinear?: boolean;

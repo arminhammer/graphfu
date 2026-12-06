@@ -108,3 +108,29 @@ cp "$work/cncf/LICENSE.md" "$dest/cncf/LICENSE.md"
 echo "aws: $(find "$dest/aws" -name '*.svg' | wc -l) icons"
 echo "cncf: $(find "$dest/cncf" -name '*.svg' | wc -l) icons ($(git -C "$work/cncf" rev-parse HEAD))"
 '''
+
+[tools]
+helm = "4.3.2"
+
+[tasks.fixtures]
+description = "Check out the argo-helm charts and fetch their subcharts"
+run = [
+  "git submodule update --init fixtures/argo-helm",
+  "helm dependency update fixtures/argo-helm/charts/argo-cd",
+]
+
+[tasks.helm-renders]
+description = "Draw the argo-cd chart (flat, isometric, plan, HA) into out/helm/ for review"
+run = """
+set -e
+mkdir -p out/helm
+chart=fixtures/argo-helm/charts/argo-cd
+bin="cargo run --release --locked --quiet --"
+$bin layout $chart --release argocd -n argocd -o out/helm/argo-cd.svg
+$bin layout $chart --release argocd -n argocd --group-by namespace -o out/helm/argo-cd-by-namespace.svg
+$bin layout $chart --release argocd -n argocd --projection isometric -o out/helm/argo-cd-isometric.svg
+$bin layout $chart --release argocd -n argocd --projection plan -o out/helm/argo-cd-plan.svg
+$bin layout $chart --release argocd -n argocd -f $chart/ci/ha-autoscaling-values.yaml -o out/helm/argo-cd-ha.svg
+for f in out/helm/*.svg; do command -v rsvg-convert >/dev/null && rsvg-convert -w 2400 "$f" -o "${f%.svg}.png" || true; done
+ls out/helm
+"""

@@ -172,12 +172,18 @@ impl Registry {
             "k8s/job",
             "k8s/cronjob",
         ] {
-            add(group, Kind::new(Role::ReplicaGroup, pod()).sized(0.75));
+            add(
+                group,
+                Kind::new(Role::ReplicaGroup, pod())
+                    .sized(0.75)
+                    .on("kubernetes"),
+            );
         }
         add(
             "k8s/daemonset",
             Kind::new(Role::ReplicaGroup, pod())
                 .sized(0.75)
+                .on("kubernetes")
                 .on_every_host(),
         );
         for zone in ["k8s/cluster", "k8s/namespace"] {
@@ -195,12 +201,86 @@ impl Registry {
                 Kind::new(Role::Storage, resource(name)),
             );
         }
-        for name in ["configmap", "secret"] {
+        // The config map's file box is drawn larger than the other icons.
+        for (name, size) in [("configmap", 0.85), ("secret", 1.0)] {
             add(
                 &format!("k8s/{name}"),
-                Kind::new(Role::Resource, resource(name)),
+                Kind::new(Role::Resource, resource(name)).sized(size),
             );
         }
+        for (key, role, size) in [
+            ("serviceaccount", Role::Resource, 1.0),
+            ("role", Role::Resource, 1.0),
+            ("clusterrole", Role::Resource, 1.0),
+            ("rolebinding", Role::Resource, 1.0),
+            ("clusterrolebinding", Role::Resource, 1.0),
+            ("networkpolicy", Role::Network, 1.0),
+            ("hpa", Role::Plain, 1.0),
+            ("vpa", Role::Plain, 1.0),
+            ("pdb", Role::Plain, 1.0),
+            ("crd", Role::Plain, 1.0),
+            ("user", Role::Plain, 1.0),
+            ("group", Role::Plain, 1.0),
+            ("anywhere", Role::Network, 1.0),
+            ("volumemount", Role::Storage, 0.8),
+            ("endpoints", Role::Network, 1.0),
+            ("storageclass", Role::Storage, 1.0),
+            ("limitrange", Role::Resource, 1.0),
+            ("resourcequota", Role::Resource, 1.0),
+            ("priorityclass", Role::Resource, 1.0),
+            ("servicemonitor", Role::Plain, 1.0),
+            ("prometheusrule", Role::Plain, 1.0),
+            ("validatingwebhook", Role::Plain, 1.0),
+            ("mutatingwebhook", Role::Plain, 1.0),
+            ("apiservice", Role::Plain, 1.0),
+            ("certificate", Role::Resource, 1.0),
+        ] {
+            add(
+                &format!("k8s/{key}"),
+                Kind::new(role, resource(key)).sized(size),
+            );
+        }
+        for source in [
+            "configmap",
+            "secret",
+            "projected",
+            "claim",
+            "emptydir",
+            "other",
+        ] {
+            add(
+                &format!("k8s/volume-{source}"),
+                Kind::new(Role::Storage, resource(&format!("volume_{source}"))).sized(0.8),
+            );
+        }
+        // Argo's own custom resources, and the brick any other custom resource is.
+        for name in [
+            "analysis",
+            "application",
+            "applicationset",
+            "appproject",
+            "cronworkflow",
+            "eventbus",
+            "eventsource",
+            "experiment",
+            "imageupdater",
+            "rollout",
+            "sensor",
+            "workflow",
+        ] {
+            add(
+                &format!("argo/{name}"),
+                Kind::new(Role::Plain, resource(&format!("argo_{name}"))),
+            );
+        }
+        add("k8s/custom", Kind::new(Role::Plain, resource("custom")));
+        add(
+            "k8s/outside",
+            Kind::new(
+                Role::Network,
+                Body::Catalog("cloud/cloud_white_side".to_owned()),
+            ),
+        );
         add("ecs/instance", Kind::new(Role::Host, Body::Host).on("ecs"));
         let task = Body::Container {
             shape: Container::Cargo,

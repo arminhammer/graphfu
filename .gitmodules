@@ -1,3 +1,7 @@
 [submodule "assets/isometric/cloud-native-isometric-icons"]
 	path = assets/isometric/cloud-native-isometric-icons
 	url = https://github.com/fjudith/cloud-native-isometric-icons.git
+[submodule "fixtures/argo-helm"]
+	path = fixtures/argo-helm
+	url = https://github.com/argoproj/argo-helm
+	ignore = untracked
