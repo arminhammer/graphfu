@@ -2,6 +2,7 @@
 
 mod attachments;
 pub mod iso;
+pub mod motion;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -33,6 +34,18 @@ pub struct SvgRenderOptions {
     /// Base hop radius in `px` (used when [`Self::edge_hops`] is enabled).
     #[serde(default = "default_edge_hop_radius")]
     pub edge_hop_radius: f64,
+    /// Play animations: edges and nodes with `style.animated` move, using CSS that viewers
+    /// asking for reduced motion skip. When off, the drawing is the same, only still.
+    #[serde(default = "default_animations")]
+    pub animations: bool,
+    /// Draw the animations frozen at this moment, as plain attributes instead of CSS, for
+    /// rasterizers that ignore CSS animation (frames of an animated PNG, for example).
+    #[serde(skip)]
+    pub clock: Option<motion::Clock>,
+}
+
+const fn default_animations() -> bool {
+    true
 }
 
 const fn default_edge_hops() -> bool {
@@ -52,6 +65,8 @@ impl Default for SvgRenderOptions {
             edge_corner_radius: 0.0,
             edge_hops: default_edge_hops(),
             edge_hop_radius: default_edge_hop_radius(),
+            animations: default_animations(),
+            clock: None,
         }
     }
 }
@@ -71,6 +86,8 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
     let (painted_edges, painted_ports) = attachments::resolve(layout);
     let palette = arrow_palette(&painted_edges);
     emit_defs(&mut out, &palette);
+    let style_at = out.len();
+    let mut motion = motion::Motion::new(options.animations, options.clock);
     let _ = writeln!(
         out,
         r#"  <rect width="{w:.2}" height="{h:.2}" fill="{}" />"#,
@@ -97,6 +114,7 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
     };
     let no_hops: Vec<Vec<Hop>> = Vec::new();
     for (idx, edge) in painted_edges.iter().enumerate() {
+        let flow = motion.edge(edge, edge.style.stroke_width.unwrap_or(1.6));
         emit_edge_path(
             &mut out,
             edge,
@@ -106,11 +124,13 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
                 .iter()
                 .position(|style| *style == arrow_style(edge))
                 .unwrap_or(0),
+            flow.as_ref(),
         );
     }
 
     for node in layout.nodes.iter().filter(|n| !n.is_container) {
-        emit_node(&mut out, node);
+        let node_motion = motion.node(&node.id, &node.style, !node.style.led.is_empty());
+        emit_node(&mut out, node, &node_motion, &mut motion);
     }
 
     if options.render_ports {
@@ -125,6 +145,7 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
     }
 
     out.push_str("</svg>\n");
+    out.insert_str(style_at, &motion.style_element());
     out
 }
 
@@ -280,6 +301,9 @@ fn node_radius(node: &NodeLayout) -> f64 {
         })
 }
 
+/// Distance between the two outlines of a node with a double border.
+const DOUBLE_BORDER_GAP: f64 = 4.0;
+
 fn paints_shape(node: &NodeLayout) -> bool {
     let has_explicit_box_style = node.style.fill.is_some()
         || node.style.stroke.is_some()
@@ -288,7 +312,12 @@ fn paints_shape(node: &NodeLayout) -> bool {
     node.shape != NodeShape::Text || has_explicit_box_style
 }
 
-fn emit_node(out: &mut String, node: &NodeLayout) {
+fn emit_node(
+    out: &mut String,
+    node: &NodeLayout,
+    node_motion: &motion::NodeMotion,
+    motion: &mut motion::Motion,
+) {
     let b = node.bbox;
     let fill = node.style.fill.as_deref().unwrap_or("#ffffff");
     let stroke = node.style.stroke.as_deref().unwrap_or("#334155");
@@ -299,7 +328,15 @@ fn emit_node(out: &mut String, node: &NodeLayout) {
         .stroke_dash
         .map_or_else(String::new, |d| format!(r#" stroke-dasharray="{d:.1}""#));
 
-    let _ = writeln!(out, r#"  <g data-node-id="{}">"#, escape_xml(&node.id));
+    let _ = writeln!(
+        out,
+        r#"  <g data-node-id="{}"{}>"#,
+        escape_xml(&node.id),
+        node_motion.group_attr
+    );
+    if node_motion.pulse {
+        emit_pulse(out, node, stroke, &motion.pulse_attrs(node_motion));
+    }
     if paints_shape(node) {
         emit_node_shape(
             out,
@@ -311,6 +348,22 @@ fn emit_node(out: &mut String, node: &NodeLayout) {
             sw,
             &dash_attr,
         );
+        if node.style.double_border {
+            // The second outline, inside the first and without a fill of its own.
+            let inner = b.expand(-DOUBLE_BORDER_GAP);
+            if inner.width > 0.0 && inner.height > 0.0 {
+                emit_node_shape(
+                    out,
+                    node.shape,
+                    inner,
+                    (node_radius(node) - DOUBLE_BORDER_GAP).max(0.0),
+                    "none",
+                    stroke,
+                    sw,
+                    &dash_attr,
+                );
+            }
+        }
     }
 
     if matches!(node.shape, NodeShape::SqlTable | NodeShape::Class) && !node.detail_lines.is_empty()
@@ -332,7 +385,71 @@ fn emit_node(out: &mut String, node: &NodeLayout) {
         };
         emit_centered_label(out, label_box, &display, font_color, font_size, is_bold);
     }
+    if let Some(light) = &node_motion.light {
+        emit_led(out, node, light);
+    }
     out.push_str("  </g>\n");
+}
+
+/// The outline a pulsing node swells and fades from (invisible in a still drawing).
+fn emit_pulse(out: &mut String, node: &NodeLayout, stroke: &str, attrs: &str) {
+    let b = node.bbox;
+    let c = b.center();
+    if matches!(node.shape, NodeShape::Circle | NodeShape::Oval) {
+        let (rx, ry) = if node.shape == NodeShape::Circle {
+            let r = b.width.min(b.height) * 0.5;
+            (r, r)
+        } else {
+            (b.width * 0.5, b.height * 0.5)
+        };
+        let _ = writeln!(
+            out,
+            r#"    <ellipse cx="{:.2}" cy="{:.2}" rx="{rx:.2}" ry="{ry:.2}" stroke="{}"{} />"#,
+            c.x,
+            c.y,
+            escape_xml(stroke),
+            attrs
+        );
+    } else {
+        let _ = writeln!(
+            out,
+            r#"    <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="{:.1}" stroke="{}"{} />"#,
+            b.x,
+            b.y,
+            b.width,
+            b.height,
+            node_radius(node),
+            escape_xml(stroke),
+            attrs
+        );
+    }
+}
+
+/// A status light in the node's top right corner.
+fn emit_led(out: &mut String, node: &NodeLayout, light: &motion::Light) {
+    let Some(color) = light
+        .fill
+        .as_deref()
+        .or(node.style.led.first().map(String::as_str))
+    else {
+        return;
+    };
+    let b = node.bbox;
+    let r = (b.width.min(b.height) * 0.08).clamp(3.0, 5.0);
+    let inset = r + 5.0;
+    let opacity = if light.dim {
+        format!(r#" opacity="{}""#, light.opacity().unwrap_or_default())
+    } else {
+        String::new()
+    };
+    let _ = writeln!(
+        out,
+        r##"    <circle class="{}" cx="{:.2}" cy="{:.2}" r="{r:.1}" fill="{}"{opacity} stroke="#0f172a" stroke-opacity=".35" stroke-width="1" />"##,
+        motion::LED_CLASS,
+        b.right() - inset,
+        b.y + inset,
+        escape_xml(color)
+    );
 }
 
 #[expect(clippy::too_many_arguments, reason = "SVG shape emission attributes")]
@@ -665,6 +782,7 @@ fn emit_edge_path(
     corner_radius: f64,
     hops: &[Vec<Hop>],
     marker_idx: usize,
+    flow: Option<&motion::Flow>,
 ) {
     let stroke = edge_stroke(edge);
     let sw = edge.style.stroke_width.unwrap_or(1.6);
@@ -700,11 +818,22 @@ fn emit_edge_path(
         edge.directed,
         escape_xml(stroke)
     );
+    let flow_class = match flow {
+        Some(motion::Flow::Dashes { attrs }) => attrs.clone(),
+        _ => String::new(),
+    };
     let _ = writeln!(
         out,
-        r#"    <path d="{d}" fill="none" stroke="{}" stroke-width="{sw:.1}"{dash_attr}{marker_start}{marker_end} />"#,
+        r#"    <path d="{d}" fill="none" stroke="{}" stroke-width="{sw:.1}"{dash_attr}{marker_start}{marker_end}{flow_class} />"#,
         escape_xml(stroke)
     );
+    if let Some(motion::Flow::Beads { attrs }) = flow {
+        let _ = writeln!(
+            out,
+            r#"    <path d="{d}" stroke="{}"{attrs} />"#,
+            escape_xml(stroke)
+        );
+    }
     out.push_str("  </g>\n");
 }
 
@@ -895,6 +1024,105 @@ mod tests {
     use super::*;
     use crate::ir::{EdgeVisualStyle, EndpointRef, VisualStyle};
     use crate::layout::StrategyKind;
+
+    fn live_layout() -> LayoutResult {
+        let node = |id: &str, x: f64, style: VisualStyle| NodeLayout {
+            id: id.to_owned(),
+            parent_id: None,
+            is_container: false,
+            label: id.to_owned(),
+            shape: NodeShape::Rectangle,
+            bbox: Rect::new(x, 20.0, 100.0, 60.0),
+            detail_lines: Vec::new(),
+            style,
+        };
+        let edge = |id: &str, from: &str, to: &str, dash: Option<f64>| EdgeLayout {
+            id: id.to_owned(),
+            source: EndpointRef::node(from),
+            target: EndpointRef::node(to),
+            label: None,
+            label_pos: None,
+            directed: true,
+            bidirectional: false,
+            polyline: vec![Point::new(120.0, 50.0), Point::new(200.0, 50.0)],
+            style: EdgeVisualStyle {
+                stroke_dash: dash,
+                animated: true,
+                ..EdgeVisualStyle::default()
+            },
+        };
+        LayoutResult {
+            winning_strategy: StrategyKind::Layered,
+            portfolio_score: 95.0,
+            canvas: Rect::new(0.0, 0.0, 600.0, 200.0),
+            nodes: vec![
+                node(
+                    "lit",
+                    20.0,
+                    VisualStyle {
+                        animated: true,
+                        led: vec!["#22c55e".to_owned()],
+                        ..VisualStyle::default()
+                    },
+                ),
+                node(
+                    "busy",
+                    200.0,
+                    VisualStyle {
+                        animated: true,
+                        ..VisualStyle::default()
+                    },
+                ),
+                node(
+                    "status",
+                    380.0,
+                    VisualStyle {
+                        led: vec!["#ef4444".to_owned()],
+                        ..VisualStyle::default()
+                    },
+                ),
+            ],
+            edges: vec![
+                edge("dashed", "lit", "busy", Some(5.0)),
+                edge("solid", "busy", "status", None),
+            ],
+            ports: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn animated_edges_flow_and_animated_nodes_blink_or_pulse() {
+        let svg = render_svg(&live_layout(), &SvgRenderOptions::default());
+        assert!(roxmltree::Document::parse(&svg).is_ok(), "{svg}");
+        // One style block, before the drawing, honoring reduced motion.
+        assert_eq!(svg.matches("<style>").count(), 1);
+        assert!(svg.contains("prefers-reduced-motion:reduce"));
+        // Dashes march one period (dash + gap) per cycle; solid edges carry beads.
+        assert!(svg.contains(
+            r#"stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" class="gl-flow-1000""#
+        ));
+        assert!(svg.contains("stroke-dashoffset:-10.00"));
+        assert!(svg.contains(r#"stroke-dasharray="0 16" class="gl-flow-1600""#));
+        // A lit animated node blinks its light; an unlit one pulses; a still one just shows it.
+        assert!(svg.contains(r#"<g data-node-id="lit" style="--gl-led-anim:gl-led-blink"#));
+        assert!(svg.contains(r#"<g data-node-id="busy" style="--gl-delay:"#));
+        assert_eq!(svg.matches(r#"class="gl-pulse""#).count(), 1);
+        assert_eq!(svg.matches(r#"<circle class="gl-led""#).count(), 2);
+        assert!(svg.contains(r#"<g data-node-id="status">"#));
+        assert!(svg.contains(r##"fill="#ef4444""##));
+    }
+
+    #[test]
+    fn animations_off_draws_the_same_diagram_still() {
+        let options = SvgRenderOptions {
+            animations: false,
+            ..SvgRenderOptions::default()
+        };
+        let svg = render_svg(&live_layout(), &options);
+        assert!(!svg.contains("<style>") && !svg.contains("gl-flow") && !svg.contains("gl-pulse"));
+        // Status lights are part of the drawing, not of the animation.
+        assert_eq!(svg.matches(r#"<circle class="gl-led""#).count(), 2);
+    }
 
     #[test]
     fn svg_emits_dashed_leaf_nodes_and_special_shapes() {

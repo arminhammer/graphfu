@@ -319,6 +319,14 @@ pub struct VisualStyle {
     /// Block height in px for isometric projection (D2 `style.elevation`); overrides the default.
     #[serde(default)]
     pub elevation: Option<f64>,
+    /// The node is live (D2 `style.animated`): its status lights blink, or, when it has none,
+    /// it pulses.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub animated: bool,
+    /// Status light colors (D2 `style.led`). The first lights the node's status lights; an
+    /// animated node with several cycles through them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub led: Vec<String>,
 }
 
 /// Visual styling properties for an edge.

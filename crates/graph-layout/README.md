@@ -224,6 +224,47 @@ const svg = layout(source, {
 });
 ```
 
+## Animation and status lights
+
+Diagrams can show what is live. The animation is CSS inside the SVG, so it plays wherever the SVG
+is shown, including through `<img>` (no script needed). Viewers who ask for reduced motion see it
+still. Rasterizers that ignore CSS animation, such as resvg, draw the still diagram.
+`--no-animations` (`svg: { animations: false }` from JavaScript) also draws it still.
+
+```d2
+api: API {icon: aws/lambda; style.animated: true; style.led: "#22c55e"}
+worker: Worker {icon: aws/lambda; style.animated: true; style.led: ["#22c55e"; "#f59e0b"; "#ef4444"]}
+queue: Queue {style.animated: true}
+api -> queue: jobs {style.animated: true}             # solid: beads travel along it
+queue -> worker {style.animated: true; style.stroke-dash: 4}  # dashed: the dashes march
+```
+
+- **Edges** with `style.animated` flow from source to target at one steady speed.
+- **`style.led`** lights a node's status lights in a color, and works without animation. In
+  the flat view the light is a dot in the node's corner. In the isometric view it relights
+  the lights in the node's icon: the side-panel light on compute modules, port lights on
+  chassis, the robot's antenna, the gate post's lamp, and a host chassis's status light.
+- **Animated nodes** blink their lights, or cycle through the colors when `style.led` lists
+  several. Nodes without lights pulse instead: an outline swells around flat nodes, and a ring
+  ripples across the floor around isometric blocks (and every animated node in the plan view).
+
+Icon artwork can add lights of its own: an element with `class="gl-led"` is one. Its `fill` and
+`opacity` are its unlit look.
+
+Where SVG can't go (chat tools, wikis, slides), write a PNG instead. Both are `.png` files:
+
+```sh
+graph-layout layout live.d2 --format png  -o live.png   # the still diagram
+graph-layout layout live.d2 --format apng -o live.png   # animated PNG, looping
+```
+
+An animated PNG (APNG) holds a 2.4-second loop. Each animation is stretched or squeezed slightly
+so it repeats a whole number of times in the loop, and the loop has no visible jump. `--fps`
+(default 20) sets the frame rate and `--scale` (default 2) the pixels per SVG unit. Both trade
+smoothness or sharpness against file size. Each frame stores only the region that changed. A
+diagram where nothing moves is written as a plain PNG. Viewers that don't play APNG show the
+first frame.
+
 ## WebAssembly
 
 Build with [wasm-pack](https://github.com/drager/wasm-pack). Pick `--target web` for browsers or ES

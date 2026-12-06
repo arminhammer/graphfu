@@ -333,11 +333,27 @@ pub(crate) const SPHERE_SCALE: f32 = 1.224_744_9;
 ///
 /// Returns the ball's centre and radius on screen, for artwork drawn over it.
 pub(crate) fn sphere(svg: &mut String, x: f32, y: f32, z: f32, r: f32, color: Rgb) -> (Pt, f32) {
+    shaded_sphere(svg, (x, y, z), r, color, "")
+}
+
+/// A [`sphere`] that is a status light: its body carries the `gl-led` class, so a node's
+/// `style.led` relights it and an animated node blinks it.
+pub(crate) fn led(svg: &mut String, x: f32, y: f32, z: f32, r: f32, color: Rgb) -> (Pt, f32) {
+    shaded_sphere(svg, (x, y, z), r, color, r#" class="gl-led""#)
+}
+
+fn shaded_sphere(
+    svg: &mut String,
+    (x, y, z): (f32, f32, f32),
+    r: f32,
+    color: Rgb,
+    face: &str,
+) -> (Pt, f32) {
     let (cx, cy) = project(x, y, z);
     let sr = r * SPHERE_SCALE;
     let _ = write!(
         svg,
-        r##"<circle cx="{cx:.1}" cy="{cy:.1}" r="{sr:.1}" fill="{}"/><circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="{}"/><circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="#fff" fill-opacity=".45"/>"##,
+        r##"<circle{face} cx="{cx:.1}" cy="{cy:.1}" r="{sr:.1}" fill="{}"/><circle{face} cx="{:.1}" cy="{:.1}" r="{:.1}" fill="{}"/><circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="#fff" fill-opacity=".45"/>"##,
         hex(shade(color, 0.78)),
         cx - 0.1 * sr,
         cy - 0.1 * sr,

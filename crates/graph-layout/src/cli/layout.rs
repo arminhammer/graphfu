@@ -1,6 +1,6 @@
 //! `graph-layout layout`: read a D2 diagram, Kubernetes manifests, a Helm chart or `CloudFormation`
-//! templates from a file (or stdin) and write the laid-out SVG (or geometry JSON) to a file (or
-//! stdout).
+//! templates from a file (or stdin) and write the laid-out SVG, PNG or animated PNG (or geometry
+//! JSON) to a file (or stdout).
 
 use std::collections::HashSet;
 use std::io::{Read as _, Write as _};
@@ -11,17 +11,23 @@ use base64::Engine as _;
 use clap::{Args, ValueEnum};
 use graph_layout::icons::IconDir;
 use graph_layout::{
-    CloudFormationOptions, Grouping, InputFormat, IsoIcon, IsoOptions, KubernetesOptions,
+    Clock, CloudFormationOptions, Grouping, InputFormat, IsoIcon, IsoOptions, KubernetesOptions,
     LayoutOptions, LayoutProfile, Projection, StackGrouping, Strategy, SvgOptions, layout_geometry,
-    layout_svg_with_icons, parse_source,
+    layout_scene, layout_svg_with_icons, parse_source, render_scene_frames,
 };
 use graph_layout_cfn::assembly;
 use graph_layout_engine::layout::scorer::defect_vector;
 use graph_layout_engine::{PortfolioEngine, render_svg};
 use graph_layout_k8s::helm::{Chart, is_chart};
 
+use super::raster::Rasterizer;
+
+/// Length of an animated PNG's loop, in tenths of a second: animations are fitted to repeat
+/// in it.
+const LOOP_TENTHS: u32 = 24;
+
 /// Lay out a D2 diagram, Kubernetes manifests, a Helm chart or `CloudFormation` templates and write
-/// SVG (or geometry JSON).
+/// SVG, PNG or animated PNG (or geometry JSON).
 #[derive(Debug, Args)]
 #[expect(clippy::struct_excessive_bools, reason = "independent CLI flags")]
 pub(crate) struct LayoutArgs {
@@ -63,6 +69,12 @@ pub(crate) struct LayoutArgs {
     /// Output format.
     #[arg(long, value_enum, default_value_t = OutputFormat::Svg)]
     format: OutputFormat,
+    /// Pixels per SVG unit for `png` and `apng` output.
+    #[arg(long, default_value_t = 2.0)]
+    scale: f32,
+    /// Frames per second for `apng` output.
+    #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u16).range(1..=60))]
+    fps: u16,
     /// Placement strategy.
     #[arg(long, value_enum, default_value_t = Strategy::Auto)]
     strategy: Strategy,
@@ -78,6 +90,9 @@ pub(crate) struct LayoutArgs {
     /// Disable line hops at edge crossings.
     #[arg(long)]
     no_hops: bool,
+    /// Draw animated edges and nodes still.
+    #[arg(long)]
+    no_animations: bool,
     /// Hide port anchor dots.
     #[arg(long)]
     no_ports: bool,
@@ -135,10 +150,15 @@ enum InputKind {
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 enum OutputFormat {
-    /// Rendered SVG.
+    /// Rendered SVG; animated edges and nodes move with CSS.
     Svg,
     /// Laid-out geometry as JSON.
     Json,
+    /// The drawing as a still PNG.
+    Png,
+    /// An animated PNG (APNG): a looping animation of the animated edges and nodes, which
+    /// viewers without APNG support show as its first frame. A still PNG when nothing moves.
+    Apng,
 }
 
 fn read_input(input: Option<&PathBuf>) -> Result<String> {
@@ -156,18 +176,21 @@ fn read_input(input: Option<&PathBuf>) -> Result<String> {
 }
 
 fn write_output(output: Option<&PathBuf>, text: &str) -> Result<()> {
+    if output.is_none() && !text.ends_with('\n') {
+        return write_bytes(None, format!("{text}\n").as_bytes());
+    }
+    write_bytes(output, text.as_bytes())
+}
+
+fn write_bytes(output: Option<&PathBuf>, bytes: &[u8]) -> Result<()> {
     if let Some(path) = output {
         if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("failed to create {}", parent.display()))?;
         }
-        std::fs::write(path, text).with_context(|| format!("failed to write {}", path.display()))
+        std::fs::write(path, bytes).with_context(|| format!("failed to write {}", path.display()))
     } else {
-        let mut stdout = std::io::stdout().lock();
-        stdout.write_all(text.as_bytes())?;
-        if !text.ends_with('\n') {
-            stdout.write_all(b"\n")?;
-        }
+        std::io::stdout().lock().write_all(bytes)?;
         Ok(())
     }
 }
@@ -255,6 +278,7 @@ impl LayoutArgs {
                 edge_corner_radius: self.corner_radius,
                 edge_hops: self.no_hops.then_some(false),
                 render_ports: self.no_ports.then_some(false),
+                animations: self.no_animations.then_some(false),
                 ..SvgOptions::default()
             },
             projection: self.projection,
@@ -315,8 +339,8 @@ fn layout_with_candidates(
     )?;
     eprintln!("saved {} candidates to {}", records.len(), dir.display());
     Ok(match format {
-        OutputFormat::Svg => render_svg(&winner, &render),
         OutputFormat::Json => serde_json::to_string_pretty(&winner)?,
+        OutputFormat::Svg | OutputFormat::Png | OutputFormat::Apng => render_svg(&winner, &render),
     })
 }
 
@@ -356,6 +380,10 @@ pub(crate) fn run(args: &LayoutArgs) -> Result<()> {
             options.layout_profile() == LayoutProfile::Diagram,
             "--candidates needs the flat diagram layout"
         );
+        ensure!(
+            matches!(args.format, OutputFormat::Svg | OutputFormat::Json),
+            "--candidates writes SVG or JSON"
+        );
         let text = layout_with_candidates(&source, &options, args.format, dir)?;
         return write_output(args.output.as_ref(), &text);
     }
@@ -364,6 +392,32 @@ pub(crate) fn run(args: &LayoutArgs) -> Result<()> {
     let text = match args.format {
         OutputFormat::Svg => layout_svg_with_icons(&source, &options, &resolve)?,
         OutputFormat::Json => serde_json::to_string_pretty(&layout_geometry(&source, &options)?)?,
+        OutputFormat::Png => {
+            // The still drawing, without the extras that only show while moving.
+            options.svg.animations = Some(false);
+            let scene = layout_scene(&source, &options)?;
+            let svg = render_scene_frames(&scene, &options, &resolve, &[None]);
+            let png = Rasterizer::new(args.scale)?.png(&svg.concat())?;
+            return write_bytes(args.output.as_ref(), &png);
+        }
+        OutputFormat::Apng => {
+            let scene = layout_scene(&source, &options)?;
+            // A whole number of frames, and the loop exactly that long.
+            let fps = u32::from(args.fps);
+            let frames = ((fps * LOOP_TENTHS + 5) / 10).max(1);
+            let loop_secs = f64::from(frames) / f64::from(fps);
+            let clocks: Vec<_> = (0..frames)
+                .map(|i| {
+                    Some(Clock {
+                        at: f64::from(i) / f64::from(fps),
+                        loop_secs,
+                    })
+                })
+                .collect();
+            let svgs = render_scene_frames(&scene, &options, &resolve, &clocks);
+            let png = Rasterizer::new(args.scale)?.apng(&svgs, args.fps)?;
+            return write_bytes(args.output.as_ref(), &png);
+        }
     };
     write_output(args.output.as_ref(), &text)
 }
