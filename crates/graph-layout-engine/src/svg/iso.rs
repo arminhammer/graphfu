@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 use super::motion::{self, Flow, Light, Motion, NodeMotion};
 use super::{SvgRenderOptions, escape_xml, polygon_points, polyline_path_d};
 use crate::hops::Hop;
-use crate::ir::{NodeShape, Point, Rect};
+use crate::ir::{EdgeMarker, NodeShape, Point, Rect};
 use crate::layout::sizing::clean_display_text;
 use crate::layout::{EdgeLayout, LayoutResult, NodeLayout};
 
@@ -262,6 +262,10 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
             ),
             View::Plan => emit_tile(&mut block_svg, node, options, &symbols, node_motion),
         }
+    }
+
+    for zone in layout.nodes.iter().filter(|n| n.is_container) {
+        emit_zone_badge(&mut block_svg, zone, options, view, &mut bounds);
     }
 
     let mut floor = String::new();
@@ -574,7 +578,12 @@ fn emit_floor(
             .and_then(|key| options.plates.get(key));
         match (skin, container.style.elevation.filter(|h| *h > 0.0)) {
             (Some(skin), Some(h)) => emit_chassis(out, container, h, skin, view),
-            _ => emit_zone(out, container, view),
+            _ => emit_zone(
+                out,
+                container,
+                view,
+                node_icon(container, options).is_some(),
+            ),
         }
     }
 
@@ -666,7 +675,7 @@ fn has_icon(node: &NodeLayout, options: &IsoRenderOptions) -> bool {
 /// A container's floor region. A container with `style.elevation` is a level: a plate under its
 /// children, opaque, whose sides hang below its top in the isometric view so its children stand
 /// on it without being lifted.
-fn emit_zone(out: &mut String, zone: &NodeLayout, view: View) {
+fn emit_zone(out: &mut String, zone: &NodeLayout, view: View, badge: bool) {
     let b = zone.bbox;
     let plate = zone.style.elevation.filter(|h| *h > 0.0);
     let stroke = zone.style.stroke.as_deref().unwrap_or("#3b82f6");
@@ -736,11 +745,96 @@ fn emit_zone(out: &mut String, zone: &NodeLayout, view: View) {
         let _ = writeln!(
             out,
             r#"      <text x="{:.2}" y="{:.2}" font-size="13" font-weight="600" fill="{}">{}</text>"#,
-            b.x + 10.0,
+            b.x + 10.0 + if badge { band * 1.6 } else { 0.0 },
             top + band * 0.5 + 4.5,
             escape_xml(font_color),
             escape_xml(title)
         );
+    }
+    out.push_str("    </g>\n");
+}
+
+/// A plain zone's icon, small at the start of its title ribbon: standing on it in the isometric
+/// view, seen from above in the plan. A level dressed as a chassis has its own badge.
+fn emit_zone_badge(
+    out: &mut String,
+    zone: &NodeLayout,
+    options: &IsoRenderOptions,
+    view: View,
+    bounds: &mut Bounds,
+) {
+    let Some((key, icon)) = node_icon(zone, options) else {
+        return;
+    };
+    let chassis = options.plates.contains_key(key) && zone.style.elevation.is_some_and(|h| h > 0.0);
+    if chassis {
+        return;
+    }
+    let band = BAND.min(zone.bbox.height);
+    // The badge stands on the start of the ribbon, a little larger than the ribbon is wide.
+    let side = band * 1.4;
+    let cell = Rect::new(zone.bbox.x + 2.0, zone.bbox.bottom() - side, side, side);
+    let _ = writeln!(
+        out,
+        r#"    <g data-container-icon="{}">"#,
+        escape_xml(&zone.id)
+    );
+    let plan = icon.plan.as_ref().zip(icon.floor_extent());
+    let picture = match (view, plan) {
+        (View::Plan, Some((doc, [fx, fy]))) => {
+            let scale = fit_scale(cell, [fx, fy]);
+            let (w, h) = (fx * scale, fy * scale);
+            let c = cell.center();
+            Some((
+                doc,
+                [0.0, 0.0, fx, fy],
+                (c.x - w * 0.5, c.y - h * 0.5, w, h),
+            ))
+        }
+        (View::Isometric, _) => {
+            icon.inline
+                .as_ref()
+                .zip(icon.floor_extent())
+                .map(|(doc, extent)| {
+                    let [vx, vy, vw, vh] = icon.view_box;
+                    let [ax, ay] = icon.anchor;
+                    let scale = fit_scale(cell, extent);
+                    let center = project(cell.center(), 0.0);
+                    let place = (
+                        center.x - (ax - vx) * scale,
+                        center.y - (ay - vy) * scale,
+                        vw * scale,
+                        vh * scale,
+                    );
+                    (doc, icon.view_box, place)
+                })
+        }
+        (View::Plan, None) => None,
+    };
+    match picture {
+        Some((doc, [vx, vy, vw, vh], (x, y, w, h))) => {
+            if view == View::Isometric {
+                bounds.add(Point::new(x, y));
+                bounds.add(Point::new(x + w, y + h));
+            }
+            let _ = writeln!(
+                out,
+                r#"      <svg x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" viewBox="{vx} {vy} {vw} {vh}" preserveAspectRatio="none" overflow="visible">{}</svg>"#,
+                svg_children(doc)
+            );
+        }
+        // Artwork from a file: drawn as an image, which a document of its own can be.
+        None if !icon.href.is_empty() => match view {
+            View::Isometric => emit_icon(out, cell, icon, None, bounds),
+            View::Plan => {
+                let [_, _, vw, vh] = icon.view_box;
+                let fit = (cell.width / vw).min(cell.height / vh);
+                let (w, h) = (vw * fit, vh * fit);
+                let c = cell.center();
+                emit_picture(out, None, &icon.href, (c.x - w * 0.5, c.y - h * 0.5, w, h));
+            }
+        },
+        None => {}
     }
     out.push_str("    </g>\n");
 }
@@ -1110,21 +1204,43 @@ fn emit_badge(out: &mut String, edge: &EdgeLayout, stroke: &str) {
     else {
         return;
     };
-    let angle = dir.y.atan2(dir.x).to_degrees();
-    let chevron = if edge.directed && edge.bidirectional {
-        "M -6 -3.5 L -2 0 L -6 3.5 M 6 -3.5 L 2 0 L 6 3.5"
-    } else if edge.bidirectional {
-        "M 2 -4 L -2.5 0 L 2 4"
-    } else {
-        "M -2 -4 L 2.5 0 L -2 4"
+    let mut angle = dir.y.atan2(dir.x).to_degrees();
+    let upstream = edge.bidirectional && !edge.directed;
+    if upstream && !matches!(edge.style.head, EdgeMarker::Arrow | EdgeMarker::Open) {
+        angle += 180.0;
+    }
+    let color = escape_xml(stroke);
+    // The glyph points downstream: a chevron for a plain arrow, else the edge's own head.
+    let glyph = match edge.style.head {
+        EdgeMarker::Arrow | EdgeMarker::Open => {
+            let chevron = if edge.directed && edge.bidirectional {
+                "M -6 -3.5 L -2 0 L -6 3.5 M 6 -3.5 L 2 0 L 6 3.5"
+            } else if upstream {
+                "M 2 -4 L -2.5 0 L 2 4"
+            } else {
+                "M -2 -4 L 2.5 0 L -2 4"
+            };
+            format!(
+                r#"<path d="{chevron}" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />"#
+            )
+        }
+        EdgeMarker::Triangle => format!(
+            r##"<path d="M -3.5 -4.5 L 4.5 0 L -3.5 4.5 z" fill="#ffffff" stroke="{color}" stroke-width="1.4" stroke-linejoin="round" />"##
+        ),
+        EdgeMarker::Diamond => format!(
+            r##"<path d="M -5.5 0 L 0 -3.8 L 5.5 0 L 0 3.8 z" fill="#ffffff" stroke="{color}" stroke-width="1.4" stroke-linejoin="round" />"##
+        ),
+        EdgeMarker::DiamondFilled => format!(
+            r#"<path d="M -5.5 0 L 0 -3.8 L 5.5 0 L 0 3.8 z" fill="{color}" stroke="{color}" stroke-width="1.4" stroke-linejoin="round" />"#
+        ),
+        EdgeMarker::Circle => {
+            format!(r##"<circle r="3.8" fill="#ffffff" stroke="{color}" stroke-width="1.4" />"##)
+        }
     };
     let _ = writeln!(
         out,
-        r##"      <g transform="translate({:.2} {:.2}) rotate({angle:.1})"><circle r="9" fill="#ffffff" stroke="{}" stroke-width="1.2" /><path d="{chevron}" fill="none" stroke="{}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>"##,
-        mid.x,
-        mid.y,
-        escape_xml(stroke),
-        escape_xml(stroke)
+        r##"      <g transform="translate({:.2} {:.2}) rotate({angle:.1})"><circle r="9" fill="#ffffff" stroke="{color}" stroke-width="1.2" />{glyph}</g>"##,
+        mid.x, mid.y,
     );
 }
 

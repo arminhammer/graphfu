@@ -78,8 +78,17 @@ pub fn compute_node_size(node: &NodeSpec) -> (f64, f64) {
             max_detail_w = max_detail_w.max(lw);
         }
         auto_w = (max_detail_w + H_PADDING + 16.0).max(176.0);
-        #[expect(clippy::cast_precision_loss, reason = "row count fits in f64")]
-        let rows_h = (node.detail_lines.len().max(1) as f64) * ROW_HEIGHT;
+        let dividers = if node.shape == NodeShape::Class {
+            node.detail_lines
+                .iter()
+                .filter(|l| *l == crate::svg::CLASS_DIVIDER)
+                .count()
+        } else {
+            0
+        };
+        let rows = node.detail_lines.len().saturating_sub(dividers).max(1);
+        #[expect(clippy::cast_precision_loss, reason = "row counts fit in f64")]
+        let rows_h = rows as f64 * ROW_HEIGHT + dividers as f64 * crate::svg::CLASS_DIVIDER_HEIGHT;
         auto_h = HEADER_HEIGHT + rows_h + 12.0;
     } else if matches!(node.shape, NodeShape::Diamond | NodeShape::Hexagon) {
         auto_w = (auto_w * 1.38).max(126.0);

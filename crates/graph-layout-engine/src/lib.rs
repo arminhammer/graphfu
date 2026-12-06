@@ -23,8 +23,9 @@ pub mod svg;
 pub use crate::error::LayoutError;
 pub use crate::format::{GraphParser, SourceFormat, parse_graph};
 pub use crate::ir::{
-    ContainerSpec, EdgeSpec, EdgeVisualStyle, EndpointRef, FlowDirection, GraphDocument, GridSpec,
-    NodeShape, NodeSpec, PinnedPosition, Point, PortSide, PortSpec, Rect, VisualStyle,
+    ContainerSpec, EdgeMarker, EdgeSpec, EdgeVisualStyle, EndpointRef, FlowDirection,
+    GraphDocument, GridSpec, NodeShape, NodeSpec, PinnedPosition, Point, PortSide, PortSpec, Rect,
+    VisualStyle,
 };
 pub use crate::layout::{
     EdgeLayout, LayoutConfig, LayoutEngine, LayoutResult, NodeLayout, PortLayout, PortfolioEngine,
@@ -33,4 +34,4 @@ pub use crate::layout::{
 pub use crate::svg::iso::{
     IconMember, IsoIcon, IsoRenderOptions, PlateSkin, render_isometric_svg, render_plan_svg,
 };
-pub use crate::svg::{SvgRenderOptions, render_svg};
+pub use crate::svg::{CLASS_DIVIDER, SvgRenderOptions, render_svg};

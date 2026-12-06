@@ -1,0 +1,23 @@
+stateDiagram-v2
+    direction LR
+    [*] --> Red
+    Red --> Green : timer
+    Green --> Yellow : timer
+    Yellow --> Red : timer
+
+    state Maintenance {
+        direction TB
+        [*] --> Flashing
+        Flashing --> Dark : power cut
+        --
+        [*] --> Reporting
+        Reporting --> Reported : sent
+    }
+    state fault <<choice>>
+    Red --> fault : sensor
+    fault --> Maintenance : broken
+    fault --> Green : fine
+    Maintenance --> Red : fixed
+    note right of Red : cars stop here
+    classDef danger fill:#fee,stroke:#c00
+    class Red danger

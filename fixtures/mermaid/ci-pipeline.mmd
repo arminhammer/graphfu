@@ -1,0 +1,28 @@
+---
+title: CI pipeline
+---
+flowchart LR
+  dev([Developer]) -->|push| repo[(Git repository)]
+  repo --> build
+
+  subgraph ci [Continuous integration]
+    direction LR
+    build[Build] --> test{Tests pass?}
+    test -->|yes| image[Container image]
+    test -->|no| notify>Notify the author]
+    lint[Lint] -.-> build
+  end
+
+  image ==> registry[(Registry)]
+  registry --> deploy
+
+  subgraph cd [Delivery]
+    deploy[Deploy to staging] --> smoke[Smoke tests]
+    smoke -->|green| prod[Deploy to production]
+  end
+
+  classDef store fill:#fde,stroke:#a36,stroke-width:2px
+  classDef gate fill:#ffd,stroke:#aa3
+  class repo,registry store
+  class test gate
+  linkStyle 0 stroke:#a36

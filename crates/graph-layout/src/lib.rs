@@ -61,6 +61,9 @@ pub enum ClientError {
     /// `CloudFormation` templates could not be read.
     #[error(transparent)]
     Template(#[from] graph_layout_cfn::TemplateError),
+    /// A Mermaid diagram could not be read.
+    #[error(transparent)]
+    Mermaid(#[from] graph_layout_mermaid::MermaidError),
 }
 
 /// What the source text is.
@@ -80,6 +83,11 @@ pub enum InputFormat {
     /// together; permissions, routes and security group rules are the edges they stand for.
     #[serde(rename = "cloudformation")]
     CloudFormation,
+    /// A [Mermaid](https://mermaid.js.org) flowchart (`flowchart` or `graph`),
+    /// `stateDiagram-v2`, `erDiagram`, `classDiagram` or `architecture-beta` diagram, or a Markdown file whose first ` ```mermaid ` fence holds
+    /// one. Subgraphs, composite states and groups are containers, links are edges, and classes, styles and
+    /// icons are kept.
+    Mermaid,
 }
 
 /// How resources are grouped inside their stack ([`InputFormat::CloudFormation`]).
@@ -494,6 +502,7 @@ pub fn parse_source(source: &str, options: &LayoutOptions) -> Result<GraphDocume
             )?
             .doc
         }
+        InputFormat::Mermaid => graph_layout_mermaid::mermaid_to_graph(source)?.doc,
     })
 }
 
@@ -905,6 +914,101 @@ mod tests {
                 assert!(scene.layout.edges.iter().any(|e| e.target.node_id == "h"));
             }
         }
+    }
+
+    #[test]
+    fn mermaid_flowcharts_are_laid_out() {
+        let options = LayoutOptions {
+            input: InputFormat::Mermaid,
+            ..LayoutOptions::default()
+        };
+        let source = "flowchart LR\n  subgraph s [Group]\n    a --> b\n  end\n  b --> c{ok?}\n";
+        let result = layout_geometry(source, &options).expect("layout");
+        assert_eq!(result.nodes.iter().filter(|n| !n.is_container).count(), 3);
+        assert_eq!(result.edges.len(), 2);
+        assert!(matches!(
+            layout_geometry("sequenceDiagram\n  A->>B: hi\n", &options),
+            Err(ClientError::Mermaid(_))
+        ));
+    }
+
+    #[test]
+    fn every_architecture_icon_is_a_known_kind() {
+        use graph_layout_mermaid::architecture::icon;
+        let registry = Registry::builtin();
+        for name in [
+            "server",
+            "database",
+            "disk",
+            "cloud",
+            "internet",
+            "logos:aws-lambda",
+            "aws:s3",
+            "logos:aws-elb",
+            "aws:ecs",
+            "cncf:argo",
+            "k8s:pod",
+        ] {
+            let (_, key) = icon(Some(name));
+            let key = key.expect("every icon names a kind");
+            assert!(
+                registry.kind(&key).is_some(),
+                "{name} -> {key} is not a kind"
+            );
+        }
+    }
+
+    #[test]
+    fn architecture_diagrams_are_laid_out() {
+        let options = LayoutOptions {
+            input: InputFormat::Mermaid,
+            ..LayoutOptions::default()
+        };
+        let source = "architecture-beta\n  group g(cloud)[G]\n  service a(server)[A] in g\n  service b(database)[B]\n  a:R --> L:b\n";
+        let result = layout_geometry(source, &options).expect("layout");
+        assert_eq!(result.nodes.iter().filter(|n| !n.is_container).count(), 2);
+        assert_eq!(result.edges.len(), 1);
+    }
+
+    #[test]
+    fn state_diagrams_are_laid_out() {
+        let options = LayoutOptions {
+            input: InputFormat::Mermaid,
+            ..LayoutOptions::default()
+        };
+        let source =
+            "stateDiagram-v2\n  [*] --> A\n  state A {\n    [*] --> b\n  }\n  A --> [*] : done\n";
+        let result = layout_geometry(source, &options).expect("layout");
+        assert_eq!(result.nodes.iter().filter(|n| !n.is_container).count(), 4);
+        assert_eq!(result.edges.len(), 3);
+    }
+
+    #[test]
+    fn er_diagrams_are_laid_out() {
+        let options = LayoutOptions {
+            input: InputFormat::Mermaid,
+            ..LayoutOptions::default()
+        };
+        let source = "erDiagram\n  A ||--o{ B : has\n  A {\n    int id PK\n  }\n";
+        let result = layout_geometry(source, &options).expect("layout");
+        assert_eq!(result.nodes.iter().filter(|n| !n.is_container).count(), 2);
+        assert_eq!(result.edges.len(), 1);
+    }
+
+    #[test]
+    fn class_diagrams_are_laid_out_with_their_heads() {
+        let options = LayoutOptions {
+            input: InputFormat::Mermaid,
+            ..LayoutOptions::default()
+        };
+        let source =
+            "classDiagram\n  class A {\n    +x int\n    +f() void\n  }\n  A <|-- B\n  B *-- C\n";
+        let svg = layout_svg(source, &options).expect("layout");
+        // One marker per kind of head: the hollow triangle and the filled diamond.
+        assert_eq!(svg.matches("<marker").count(), 2, "{svg}");
+        let result = layout_geometry(source, &options).expect("layout");
+        assert_eq!(result.nodes.iter().filter(|n| !n.is_container).count(), 3);
+        assert_eq!(result.edges.len(), 2);
     }
 
     #[test]

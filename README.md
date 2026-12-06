@@ -11,6 +11,7 @@ views, usable as a library, a WebAssembly module, or the `graph-layout` command-
 | [`graph-layout-iso`](crates/graph-layout-iso) | Isometric icons (compute modules, containers, hosts, catalog shapes, embedded AWS/CNCF artwork) and semantic scenes (what each node *is*). |
 | [`graph-layout-k8s`](crates/graph-layout-k8s) | Kubernetes manifests and Helm charts as compound graphs: every resource, workloads as their pods' containers and volumes, and what mounts, reads, selects, binds, routes to or scales what. |
 | [`graph-layout-cfn`](crates/graph-layout-cfn) | CloudFormation templates (and the CDK stacks synthesized to them) as compound graphs: VPCs and subnets as the floor, constructs, APIs, load balancers and ECS services as containers, and permissions, routes and security group rules as edges. |
+| [`graph-layout-mermaid`](crates/graph-layout-mermaid) | Mermaid flowcharts (`flowchart` / `graph`), `stateDiagram-v2`, `erDiagram`, `classDiagram` and `architecture-beta` diagrams, as `.mmd` files or in a Markdown fence, as compound graphs: subgraphs, composite states and groups as containers, entities and classes as tables and boxes, links as edges (with their sides as ports), shapes, classes, styles and icons kept. |
 | [`graph-layout-eval`](crates/graph-layout-eval) | Evaluation tooling: SVG layout quality analyzer and deterministic D2 corpus generator / multi-engine renderer. |
 | [`graph-layout`](crates/graph-layout) | The public library, the WebAssembly module, and the `graph-layout` binary. |
 
@@ -21,6 +22,7 @@ cargo run --release -- layout diagram.d2 -o diagram.svg
 cargo run --release -- layout diagram.d2 --projection isometric -o diagram-iso.svg
 cargo run --release -- layout path/to/chart -f my-values.yaml -n argocd -o chart.svg
 cargo run --release -- layout manifests.yaml -o manifests.svg
+cargo run --release -- layout flow.mmd -o flow.svg   # also a README.md with a mermaid fence
 cargo run --release -- layout template.json -o stack.svg
 cargo run --release -- layout cdk.out --projection isometric -o stacks.svg
 cargo run --release -- icon aws/lambda cncf/argo -o stack.svg

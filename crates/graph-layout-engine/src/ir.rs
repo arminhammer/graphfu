@@ -329,9 +329,39 @@ pub struct VisualStyle {
     pub led: Vec<String>,
 }
 
+/// The shape of an edge's arrowhead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum EdgeMarker {
+    /// A filled triangle.
+    #[default]
+    Arrow,
+    /// Two strokes in a V: an association or dependency.
+    Open,
+    /// A hollow triangle: inheritance and realization.
+    Triangle,
+    /// A hollow diamond: aggregation.
+    Diamond,
+    /// A filled diamond: composition.
+    DiamondFilled,
+    /// A hollow circle: a lollipop, an interface provided.
+    Circle,
+}
+
+impl EdgeMarker {
+    /// Whether this is the default filled arrowhead.
+    #[must_use]
+    pub const fn is_arrow(&self) -> bool {
+        matches!(self, Self::Arrow)
+    }
+}
+
 /// Visual styling properties for an edge.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct EdgeVisualStyle {
+    /// Shape of the arrowheads, where the edge has them.
+    #[serde(default, skip_serializing_if = "EdgeMarker::is_arrow")]
+    pub head: EdgeMarker,
     /// Stroke CSS color.
     pub stroke: Option<String>,
     /// Edge label color.

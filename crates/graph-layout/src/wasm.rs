@@ -59,7 +59,7 @@ export interface KindSpec {
   everyHost?: boolean;
 }
 
-export type InputFormat = "d2" | "kubernetes" | "cloudformation";
+export type InputFormat = "d2" | "kubernetes" | "cloudformation" | "mermaid";
 
 export interface KubernetesOptions {
   namespace?: string;

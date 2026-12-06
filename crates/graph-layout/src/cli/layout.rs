@@ -26,19 +26,21 @@ use super::raster::Rasterizer;
 /// in it.
 const LOOP_TENTHS: u32 = 24;
 
-/// Lay out a D2 diagram, Kubernetes manifests, a Helm chart or `CloudFormation` templates and write
-/// SVG, PNG or animated PNG (or geometry JSON).
+/// Lay out a D2 or Mermaid diagram, Kubernetes manifests, a Helm chart or `CloudFormation`
+/// templates and write SVG, PNG or animated PNG (or geometry JSON).
 #[derive(Debug, Args)]
 #[expect(clippy::struct_excessive_bools, reason = "independent CLI flags")]
 pub(crate) struct LayoutArgs {
     /// Input: a `.d2` file, a `.yaml` file of Kubernetes manifests, a Helm chart (a directory
     /// with a `Chart.yaml`, or a packaged `.tgz`), a `CloudFormation` template (`.json` or
     /// `.yaml`), or a CDK `cdk.out` directory (or any directory of `*.template.json` files).
+    /// A Mermaid flowchart is a `.mmd` or `.mermaid` file, or a `.md` file with a mermaid fence.
     /// `-` or omitted reads stdin.
     input: Option<PathBuf>,
     /// What the input is. `auto` reads a chart directory or `.tgz` as `helm`, a template or a
     /// directory of them as `cloudformation`, other `.yaml` and `.yml` files as `kubernetes`,
-    /// and anything else as `d2`.
+    /// `.mmd`, `.mermaid` and Markdown files with a mermaid fence as `mermaid`, and anything else
+    /// as `d2`.
     #[arg(long, value_enum, default_value_t = InputKind::Auto)]
     input_format: InputKind,
     /// Helm values file (repeatable; later files win). Without any, the chart's defaults.
@@ -146,6 +148,8 @@ enum InputKind {
     /// `CloudFormation` templates (a file, or a directory of them such as `cdk.out`).
     #[value(name = "cloudformation")]
     CloudFormation,
+    /// A Mermaid flowchart, or a Markdown file with one in a mermaid fence.
+    Mermaid,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -233,6 +237,18 @@ fn is_template_file(path: &Path) -> bool {
     })
 }
 
+/// Whether `path` is a Mermaid diagram: a `.mmd` or `.mermaid` file, or a Markdown file with a
+/// mermaid fence.
+fn is_mermaid_file(path: &Path) -> bool {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some("mmd" | "mermaid") => true,
+        Some("md" | "markdown") => {
+            std::fs::read_to_string(path).is_ok_and(|text| text.contains("```mermaid"))
+        }
+        _ => false,
+    }
+}
+
 impl LayoutArgs {
     /// The input kind, with `auto` decided from the input path.
     fn input_kind(&self) -> InputKind {
@@ -241,6 +257,7 @@ impl LayoutArgs {
         }
         match self.input.as_deref() {
             Some(path) if is_chart(path) => InputKind::Helm,
+            Some(path) if is_mermaid_file(path) => InputKind::Mermaid,
             Some(path) if assembly::is_assembly(path) || is_template_file(path) => {
                 InputKind::CloudFormation
             }
@@ -372,6 +389,10 @@ pub(crate) fn run(args: &LayoutArgs) -> Result<()> {
                 Some(dir) if dir.is_dir() => assembly::read_dir(dir)?,
                 _ => read_input(args.input.as_ref())?,
             }
+        }
+        InputKind::Mermaid => {
+            options.input = InputFormat::Mermaid;
+            read_input(args.input.as_ref())?
         }
         InputKind::D2 | InputKind::Auto => read_input(args.input.as_ref())?,
     };
