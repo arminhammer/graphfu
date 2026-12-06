@@ -189,7 +189,7 @@ fn panel(
         <rect x="10" y="32" width="80" height="10" rx="2"/>
         <rect x="10" y="52" width="80" height="10" rx="2"/>
       </g>
-      <circle cx="86" cy="85" r="3.5" fill="#fff" opacity=".6"/>
+      <circle class="gl-led" cx="86" cy="85" r="3.5" fill="#fff" opacity=".6"/>
     </svg>"##
         )
     };

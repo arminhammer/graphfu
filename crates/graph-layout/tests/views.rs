@@ -102,3 +102,34 @@ fn examples_lay_out_the_same_every_time_without_overlaps() {
         }
     }
 }
+
+/// Frames of an animated isometric scene freeze every animation as plain attributes.
+#[test]
+fn frames_draw_animations_still_at_their_moment() {
+    let source = "api: API {icon: aws/lambda; style.animated: true; style.led: [\"#22c55e\"; \"#ef4444\"]}\n\
+                  queue: Queue {style.animated: true}\n\
+                  api -> queue {style.animated: true}\n";
+    let opts = options(Projection::Isometric);
+    let scene = layout_scene(source, &opts).unwrap();
+    let at = |t: f64| {
+        Some(graph_layout::Clock {
+            at: t,
+            loop_secs: 2.4,
+        })
+    };
+    let frames = graph_layout::render_scene_frames(
+        &scene,
+        &opts,
+        &|_| None,
+        &[None, at(0.0), at(0.9), at(2.4)],
+    );
+    // The live drawing animates with CSS; frames carry none.
+    assert!(frames[0].contains("<style>"));
+    for frame in &frames[1..] {
+        assert!(!frame.contains("<style>") && !frame.contains("--gl-"));
+        assert!(frame.contains("stroke-dashoffset=") && frame.contains("scale("));
+    }
+    // The light changes color during the loop, and the loop ends where it began.
+    assert_ne!(frames[1], frames[2]);
+    assert_eq!(frames[1], frames[3]);
+}

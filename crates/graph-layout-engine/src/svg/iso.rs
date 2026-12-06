@@ -28,6 +28,7 @@ use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
 
+use super::motion::{self, Flow, Light, Motion, NodeMotion};
 use super::{SvgRenderOptions, escape_xml, polygon_points, polyline_path_d};
 use crate::hops::Hop;
 use crate::ir::{NodeShape, Point, Rect};
@@ -234,17 +235,45 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
         }
     }
 
-    let symbols = Symbols::collect(&blocks, options, view);
+    let mut motion = Motion::new(options.base.animations, options.base.clock);
+    let motions: BTreeMap<&str, NodeMotion> = blocks
+        .iter()
+        .map(|node| {
+            let lit = view == View::Isometric
+                && node_icon(node, options)
+                    .and_then(|(_, icon)| icon.inline.as_deref())
+                    .is_some_and(motion::has_leds);
+            (node.id.as_str(), motion.node(&node.id, &node.style, lit))
+        })
+        .collect();
+    let symbols = Symbols::collect(&blocks, options, view, &motions);
+    let still = NodeMotion::default();
     let mut block_svg = String::new();
     for node in &blocks {
+        let node_motion = motions.get(node.id.as_str()).unwrap_or(&still);
         match view {
-            View::Isometric => emit_block(&mut block_svg, node, options, &symbols, &mut bounds),
-            View::Plan => emit_tile(&mut block_svg, node, options, &symbols),
+            View::Isometric => emit_block(
+                &mut block_svg,
+                node,
+                options,
+                &symbols,
+                node_motion,
+                &mut bounds,
+            ),
+            View::Plan => emit_tile(&mut block_svg, node, options, &symbols, node_motion),
         }
     }
 
     let mut floor = String::new();
-    emit_floor(&mut floor, layout, &edges, &blocks, options, view);
+    emit_floor(
+        &mut floor,
+        layout,
+        &edges,
+        &blocks,
+        options,
+        view,
+        (&mut motion, &motions),
+    );
 
     let (x, y, w, h) = bounds.view_box();
     let mut out = String::with_capacity(floor.len() + block_svg.len() + 1024);
@@ -264,6 +293,7 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
     );
     symbols.write_defs(&mut out);
     out.push_str("  </defs>\n");
+    out.push_str(&motion.style_element());
     let _ = writeln!(
         out,
         r#"  <rect x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" fill="{}" />"#,
@@ -398,13 +428,31 @@ const XLINK: &str = r#" xmlns:xlink="http://www.w3.org/1999/xlink""#;
 
 /// Inline icon documents, each emitted once in `<defs>` as a `<symbol>` and drawn with `<use>`.
 struct Symbols {
-    /// `(icon key, symbol id, viewBox, document)` in first-use order.
-    entries: Vec<(String, String, [f64; 4], String)>,
+    /// Symbols in first-use order.
+    entries: Vec<Symbol>,
+}
+
+/// One icon drawing in `<defs>`.
+struct Symbol {
+    /// Icon key.
+    key: String,
+    /// How its status lights look, when relit.
+    light: Option<Light>,
+    /// Symbol ID.
+    id: String,
+    view_box: [f64; 4],
+    /// The icon's standalone SVG document.
+    doc: String,
 }
 
 impl Symbols {
-    fn collect(blocks: &[&NodeLayout], options: &IsoRenderOptions, view: View) -> Self {
-        let mut entries: Vec<(String, String, [f64; 4], String)> = Vec::new();
+    fn collect(
+        blocks: &[&NodeLayout],
+        options: &IsoRenderOptions,
+        view: View,
+        motions: &BTreeMap<&str, NodeMotion>,
+    ) -> Self {
+        let mut entries: Vec<Symbol> = Vec::new();
         for node in blocks {
             let Some((key, icon)) = node
                 .style
@@ -414,7 +462,8 @@ impl Symbols {
             else {
                 continue;
             };
-            if entries.iter().any(|(k, ..)| k == key) {
+            let light = motions.get(node.id.as_str()).and_then(|m| m.light.clone());
+            if entries.iter().any(|e| e.key == *key && e.light == light) {
                 continue;
             }
             let found = match view {
@@ -426,8 +475,19 @@ impl Symbols {
                     .map(|(doc, [fx, fy])| ([0.0, 0.0, fx, fy], doc)),
             };
             if let Some((view_box, doc)) = found {
-                let id = format!("gl-iso-icon-{}", entries.len());
-                entries.push((key.clone(), id, view_box, doc.clone()));
+                let n = entries.len();
+                let id = format!("gl-iso-icon-{n}");
+                let doc = match &light {
+                    Some(light) => light.apply(doc, &format!("-led{n}")),
+                    None => doc.clone(),
+                };
+                entries.push(Symbol {
+                    key: key.clone(),
+                    light,
+                    id,
+                    view_box,
+                    doc,
+                });
             }
         }
         Self { entries }
@@ -437,15 +497,21 @@ impl Symbols {
         self.entries.is_empty()
     }
 
-    fn id(&self, key: &str) -> Option<&str> {
+    fn id(&self, key: &str, light: Option<&Light>) -> Option<&str> {
         self.entries
             .iter()
-            .find(|(k, ..)| k == key)
-            .map(|(_, id, ..)| id.as_str())
+            .find(|e| e.key == key && e.light.as_ref() == light)
+            .map(|e| e.id.as_str())
     }
 
     fn write_defs(&self, out: &mut String) {
-        for (_, id, [vx, vy, vw, vh], doc) in &self.entries {
+        for Symbol {
+            id,
+            view_box: [vx, vy, vw, vh],
+            doc,
+            ..
+        } in &self.entries
+        {
             let _ = writeln!(
                 out,
                 r#"    <symbol id="{id}" viewBox="{vx} {vy} {vw} {vh}" preserveAspectRatio="none" overflow="visible">{}</symbol>"#,
@@ -495,6 +561,7 @@ fn emit_floor(
     blocks: &[&NodeLayout],
     options: &IsoRenderOptions,
     view: View,
+    (motion, motions): (&mut Motion, &BTreeMap<&str, NodeMotion>),
 ) {
     let depths = super::compute_container_depths(&layout.nodes);
     let mut containers: Vec<&NodeLayout> = layout.nodes.iter().filter(|n| n.is_container).collect();
@@ -517,6 +584,29 @@ fn emit_floor(
                 emit_shadow(out, node, block_height(node, options));
             }
         }
+    }
+
+    // Pulsing blocks ripple on the floor around their footprint.
+    for node in blocks {
+        let Some(node_motion) = motions.get(node.id.as_str()).filter(|m| m.pulse) else {
+            continue;
+        };
+        let floor = node_icon(node, options)
+            .and_then(|(_, icon)| body_rect(node, icon))
+            .unwrap_or(node.bbox);
+        let c = floor.center();
+        let _ = writeln!(
+            out,
+            r#"    <g data-pulse-of="{}"{}><rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="6" stroke="{}"{} /></g>"#,
+            escape_xml(&node.id),
+            node_motion.group_attr,
+            floor.x,
+            floor.y,
+            floor.width,
+            floor.height,
+            escape_xml(node.style.stroke.as_deref().unwrap_or("#64748b")),
+            motion.ripple_attrs(node_motion, (c.x, c.y))
+        );
     }
 
     let hop_plan = if options.base.edge_hops {
@@ -543,7 +633,15 @@ fn emit_floor(
     for (idx, edge) in edges.iter().enumerate() {
         let hops = hop_plan.get(idx).map_or(&[][..], Vec::as_slice);
         let (polyline, hops) = step_over_plates(&edge.polyline, hops, &plates);
-        emit_floor_edge(out, edge, &polyline, options.base.edge_corner_radius, &hops);
+        let flow = motion.edge(edge, edge.style.stroke_width.unwrap_or(1.6));
+        emit_floor_edge(
+            out,
+            edge,
+            &polyline,
+            options.base.edge_corner_radius,
+            &hops,
+            flow.as_ref(),
+        );
     }
 
     // Plain blocks carry their label on top (isometric) or inside the tile (plan).
@@ -898,6 +996,7 @@ fn emit_floor_edge(
     polyline: &[Point],
     corner_radius: f64,
     hops: &[Vec<Hop>],
+    flow: Option<&Flow>,
 ) {
     let stroke = super::edge_stroke(edge);
     let sw = edge.style.stroke_width.unwrap_or(1.6);
@@ -913,19 +1012,30 @@ fn emit_floor_edge(
         escape_xml(&edge.target.node_id),
         edge.directed
     );
+    let d = polyline_path_d(
+        &EdgeLayout {
+            polyline: polyline.to_vec(),
+            ..edge.clone()
+        },
+        corner_radius,
+        hops,
+    );
+    let flow_class = match flow {
+        Some(Flow::Dashes { attrs }) => attrs.clone(),
+        _ => String::new(),
+    };
     let _ = writeln!(
         out,
-        r#"      <path d="{}" fill="none" stroke="{}" stroke-width="{sw:.1}" stroke-linejoin="round"{dash} />"#,
-        polyline_path_d(
-            &EdgeLayout {
-                polyline: polyline.to_vec(),
-                ..edge.clone()
-            },
-            corner_radius,
-            hops
-        ),
+        r#"      <path d="{d}" fill="none" stroke="{}" stroke-width="{sw:.1}" stroke-linejoin="round"{dash}{flow_class} />"#,
         escape_xml(stroke)
     );
+    if let Some(Flow::Beads { attrs }) = flow {
+        let _ = writeln!(
+            out,
+            r#"      <path d="{d}" stroke="{}"{attrs} />"#,
+            escape_xml(stroke)
+        );
+    }
     if edge.directed || edge.bidirectional {
         emit_badge(out, edge, stroke);
     }
@@ -1185,9 +1295,15 @@ fn emit_block(
     node: &NodeLayout,
     options: &IsoRenderOptions,
     symbols: &Symbols,
+    node_motion: &NodeMotion,
     bounds: &mut Bounds,
 ) {
-    let _ = writeln!(out, r#"    <g data-node-id="{}">"#, escape_xml(&node.id));
+    let _ = writeln!(
+        out,
+        r#"    <g data-node-id="{}"{}>"#,
+        escape_xml(&node.id),
+        node_motion.group_attr
+    );
     if let Some((key, icon)) = node_icon(node, options) {
         if let (Some(dash), Some(_)) = (
             node.style.stroke_dash,
@@ -1213,7 +1329,13 @@ fn emit_block(
             );
         }
         let ghost = ghost_open(out, node);
-        emit_icon(out, node.bbox, icon, symbols.id(key), bounds);
+        emit_icon(
+            out,
+            node.bbox,
+            icon,
+            symbols.id(key, node_motion.light.as_ref()),
+            bounds,
+        );
         emit_members(out, node, icon, View::Isometric);
         if ghost {
             out.push_str("      </g>\n");
@@ -1507,8 +1629,19 @@ fn emit_icon(
 }
 
 /// A block seen from above: its icon's plan drawing, or its footprint with the label inside.
-fn emit_tile(out: &mut String, node: &NodeLayout, options: &IsoRenderOptions, symbols: &Symbols) {
-    let _ = writeln!(out, r#"    <g data-node-id="{}">"#, escape_xml(&node.id));
+fn emit_tile(
+    out: &mut String,
+    node: &NodeLayout,
+    options: &IsoRenderOptions,
+    symbols: &Symbols,
+    node_motion: &NodeMotion,
+) {
+    let _ = writeln!(
+        out,
+        r#"    <g data-node-id="{}"{}>"#,
+        escape_xml(&node.id),
+        node_motion.group_attr
+    );
     let icon =
         node_icon(node, options).and_then(|(key, icon)| Some((key, icon, icon.floor_extent()?)));
     if let Some((key, icon, extent)) = icon {
@@ -1518,7 +1651,7 @@ fn emit_tile(out: &mut String, node: &NodeLayout, options: &IsoRenderOptions, sy
         let (w, h) = (fx * scale, fy * scale);
         let c = node.bbox.center();
         let place = (c.x - w * 0.5, c.y - h * 0.5, w, h);
-        if let Some(id) = symbols.id(key) {
+        if let Some(id) = symbols.id(key, node_motion.light.as_ref()) {
             emit_picture(out, Some(id), "", place);
         } else {
             // No plan drawing: show the isometric artwork inside a plain footprint tile.
@@ -2013,6 +2146,57 @@ mod tests {
             "{svg}"
         );
         assert!(roxmltree::Document::parse(&svg).is_ok());
+    }
+
+    fn lit_icon() -> IsoIcon {
+        IsoIcon {
+            inline: Some(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><rect id="h-art" width="4" height="4"/></defs><use href="#h-art"/><circle class="gl-led" cx="5" cy="5" r="2" fill="#fff" opacity=".6"/></svg>"##
+                    .to_owned(),
+            ),
+            ..host_icon()
+        }
+    }
+
+    #[test]
+    fn status_lights_are_relit_per_color_and_blink_per_node() {
+        let mut nodes = Vec::new();
+        for (i, led) in [None, Some("#ef4444"), Some("#ef4444"), Some("#22c55e")]
+            .into_iter()
+            .enumerate()
+        {
+            #[expect(clippy::cast_precision_loss, reason = "four nodes")]
+            let mut n = node(&format!("n{i}"), 200.0 * i as f64, 0.0);
+            n.bbox.width = 160.0;
+            n.style.icon = Some("lit".to_owned());
+            n.style.led = led.into_iter().map(str::to_owned).collect();
+            n.style.animated = i == 1;
+            nodes.push(n);
+        }
+        let mut plain = node("plain", 0.0, 200.0);
+        plain.style.animated = true;
+        nodes.push(plain);
+        let mut options = IsoRenderOptions::default();
+        options.icons.insert("lit".to_owned(), lit_icon());
+        let result = layout(nodes);
+        let svg = render_isometric_svg(&result, &options);
+        assert!(roxmltree::Document::parse(&svg).is_ok(), "{svg}");
+        // The artwork as drawn, and one relit copy per color, with its own IDs.
+        assert_eq!(svg.matches("<symbol ").count(), 3);
+        assert!(svg.contains(r##"fill="#ef4444" opacity="1""##));
+        assert!(
+            svg.contains(r#"<rect id="h-art-led1""#) && svg.contains(r##"href="#h-art-led1""##)
+        );
+        assert!(svg.contains(r#"<rect id="h-art-led2""#));
+        // Only the animated node blinks; the plain block ripples on the floor instead.
+        assert_eq!(svg.matches("--gl-led-anim:").count(), 1);
+        assert!(svg.contains(r#"<g data-node-id="n1" style="--gl-led-anim:gl-led-blink"#));
+        assert!(
+            svg.contains(r#"<g data-pulse-of="plain""#) && svg.contains(r#"class="gl-ripple""#)
+        );
+        // The plan view has no lights to show, so animated nodes ripple there.
+        let top_down = render_plan_svg(&result, &options);
+        assert!(top_down.contains(r#"<g data-pulse-of="n1""#));
     }
 
     #[test]

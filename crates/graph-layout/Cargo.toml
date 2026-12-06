@@ -36,6 +36,7 @@ base64.workspace = true
 clap.workspace = true
 graph-layout-eval.workspace = true
 graph-layout-k8s = { workspace = true, features = ["helm"] }
+png.workspace = true
 resvg = { workspace = true }
 roxmltree.workspace = true
 serde_json.workspace = true

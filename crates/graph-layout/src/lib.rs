@@ -28,6 +28,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use graph_layout_engine::layout::RoutingStyle;
+pub use graph_layout_engine::svg::motion::Clock;
 use graph_layout_engine::{
     ContainerSpec, GraphDocument, IsoRenderOptions, LayoutConfig, LayoutEngine as _, LayoutError,
     LayoutResult, NodeShape, NodeSpec, PortfolioEngine, SourceFormat, StrategyKind,
@@ -172,6 +173,8 @@ pub struct SvgOptions {
     pub edge_corner_radius: Option<f64>,
     /// Draw line hops where edges cross.
     pub edge_hops: Option<bool>,
+    /// Animate edges and nodes marked `style.animated` (CSS; off draws them still).
+    pub animations: Option<bool>,
 }
 
 impl SvgOptions {
@@ -188,6 +191,8 @@ impl SvgOptions {
                 .unwrap_or(defaults.edge_corner_radius),
             edge_hops: self.edge_hops.unwrap_or(defaults.edge_hops),
             edge_hop_radius: defaults.edge_hop_radius,
+            animations: self.animations.unwrap_or(defaults.animations),
+            clock: None,
         }
     }
 }
@@ -554,27 +559,49 @@ pub fn render_scene_with_icons(
     options: &LayoutOptions,
     resolve: &dyn Fn(&str) -> Option<IsoIcon>,
 ) -> String {
+    render_scene_frames(scene, options, resolve, &[None])
+        .pop()
+        .unwrap_or_default()
+}
+
+/// Like [`render_scene_with_icons`], once for each of `clocks`: `None` draws the live SVG
+/// (animated with CSS), and a [`Clock`] the still frame of its moment, with every animation
+/// frozen as plain attributes (for rasterizers that ignore CSS). Icons are resolved once.
+#[must_use]
+pub fn render_scene_frames(
+    scene: &Scene,
+    options: &LayoutOptions,
+    resolve: &dyn Fn(&str) -> Option<IsoIcon>,
+    clocks: &[Option<Clock>],
+) -> Vec<String> {
     let layout = &scene.layout;
-    let svg = options.svg.to_render_options();
-    if options.projection == Projection::Flat {
-        return render_svg(layout, &svg);
-    }
     let defaults = IsoRenderOptions::default();
-    let iso = IsoRenderOptions {
-        base: svg,
+    let flat = options.projection == Projection::Flat;
+    let mut iso = IsoRenderOptions {
+        base: options.svg.to_render_options(),
         block_height_ratio: options
             .iso
             .block_height_ratio
             .unwrap_or(defaults.block_height_ratio),
         shadows: options.iso.shadows.unwrap_or(defaults.shadows),
-        icons: resolve_icons(scene, resolve),
+        icons: if flat {
+            BTreeMap::new()
+        } else {
+            resolve_icons(scene, resolve)
+        },
         plates: scene.plates.clone(),
     };
-    if options.projection == Projection::Plan {
-        render_plan_svg(layout, &iso)
-    } else {
-        render_isometric_svg(layout, &iso)
-    }
+    clocks
+        .iter()
+        .map(|clock| {
+            iso.base.clock = *clock;
+            match options.projection {
+                Projection::Flat => render_svg(layout, &iso.base),
+                Projection::Plan => render_plan_svg(layout, &iso),
+                Projection::Isometric => render_isometric_svg(layout, &iso),
+            }
+        })
+        .collect()
 }
 
 /// Icons for every distinct `icon:` value used in `scene`: generated ones first, then those

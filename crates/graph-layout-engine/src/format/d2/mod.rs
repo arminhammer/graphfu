@@ -71,4 +71,23 @@ react_query: {
         assert_eq!(desc.shape, NodeShape::Text);
         assert!(desc.label.contains("line one"));
     }
+
+    #[test]
+    fn parser_reads_animation_and_status_lights() {
+        let src = r##"
+api: {style.animated: true; style.led: "#22c55e"}
+worker: {style: {animated: true; led: ["#22c55e"; "#ef4444"]}}
+db
+api -> db: {style.animated: true}
+worker -> db: {style: {animated: true}}
+"##;
+        let doc = D2Parser.parse(src).unwrap();
+        let node = |id: &str| doc.root_nodes.iter().find(|n| n.id == id).unwrap();
+        assert!(node("api").style.animated);
+        assert_eq!(node("api").style.led, ["#22c55e"]);
+        assert!(node("worker").style.animated);
+        assert_eq!(node("worker").style.led, ["#22c55e", "#ef4444"]);
+        assert!(!node("db").style.animated && node("db").style.led.is_empty());
+        assert!(doc.edges.iter().all(|e| e.style.animated));
+    }
 }

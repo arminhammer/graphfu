@@ -565,7 +565,7 @@ fn ports(count: u8, start: f32, pitch: f32, v: f32) -> String {
         let u = start + pitch * f32::from(i);
         let _ = write!(
             art,
-            r##"<rect x="{u:.1}" y="{v:.1}" width="10" height="8" rx="1" fill="#eceeef" stroke="#5f6469" stroke-width="1.1"/><circle cx="{:.1}" cy="{:.1}" r="1.6" fill="#3d4246"/>"##,
+            r##"<rect x="{u:.1}" y="{v:.1}" width="10" height="8" rx="1" fill="#eceeef" stroke="#5f6469" stroke-width="1.1"/><circle class="gl-led" cx="{:.1}" cy="{:.1}" r="1.6" fill="#3d4246"/>"##,
             u + 5.0,
             v + 4.6
         );

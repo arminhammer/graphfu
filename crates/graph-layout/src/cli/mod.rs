@@ -6,6 +6,7 @@ mod compare_html;
 mod eval;
 mod icon;
 mod layout;
+mod raster;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};

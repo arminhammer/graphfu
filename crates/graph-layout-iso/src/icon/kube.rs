@@ -4,8 +4,8 @@
 //! Each shape is a small diorama in one 130-unit cell, built from the solids of
 //! [`crate::icon::iso`]: things farther back (larger `x + y`) are drawn first.
 use crate::icon::iso::{
-    Paint, Pt, Rgb, circle, clip, flat, frustum, hex, lid, on_left, on_right, on_top, path, prism,
-    project, rounded_rect, scaled, shade, sphere, walls,
+    Paint, Pt, Rgb, circle, clip, flat, frustum, hex, led, lid, on_left, on_right, on_top, path,
+    prism, project, rounded_rect, scaled, shade, sphere, walls,
 };
 use std::fmt::Write as _;
 
@@ -200,7 +200,7 @@ fn robot(svg: &mut String) -> Vec<Pt> {
         r##"<circle cx="29" cy="18" r="8" fill="#c9cfd5" stroke="#8a959f" stroke-width="2"/><circle cx="29" cy="18" r="3" fill="#8a959f"/>"##,
     );
     prism(svg, &circle(65.0, 65.0, 2.5), 104.0, 116.0, STEEL);
-    sphere(svg, 65.0, 65.0, 120.0, 5.0, [0xe5, 0x39, 0x35]);
+    led(svg, 65.0, 65.0, 120.0, 5.0, [0xe5, 0x39, 0x35]);
     base
 }
 
@@ -364,7 +364,7 @@ fn firewall(svg: &mut String) -> Vec<Pt> {
         48.0,
         STEEL,
     );
-    sphere(svg, 62.0, 40.0, 55.0, 7.0, [0x43, 0xa0, 0x47]);
+    led(svg, 62.0, 40.0, 55.0, 7.0, [0x43, 0xa0, 0x47]);
     base
 }
 

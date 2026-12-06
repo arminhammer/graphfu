@@ -6,7 +6,7 @@
     <path fill="#263640" d="M-257 322l385-223v104l-385 223Z"/>
     <g transform="matrix(1 -.579 0 1 -235 318)" fill="#121f27">
       <rect y="18" width="334" height="9" rx="3"/><rect y="36" width="334" height="9" rx="3"/>
-      <rect y="54" width="334" height="9" rx="3"/><circle cx="326" cy="82" r="4" fill="{accent}"/>
+      <rect y="54" width="334" height="9" rx="3"/><circle class="gl-led" cx="326" cy="82" r="4" fill="{accent}"/>
     </g>
   </g>
   <g transform="matrix(1 .579 0 1 -257 322)">

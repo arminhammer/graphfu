@@ -374,6 +374,22 @@ fn parse_number(val: Option<&AstValue>) -> Option<f64> {
     stripped.parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
+/// Status light colors: an array (`[green; red]`) or whitespace-separated scalar.
+fn led_colors(vars: &BTreeMap<String, String>, val: Option<&AstValue>) -> Vec<String> {
+    match val {
+        Some(AstValue::Scalar { text, .. }) => substitute_vars(vars, text)
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect(),
+        Some(AstValue::Array(items)) => items
+            .iter()
+            .map(|i| substitute_vars(vars, i).trim().to_owned())
+            .filter(|c| !c.is_empty())
+            .collect(),
+        None => Vec::new(),
+    }
+}
+
 fn parse_bool(val: Option<&AstValue>) -> Option<bool> {
     let AstValue::Scalar { text, .. } = val? else {
         return None;
@@ -557,6 +573,12 @@ fn apply_style_path(
             }
         }
         "elevation" => style.elevation = parse_number(value),
+        "animated" => {
+            if let Some(b) = parse_bool(value) {
+                style.animated = b;
+            }
+        }
+        "led" => style.led = led_colors(vars, value),
         _ => {}
     }
 }
@@ -660,6 +682,10 @@ fn merge_style(dst: &mut VisualStyle, src: &VisualStyle) {
     if src.elevation.is_some() {
         dst.elevation = src.elevation;
     }
+    dst.animated |= src.animated;
+    if !src.led.is_empty() {
+        dst.led.clone_from(&src.led);
+    }
 }
 
 fn build_edges(ctx: &LowerCtx, root: &mut DraftScope) -> Vec<EdgeSpec> {
@@ -747,30 +773,9 @@ fn extract_edge_style(
                 value.as_ref(),
                 block.as_deref(),
             );
-            if let Some(last) = path.last()
-                && last.eq_ignore_ascii_case("animated")
-                && parse_bool(value.as_ref()) == Some(true)
-            {
-                style.animated = true;
-            }
-            if let Some(inner) = block {
-                for sub in inner {
-                    if let AstStmt::Assign {
-                        path: sp,
-                        value: sv,
-                        ..
-                    } = sub
-                        && sp
-                            .first()
-                            .is_some_and(|k| k.eq_ignore_ascii_case("animated"))
-                        && parse_bool(sv.as_ref()) == Some(true)
-                    {
-                        style.animated = true;
-                    }
-                }
-            }
         }
     }
+    style.animated |= temp.animated;
     style.stroke = temp.stroke;
     style.font_color = temp.font_color;
     style.stroke_width = temp.stroke_width;
