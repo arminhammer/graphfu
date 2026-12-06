@@ -364,14 +364,15 @@ impl PortfolioEngine {
                 .map(|winner| {
                     let base =
                         repair_detours(doc, &node_specs, &winning_config, winner, &mut observe);
-                    race_branch_rows(
+                    let raced = race_branch_rows(
                         doc,
                         &node_specs,
                         config,
                         &winning_config,
                         base,
                         &mut observe,
-                    )
+                    );
+                    relieve_labels(doc, &node_specs, config, raced, &mut observe)
                 })
                 .ok_or_else(|| LayoutError::LayoutFailed {
                     message: "portfolio failed to produce any candidate".to_owned(),
@@ -457,6 +458,51 @@ impl PortfolioEngine {
                 message: "portfolio failed to produce any candidate".to_owned(),
             })
     }
+}
+
+/// How much rank (of 100) a roomier drawing may lose against the winner to clear label collisions.
+const LABEL_RELIEF_MAX_LOSS: f64 = 12.0;
+
+/// Spacing scales tried, roomiest last, when edge labels collide with what is around them.
+const LABEL_RELIEF_SCALES: [f64; 4] = [1.25, 1.6, 2.0, 2.6];
+
+/// Give edge labels room. Spacing is only ever raced tighter, so a long caption on a short edge
+/// can land on a neighbouring node. When the winner has label collisions, redraw it with the
+/// strategy that won at roomier spacing and keep the first drawing without any, as long as it
+/// has no worse defects of the other kinds and ranks at most [`LABEL_RELIEF_MAX_LOSS`] lower
+/// (looser is rarely worth a muddled drawing). If none is clean, the one with the fewest wins.
+/// Only small diagrams are relieved: the large ones are scored too coarsely to tell.
+fn relieve_labels(
+    doc: &GraphDocument,
+    specs: &BTreeMap<String, &NodeSpec>,
+    config: &LayoutConfig,
+    winner: LayoutResult,
+    observe: &mut impl FnMut(&LayoutConfig, f64, &LayoutResult),
+) -> LayoutResult {
+    let defects = |result: &LayoutResult| scorer::defect_vector(&result.nodes, &result.edges);
+    let original = defects(&winner);
+    if original[3] == 0 || config.strategy != StrategyKind::Auto || doc.pinned_node_count() > 0 {
+        return winner;
+    }
+    let mut best: Option<(usize, LayoutResult)> = None;
+    let mut best_hits = original[3];
+    for scale in LABEL_RELIEF_SCALES {
+        let variant = config.with_spacing_scale(scale);
+        let cand = execute_single_strategy(doc, specs, winner.winning_strategy, &variant);
+        observe(&variant, cand.0, &cand.1);
+        let found = defects(&cand.1);
+        let no_worse =
+            found[0] <= original[0] && found[1] <= original[1] && found[2] <= original[2];
+        let ranked = cand.0 >= winner.portfolio_score - LABEL_RELIEF_MAX_LOSS;
+        if no_worse && ranked && found[3] < best_hits {
+            best_hits = found[3];
+            best = Some((found[3], cand.1));
+            if best_hits == 0 {
+                break;
+            }
+        }
+    }
+    best.map_or(winner, |(_, result)| result)
 }
 
 /// Whether `cand` should replace `best`: it must rank higher, and a `gated` variant (tighter

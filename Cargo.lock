@@ -630,6 +630,7 @@ dependencies = [
  "graph-layout-eval",
  "graph-layout-iso",
  "graph-layout-k8s",
+ "graph-layout-mermaid",
  "png",
  "resvg",
  "roxmltree 0.21.2",
@@ -711,6 +712,16 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_norway",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "graph-layout-mermaid"
+version = "0.1.0"
+dependencies = [
+ "cucumber",
+ "graph-layout-engine",
  "thiserror",
  "tokio",
 ]

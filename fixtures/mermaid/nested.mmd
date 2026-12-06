@@ -1,0 +1,22 @@
+flowchart TB
+  user([User]) --> edge
+
+  subgraph cloud [Cloud]
+    subgraph edge [Edge]
+      cdn[CDN] --> gateway[API gateway]
+    end
+    subgraph core [Core services]
+      direction LR
+      orders[Orders] & billing[Billing] --> events[[Event bus]]
+      subgraph data [Data]
+        db1[(Orders DB)]
+        db2[(Billing DB)]
+      end
+      orders --> db1
+      billing --> db2
+    end
+    gateway --> orders & billing
+  end
+
+  events -.-> audit[Audit log]
+  edge ~~~ core

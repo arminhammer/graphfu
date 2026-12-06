@@ -1,0 +1,11 @@
+graph TD
+    start((Start)) --> input[/Read the order/]
+    input --> valid{Valid?}
+    valid -- no --> reject[Reject the order]
+    valid -- yes --> stock{In stock?}
+    stock -- yes --> pay[Take payment]
+    stock -- no --> backorder[Back-order] --> notify[Tell the customer]
+    pay --> ship[Ship]
+    ship --> done(((Done)))
+    reject --> done
+    notify --> done

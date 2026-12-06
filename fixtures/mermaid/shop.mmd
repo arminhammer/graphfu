@@ -1,0 +1,32 @@
+---
+title: Online shop
+---
+erDiagram
+    direction LR
+    CUSTOMER ||--o{ ORDER : places
+    CUSTOMER ||--o| ACCOUNT : has
+    ORDER ||--|{ LINE_ITEM : contains
+    LINE_ITEM }o--|| PRODUCT : "refers to"
+    PRODUCT }o..o{ CATEGORY : "listed in"
+
+    CUSTOMER {
+        int id PK
+        string name
+        string email UK "login"
+    }
+    ORDER {
+        int id PK
+        int customer_id FK
+        date placed
+        string status
+    }
+    LINE_ITEM {
+        int order_id PK, FK
+        int product_id PK, FK
+        int quantity
+    }
+    PRODUCT {
+        int id PK
+        string title
+        decimal price
+    }

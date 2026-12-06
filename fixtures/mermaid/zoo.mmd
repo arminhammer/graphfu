@@ -1,0 +1,43 @@
+---
+title: Zoo
+---
+classDiagram
+    class Animal {
+        <<abstract>>
+        +String name
+        +int age
+        +eat() void
+        +move(int distance)* void
+    }
+    class Duck {
+        +bool canFly
+        +quack() void
+    }
+    class Fish {
+        -int sizeInFeet
+        -canEat()
+    }
+    class Zebra {
+        +bool is_wild
+        +run()
+    }
+    Animal <|-- Duck
+    Animal <|-- Fish
+    Animal <|-- Zebra
+
+    class Keeper {
+        +feed(Animal a)
+    }
+    class Cage~T~ {
+        +List~T~ inhabitants
+        +open() bool
+    }
+    namespace Facilities {
+        class Habitat
+        class Pond
+    }
+    Keeper "1" --> "*" Cage : looks after
+    Cage "1" o-- "0..*" Animal : holds
+    Habitat <|.. Pond
+    Duck ..> Pond : swims in
+    note for Animal "All of them eat"

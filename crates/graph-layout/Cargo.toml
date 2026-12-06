@@ -26,6 +26,7 @@ artwork = ["graph-layout-iso/artwork"]
 graph-layout-engine.workspace = true
 graph-layout-iso.workspace = true
 graph-layout-cfn.workspace = true
+graph-layout-mermaid.workspace = true
 graph-layout-k8s = { workspace = true, default-features = false }
 serde.workspace = true
 thiserror.workspace = true

@@ -1,0 +1,23 @@
+[package]
+name = "graph-layout-mermaid"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Mermaid diagrams (flowcharts first) as compound graphs"
+publish = false
+
+[dependencies]
+graph-layout-engine.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+cucumber.workspace = true
+tokio.workspace = true
+
+[[test]]
+name = "features"
+harness = false
+
+[lints]
+workspace = true

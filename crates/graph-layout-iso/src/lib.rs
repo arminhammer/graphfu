@@ -144,7 +144,8 @@ pub fn classify(doc: &GraphDocument, registry: &Registry) -> BTreeMap<String, Ki
     kinds
 }
 
-/// Generate the icon of every kind a leaf node's `icon:` names.
+/// Generate the icon of every kind a leaf node's or a container's `icon:` names (a container's
+/// is drawn small on its title).
 ///
 /// Keys that name no kind, or whose icon cannot be drawn (missing artwork), are left out, so
 /// another source such as an icon pack can supply them. Each icon's SVG IDs get a prefix of
@@ -154,6 +155,11 @@ pub fn generate_icons(doc: &GraphDocument, registry: &Registry) -> Icons {
     let mut keys = BTreeSet::new();
     for_each_leaf(doc, &mut |node| {
         if let Some(key) = node.style.icon.as_deref() {
+            keys.insert(key.to_owned());
+        }
+    });
+    for_each_container(doc, &mut |container| {
+        if let Some(key) = container.style.icon.as_deref() {
             keys.insert(key.to_owned());
         }
     });
@@ -210,6 +216,18 @@ fn for_each_leaf(doc: &GraphDocument, visit: &mut dyn FnMut(&NodeSpec)) {
         }
     }
     doc.root_nodes.iter().for_each(&mut *visit);
+    for container in &doc.containers {
+        walk(container, visit);
+    }
+}
+
+fn for_each_container(doc: &GraphDocument, visit: &mut dyn FnMut(&ContainerSpec)) {
+    fn walk(container: &ContainerSpec, visit: &mut dyn FnMut(&ContainerSpec)) {
+        visit(container);
+        for child in &container.containers {
+            walk(child, visit);
+        }
+    }
     for container in &doc.containers {
         walk(container, visit);
     }

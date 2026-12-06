@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use serde::{Deserialize, Serialize};
 
 use crate::hops::Hop;
-use crate::ir::{NodeShape, Point, Rect};
+use crate::ir::{EdgeMarker, NodeShape, Point, Rect};
 use crate::layout::sizing::clean_display_text;
 use crate::layout::{EdgeLayout, LayoutResult, NodeLayout, PortLayout};
 
@@ -156,7 +156,7 @@ fn edge_stroke(edge: &EdgeLayout) -> &str {
 }
 
 /// Scale the marker only when the available terminal run cannot fit its usual length.
-fn arrow_style(edge: &EdgeLayout) -> (&str, f64) {
+fn arrow_style(edge: &EdgeLayout) -> (&str, f64, EdgeMarker) {
     let mut length = 10.0_f64;
     if edge.directed
         && let Some([a, b]) = edge.polyline.last_chunk()
@@ -173,10 +173,10 @@ fn arrow_style(edge: &EdgeLayout) -> (&str, f64) {
             available
         });
     }
-    (edge_stroke(edge), length)
+    (edge_stroke(edge), length, edge.style.head)
 }
 
-fn arrow_palette(edges: &[EdgeLayout]) -> Vec<(&str, f64)> {
+fn arrow_palette(edges: &[EdgeLayout]) -> Vec<(&str, f64, EdgeMarker)> {
     let mut palette = Vec::new();
     for edge in edges {
         let style = arrow_style(edge);
@@ -187,15 +187,37 @@ fn arrow_palette(edges: &[EdgeLayout]) -> Vec<(&str, f64)> {
     palette
 }
 
-fn emit_defs(out: &mut String, palette: &[(&str, f64)]) {
+fn emit_defs(out: &mut String, palette: &[(&str, f64, EdgeMarker)]) {
     out.push_str("  <defs>\n");
-    for (i, (color, size)) in palette.iter().enumerate() {
+    for (i, (color, size, head)) in palette.iter().enumerate() {
+        let color = escape_xml(color);
+        // Every head is drawn in a 12x12 box with its tip at the right middle, over the line's
+        // end; hollow ones are filled white so the line does not show through.
+        let shape = match head {
+            EdgeMarker::Arrow => {
+                format!(r#"<path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="{color}" />"#)
+            }
+            EdgeMarker::Open => format!(
+                r#"<path d="M 0.5 1.5 L 11.5 6 L 0.5 10.5" fill="none" stroke="{color}" stroke-width="1.4" stroke-linejoin="round" />"#
+            ),
+            EdgeMarker::Triangle => format!(
+                r##"<path d="M 0.6 0.8 L 11.4 6 L 0.6 11.2 z" fill="#ffffff" stroke="{color}" stroke-width="1.2" stroke-linejoin="round" />"##
+            ),
+            EdgeMarker::Diamond => format!(
+                r##"<path d="M 0.6 6 L 6 1.2 L 11.4 6 L 6 10.8 z" fill="#ffffff" stroke="{color}" stroke-width="1.2" stroke-linejoin="round" />"##
+            ),
+            EdgeMarker::DiamondFilled => format!(
+                r#"<path d="M 0.6 6 L 6 1.2 L 11.4 6 L 6 10.8 z" fill="{color}" stroke="{color}" stroke-width="1.2" stroke-linejoin="round" />"#
+            ),
+            EdgeMarker::Circle => format!(
+                r##"<circle cx="6" cy="6" r="5.2" fill="#ffffff" stroke="{color}" stroke-width="1.2" />"##
+            ),
+        };
         let _ = writeln!(
             out,
             r#"    <marker id="gl-arrow-{i}" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="{size:.2}" markerHeight="{size:.2}" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="{}" />
-    </marker>"#,
-            escape_xml(color)
+      {shape}
+    </marker>"#
         );
     }
     out.push_str("  </defs>\n");
@@ -689,6 +711,12 @@ fn build_special_shape_path(shape: NodeShape, b: Rect) -> Option<String> {
     }
 }
 
+/// The `detail_lines` entry of a class that is drawn as a line between compartments.
+pub const CLASS_DIVIDER: &str = "---";
+
+/// The height a [`CLASS_DIVIDER`] takes, less than a row's.
+pub(crate) const CLASS_DIVIDER_HEIGHT: f64 = 10.0;
+
 fn emit_structured_node_text(
     out: &mut String,
     node: &NodeLayout,
@@ -716,6 +744,19 @@ fn emit_structured_node_text(
     for line in &node.detail_lines {
         if row_y > b.bottom() - 4.0 {
             break;
+        }
+        if node.shape == NodeShape::Class && line == CLASS_DIVIDER {
+            // A line between the compartments of a class (attributes, methods).
+            let y = row_y - 13.0;
+            let _ = writeln!(
+                out,
+                r#"    <line x1="{:.2}" y1="{y:.2}" x2="{:.2}" y2="{y:.2}" stroke="{}" stroke-width="1.0" />"#,
+                b.x,
+                b.right(),
+                escape_xml(stroke)
+            );
+            row_y += CLASS_DIVIDER_HEIGHT;
+            continue;
         }
         let _ = writeln!(
             out,
