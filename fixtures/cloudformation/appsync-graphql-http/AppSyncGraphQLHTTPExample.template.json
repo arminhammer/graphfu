@@ -1,0 +1,196 @@
+{
+ "Resources": {
+  "PostsApiCdk": {
+   "Type": "AWS::AppSync::GraphQLApi",
+   "Properties": {
+    "AuthenticationType": "API_KEY",
+    "Name": "posts-api-cdk"
+   },
+   "Metadata": {
+    "aws:cdk:path": "AppSyncGraphQLHTTPExample/PostsApiCdk"
+   }
+  },
+  "PostsApiKey": {
+   "Type": "AWS::AppSync::ApiKey",
+   "Properties": {
+    "ApiId": {
+     "Fn::GetAtt": [
+      "PostsApiCdk",
+      "ApiId"
+     ]
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "AppSyncGraphQLHTTPExample/PostsApiKey"
+   }
+  },
+  "PostsSchema": {
+   "Type": "AWS::AppSync::GraphQLSchema",
+   "Properties": {
+    "ApiId": {
+     "Fn::GetAtt": [
+      "PostsApiCdk",
+      "ApiId"
+     ]
+    },
+    "Definition": "type Post {\n  userId: Int\n  id: Int\n  title: String\n  body: String\n}\n\ninput PostInput {\n  userId: Int!\n  title: String!\n  body: String!\n}\n\ntype Mutation {\n  save(postInput: PostInput!): Post\n  delete(id: Int!): AWSJSON\n}\n\ntype Query {\n  all: [Post]\n  getOne(id: Int!): Post\n}\n\ntype Schema {\n  query: Query\n  mutation: Mutation\n}\n"
+   },
+   "Metadata": {
+    "aws:cdk:path": "AppSyncGraphQLHTTPExample/PostsSchema"
+   }
+  },
+  "PostsDataSource": {
+   "Type": "AWS::AppSync::DataSource",
+   "Properties": {
+    "ApiId": {
+     "Fn::GetAtt": [
+      "PostsApiCdk",
+      "ApiId"
+     ]
+    },
+    "HttpConfig": {
+     "Endpoint": "https://jsonplaceholder.typicode.com"
+    },
+    "Name": "PostsApiDataSource",
+    "Type": "HTTP"
+   },
+   "Metadata": {
+    "aws:cdk:path": "AppSyncGraphQLHTTPExample/PostsDataSource"
+   }
+  },
+  "GetOneQueryResolver": {
+   "Type": "AWS::AppSync::Resolver",
+   "Properties": {
+    "ApiId": {
+     "Fn::GetAtt": [
+      "PostsApiCdk",
+      "ApiId"
+     ]
+    },
+    "Code": "import { util } from \"@aws-appsync/utils\";\nexport function request(ctx) {\n    return {\n        method: \"GET\",\n        resourcePath: `/posts/${ctx.args.id}`,\n        params: {\n            headers: {\n                \"content-type\": \"Application/json\",\n            },\n        },\n    };\n}\nexport function response(ctx) {\n    const { result } = ctx;\n    if (result.statusCode !== 200) {\n        return util.appendError(result.body, `${result.statusCode}`);\n    }\n    const body = JSON.parse(result.body);\n    return body;\n}\n",
+    "DataSourceName": "PostsApiDataSource",
+    "FieldName": "getOne",
+    "Runtime": {
+     "Name": "APPSYNC_JS",
+     "RuntimeVersion": "1.0.0"
+    },
+    "TypeName": "Query"
+   },
+   "DependsOn": [
+    "PostsSchema"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "AppSyncGraphQLHTTPExample/GetOneQueryResolver"
+   }
+  },
+  "GetAllQueryResolver": {
+   "Type": "AWS::AppSync::Resolver",
+   "Properties": {
+    "ApiId": {
+     "Fn::GetAtt": [
+      "PostsApiCdk",
+      "ApiId"
+     ]
+    },
+    "Code": "import { util } from \"@aws-appsync/utils\";\nexport function request(_ctx) {\n    return {\n        method: \"GET\",\n        resourcePath: \"/posts\",\n    };\n}\nexport function response(ctx) {\n    const { result } = ctx;\n    if (result.statusCode !== 200) {\n        return util.appendError(result.body, `${result.statusCode}`);\n    }\n    const body = JSON.parse(result.body);\n    return body;\n}\n",
+    "DataSourceName": "PostsApiDataSource",
+    "FieldName": "all",
+    "Runtime": {
+     "Name": "APPSYNC_JS",
+     "RuntimeVersion": "1.0.0"
+    },
+    "TypeName": "Query"
+   },
+   "DependsOn": [
+    "PostsSchema"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "AppSyncGraphQLHTTPExample/GetAllQueryResolver"
+   }
+  },
+  "SaveMutationResolver": {
+   "Type": "AWS::AppSync::Resolver",
+   "Properties": {
+    "ApiId": {
+     "Fn::GetAtt": [
+      "PostsApiCdk",
+      "ApiId"
+     ]
+    },
+    "Code": "import { util } from \"@aws-appsync/utils\";\nexport function request(ctx) {\n    return {\n        method: \"POST\",\n        resourcePath: \"/posts\",\n        params: {\n            headers: {\n                \"content-type\": \"Application/json\",\n            },\n            body: ctx.args.postInput,\n        },\n    };\n}\nexport function response(ctx) {\n    const { result } = ctx;\n    if (result.statusCode !== 201) {\n        return util.appendError(result.body, `${result.statusCode}`);\n    }\n    const body = JSON.parse(result.body);\n    return body;\n}\n",
+    "DataSourceName": "PostsApiDataSource",
+    "FieldName": "save",
+    "Runtime": {
+     "Name": "APPSYNC_JS",
+     "RuntimeVersion": "1.0.0"
+    },
+    "TypeName": "Mutation"
+   },
+   "DependsOn": [
+    "PostsSchema"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "AppSyncGraphQLHTTPExample/SaveMutationResolver"
+   }
+  },
+  "DeleteMutationResolver": {
+   "Type": "AWS::AppSync::Resolver",
+   "Properties": {
+    "ApiId": {
+     "Fn::GetAtt": [
+      "PostsApiCdk",
+      "ApiId"
+     ]
+    },
+    "Code": "import { util } from \"@aws-appsync/utils\";\nexport function request(ctx) {\n    return {\n        method: \"DELETE\",\n        resourcePath: `/posts/${ctx.args.id}`,\n        params: {\n            headers: {\n                \"content-type\": \"Application/json\",\n            },\n        },\n    };\n}\nexport function response(ctx) {\n    const { result } = ctx;\n    if (result.statusCode !== 200) {\n        return util.appendError(result.body, `${result.statusCode}`);\n    }\n    const body = JSON.parse(result.body);\n    return body;\n}\n",
+    "DataSourceName": "PostsApiDataSource",
+    "FieldName": "delete",
+    "Runtime": {
+     "Name": "APPSYNC_JS",
+     "RuntimeVersion": "1.0.0"
+    },
+    "TypeName": "Mutation"
+   },
+   "DependsOn": [
+    "PostsSchema"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "AppSyncGraphQLHTTPExample/DeleteMutationResolver"
+   }
+  }
+ },
+ "Parameters": {
+  "BootstrapVersion": {
+   "Type": "AWS::SSM::Parameter::Value<String>",
+   "Default": "/cdk-bootstrap/hnb659fds/version",
+   "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
+  }
+ },
+ "Rules": {
+  "CheckBootstrapVersion": {
+   "Assertions": [
+    {
+     "Assert": {
+      "Fn::Not": [
+       {
+        "Fn::Contains": [
+         [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+         ],
+         {
+          "Ref": "BootstrapVersion"
+         }
+        ]
+       }
+      ]
+     },
+     "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI."
+    }
+   ]
+  }
+ }
+}

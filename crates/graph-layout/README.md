@@ -51,6 +51,48 @@ containers are thin plates with their mounts as low tiles on them, beside the po
 
 From JavaScript, pass `{ input: "kubernetes", kubernetes: { namespace, grouping } }`.
 
+## CloudFormation templates and CDK stacks
+
+`layout` also reads CloudFormation templates (JSON, or YAML with the short `!Ref`/`!GetAtt`/`!Sub`
+tags), and a directory of them: a CDK `cdk.out` (from `cdk synth`) or any directory of
+`*.template.json` files. Nested stacks are read from beside their parent.
+
+```sh
+cargo run -- layout template.yaml -o stack.svg
+cargo run -- layout cdk.out --projection isometric -o stacks.svg
+cargo run -- layout cdk.out --stack-group-by stack     # no per-construct containers
+```
+
+Every resource is drawn once, or folded into what it stands for. Each stack is a container.
+**Layering** follows the network and what belongs together: a VPC is a container in its stack and
+its subnets are containers in the VPC; a resource that runs in one subnet (a NAT gateway, an
+instance) stands in it, and one that spans several (a load balancer, a fleet, a function in a VPC)
+stands in the VPC. Templates synthesized by the CDK carry construct paths: every construct that
+made several resources is a container (`--stack-group-by stack` turns that off). A resource that
+others belong to is a container holding them: a REST API with its methods, stage and authorizer, a
+load balancer with its listeners, an ECS cluster with its services. **Shelving** works as for
+Kubernetes: an ECS service is a set holding its task, which holds its containers, so in the
+isometric view the service is a chassis the task's containers stand on (an EC2 instance elsewhere
+in the diagram does not change that; only hosts of the same platform make sets levels).
+
+Route tables, associations and routes become edges from subnets to the gateways they reach (labeled
+with the destination block); security group rules become edges between groups, and from the
+Internet when a rule lets `0.0.0.0/0` in (labeled `tcp 80`); IAM policies become edges from the role
+to what it may use (`read`, `write`, `read/write`, `admin`); Lambda permissions, event source
+mappings, subscriptions and rule targets become edges along the flow of events. Any other
+`Ref`/`Fn::GetAtt`/`Fn::Sub` between resources is an edge from the resource that uses to the one
+used, labeled with the property (`env TABLE`, `layer`, `log group`). `DependsOn` is ordering, not
+architecture, and is not drawn. Imports without an exporter in the given stacks are dashed nodes.
+Icons are the AWS architecture icons; resources AWS has no service icon for (security groups,
+roles, gateways, custom resources) are drawn as what they do.
+
+From JavaScript, pass `{ input: "cloudformation", cloudformation: { grouping } }`; several
+templates are separated by `--- <stack name>` lines.
+
+The tests draw the templates `cdk synth` writes for the TypeScript apps of
+[aws-samples/aws-cdk-examples](https://github.com/aws-samples/aws-cdk-examples)
+(`fixtures/cloudformation`, regenerate with `mise run cfn-fixtures`).
+
 ## Isometric view
 
 `--projection isometric` draws the layout as a 30° isometric floor plan. Nodes become blocks

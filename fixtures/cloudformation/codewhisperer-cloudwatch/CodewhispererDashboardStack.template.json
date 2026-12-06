@@ -1,0 +1,168 @@
+{
+ "Resources": {
+  "cwdashboardC2CCBCB1": {
+   "Type": "AWS::CloudWatch::Dashboard",
+   "Properties": {
+    "DashboardBody": {
+     "Fn::Join": [
+      "",
+      [
+       "{\"widgets\":[{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":0,\"y\":0,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Python Block Accept/Reject\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"python\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"BLOCK Accept\",\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"python\",\"SuggestionState\",\"REJECT\",{\"label\":\"BLOCK Accept\",\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":6,\"y\":0,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Python Block Accept Rate\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[{\"label\":\"Block Accept Rate\",\"expression\":\"100*m1/(m1+m2)\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"python\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"BLOCK Accept\",\"id\":\"m1\",\"visible\":false,\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"python\",\"SuggestionState\",\"REJECT\",{\"label\":\"BLOCK Accept\",\"id\":\"m2\",\"visible\":false,\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":12,\"y\":0,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Python Line Accept/Reject\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"python\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"LINE Accept\",\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"python\",\"SuggestionState\",\"REJECT\",{\"label\":\"LINE Accept\",\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":18,\"y\":0,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Python Line Accept Rate\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[{\"label\":\"Line Accept Rate\",\"expression\":\"100*m3/(m3+m4)\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"python\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"LINE Accept\",\"id\":\"m3\",\"visible\":false,\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"python\",\"SuggestionState\",\"REJECT\",{\"label\":\"LINE Accept\",\"id\":\"m4\",\"visible\":false,\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":0,\"y\":6,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Java Block Accept/Reject\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"java\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"BLOCK Accept\",\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"java\",\"SuggestionState\",\"REJECT\",{\"label\":\"BLOCK Accept\",\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":6,\"y\":6,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Java Block Accept Rate\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[{\"label\":\"Block Accept Rate\",\"expression\":\"100*m1/(m1+m2)\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"java\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"BLOCK Accept\",\"id\":\"m1\",\"visible\":false,\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"java\",\"SuggestionState\",\"REJECT\",{\"label\":\"BLOCK Accept\",\"id\":\"m2\",\"visible\":false,\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":12,\"y\":6,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Java Line Accept/Reject\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"java\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"LINE Accept\",\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"java\",\"SuggestionState\",\"REJECT\",{\"label\":\"LINE Accept\",\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":18,\"y\":6,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Java Line Accept Rate\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[{\"label\":\"Line Accept Rate\",\"expression\":\"100*m3/(m3+m4)\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"java\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"LINE Accept\",\"id\":\"m3\",\"visible\":false,\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"java\",\"SuggestionState\",\"REJECT\",{\"label\":\"LINE Accept\",\"id\":\"m4\",\"visible\":false,\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":0,\"y\":12,\"properties\":{\"view\":\"timeSeries\",\"title\":\"JavaScript Block Accept/Reject\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"javascript\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"BLOCK Accept\",\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"javascript\",\"SuggestionState\",\"REJECT\",{\"label\":\"BLOCK Accept\",\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":6,\"y\":12,\"properties\":{\"view\":\"timeSeries\",\"title\":\"JavaScript Block Accept Rate\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[{\"label\":\"Block Accept Rate\",\"expression\":\"100*m1/(m1+m2)\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"javascript\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"BLOCK Accept\",\"id\":\"m1\",\"visible\":false,\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"javascript\",\"SuggestionState\",\"REJECT\",{\"label\":\"BLOCK Accept\",\"id\":\"m2\",\"visible\":false,\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":12,\"y\":12,\"properties\":{\"view\":\"timeSeries\",\"title\":\"JavaScript Line Accept/Reject\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"javascript\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"LINE Accept\",\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"javascript\",\"SuggestionState\",\"REJECT\",{\"label\":\"LINE Accept\",\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":18,\"y\":12,\"properties\":{\"view\":\"timeSeries\",\"title\":\"JavaScript Line Accept Rate\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[{\"label\":\"Line Accept Rate\",\"expression\":\"100*m3/(m3+m4)\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"javascript\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"LINE Accept\",\"id\":\"m3\",\"visible\":false,\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"javascript\",\"SuggestionState\",\"REJECT\",{\"label\":\"LINE Accept\",\"id\":\"m4\",\"visible\":false,\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":0,\"y\":18,\"properties\":{\"view\":\"timeSeries\",\"title\":\"TypeScript Block Accept/Reject\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"typescript\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"BLOCK Accept\",\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"typescript\",\"SuggestionState\",\"REJECT\",{\"label\":\"BLOCK Accept\",\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":6,\"y\":18,\"properties\":{\"view\":\"timeSeries\",\"title\":\"TypeScript Block Accept Rate\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[{\"label\":\"Block Accept Rate\",\"expression\":\"100*m1/(m1+m2)\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"typescript\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"BLOCK Accept\",\"id\":\"m1\",\"visible\":false,\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"BLOCK\",\"ProgrammingLanguage\",\"typescript\",\"SuggestionState\",\"REJECT\",{\"label\":\"BLOCK Accept\",\"id\":\"m2\",\"visible\":false,\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":12,\"y\":18,\"properties\":{\"view\":\"timeSeries\",\"title\":\"TypeScript Line Accept/Reject\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"typescript\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"LINE Accept\",\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"typescript\",\"SuggestionState\",\"REJECT\",{\"label\":\"LINE Accept\",\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":18,\"y\":18,\"properties\":{\"view\":\"timeSeries\",\"title\":\"TypeScript Line Accept Rate\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[{\"label\":\"Line Accept Rate\",\"expression\":\"100*m3/(m3+m4)\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"typescript\",\"SuggestionState\",\"ACCEPT\",{\"label\":\"LINE Accept\",\"id\":\"m3\",\"visible\":false,\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"InvocationCount\",\"CompletionType\",\"LINE\",\"ProgrammingLanguage\",\"typescript\",\"SuggestionState\",\"REJECT\",{\"label\":\"LINE Accept\",\"id\":\"m4\",\"visible\":false,\"stat\":\"Sum\"}]],\"yAxis\":{}}}]}"
+      ]
+     ]
+    },
+    "DashboardName": "CodeWhisperer-AcceptRates"
+   },
+   "Metadata": {
+    "aws:cdk:path": "CodewhispererDashboardStack/cw-dashboard/Resource"
+   }
+  },
+  "cwdashboardchar52722B98": {
+   "Type": "AWS::CloudWatch::Dashboard",
+   "Properties": {
+    "DashboardBody": {
+     "Fn::Join": [
+      "",
+      [
+       "{\"widgets\":[{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":0,\"y\":0,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Python Characters Written\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"AWS/CodeWhisperer\",\"CodeWhispererCharacterCount\",\"ProgrammingLanguage\",\"python\",{\"label\":\"CodeWhisperer\",\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"TotalCharacterCount\",\"ProgrammingLanguage\",\"python\",{\"label\":\"Total\",\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":6,\"y\":0,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Python Pct by CW\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[{\"label\":\"Pct written by CodeWhisperer\",\"expression\":\"100*m1/m2\"}],[\"AWS/CodeWhisperer\",\"CodeWhispererCharacterCount\",\"ProgrammingLanguage\",\"python\",{\"label\":\"CodeWhisperer\",\"id\":\"m1\",\"visible\":false,\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"TotalCharacterCount\",\"ProgrammingLanguage\",\"python\",{\"label\":\"Total\",\"id\":\"m2\",\"visible\":false,\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":0,\"y\":6,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Java Characters Written\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"AWS/CodeWhisperer\",\"CodeWhispererCharacterCount\",\"ProgrammingLanguage\",\"java\",{\"label\":\"CodeWhisperer\",\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"TotalCharacterCount\",\"ProgrammingLanguage\",\"java\",{\"label\":\"Total\",\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":6,\"y\":6,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Java Pct by CW\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[{\"label\":\"Pct written by CodeWhisperer\",\"expression\":\"100*m1/m2\"}],[\"AWS/CodeWhisperer\",\"CodeWhispererCharacterCount\",\"ProgrammingLanguage\",\"java\",{\"label\":\"CodeWhisperer\",\"id\":\"m1\",\"visible\":false,\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"TotalCharacterCount\",\"ProgrammingLanguage\",\"java\",{\"label\":\"Total\",\"id\":\"m2\",\"visible\":false,\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":0,\"y\":12,\"properties\":{\"view\":\"timeSeries\",\"title\":\"JavaScript Characters Written\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"AWS/CodeWhisperer\",\"CodeWhispererCharacterCount\",\"ProgrammingLanguage\",\"javascript\",{\"label\":\"CodeWhisperer\",\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"TotalCharacterCount\",\"ProgrammingLanguage\",\"javascript\",{\"label\":\"Total\",\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":6,\"y\":12,\"properties\":{\"view\":\"timeSeries\",\"title\":\"JavaScript Pct by CW\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[{\"label\":\"Pct written by CodeWhisperer\",\"expression\":\"100*m1/m2\"}],[\"AWS/CodeWhisperer\",\"CodeWhispererCharacterCount\",\"ProgrammingLanguage\",\"javascript\",{\"label\":\"CodeWhisperer\",\"id\":\"m1\",\"visible\":false,\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"TotalCharacterCount\",\"ProgrammingLanguage\",\"javascript\",{\"label\":\"Total\",\"id\":\"m2\",\"visible\":false,\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":0,\"y\":18,\"properties\":{\"view\":\"timeSeries\",\"title\":\"TypeScript Characters Written\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"AWS/CodeWhisperer\",\"CodeWhispererCharacterCount\",\"ProgrammingLanguage\",\"typescript\",{\"label\":\"CodeWhisperer\",\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"TotalCharacterCount\",\"ProgrammingLanguage\",\"typescript\",{\"label\":\"Total\",\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":6,\"height\":6,\"x\":6,\"y\":18,\"properties\":{\"view\":\"timeSeries\",\"title\":\"TypeScript Pct by CW\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[{\"label\":\"Pct written by CodeWhisperer\",\"expression\":\"100*m1/m2\"}],[\"AWS/CodeWhisperer\",\"CodeWhispererCharacterCount\",\"ProgrammingLanguage\",\"typescript\",{\"label\":\"CodeWhisperer\",\"id\":\"m1\",\"visible\":false,\"stat\":\"Sum\"}],[\"AWS/CodeWhisperer\",\"TotalCharacterCount\",\"ProgrammingLanguage\",\"typescript\",{\"label\":\"Total\",\"id\":\"m2\",\"visible\":false,\"stat\":\"Sum\"}]],\"yAxis\":{}}}]}"
+      ]
+     ]
+    },
+    "DashboardName": "CodeWhisperer-WrittenBy"
+   },
+   "Metadata": {
+    "aws:cdk:path": "CodewhispererDashboardStack/cw-dashboard-char/Resource"
+   }
+  }
+ },
+ "Parameters": {
+  "BootstrapVersion": {
+   "Type": "AWS::SSM::Parameter::Value<String>",
+   "Default": "/cdk-bootstrap/hnb659fds/version",
+   "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
+  }
+ },
+ "Rules": {
+  "CheckBootstrapVersion": {
+   "Assertions": [
+    {
+     "Assert": {
+      "Fn::Not": [
+       {
+        "Fn::Contains": [
+         [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+         ],
+         {
+          "Ref": "BootstrapVersion"
+         }
+        ]
+       }
+      ]
+     },
+     "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI."
+    }
+   ]
+  }
+ }
+}

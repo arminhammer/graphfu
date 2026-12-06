@@ -1,5 +1,6 @@
-//! `graph-layout layout`: read a D2 diagram, Kubernetes manifests or a Helm chart from a file
-//! (or stdin) and write the laid-out SVG (or geometry JSON) to a file (or stdout).
+//! `graph-layout layout`: read a D2 diagram, Kubernetes manifests, a Helm chart or `CloudFormation`
+//! templates from a file (or stdin) and write the laid-out SVG (or geometry JSON) to a file (or
+//! stdout).
 
 use std::collections::HashSet;
 use std::io::{Read as _, Write as _};
@@ -10,22 +11,28 @@ use base64::Engine as _;
 use clap::{Args, ValueEnum};
 use graph_layout::icons::IconDir;
 use graph_layout::{
-    Grouping, InputFormat, IsoIcon, IsoOptions, KubernetesOptions, LayoutOptions, LayoutProfile,
-    Projection, Strategy, SvgOptions, layout_geometry, layout_svg_with_icons, parse_source,
+    CloudFormationOptions, Grouping, InputFormat, IsoIcon, IsoOptions, KubernetesOptions,
+    LayoutOptions, LayoutProfile, Projection, StackGrouping, Strategy, SvgOptions, layout_geometry,
+    layout_svg_with_icons, parse_source,
 };
+use graph_layout_cfn::assembly;
 use graph_layout_engine::layout::scorer::defect_vector;
 use graph_layout_engine::{PortfolioEngine, render_svg};
 use graph_layout_k8s::helm::{Chart, is_chart};
 
-/// Lay out a D2 diagram, Kubernetes manifests or a Helm chart and write SVG (or geometry JSON).
+/// Lay out a D2 diagram, Kubernetes manifests, a Helm chart or `CloudFormation` templates and write
+/// SVG (or geometry JSON).
 #[derive(Debug, Args)]
 #[expect(clippy::struct_excessive_bools, reason = "independent CLI flags")]
 pub(crate) struct LayoutArgs {
-    /// Input: a `.d2` file, a `.yaml` file of Kubernetes manifests, or a Helm chart (a
-    /// directory with a `Chart.yaml`, or a packaged `.tgz`). `-` or omitted reads stdin.
+    /// Input: a `.d2` file, a `.yaml` file of Kubernetes manifests, a Helm chart (a directory
+    /// with a `Chart.yaml`, or a packaged `.tgz`), a `CloudFormation` template (`.json` or
+    /// `.yaml`), or a CDK `cdk.out` directory (or any directory of `*.template.json` files).
+    /// `-` or omitted reads stdin.
     input: Option<PathBuf>,
-    /// What the input is. `auto` reads a chart directory or `.tgz` as `helm`, `.yaml` and
-    /// `.yml` files as `kubernetes`, and anything else as `d2`.
+    /// What the input is. `auto` reads a chart directory or `.tgz` as `helm`, a template or a
+    /// directory of them as `cloudformation`, other `.yaml` and `.yml` files as `kubernetes`,
+    /// and anything else as `d2`.
     #[arg(long, value_enum, default_value_t = InputKind::Auto)]
     input_format: InputKind,
     /// Helm values file (repeatable; later files win). Without any, the chart's defaults.
@@ -46,6 +53,10 @@ pub(crate) struct LayoutArgs {
     /// How Kubernetes resources are grouped inside their namespace.
     #[arg(long, value_enum, default_value_t = Grouping::Component)]
     group_by: Grouping,
+    /// How `CloudFormation` resources are grouped inside their stack, beyond the network and what
+    /// belongs together: by CDK construct, or not at all.
+    #[arg(long, value_enum, default_value_t = StackGrouping::Construct)]
+    stack_group_by: StackGrouping,
     /// Output file (omitted writes stdout).
     #[arg(long, short = 'o')]
     output: Option<PathBuf>,
@@ -117,6 +128,9 @@ enum InputKind {
     Kubernetes,
     /// A Helm chart, rendered with `helm template`.
     Helm,
+    /// `CloudFormation` templates (a file, or a directory of them such as `cdk.out`).
+    #[value(name = "cloudformation")]
+    CloudFormation,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -182,6 +196,20 @@ fn write_icon_pack(pack_dir: &Path, out: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Whether `path` is a `CloudFormation` template: a `.json`, `.yaml` or `.yml` file with a
+/// `Resources` section of `AWS::` or `Custom::` types.
+fn is_template_file(path: &Path) -> bool {
+    let named = path
+        .extension()
+        .is_some_and(|e| e == "json" || e == "yaml" || e == "yml" || e == "template");
+    if !named || !path.is_file() {
+        return false;
+    }
+    std::fs::read_to_string(path).is_ok_and(|text| {
+        text.contains("Resources") && (text.contains("AWS::") || text.contains("Custom::"))
+    })
+}
+
 impl LayoutArgs {
     /// The input kind, with `auto` decided from the input path.
     fn input_kind(&self) -> InputKind {
@@ -190,6 +218,9 @@ impl LayoutArgs {
         }
         match self.input.as_deref() {
             Some(path) if is_chart(path) => InputKind::Helm,
+            Some(path) if assembly::is_assembly(path) || is_template_file(path) => {
+                InputKind::CloudFormation
+            }
             Some(path) if path.extension().is_some_and(|e| e == "yaml" || e == "yml") => {
                 InputKind::Kubernetes
             }
@@ -213,6 +244,9 @@ impl LayoutArgs {
             kubernetes: KubernetesOptions {
                 namespace: Some(self.namespace.clone()),
                 grouping: self.group_by,
+            },
+            cloudformation: CloudFormationOptions {
+                grouping: self.stack_group_by,
             },
             strategy: self.strategy,
             target_aspect_ratio: self.target_ar,
@@ -307,6 +341,13 @@ pub(crate) fn run(args: &LayoutArgs) -> Result<()> {
         InputKind::Kubernetes => {
             options.input = InputFormat::Kubernetes;
             read_input(args.input.as_ref())?
+        }
+        InputKind::CloudFormation => {
+            options.input = InputFormat::CloudFormation;
+            match args.input.as_deref() {
+                Some(dir) if dir.is_dir() => assembly::read_dir(dir)?,
+                _ => read_input(args.input.as_ref())?,
+            }
         }
         InputKind::D2 | InputKind::Auto => read_input(args.input.as_ref())?,
     };

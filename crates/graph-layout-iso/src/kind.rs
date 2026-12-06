@@ -145,6 +145,7 @@ impl Registry {
 
     /// The built-in kinds.
     #[must_use]
+    #[expect(clippy::too_many_lines, reason = "one flat table of kinds")]
     pub fn builtin() -> Self {
         let pod = || Body::Module {
             svg: POD_MARK.to_owned(),
@@ -281,12 +282,45 @@ impl Registry {
                 Body::Catalog("cloud/cloud_white_side".to_owned()),
             ),
         );
+        // AWS resources that have no service icon: drawn as the closest thing to what they do,
+        // so a security group is a wall with a gate, a role a hard hat and an internet gateway
+        // a globe.
+        for (key, role, shape) in [
+            ("aws/security-group", Role::Network, "networkpolicy"),
+            ("aws/internet-gateway", Role::Network, "anywhere"),
+            ("aws/iam-role", Role::Resource, "role"),
+            ("aws/iam-policy", Role::Resource, "rolebinding"),
+            ("aws/custom-resource", Role::Plain, "custom"),
+        ] {
+            add(key, Kind::new(role, resource(shape)));
+        }
+        add(
+            "aws/nat-gateway",
+            Kind::new(
+                Role::Network,
+                Body::Artwork {
+                    id: "aws/virtual-private-cloud".to_owned(),
+                    mount: Some(Mount::Network),
+                    color: None,
+                },
+            ),
+        );
+        // What stacks, VPCs and subnets are is the floor they hold.
+        for zone in ["aws/stack", "aws/vpc", "aws/subnet"] {
+            add(zone, Kind::new(Role::Zone, Body::None));
+        }
         add("ecs/instance", Kind::new(Role::Host, Body::Host).on("ecs"));
         let task = Body::Container {
             shape: Container::Cargo,
             color: None,
         };
         add("ecs/task", Kind::new(Role::Workload, task).sized(0.75));
+        add(
+            "ecs/service",
+            Kind::new(Role::ReplicaGroup, artwork("aws/elastic-container-service"))
+                .sized(0.75)
+                .on("ecs"),
+        );
         add(
             "aws/ec2",
             Kind::new(Role::Host, artwork("aws/ec2"))

@@ -71,3 +71,21 @@ Feature: What the shelf is depends on what the diagram holds
     Then "n1" is a block
     And "web" is a level
     And the edges are unchanged
+
+  Scenario: Only hosts of the same platform make sets levels
+    An EC2 instance runs no ECS service and no deployment, so they stay the shelves for their
+    own workloads; an ECS instance does run ECS services, and then they are levels on it.
+    Given the diagram
+      """
+      vm: { icon: aws/ec2 }
+      svc: { icon: ecs/service; task: { icon: ecs/task; web: web } }
+      """
+    When the diagram is composed
+    Then "svc" is dressed as a "ECS" chassis
+    And "svc.task" is gone
+    Given the diagram
+      """
+      host: { icon: ecs/instance; svc: { icon: ecs/service; t1: { icon: ecs/task } } }
+      """
+    When the diagram is composed
+    Then "host.svc" is a level

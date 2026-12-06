@@ -1,0 +1,478 @@
+{
+ "Resources": {
+  "ConnectInstance": {
+   "Type": "AWS::Connect::Instance",
+   "Properties": {
+    "Attributes": {
+     "ContactflowLogs": true,
+     "InboundCalls": true,
+     "OutboundCalls": false
+    },
+    "IdentityManagementType": "CONNECT_MANAGED",
+    "InstanceAlias": {
+     "Fn::Join": [
+      "",
+      [
+       {
+        "Ref": "AWS::AccountId"
+       },
+       "ConnectCdkStack"
+      ]
+     ]
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ConnectCdkStack/ConnectInstance"
+   }
+  },
+  "HelloLambdaServiceRoleE071F162": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "ConnectCdkStack/HelloLambda/ServiceRole/Resource"
+   }
+  },
+  "HelloLambda3D9C82D6": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": {
+      "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+     },
+     "S3Key": "1aca18d59c04abd89f8e27e14da7734c96e8b229a420e5c05b14dc4366e711a5.zip"
+    },
+    "Handler": "lambda_function.lambda_handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "HelloLambdaServiceRoleE071F162",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.12"
+   },
+   "DependsOn": [
+    "HelloLambdaServiceRoleE071F162"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "ConnectCdkStack/HelloLambda/Resource",
+    "aws:asset:path": "/tmp/tmp.9GQEpRhJyg/repo/typescript/connect-cdk/hellolambda",
+    "aws:asset:is-bundled": false,
+    "aws:asset:property": "Code"
+   }
+  },
+  "HelloLambdaLogGroup44BE8F15": {
+   "Type": "AWS::Logs::LogGroup",
+   "Properties": {
+    "LogGroupName": {
+     "Fn::Join": [
+      "",
+      [
+       "/aws/lambda/",
+       {
+        "Ref": "HelloLambda3D9C82D6"
+       }
+      ]
+     ]
+    },
+    "RetentionInDays": 731
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "aws:cdk:path": "ConnectCdkStack/HelloLambda/LogGroup/Resource"
+   }
+  },
+  "ConnectPagerContactFlow": {
+   "Type": "AWS::Connect::ContactFlow",
+   "Properties": {
+    "Content": {
+     "Fn::Join": [
+      "",
+      [
+       "{\n  \"Version\": \"2019-10-30\",\n  \"StartAction\": \"d3f90ab2-eb2a-467f-a349-323422ad8bec\",\n  \"Metadata\": {\n    \"entryPointPosition\": {\n      \"x\": -10.4,\n      \"y\": -28\n    },\n    \"ActionMetadata\": {\n      \"51bffcc2-8bda-46a4-8b29-6c327c109cfe\": {\n        \"position\": {\n          \"x\": 271.2,\n          \"y\": -29.6\n        }\n      },\n      \"d3f90ab2-eb2a-467f-a349-323422ad8bec\": {\n        \"position\": {\n          \"x\": 80,\n          \"y\": 188.8\n        }\n      },\n      \"52f73b71-7081-4cf0-b6f6-4202cfba2863\": {\n        \"position\": {\n          \"x\": 512,\n          \"y\": 12.8\n        }\n      },\n      \"6a6556e1-b596-4f5b-b0c1-c5ac5ab965a3\": {\n        \"position\": {\n          \"x\": 1228.8,\n          \"y\": 196.8\n        }\n      },\n      \"049fca85-b0bd-49d6-8517-2943c248cdc3\": {\n        \"position\": {\n          \"x\": 734.4,\n          \"y\": -100.8\n        },\n        \"parameters\": {\n          \"LambdaFunctionARN\": {\n            \"useDynamic\": true\n          }\n        },\n        \"dynamicMetadata\": {},\n        \"useDynamic\": true\n      },\n      \"3e5551e7-b4b8-4051-a438-019dfe5b760b\": {\n        \"position\": {\n          \"x\": 1025.6,\n          \"y\": -50.4\n        }\n      }\n    },\n    \"Annotations\": [],\n    \"name\": \"MainFlow\",\n    \"description\": \"\",\n    \"type\": \"contactFlow\",\n    \"status\": \"published\",\n    \"hash\": {}\n  },\n  \"Actions\": [\n    {\n      \"Parameters\": {\n        \"FlowAttributes\": {\n          \"HelloLambdaArn\": {\n            \"Value\": \"",
+       {
+        "Fn::GetAtt": [
+         "HelloLambda3D9C82D6",
+         "Arn"
+        ]
+       },
+       "\"\n          }\n        }\n      },\n      \"Identifier\": \"51bffcc2-8bda-46a4-8b29-6c327c109cfe\",\n      \"Type\": \"UpdateFlowAttributes\",\n      \"Transitions\": {\n        \"NextAction\": \"52f73b71-7081-4cf0-b6f6-4202cfba2863\",\n        \"Errors\": [\n          {\n            \"NextAction\": \"6a6556e1-b596-4f5b-b0c1-c5ac5ab965a3\",\n            \"ErrorType\": \"NoMatchingError\"\n          }\n        ]\n      }\n    },\n    {\n      \"Parameters\": {\n        \"FlowLoggingBehavior\": \"Enabled\"\n      },\n      \"Identifier\": \"d3f90ab2-eb2a-467f-a349-323422ad8bec\",\n      \"Type\": \"UpdateFlowLoggingBehavior\",\n      \"Transitions\": {\n        \"NextAction\": \"51bffcc2-8bda-46a4-8b29-6c327c109cfe\"\n      }\n    },\n    {\n      \"Parameters\": {\n        \"Text\": \"Hello\"\n      },\n      \"Identifier\": \"52f73b71-7081-4cf0-b6f6-4202cfba2863\",\n      \"Type\": \"MessageParticipant\",\n      \"Transitions\": {\n        \"NextAction\": \"049fca85-b0bd-49d6-8517-2943c248cdc3\",\n        \"Errors\": [\n          {\n            \"NextAction\": \"6a6556e1-b596-4f5b-b0c1-c5ac5ab965a3\",\n            \"ErrorType\": \"NoMatchingError\"\n          }\n        ]\n      }\n    },\n    {\n      \"Parameters\": {},\n      \"Identifier\": \"6a6556e1-b596-4f5b-b0c1-c5ac5ab965a3\",\n      \"Type\": \"DisconnectParticipant\",\n      \"Transitions\": {}\n    },\n    {\n      \"Parameters\": {\n        \"LambdaFunctionARN\": \"$.FlowAttributes.HelloLambdaArn\",\n        \"InvocationTimeLimitSeconds\": \"3\",\n        \"ResponseValidation\": {\n          \"ResponseType\": \"JSON\"\n        }\n      },\n      \"Identifier\": \"049fca85-b0bd-49d6-8517-2943c248cdc3\",\n      \"Type\": \"InvokeLambdaFunction\",\n      \"Transitions\": {\n        \"NextAction\": \"3e5551e7-b4b8-4051-a438-019dfe5b760b\",\n        \"Errors\": [\n          {\n            \"NextAction\": \"6a6556e1-b596-4f5b-b0c1-c5ac5ab965a3\",\n            \"ErrorType\": \"NoMatchingError\"\n          }\n        ]\n      }\n    },\n    {\n      \"Parameters\": {\n        \"SSML\": \"<speak> <say-as interpret-as=\\\"date\\\" format=\\\"mmddyyyy\\\"> $.External.body.response </say-as> </speak>\"\n      },\n      \"Identifier\": \"3e5551e7-b4b8-4051-a438-019dfe5b760b\",\n      \"Type\": \"MessageParticipant\",\n      \"Transitions\": {\n        \"NextAction\": \"6a6556e1-b596-4f5b-b0c1-c5ac5ab965a3\",\n        \"Errors\": [\n          {\n            \"NextAction\": \"6a6556e1-b596-4f5b-b0c1-c5ac5ab965a3\",\n            \"ErrorType\": \"NoMatchingError\"\n          }\n        ]\n      }\n    }\n  ]\n}"
+      ]
+     ]
+    },
+    "InstanceArn": {
+     "Fn::GetAtt": [
+      "ConnectInstance",
+      "Arn"
+     ]
+    },
+    "Name": "MainFlow",
+    "Type": "CONTACT_FLOW"
+   },
+   "Metadata": {
+    "aws:cdk:path": "ConnectCdkStack/ConnectPagerContactFlow"
+   }
+  },
+  "ConnectInstanceFlowLambda": {
+   "Type": "AWS::Connect::IntegrationAssociation",
+   "Properties": {
+    "InstanceId": {
+     "Fn::GetAtt": [
+      "ConnectInstance",
+      "Arn"
+     ]
+    },
+    "IntegrationArn": {
+     "Fn::GetAtt": [
+      "HelloLambda3D9C82D6",
+      "Arn"
+     ]
+    },
+    "IntegrationType": "LAMBDA_FUNCTION"
+   },
+   "Metadata": {
+    "aws:cdk:path": "ConnectCdkStack/ConnectInstanceFlowLambda"
+   }
+  },
+  "ConnectPagerPhoneNumber": {
+   "Type": "AWS::Connect::PhoneNumber",
+   "Properties": {
+    "CountryCode": "US",
+    "TargetArn": {
+     "Fn::GetAtt": [
+      "ConnectInstance",
+      "Arn"
+     ]
+    },
+    "Type": "DID"
+   },
+   "Metadata": {
+    "aws:cdk:path": "ConnectCdkStack/ConnectPagerPhoneNumber"
+   }
+  },
+  "AssociateConnectNumberC3DE0D56": {
+   "Type": "Custom::AWS",
+   "Properties": {
+    "ServiceToken": {
+     "Fn::GetAtt": [
+      "AWS679f53fac002430cb0da5b7982bd22872D164C4C",
+      "Arn"
+     ]
+    },
+    "Create": {
+     "Fn::Join": [
+      "",
+      [
+       "{\"service\":\"Connect\",\"action\":\"AssociatePhoneNumberContactFlowCommand\",\"parameters\":{\"InstanceId\":\"",
+       {
+        "Fn::GetAtt": [
+         "ConnectInstance",
+         "Arn"
+        ]
+       },
+       "\",\"ContactFlowId\":\"",
+       {
+        "Fn::GetAtt": [
+         "ConnectPagerContactFlow",
+         "ContactFlowArn"
+        ]
+       },
+       "\",\"PhoneNumberId\":\"",
+       {
+        "Fn::GetAtt": [
+         "ConnectPagerPhoneNumber",
+         "PhoneNumberArn"
+        ]
+       },
+       "\"},\"physicalResourceId\":{\"id\":\"",
+       {
+        "Fn::GetAtt": [
+         "ConnectPagerPhoneNumber",
+         "Address"
+        ]
+       },
+       "\"}}"
+      ]
+     ]
+    },
+    "Update": {
+     "Fn::Join": [
+      "",
+      [
+       "{\"service\":\"Connect\",\"action\":\"AssociatePhoneNumberContactFlowCommand\",\"parameters\":{\"InstanceId\":\"",
+       {
+        "Fn::GetAtt": [
+         "ConnectInstance",
+         "Arn"
+        ]
+       },
+       "\",\"ContactFlowId\":\"",
+       {
+        "Fn::GetAtt": [
+         "ConnectPagerContactFlow",
+         "ContactFlowArn"
+        ]
+       },
+       "\",\"PhoneNumberId\":\"",
+       {
+        "Fn::GetAtt": [
+         "ConnectPagerPhoneNumber",
+         "PhoneNumberArn"
+        ]
+       },
+       "\"},\"physicalResourceId\":{\"id\":\"",
+       {
+        "Fn::GetAtt": [
+         "ConnectPagerPhoneNumber",
+         "Address"
+        ]
+       },
+       "\"}}"
+      ]
+     ]
+    },
+    "Delete": {
+     "Fn::Join": [
+      "",
+      [
+       "{\"service\":\"Connect\",\"action\":\"DisassociatePhoneNumberContactFlowCommand\",\"parameters\":{\"InstanceId\":\"",
+       {
+        "Fn::GetAtt": [
+         "ConnectInstance",
+         "Arn"
+        ]
+       },
+       "\",\"ContactFlowId\":\"",
+       {
+        "Fn::GetAtt": [
+         "ConnectPagerContactFlow",
+         "ContactFlowArn"
+        ]
+       },
+       "\",\"PhoneNumberId\":\"",
+       {
+        "Fn::GetAtt": [
+         "ConnectPagerPhoneNumber",
+         "PhoneNumberArn"
+        ]
+       },
+       "\"},\"physicalResourceId\":{\"id\":\"",
+       {
+        "Fn::GetAtt": [
+         "ConnectPagerPhoneNumber",
+         "Address"
+        ]
+       },
+       "\"}}"
+      ]
+     ]
+    },
+    "InstallLatestAwsSdk": false
+   },
+   "DependsOn": [
+    "AssociateConnectNumberCustomResourcePolicy7189099C"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "ConnectCdkStack/AssociateConnectNumber/Resource/Default"
+   }
+  },
+  "AssociateConnectNumberCustomResourcePolicy7189099C": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "connect:AssociatePhoneNumberContactFlow",
+        "connect:DisassociatePhoneNumberContactFlow"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "ConnectPagerContactFlow",
+          "ContactFlowArn"
+         ]
+        },
+        {
+         "Fn::GetAtt": [
+          "ConnectPagerPhoneNumber",
+          "PhoneNumberArn"
+         ]
+        }
+       ]
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "AssociateConnectNumberCustomResourcePolicy7189099C",
+    "Roles": [
+     {
+      "Ref": "AWS679f53fac002430cb0da5b7982bd2287ServiceRoleC1EA0FF2"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "ConnectCdkStack/AssociateConnectNumber/CustomResourcePolicy/Resource"
+   }
+  },
+  "AWS679f53fac002430cb0da5b7982bd2287ServiceRoleC1EA0FF2": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "ConnectCdkStack/AWS679f53fac002430cb0da5b7982bd2287/ServiceRole/Resource"
+   }
+  },
+  "AWS679f53fac002430cb0da5b7982bd22872D164C4C": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": {
+      "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+     },
+     "S3Key": "9b8fce7ae7f25ef82fdbaf6b72523b99d0875c0c9c826642819fb51f11d9b125.zip"
+    },
+    "Handler": "index.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "AWS679f53fac002430cb0da5b7982bd2287ServiceRoleC1EA0FF2",
+      "Arn"
+     ]
+    },
+    "Runtime": "nodejs24.x",
+    "Timeout": 120
+   },
+   "DependsOn": [
+    "AWS679f53fac002430cb0da5b7982bd2287ServiceRoleC1EA0FF2"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "ConnectCdkStack/AWS679f53fac002430cb0da5b7982bd2287/Resource",
+    "aws:asset:path": "/tmp/tmp.9GQEpRhJyg/repo/typescript/node_modules/aws-cdk-lib/custom-resource-handlers/dist/custom-resources/aws-custom-resource-handler",
+    "aws:asset:is-bundled": false,
+    "aws:asset:property": "Code"
+   }
+  },
+  "AWS679f53fac002430cb0da5b7982bd2287LogGroup449FB7C2": {
+   "Type": "AWS::Logs::LogGroup",
+   "Properties": {
+    "LogGroupName": {
+     "Fn::Join": [
+      "",
+      [
+       "/aws/lambda/",
+       {
+        "Ref": "AWS679f53fac002430cb0da5b7982bd22872D164C4C"
+       }
+      ]
+     ]
+    },
+    "RetentionInDays": 731
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "aws:cdk:path": "ConnectCdkStack/AWS679f53fac002430cb0da5b7982bd2287/LogGroup/Resource"
+   }
+  }
+ },
+ "Outputs": {
+  "connectPhoneNumberOutput": {
+   "Value": {
+    "Fn::GetAtt": [
+     "ConnectPagerPhoneNumber",
+     "Address"
+    ]
+   }
+  }
+ },
+ "Parameters": {
+  "BootstrapVersion": {
+   "Type": "AWS::SSM::Parameter::Value<String>",
+   "Default": "/cdk-bootstrap/hnb659fds/version",
+   "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
+  }
+ },
+ "Rules": {
+  "CheckBootstrapVersion": {
+   "Assertions": [
+    {
+     "Assert": {
+      "Fn::Not": [
+       {
+        "Fn::Contains": [
+         [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+         ],
+         {
+          "Ref": "BootstrapVersion"
+         }
+        ]
+       }
+      ]
+     },
+     "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI."
+    }
+   ]
+  }
+ }
+}

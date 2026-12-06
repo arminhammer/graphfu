@@ -1,0 +1,215 @@
+{
+ "Resources": {
+  "LambdaFunctionServiceRoleC555A460": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "LambdaProvisionedConcurrencyScalingSchedule/LambdaFunction/ServiceRole/Resource"
+   }
+  },
+  "LambdaFunctionBF21E41F": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": {
+      "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+     },
+     "S3Key": "ae6b0e4d57797f8771a111bf846e92574774d3419a430142c9bda8ab8dbb13fb.zip"
+    },
+    "FunctionName": "LambdaPCAutoScalingExampleSchedule",
+    "Handler": "index.handler",
+    "MemorySize": 512,
+    "Role": {
+     "Fn::GetAtt": [
+      "LambdaFunctionServiceRoleC555A460",
+      "Arn"
+     ]
+    },
+    "Runtime": "nodejs24.x",
+    "Timeout": 6
+   },
+   "DependsOn": [
+    "LambdaFunctionServiceRoleC555A460"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "LambdaProvisionedConcurrencyScalingSchedule/LambdaFunction/Resource",
+    "aws:asset:path": "/tmp/tmp.9GQEpRhJyg/out/lambda-provisioned-concurrency-autoscaling/asset.ae6b0e4d57797f8771a111bf846e92574774d3419a430142c9bda8ab8dbb13fb",
+    "aws:asset:is-bundled": true,
+    "aws:asset:property": "Code"
+   }
+  },
+  "LambdaFunctionLogGroup286B0B9E": {
+   "Type": "AWS::Logs::LogGroup",
+   "Properties": {
+    "LogGroupName": {
+     "Fn::Join": [
+      "",
+      [
+       "/aws/lambda/",
+       {
+        "Ref": "LambdaFunctionBF21E41F"
+       }
+      ]
+     ]
+    },
+    "RetentionInDays": 731
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "aws:cdk:path": "LambdaProvisionedConcurrencyScalingSchedule/LambdaFunction/LogGroup/Resource"
+   }
+  },
+  "LambdaFunctionCurrentVersion7D5C86E38e82cbba1174ed494953aef0b5587267": {
+   "Type": "AWS::Lambda::Version",
+   "Properties": {
+    "FunctionName": {
+     "Ref": "LambdaFunctionBF21E41F"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LambdaProvisionedConcurrencyScalingSchedule/LambdaFunction/CurrentVersion/Resource",
+    "aws:cdk:do-not-refactor": true
+   }
+  },
+  "LambdaFunctionAlias7F44BB3A": {
+   "Type": "AWS::Lambda::Alias",
+   "Properties": {
+    "FunctionName": {
+     "Ref": "LambdaFunctionBF21E41F"
+    },
+    "FunctionVersion": {
+     "Fn::GetAtt": [
+      "LambdaFunctionCurrentVersion7D5C86E38e82cbba1174ed494953aef0b5587267",
+      "Version"
+     ]
+    },
+    "Name": "provisioned",
+    "ProvisionedConcurrencyConfig": {
+     "ProvisionedConcurrentExecutions": 1
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LambdaProvisionedConcurrencyScalingSchedule/LambdaFunctionAlias/Resource"
+   }
+  },
+  "LambdaPCAutoScalingExampleScheduleScalableScheduleRole7C7601EA": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "application-autoscaling.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LambdaProvisionedConcurrencyScalingSchedule/LambdaPCAutoScalingExampleScheduleScalableSchedule/Role/Resource"
+   }
+  },
+  "LambdaPCAutoScalingExampleScheduleScalableScheduleCC064835": {
+   "Type": "AWS::ApplicationAutoScaling::ScalableTarget",
+   "Properties": {
+    "MaxCapacity": 1,
+    "MinCapacity": 0,
+    "ResourceId": "function:LambdaPCAutoScalingExampleSchedule:provisioned",
+    "RoleARN": {
+     "Fn::GetAtt": [
+      "LambdaPCAutoScalingExampleScheduleScalableScheduleRole7C7601EA",
+      "Arn"
+     ]
+    },
+    "ScalableDimension": "lambda:function:ProvisionedConcurrency",
+    "ScheduledActions": [
+     {
+      "ScalableTargetAction": {
+       "MaxCapacity": 1,
+       "MinCapacity": 1
+      },
+      "Schedule": "cron(0 11 ? * MON-FRI *))",
+      "ScheduledActionName": "LambdaPCAutoScalingExampleScheduleScheduleScaleOut"
+     },
+     {
+      "ScalableTargetAction": {
+       "MaxCapacity": 0,
+       "MinCapacity": 0
+      },
+      "Schedule": "cron(0 12 ? * MON-FRI *))",
+      "ScheduledActionName": "LambdaPCAutoScalingExampleScheduleScheduleScaleIn"
+     }
+    ],
+    "ServiceNamespace": "lambda"
+   },
+   "Metadata": {
+    "aws:cdk:path": "LambdaProvisionedConcurrencyScalingSchedule/LambdaPCAutoScalingExampleScheduleScalableSchedule/Resource"
+   }
+  }
+ },
+ "Parameters": {
+  "BootstrapVersion": {
+   "Type": "AWS::SSM::Parameter::Value<String>",
+   "Default": "/cdk-bootstrap/hnb659fds/version",
+   "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
+  }
+ },
+ "Rules": {
+  "CheckBootstrapVersion": {
+   "Assertions": [
+    {
+     "Assert": {
+      "Fn::Not": [
+       {
+        "Fn::Contains": [
+         [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+         ],
+         {
+          "Ref": "BootstrapVersion"
+         }
+        ]
+       }
+      ]
+     },
+     "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI."
+    }
+   ]
+  }
+ }
+}

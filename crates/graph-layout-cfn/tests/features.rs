@@ -1,0 +1,16 @@
+//! Cucumber BDD test runner for `graph-layout-cfn`: the templates `cdk synth` writes for the
+//! TypeScript apps of aws-samples/aws-cdk-examples (`fixtures/cloudformation`).
+
+mod steps;
+
+use cucumber::World as _;
+
+#[tokio::main]
+async fn main() {
+    steps::StackWorld::cucumber()
+        .fail_on_skipped()
+        .filter_run_and_exit("tests/features", |feature, _, scenario| {
+            !(feature.tags.iter().chain(&scenario.tags)).any(|t| t == "todo")
+        })
+        .await;
+}

@@ -1,0 +1,917 @@
+{
+ "Description": "Neptune cluster with a VPC",
+ "Resources": {
+  "NeptuneVpcEDAF1361": {
+   "Type": "AWS::EC2::VPC",
+   "Properties": {
+    "CidrBlock": "10.192.0.0/16",
+    "EnableDnsHostnames": true,
+    "EnableDnsSupport": true,
+    "InstanceTenancy": "default",
+    "Tags": [
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Name",
+      "Value": "NeptuneWithVpcStack/NeptuneVpc"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/Resource"
+   }
+  },
+  "NeptuneVpcdbSubnet1Subnet7C127E8B": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      0,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.192.0.0/24",
+    "MapPublicIpOnLaunch": false,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "db"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Isolated"
+     },
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Name",
+      "Value": "NeptuneWithVpcStack/NeptuneVpc/dbSubnet1"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ],
+    "VpcId": {
+     "Ref": "NeptuneVpcEDAF1361"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/dbSubnet1/Subnet"
+   }
+  },
+  "NeptuneVpcdbSubnet1RouteTableB17C2DE3": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Name",
+      "Value": "NeptuneWithVpcStack/NeptuneVpc/dbSubnet1"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ],
+    "VpcId": {
+     "Ref": "NeptuneVpcEDAF1361"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/dbSubnet1/RouteTable"
+   }
+  },
+  "NeptuneVpcdbSubnet1RouteTableAssociationE0BBDEEF": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "NeptuneVpcdbSubnet1RouteTableB17C2DE3"
+    },
+    "SubnetId": {
+     "Ref": "NeptuneVpcdbSubnet1Subnet7C127E8B"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/dbSubnet1/RouteTableAssociation"
+   }
+  },
+  "NeptuneVpcdbSubnet2SubnetE324C3FC": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      1,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.192.1.0/24",
+    "MapPublicIpOnLaunch": false,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "db"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Isolated"
+     },
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Name",
+      "Value": "NeptuneWithVpcStack/NeptuneVpc/dbSubnet2"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ],
+    "VpcId": {
+     "Ref": "NeptuneVpcEDAF1361"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/dbSubnet2/Subnet"
+   }
+  },
+  "NeptuneVpcdbSubnet2RouteTable1BEA5F38": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Name",
+      "Value": "NeptuneWithVpcStack/NeptuneVpc/dbSubnet2"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ],
+    "VpcId": {
+     "Ref": "NeptuneVpcEDAF1361"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/dbSubnet2/RouteTable"
+   }
+  },
+  "NeptuneVpcdbSubnet2RouteTableAssociation108C175C": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "NeptuneVpcdbSubnet2RouteTable1BEA5F38"
+    },
+    "SubnetId": {
+     "Ref": "NeptuneVpcdbSubnet2SubnetE324C3FC"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/dbSubnet2/RouteTableAssociation"
+   }
+  },
+  "NeptuneVpcdmzSubnet1SubnetF80A7100": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      0,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.192.2.0/24",
+    "MapPublicIpOnLaunch": true,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "dmz"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Public"
+     },
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Name",
+      "Value": "NeptuneWithVpcStack/NeptuneVpc/dmzSubnet1"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ],
+    "VpcId": {
+     "Ref": "NeptuneVpcEDAF1361"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/dmzSubnet1/Subnet"
+   }
+  },
+  "NeptuneVpcdmzSubnet1RouteTable67B5CEBB": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Name",
+      "Value": "NeptuneWithVpcStack/NeptuneVpc/dmzSubnet1"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ],
+    "VpcId": {
+     "Ref": "NeptuneVpcEDAF1361"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/dmzSubnet1/RouteTable"
+   }
+  },
+  "NeptuneVpcdmzSubnet1RouteTableAssociationB878D7D9": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "NeptuneVpcdmzSubnet1RouteTable67B5CEBB"
+    },
+    "SubnetId": {
+     "Ref": "NeptuneVpcdmzSubnet1SubnetF80A7100"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/dmzSubnet1/RouteTableAssociation"
+   }
+  },
+  "NeptuneVpcdmzSubnet1DefaultRoute86E71CAE": {
+   "Type": "AWS::EC2::Route",
+   "Properties": {
+    "DestinationCidrBlock": "0.0.0.0/0",
+    "GatewayId": {
+     "Ref": "NeptuneVpcIGWE8799D46"
+    },
+    "RouteTableId": {
+     "Ref": "NeptuneVpcdmzSubnet1RouteTable67B5CEBB"
+    }
+   },
+   "DependsOn": [
+    "NeptuneVpcVPCGWCA135857"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/dmzSubnet1/DefaultRoute"
+   }
+  },
+  "NeptuneVpcdmzSubnet2Subnet98BBB888": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      1,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.192.3.0/24",
+    "MapPublicIpOnLaunch": true,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "dmz"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Public"
+     },
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Name",
+      "Value": "NeptuneWithVpcStack/NeptuneVpc/dmzSubnet2"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ],
+    "VpcId": {
+     "Ref": "NeptuneVpcEDAF1361"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/dmzSubnet2/Subnet"
+   }
+  },
+  "NeptuneVpcdmzSubnet2RouteTableBFC34FB8": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Name",
+      "Value": "NeptuneWithVpcStack/NeptuneVpc/dmzSubnet2"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ],
+    "VpcId": {
+     "Ref": "NeptuneVpcEDAF1361"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/dmzSubnet2/RouteTable"
+   }
+  },
+  "NeptuneVpcdmzSubnet2RouteTableAssociation8CA64F16": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "NeptuneVpcdmzSubnet2RouteTableBFC34FB8"
+    },
+    "SubnetId": {
+     "Ref": "NeptuneVpcdmzSubnet2Subnet98BBB888"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/dmzSubnet2/RouteTableAssociation"
+   }
+  },
+  "NeptuneVpcdmzSubnet2DefaultRoute28932B81": {
+   "Type": "AWS::EC2::Route",
+   "Properties": {
+    "DestinationCidrBlock": "0.0.0.0/0",
+    "GatewayId": {
+     "Ref": "NeptuneVpcIGWE8799D46"
+    },
+    "RouteTableId": {
+     "Ref": "NeptuneVpcdmzSubnet2RouteTableBFC34FB8"
+    }
+   },
+   "DependsOn": [
+    "NeptuneVpcVPCGWCA135857"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/dmzSubnet2/DefaultRoute"
+   }
+  },
+  "NeptuneVpcIGWE8799D46": {
+   "Type": "AWS::EC2::InternetGateway",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Name",
+      "Value": "NeptuneWithVpcStack/NeptuneVpc"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/IGW"
+   }
+  },
+  "NeptuneVpcVPCGWCA135857": {
+   "Type": "AWS::EC2::VPCGatewayAttachment",
+   "Properties": {
+    "InternetGatewayId": {
+     "Ref": "NeptuneVpcIGWE8799D46"
+    },
+    "VpcId": {
+     "Ref": "NeptuneVpcEDAF1361"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/VPCGW"
+   }
+  },
+  "NeptuneVpcRestrictDefaultSecurityGroupCustomResourceAC514EAB": {
+   "Type": "Custom::VpcRestrictDefaultSG",
+   "Properties": {
+    "ServiceToken": {
+     "Fn::GetAtt": [
+      "CustomVpcRestrictDefaultSGCustomResourceProviderHandlerDC833E5E",
+      "Arn"
+     ]
+    },
+    "DefaultSecurityGroupId": {
+     "Fn::GetAtt": [
+      "NeptuneVpcEDAF1361",
+      "DefaultSecurityGroup"
+     ]
+    },
+    "Account": {
+     "Ref": "AWS::AccountId"
+    }
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneVpc/RestrictDefaultSecurityGroupCustomResource/Default"
+   }
+  },
+  "CustomVpcRestrictDefaultSGCustomResourceProviderRole26592FE0": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ]
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+     }
+    ],
+    "Policies": [
+     {
+      "PolicyName": "Inline",
+      "PolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Action": [
+          "ec2:AuthorizeSecurityGroupIngress",
+          "ec2:AuthorizeSecurityGroupEgress",
+          "ec2:RevokeSecurityGroupIngress",
+          "ec2:RevokeSecurityGroupEgress"
+         ],
+         "Resource": [
+          {
+           "Fn::Join": [
+            "",
+            [
+             "arn:aws:ec2:us-east-1:",
+             {
+              "Ref": "AWS::AccountId"
+             },
+             ":security-group/",
+             {
+              "Fn::GetAtt": [
+               "NeptuneVpcEDAF1361",
+               "DefaultSecurityGroup"
+              ]
+             }
+            ]
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/Custom::VpcRestrictDefaultSGCustomResourceProvider/Role"
+   }
+  },
+  "CustomVpcRestrictDefaultSGCustomResourceProviderHandlerDC833E5E": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": {
+      "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-us-east-1"
+     },
+     "S3Key": "02b51ab524e7bcf8f477de3e71e5f9a72e448301b26ba62e9e75a14f9c55a093.zip"
+    },
+    "Timeout": 900,
+    "MemorySize": 128,
+    "Handler": "__entrypoint__.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "CustomVpcRestrictDefaultSGCustomResourceProviderRole26592FE0",
+      "Arn"
+     ]
+    },
+    "Runtime": "nodejs24.x",
+    "Description": "Lambda function for removing all inbound/outbound rules from the VPC default security group"
+   },
+   "DependsOn": [
+    "CustomVpcRestrictDefaultSGCustomResourceProviderRole26592FE0"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/Custom::VpcRestrictDefaultSGCustomResourceProvider/Handler",
+    "aws:asset:path": "/tmp/cdk-custom-resourcejiordc",
+    "aws:asset:property": "Code"
+   }
+  },
+  "ClusterParams0B94958F": {
+   "Type": "AWS::Neptune::DBClusterParameterGroup",
+   "Properties": {
+    "Description": "Cluster parameter group",
+    "Family": "neptune1",
+    "Parameters": {
+     "neptune_enable_audit_log": "1"
+    },
+    "Tags": [
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/ClusterParams/Resource"
+   }
+  },
+  "DbParamsC3A84CD6": {
+   "Type": "AWS::Neptune::DBParameterGroup",
+   "Properties": {
+    "Description": "Db parameter group",
+    "Family": "neptune1",
+    "Parameters": {
+     "neptune_query_timeout": "120000"
+    },
+    "Tags": [
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/DbParams/Resource"
+   }
+  },
+  "NeptuneClusterSubnetsCDB62775": {
+   "Type": "AWS::Neptune::DBSubnetGroup",
+   "Properties": {
+    "DBSubnetGroupDescription": "Subnets for NeptuneCluster database",
+    "SubnetIds": [
+     {
+      "Ref": "NeptuneVpcdbSubnet1Subnet7C127E8B"
+     },
+     {
+      "Ref": "NeptuneVpcdbSubnet2SubnetE324C3FC"
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneCluster/Subnets/Resource"
+   }
+  },
+  "NeptuneClusterSecurityGroup644E519E": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "GroupDescription": "Neptune security group",
+    "SecurityGroupEgress": [
+     {
+      "CidrIp": "0.0.0.0/0",
+      "Description": "Allow all outbound traffic by default",
+      "IpProtocol": "-1"
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ],
+    "VpcId": {
+     "Ref": "NeptuneVpcEDAF1361"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneCluster/SecurityGroup/Resource"
+   }
+  },
+  "NeptuneClusterSecurityGroupfromIndirectPeerIndirectPortCAB8179E": {
+   "Type": "AWS::EC2::SecurityGroupIngress",
+   "Properties": {
+    "CidrIp": {
+     "Fn::GetAtt": [
+      "NeptuneVpcEDAF1361",
+      "CidrBlock"
+     ]
+    },
+    "Description": "Allow from VPC CIDR",
+    "FromPort": {
+     "Fn::GetAtt": [
+      "NeptuneCluster7FC72740",
+      "Port"
+     ]
+    },
+    "GroupId": {
+     "Fn::GetAtt": [
+      "NeptuneClusterSecurityGroup644E519E",
+      "GroupId"
+     ]
+    },
+    "IpProtocol": "tcp",
+    "ToPort": {
+     "Fn::GetAtt": [
+      "NeptuneCluster7FC72740",
+      "Port"
+     ]
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneCluster/SecurityGroup/from {IndirectPeer}:{IndirectPort}"
+   }
+  },
+  "NeptuneCluster7FC72740": {
+   "Type": "AWS::Neptune::DBCluster",
+   "Properties": {
+    "DBClusterIdentifier": "MyGraphDB",
+    "DBClusterParameterGroupName": {
+     "Ref": "ClusterParams0B94958F"
+    },
+    "DBSubnetGroupName": {
+     "Ref": "NeptuneClusterSubnetsCDB62775"
+    },
+    "DeletionProtection": false,
+    "StorageEncrypted": true,
+    "Tags": [
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ],
+    "VpcSecurityGroupIds": [
+     {
+      "Fn::GetAtt": [
+       "NeptuneClusterSecurityGroup644E519E",
+       "GroupId"
+      ]
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneCluster/Resource"
+   }
+  },
+  "NeptuneClusterInstance1D301D758": {
+   "Type": "AWS::Neptune::DBInstance",
+   "Properties": {
+    "AutoMinorVersionUpgrade": false,
+    "DBClusterIdentifier": {
+     "Ref": "NeptuneCluster7FC72740"
+    },
+    "DBInstanceClass": "db.r5.large",
+    "DBInstanceIdentifier": "MyGraphDBinstance1",
+    "DBParameterGroupName": {
+     "Ref": "DbParamsC3A84CD6"
+    },
+    "Tags": [
+     {
+      "Key": "CreatedBy",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Owner",
+      "Value": "CDK"
+     },
+     {
+      "Key": "Purpose",
+      "Value": "Neptune Cluster"
+     }
+    ]
+   },
+   "DependsOn": [
+    "NeptuneVpcdbSubnet1RouteTableAssociationE0BBDEEF",
+    "NeptuneVpcdbSubnet2RouteTableAssociation108C175C"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "NeptuneWithVpcStack/NeptuneCluster/Instance1"
+   }
+  }
+ },
+ "Outputs": {
+  "VPCId": {
+   "Description": "Neptune VPC ID",
+   "Value": {
+    "Ref": "NeptuneVpcEDAF1361"
+   },
+   "Export": {
+    "Name": "NeptuneWithVpcStack:vpcId"
+   }
+  },
+  "NeptuneClusterReadAddress": {
+   "Description": "Neptune Cluster Read Address",
+   "Value": {
+    "Fn::Join": [
+     "",
+     [
+      {
+       "Fn::GetAtt": [
+        "NeptuneCluster7FC72740",
+        "ReadEndpoint"
+       ]
+      },
+      ":",
+      {
+       "Fn::GetAtt": [
+        "NeptuneCluster7FC72740",
+        "Port"
+       ]
+      }
+     ]
+    ]
+   },
+   "Export": {
+    "Name": "NeptuneWithVpcStack:NeptuneClusterReadAddress"
+   }
+  },
+  "NeptuneClusterWriteAddress": {
+   "Description": "Neptune Cluster Write Address",
+   "Value": {
+    "Fn::Join": [
+     "",
+     [
+      {
+       "Fn::GetAtt": [
+        "NeptuneCluster7FC72740",
+        "Endpoint"
+       ]
+      },
+      ":",
+      {
+       "Fn::GetAtt": [
+        "NeptuneCluster7FC72740",
+        "Port"
+       ]
+      }
+     ]
+    ]
+   },
+   "Export": {
+    "Name": "NeptuneWithVpcStack:NeptuneClusterWriteAddress"
+   }
+  }
+ },
+ "Parameters": {
+  "BootstrapVersion": {
+   "Type": "AWS::SSM::Parameter::Value<String>",
+   "Default": "/cdk-bootstrap/hnb659fds/version",
+   "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
+  }
+ },
+ "Rules": {
+  "CheckBootstrapVersion": {
+   "Assertions": [
+    {
+     "Assert": {
+      "Fn::Not": [
+       {
+        "Fn::Contains": [
+         [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+         ],
+         {
+          "Ref": "BootstrapVersion"
+         }
+        ]
+       }
+      ]
+     },
+     "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI."
+    }
+   ]
+  }
+ }
+}

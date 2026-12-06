@@ -17,6 +17,7 @@ cucumber = "0.23.0"
 graph-layout-engine = { path = "crates/graph-layout-engine" }
 graph-layout-eval = { path = "crates/graph-layout-eval" }
 graph-layout-k8s = { path = "crates/graph-layout-k8s", default-features = false }
+graph-layout-cfn = { path = "crates/graph-layout-cfn" }
 graph-layout-iso = { path = "crates/graph-layout-iso", default-features = false }
 kurbo = "0.13.1"
 rand = { version = "0.10.4", default-features = false, features = ["alloc"] }
