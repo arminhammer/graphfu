@@ -10,15 +10,15 @@ use anyhow::{Context as _, Result, ensure};
 use base64::Engine as _;
 use clap::{Args, ValueEnum};
 use graph_layout::icons::IconDir;
+use graph_layout::input::cfn::assembly;
+use graph_layout::input::k8s::helm::{Chart, is_chart};
 use graph_layout::{
     Clock, CloudFormationOptions, Grouping, InputFormat, IsoIcon, IsoOptions, KubernetesOptions,
     LayoutOptions, LayoutProfile, Projection, StackGrouping, Strategy, SvgOptions, layout_geometry,
     layout_scene, layout_svg_with_icons, parse_source, render_scene_frames,
 };
-use graph_layout_cfn::assembly;
 use graph_layout_engine::layout::scorer::defect_vector;
 use graph_layout_engine::{PortfolioEngine, render_svg};
-use graph_layout_k8s::helm::{Chart, is_chart};
 
 use super::raster::Rasterizer;
 

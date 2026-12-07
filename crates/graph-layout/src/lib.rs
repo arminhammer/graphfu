@@ -42,6 +42,7 @@ use serde::{Deserialize, Serialize};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod icons;
+pub mod input;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
 
@@ -57,13 +58,13 @@ pub enum ClientError {
     Kind(#[from] SpecError),
     /// Kubernetes manifests could not be read.
     #[error(transparent)]
-    Manifest(#[from] graph_layout_k8s::ManifestError),
+    Manifest(#[from] input::k8s::ManifestError),
     /// `CloudFormation` templates could not be read.
     #[error(transparent)]
-    Template(#[from] graph_layout_cfn::TemplateError),
+    Template(#[from] input::cfn::TemplateError),
     /// A Mermaid diagram could not be read.
     #[error(transparent)]
-    Mermaid(#[from] graph_layout_mermaid::MermaidError),
+    Mermaid(#[from] input::mermaid::MermaidError),
 }
 
 /// What the source text is.
@@ -478,31 +479,31 @@ pub fn parse_source(source: &str, options: &LayoutOptions) -> Result<GraphDocume
         InputFormat::D2 => parse_graph(SourceFormat::D2, source)?,
         InputFormat::Kubernetes => {
             let k8s = &options.kubernetes;
-            let graph = graph_layout_k8s::manifests_to_graph(
+            let graph = input::k8s::manifests_to_graph(
                 source,
                 k8s.namespace.as_deref().unwrap_or("default"),
-                &graph_layout_k8s::GraphOptions {
+                &input::k8s::GraphOptions {
                     grouping: match k8s.grouping {
-                        Grouping::Namespace => graph_layout_k8s::Grouping::Namespace,
-                        Grouping::Component => graph_layout_k8s::Grouping::Component,
+                        Grouping::Namespace => input::k8s::Grouping::Namespace,
+                        Grouping::Component => input::k8s::Grouping::Component,
                     },
                 },
             )?;
             graph.doc
         }
         InputFormat::CloudFormation => {
-            graph_layout_cfn::templates_to_graph(
+            input::cfn::templates_to_graph(
                 source,
-                &graph_layout_cfn::GraphOptions {
+                &input::cfn::GraphOptions {
                     grouping: match options.cloudformation.grouping {
-                        StackGrouping::Stack => graph_layout_cfn::Grouping::Stack,
-                        StackGrouping::Construct => graph_layout_cfn::Grouping::Construct,
+                        StackGrouping::Stack => input::cfn::Grouping::Stack,
+                        StackGrouping::Construct => input::cfn::Grouping::Construct,
                     },
                 },
             )?
             .doc
         }
-        InputFormat::Mermaid => graph_layout_mermaid::mermaid_to_graph(source)?.doc,
+        InputFormat::Mermaid => input::mermaid::mermaid_to_graph(source)?.doc,
     })
 }
 
@@ -934,7 +935,7 @@ mod tests {
 
     #[test]
     fn every_architecture_icon_is_a_known_kind() {
-        use graph_layout_mermaid::architecture::icon;
+        use input::mermaid::architecture::icon;
         let registry = Registry::builtin();
         for name in [
             "server",
