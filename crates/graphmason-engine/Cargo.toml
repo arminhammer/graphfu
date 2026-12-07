@@ -1,0 +1,28 @@
+[package]
+name = "graphmason-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Pure-Rust multi-strategy orthogonal and compound graph layout engine"
+autoexamples = false
+
+[[test]]
+name = "features"
+harness = false
+
+[dependencies]
+kurbo.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+cucumber.workspace = true
+graphmason-eval.workspace = true
+roxmltree.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

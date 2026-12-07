@@ -619,16 +619,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "graph-layout"
+name = "graphmason"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64",
  "clap",
  "cucumber",
- "graph-layout-engine",
- "graph-layout-eval",
- "graph-layout-iso",
+ "graphmason-engine",
+ "graphmason-eval",
+ "graphmason-iso",
  "png",
  "resvg",
  "roxmltree 0.21.2",
@@ -643,11 +643,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "graph-layout-engine"
+name = "graphmason-engine"
 version = "0.1.0"
 dependencies = [
  "cucumber",
- "graph-layout-eval",
+ "graphmason-eval",
  "kurbo",
  "roxmltree 0.21.2",
  "serde",
@@ -658,7 +658,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "graph-layout-eval"
+name = "graphmason-eval"
 version = "0.1.0"
 dependencies = [
  "base64",
@@ -675,12 +675,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "graph-layout-iso"
+name = "graphmason-iso"
 version = "0.1.0"
 dependencies = [
  "base64",
  "cucumber",
- "graph-layout-engine",
+ "graphmason-engine",
  "roxmltree 0.21.2",
  "serde",
  "serde_json",
