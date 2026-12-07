@@ -2,7 +2,7 @@
 
 > **Living Handoff Document**: Keep this file up to date after every completed step or milestone so any session can resume cleanly without losing design context, metric definitions, or progress.
 >
-> **Crate names**: the workspace was consolidated in December 2026. Earlier entries below use the old names: `graph-layout-analyzer` and `graph-layout-corpus` are now the `analyzer` and `corpus` modules of `graph-layout-eval`; `graph-layout-iso-icon` and `graph-layout-iso-scene` are now `graph-layout-iso` (the icon generator is its `icon` module); `graph-layout-cli`, `graph-layout-client` and the `iso-icon` binary are now the `graph-layout` crate and its single `graph-layout` binary. The `justfile` and `scripts/` were replaced by `mise.toml` tasks.
+> **Crate names**: the workspace was consolidated in December 2026. Earlier entries below use the old names: `graph-layout-analyzer` and `graph-layout-corpus` are now the `analyzer` and `corpus` modules of `graph-layout-eval`; `graph-layout-iso-icon` and `graph-layout-iso-scene` are now `graph-layout-iso` (the icon generator is its `icon` module); `graph-layout-cli`, `graph-layout-client` and the `iso-icon` binary are now the `graph-layout` crate and its single `graph-layout` binary. The `justfile` and `scripts/` were replaced by `mise.toml` tasks. Later the same month `graph-layout-k8s`, `graph-layout-cfn` and `graph-layout-mermaid` became the `input::k8s`, `input::cfn` and `input::mermaid` modules of `graph-layout` (the `helm` feature is gone: Helm rendering is native-only by target).
 
 ---
 
@@ -12,14 +12,15 @@
    - `crates/graph-layout-engine` — **100% pure Rust** diagram parser, compound graph IR, multi-strategy portfolio layout engine, orthogonal edge router, and SVG renderer.
    - `crates/graph-layout-iso` — Isometric icon generator (`icon` module, with embedded AWS/CNCF artwork) and semantic isometric scenes (kinds, registry, composition).
    - `crates/graph-layout-eval` — Evaluation tooling: universal SVG layout quality analyzer (`analyzer`: GEG + defect penalties + diagram aesthetic metrics) and deterministic D2 corpus generator, manifest manager, and multi-engine `d2` runner (`corpus`).
-   - `crates/graph-layout` — Public library (`layout_svg`, `layout_scene`, …), WebAssembly module, and the single `graph-layout` binary (`layout`, `icon`, `corpus`, `generate`, `render`, `analyze`, `benchmark`, `calibrate`, `preference-sheet`).
+   - `crates/graph-layout` — Public library (`layout_svg`, `layout_scene`, …), readers for the non-D2 inputs (`input::{k8s,cfn,mermaid}`), WebAssembly module, and the single `graph-layout` binary (`layout`, `icon`, `corpus`, `generate`, `render`, `analyze`, `benchmark`, `calibrate`, `preference-sheet`).
 2. **Pure-Rust Engine Guarantee**: `crates/graph-layout-engine` must depend **only** on pure-Rust runtime dependencies (`serde`, `thiserror`, `kurbo` — **zero** C/FFI bindings, **zero** `usvg`/`roxmltree`/`clap`). `graph-layout-eval` may only appear under `[dev-dependencies]` of `graph-layout-engine`.
-3. **No `clap` in Library Crates**: `graph-layout-engine`, `graph-layout-iso` and `graph-layout-eval` have zero `clap` dependency; CLI argument wrappers live exclusively in the `graph-layout` binary (`crates/graph-layout/src/cli/`).
-4. **Core Engine Capabilities**:
+3. **Input Formats Are Modules, Not Crates**: readers for inputs other than D2 (Kubernetes/Helm, CloudFormation/CDK, Mermaid, and any new ones) live under `crates/graph-layout/src/input/`, with their BDD suites as `crates/graph-layout/tests/<format>.rs` + `tests/<format>/`. Do not add a crate per format.
+4. **No `clap` in Library Crates**: `graph-layout-engine`, `graph-layout-iso` and `graph-layout-eval` have zero `clap` dependency; CLI argument wrappers live exclusively in the `graph-layout` binary (`crates/graph-layout/src/cli/`).
+5. **Core Engine Capabilities**:
    - Format-agnostic compound graph IR (`GraphDocument`) supporting **nested containers** (recursive per-container direction, explicit `GridSpec`), **orthogonal edges**, **ports** (including `sql-table` columns and explicit perimeter sides/orders), and **pinned coordinates** (`top`/`left`).
    - Pluggable source-format frontends starting with a 100% pure-Rust **D2 parser** (`D2Parser`).
    - **Mixture-of-Experts / Portfolio Engine** (`PortfolioEngine`): runs 5 distinct placement strategies (`Layered`, `OrthoTree`, `GridPack`, `ConstrainedStress`, `HolaArcol`), routes orthogonally with port assignment + corridor obstacle avoidance + nudging, ranks candidates deterministically, and picks the best layout.
-5. **Engineering Discipline**:
+6. **Engineering Discipline**:
    - **Red -> Green -> Refactor** Cucumber BDD tests (`.fail_on_skipped()` enabled) + focused `#[cfg(test)]` unit tests + executable doc tests.
    - Workspace-wide Clippy `pedantic` (denied) + panic-free lints (`unwrap_used`, `expect_used`, `panic`, `indexing_slicing` denied outside tests via `clippy.toml`; `missing_docs` and `unsafe_code` denied; exceptions only as `#[expect(..., reason = "...")]`; `RUSTDOCFLAGS="-D warnings"`).
    - Data-driven benchmarking against D2 (`dagre`, `elk_layered`, `elk_force`, `elk_stress`, `tala`) across 50 synthetic diagrams in `examples/` and 18 vendored upstream presets in `tests/fixtures/tala-layouts/`.
@@ -44,7 +45,7 @@ graph-layout/ (virtual Cargo workspace)
     ├── graph-layout-engine/           # deps: kurbo, serde, thiserror  (eval in dev-deps only)
     ├── graph-layout-iso/              # deps: engine, base64, roxmltree, serde, thiserror, usvg
     ├── graph-layout-eval/             # deps: base64, rand, rand_chacha, roxmltree, serde, serde_json, thiserror, usvg
-    └── graph-layout/                  # lib + cdylib (wasm) + bin `graph-layout`; deps: engine, iso, eval (native only), clap, resvg, …
+    └── graph-layout/                  # lib + cdylib (wasm) + bin `graph-layout`, `src/input/{k8s,cfn,mermaid}`; deps: engine, iso, eval (native only), serde_norway, clap, resvg, …
 ```
 
 Dependency arrows:
