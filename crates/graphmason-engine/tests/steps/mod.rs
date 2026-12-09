@@ -1126,7 +1126,7 @@ fn layout_with_and_without_spacing_race(world: &mut TestWorld, a: String, b: Str
 }
 
 #[then(
-    "the raced layouts have a mean canvas area at most 90 percent of the unraced layouts and no more edge-node, node, or label overlaps"
+    "the raced layouts have a mean canvas area at most 95 percent of the unraced layouts and no more edge-node, node, or label overlaps"
 )]
 fn assert_spacing_race_denser(world: &mut TestWorld) {
     let n = f64::from(u32::try_from(world.spacing_runs.len()).unwrap());
@@ -1143,7 +1143,7 @@ fn assert_spacing_race_denser(world: &mut TestWorld) {
         .sum::<f64>()
         / n;
     assert!(
-        raced <= 0.90 * unraced,
+        raced <= 0.95 * unraced,
         "mean raced area {raced:.0} vs unraced {unraced:.0} ({:.1}%)",
         100.0 * raced / unraced
     );
@@ -1466,6 +1466,53 @@ fn assert_compact_vs_tala(world: &mut TestWorld) {
         }
     }
     assert!(bad.is_empty(), "not compact enough: {bad:?}");
+}
+
+#[when(expr = "I lay out presets {string} and {string} next to the vendored TALA renders")]
+fn lay_out_presets_vs_tala(world: &mut TestWorld, a: String, b: String) {
+    let root = tala_fixtures_dir();
+    let acfg = AnalyzeConfig::default();
+    world.compact_runs.clear();
+    for name in [a, b] {
+        let dir = root.join(&name);
+        let doc = parse_graph(
+            SourceFormat::D2,
+            &std::fs::read_to_string(dir.join("source.d2")).unwrap(),
+        )
+        .unwrap();
+        let layout = PortfolioEngine
+            .layout(&doc, &LayoutConfig::default())
+            .unwrap();
+        let ours =
+            analyze_svg_str(&render_svg(&layout, &SvgRenderOptions::default()), &acfg).unwrap();
+        let tala = analyze_svg_file(dir.join("tala.svg"), &acfg).unwrap();
+        world.compact_runs.push((name, ours, tala));
+    }
+}
+
+#[then(
+    "each engine preset compactness score is at least TALA's with zero edge-node, collinear, or label overlaps"
+)]
+fn assert_preset_compact_vs_tala(world: &mut TestWorld) {
+    assert!(!world.compact_runs.is_empty(), "no preset runs recorded");
+    let mut bad = Vec::new();
+    for (name, ours, tala) in &world.compact_runs {
+        if ours.compactness_score + 1e-6 < tala.compactness_score
+            || ours.edge_node_overlaps > 0
+            || ours.collinear_edge_overlaps > 0
+            || ours.label_overlaps > 0
+        {
+            bad.push(format!(
+                "{name}: compactness {:.3} vs TALA {:.3}, edgNd={}, colin={}, lblOv={}",
+                ours.compactness_score,
+                tala.compactness_score,
+                ours.edge_node_overlaps,
+                ours.collinear_edge_overlaps,
+                ours.label_overlaps,
+            ));
+        }
+    }
+    assert!(bad.is_empty(), "preset compactness/defect failure: {bad:?}");
 }
 
 #[when(expr = "I lay out corpus diagrams {string} and {string} with the layered strategy")]

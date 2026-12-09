@@ -398,6 +398,13 @@ impl PortfolioEngine {
         if config.strategy != StrategyKind::Auto {
             let (rank, result) = execute_single_strategy(doc, &node_specs, config.strategy, config);
             observe(config, rank, &result);
+            if config.pack_blocks {
+                let compacted = try_klau_mutzel_compact(doc, (rank, result), config);
+                if compacted.0 > rank {
+                    observe(config, compacted.0, &compacted.1);
+                }
+                return Ok(compacted.1);
+            }
             return Ok(result);
         }
 
@@ -410,93 +417,7 @@ impl PortfolioEngine {
         ];
 
         if leaf_count <= 40 {
-            // The race winner under each hierarchy handling (`classic_hierarchy` false, true), with
-            // the variant that drew it. Branch rows are re-raced from each: they rebuild the outer
-            // arrangement around the incumbent's branches, so the handling that ranks second
-            // before them can rank first after (`queue_workers`).
-            let mut slots: [Option<(f64, LayoutResult, LayoutConfig)>; 2] = [None, None];
-            let mut best: Option<(f64, LayoutResult)> = None;
-            let mut baseline_defects: Option<[usize; 4]> = None;
-            // Each strategy's best eligible rank and the hierarchy handling it was drawn with.
-            let mut finalists: Vec<(StrategyKind, f64, bool)> = Vec::new();
-            for (is_baseline, variant) in config.race_variants() {
-                if variant.classic_hierarchy && doc.containers.is_empty() {
-                    continue;
-                }
-                if !is_baseline && baseline_defects.is_none() {
-                    baseline_defects = best
-                        .as_ref()
-                        .map(|(_, l)| scorer::defect_vector(&l.nodes, &l.edges));
-                }
-                for strat in candidates {
-                    if variant.classic_placement && strat != StrategyKind::Layered {
-                        continue;
-                    }
-                    let cand = execute_single_strategy(doc, &node_specs, strat, &variant);
-                    observe(&variant, cand.0, &cand.1);
-                    let eligible = is_baseline
-                        || baseline_defects.is_none_or(|base| {
-                            passes_race_gate(
-                                scorer::defect_vector(&cand.1.nodes, &cand.1.edges),
-                                base,
-                            )
-                        });
-                    if eligible {
-                        match finalists.iter_mut().find(|(s, _, _)| *s == strat) {
-                            Some(entry) if entry.1 >= cand.0 => {}
-                            Some(entry) => *entry = (strat, cand.0, variant.classic_hierarchy),
-                            None => finalists.push((strat, cand.0, variant.classic_hierarchy)),
-                        }
-                    }
-                    let accepts = |incumbent: Option<&(f64, LayoutResult)>| {
-                        if is_baseline {
-                            beats_incumbent(&cand, incumbent, false)
-                        } else {
-                            beats_incumbent_raced(&cand, incumbent, baseline_defects)
-                        }
-                    };
-                    if accepts(best.as_ref()) {
-                        best = Some((cand.0, cand.1.clone()));
-                    }
-                    let slot = &mut slots[usize::from(variant.classic_hierarchy)];
-                    let held = slot.as_ref().map(|(rank, result, _)| (*rank, result.clone()));
-                    if accepts(held.as_ref()) {
-                        *slot = Some((cand.0, cand.1, variant.clone()));
-                    }
-                }
-            }
-            let mut winner: Option<LayoutResult> = None;
-            for (rank, result, winning_config) in slots.into_iter().flatten() {
-                let base = repair_detours(
-                    doc,
-                    &node_specs,
-                    &winning_config,
-                    (rank, result),
-                    &mut observe,
-                );
-                let raced = race_branch_rows(
-                    doc,
-                    &node_specs,
-                    config,
-                    &winning_config,
-                    base,
-                    &mut observe,
-                );
-                if winner
-                    .as_ref()
-                    .is_none_or(|w| raced.portfolio_score > w.portfolio_score)
-                {
-                    winner = Some(raced);
-                }
-            }
-            finalists.sort_by(|a, b| b.1.total_cmp(&a.1));
-            return winner
-                .map(|winner| {
-                    race_roomier(doc, &node_specs, config, &finalists, winner, &mut observe)
-                })
-                .ok_or_else(|| LayoutError::LayoutFailed {
-                    message: "portfolio failed to produce any candidate".to_owned(),
-                });
+            return race_small(doc, &node_specs, config, candidates, &mut observe);
         }
 
         // Fast pruning for large graphs (> 40 leaves): route top-2 plus Layered (or top-3) by unclamped score.
@@ -551,9 +472,12 @@ impl PortfolioEngine {
         // gated against it rather than against a weaker strategy's baseline that a later
         // baseline would have replaced.
         let mut strategies = Vec::with_capacity(selected.len());
+        // Each strategy's best gated drawing, for compaction once the race is run.
+        let mut per_strategy: Vec<(StrategyKind, f64, LayoutConfig, LayoutResult)> = Vec::new();
         for (strat, nodes) in selected {
             let cand = finish_routing_result(doc, &node_specs, strat, nodes, config);
             observe(config, cand.0, &cand.1);
+            per_strategy.push((strat, cand.0, config.clone(), cand.1.clone()));
             let replace = best.as_ref().is_none_or(|(best_r, _)| cand.0 > *best_r);
             if replace {
                 best = Some(cand);
@@ -571,8 +495,28 @@ impl PortfolioEngine {
             }) {
                 let cand = execute_single_strategy(doc, &node_specs, strat, &variant);
                 observe(&variant, cand.0, &cand.1);
+                let gated = baseline_defects.is_none_or(|base| {
+                    passes_race_gate(scorer::defect_vector(&cand.1.nodes, &cand.1.edges), base)
+                });
+                if gated {
+                    let entry = (strat, cand.0, variant.clone(), cand.1.clone());
+                    match per_strategy.iter_mut().find(|f| f.0 == strat) {
+                        Some(held) if held.1 >= cand.0 => {}
+                        Some(held) => *held = entry,
+                        None => per_strategy.push(entry),
+                    }
+                }
                 if beats_incumbent_raced(&cand, best.as_ref(), baseline_defects) {
                     best = Some(cand);
+                }
+            }
+        }
+        for (_, rank, variant, result) in per_strategy {
+            let compacted = try_klau_mutzel_compact(doc, (rank, result), &variant);
+            if compacted.0 > rank {
+                observe(&variant, compacted.0, &compacted.1);
+                if beats_incumbent_raced(&compacted, best.as_ref(), baseline_defects) {
+                    best = Some(compacted);
                 }
             }
         }
@@ -581,6 +525,125 @@ impl PortfolioEngine {
                 message: "portfolio failed to produce any candidate".to_owned(),
             })
     }
+}
+
+/// The small-diagram race (at most 40 leaves): every strategy under every race variant, the
+/// winner under each hierarchy handling repaired and re-raced, then spacing relief and
+/// compaction.
+fn race_small(
+    doc: &GraphDocument,
+    node_specs: &BTreeMap<String, &NodeSpec>,
+    config: &LayoutConfig,
+    candidates: [StrategyKind; 5],
+    observe: &mut impl FnMut(&LayoutConfig, f64, &LayoutResult),
+) -> Result<LayoutResult, LayoutError> {
+    // The race winner under each hierarchy handling (`classic_hierarchy` false, true), with
+    // the variant that drew it. Branch rows are re-raced from each: they rebuild the outer
+    // arrangement around the incumbent's branches, so the handling that ranks second
+    // before them can rank first after (`queue_workers`).
+    let mut slots: [Option<(f64, LayoutResult, LayoutConfig)>; 2] = [None, None];
+    let mut best: Option<(f64, LayoutResult)> = None;
+    let mut baseline_defects: Option<[usize; 4]> = None;
+    // Each strategy's best eligible drawing and the variant that drew it.
+    let mut finalists: Vec<(StrategyKind, f64, LayoutConfig, LayoutResult)> = Vec::new();
+    for (is_baseline, variant) in config.race_variants() {
+        if variant.classic_hierarchy && doc.containers.is_empty() {
+            continue;
+        }
+        if !is_baseline && baseline_defects.is_none() {
+            baseline_defects = best
+                .as_ref()
+                .map(|(_, l)| scorer::defect_vector(&l.nodes, &l.edges));
+        }
+        for strat in candidates {
+            if variant.classic_placement && strat != StrategyKind::Layered {
+                continue;
+            }
+            let cand = execute_single_strategy(doc, node_specs, strat, &variant);
+            observe(&variant, cand.0, &cand.1);
+            let eligible = is_baseline
+                || baseline_defects.is_none_or(|base| {
+                    passes_race_gate(scorer::defect_vector(&cand.1.nodes, &cand.1.edges), base)
+                });
+            if eligible {
+                let entry = (strat, cand.0, variant.clone(), cand.1.clone());
+                match finalists.iter_mut().find(|f| f.0 == strat) {
+                    Some(held) if held.1 >= cand.0 => {}
+                    Some(held) => *held = entry,
+                    None => finalists.push(entry),
+                }
+            }
+            let accepts = |incumbent: Option<&(f64, LayoutResult)>| {
+                if is_baseline {
+                    beats_incumbent(&cand, incumbent, false)
+                } else {
+                    beats_incumbent_raced(&cand, incumbent, baseline_defects)
+                }
+            };
+            if accepts(best.as_ref()) {
+                best = Some((cand.0, cand.1.clone()));
+            }
+            let slot = hierarchy_slot(&mut slots, variant.classic_hierarchy);
+            let held = slot
+                .as_ref()
+                .map(|(rank, result, _)| (*rank, result.clone()));
+            if accepts(held.as_ref()) {
+                *slot = Some((cand.0, cand.1, variant.clone()));
+            }
+        }
+    }
+    // Compact each strategy's best drawing (Klau-Mutzel, on the routed geometry); a tighter
+    // drawing that keeps every defect count competes for its hierarchy handling's slot.
+    for (_, rank, variant, result) in &finalists {
+        let compacted = try_klau_mutzel_compact(doc, (*rank, result.clone()), variant);
+        if compacted.0 <= *rank {
+            continue;
+        }
+        observe(variant, compacted.0, &compacted.1);
+        let slot = hierarchy_slot(&mut slots, variant.classic_hierarchy);
+        let held = slot
+            .as_ref()
+            .map(|(rank, result, _)| (*rank, result.clone()));
+        if beats_incumbent_raced(&compacted, held.as_ref(), baseline_defects) {
+            *slot = Some((compacted.0, compacted.1, variant.clone()));
+        }
+    }
+    let mut winner: Option<(LayoutResult, LayoutConfig)> = None;
+    for (rank, result, winning_config) in slots.into_iter().flatten() {
+        let base = repair_detours(doc, node_specs, &winning_config, (rank, result), observe);
+        let raced = race_branch_rows(doc, node_specs, config, &winning_config, base, observe);
+        if winner
+            .as_ref()
+            .is_none_or(|(w, _)| raced.portfolio_score > w.portfolio_score)
+        {
+            winner = Some((raced, winning_config));
+        }
+    }
+    finalists.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let roomier: Vec<(StrategyKind, f64, bool)> = finalists
+        .iter()
+        .map(|(strat, rank, variant, _)| (*strat, *rank, variant.classic_hierarchy))
+        .collect();
+    winner
+        .map(|(winner, winning_config)| {
+            let roomy = race_roomier(doc, node_specs, config, &roomier, winner, observe);
+            // The follow-up passes move nodes and reroute, which can open new slack.
+            let rank = roomy.portfolio_score;
+            let compacted = try_klau_mutzel_compact(doc, (rank, roomy), &winning_config);
+            if compacted.0 > rank {
+                observe(&winning_config, compacted.0, &compacted.1);
+            }
+            compacted.1
+        })
+        .ok_or_else(|| LayoutError::LayoutFailed {
+            message: "portfolio failed to produce any candidate".to_owned(),
+        })
+}
+
+/// The race slot for one hierarchy handling: `[new, classic]`.
+const fn hierarchy_slot<T>(slots: &mut [Option<T>; 2], classic: bool) -> &mut Option<T> {
+    let [new, old] = slots;
+    if classic { old } else { new }
 }
 
 /// Spacing scales tried, roomiest last, by [`race_roomier`].
@@ -951,6 +1014,122 @@ fn route_with_fallback(
     }
 }
 
+fn short_arrow_runs(edges: &[EdgeLayout]) -> usize {
+    let seg_len = |a: Point, b: Point| a.manhattan(b);
+    let mut short = 0_usize;
+    for edge in edges {
+        let n = edge.polyline.len();
+        if n < 2 {
+            continue;
+        }
+        if edge.directed
+            && let (Some(&a), Some(&b)) = (edge.polyline.get(n - 2), edge.polyline.get(n - 1))
+            && seg_len(a, b) < routing::MIN_ARROW_RUN
+        {
+            short += 1;
+        }
+        if edge.bidirectional
+            && let (Some(&a), Some(&b)) = (edge.polyline.first(), edge.polyline.get(1))
+            && seg_len(a, b) < routing::MIN_ARROW_RUN
+        {
+            short += 1;
+        }
+    }
+    short
+}
+
+#[derive(Clone, Copy)]
+struct CompactBaseline {
+    defects: [usize; 4],
+    cross: usize,
+    short: usize,
+    rank: f64,
+}
+
+fn try_klau_mutzel_axes(
+    doc: &GraphDocument,
+    base: &LayoutResult,
+    config: &LayoutConfig,
+    axes: &[bool],
+    baseline: CompactBaseline,
+) -> Option<(f64, LayoutResult)> {
+    let (mut c_nodes, mut c_ports, mut c_edges) = compact::klau_mutzel::compact_routed_layout_axes(
+        doc,
+        &base.nodes,
+        &base.ports,
+        &base.edges,
+        config,
+        axes,
+    )?;
+    let canvas = normalize_canvas(&mut c_nodes, &mut c_ports, &mut c_edges);
+
+    let c_defects = scorer::defect_vector(&c_nodes, &c_edges);
+    let c_cross = scorer::crossings(&c_edges);
+    let c_short = short_arrow_runs(&c_edges);
+    let c_rank = scorer::rank_routed_candidate(
+        &c_nodes,
+        &c_edges,
+        doc.direction,
+        config.target_aspect_ratio,
+    );
+    if c_defects[0] <= baseline.defects[0]
+        && c_defects[1] <= baseline.defects[1]
+        && c_defects[2] <= baseline.defects[2]
+        && c_defects[3] <= baseline.defects[3]
+        && c_cross <= baseline.cross
+        && c_short <= baseline.short
+        && c_rank > baseline.rank
+    {
+        return Some((
+            c_rank,
+            LayoutResult {
+                winning_strategy: base.winning_strategy,
+                canvas,
+                nodes: c_nodes,
+                ports: c_ports,
+                edges: c_edges,
+                portfolio_score: c_rank.clamp(0.0, 100.0),
+            },
+        ));
+    }
+    None
+}
+
+fn try_klau_mutzel_compact(
+    doc: &GraphDocument,
+    base: (f64, LayoutResult),
+    config: &LayoutConfig,
+) -> (f64, LayoutResult) {
+    let baseline = CompactBaseline {
+        defects: scorer::defect_vector(&base.1.nodes, &base.1.edges),
+        cross: scorer::crossings(&base.1.edges),
+        short: short_arrow_runs(&base.1.edges),
+        rank: scorer::rank_routed_candidate(
+            &base.1.nodes,
+            &base.1.edges,
+            doc.direction,
+            config.target_aspect_ratio,
+        ),
+    };
+    if let Some(both) = try_klau_mutzel_axes(doc, &base.1, config, &[true, false], baseline) {
+        return both;
+    }
+    let x_only = try_klau_mutzel_axes(doc, &base.1, config, &[true], baseline);
+    let y_only = try_klau_mutzel_axes(doc, &base.1, config, &[false], baseline);
+    match (x_only, y_only) {
+        (Some(x), Some(y)) => {
+            if x.0 >= y.0 {
+                x
+            } else {
+                y
+            }
+        }
+        (Some(x), None) => x,
+        (None, Some(y)) => y,
+        (None, None) => base,
+    }
+}
+
 fn finish_routing_result(
     doc: &GraphDocument,
     node_specs: &BTreeMap<String, &NodeSpec>,
@@ -980,18 +1159,40 @@ fn finish_routing(
     };
     let mut edges = route_with_fallback(&nodes, &ports, &doc.edges, &border_plans, fallback);
 
+    let canvas = normalize_canvas(&mut nodes, &mut ports, &mut edges);
+    let rank =
+        scorer::rank_routed_candidate(&nodes, &edges, doc.direction, config.target_aspect_ratio);
+    let portfolio_score = rank.clamp(0.0, 100.0);
+    (
+        rank,
+        LayoutResult {
+            winning_strategy: strategy,
+            canvas,
+            nodes,
+            ports,
+            edges,
+            portfolio_score,
+        },
+    )
+}
+
+fn normalize_canvas(
+    nodes: &mut [NodeLayout],
+    ports: &mut [PortLayout],
+    edges: &mut [EdgeLayout],
+) -> Rect {
     let mut min_x = f64::INFINITY;
     let mut min_y = f64::INFINITY;
     let mut max_x = f64::NEG_INFINITY;
     let mut max_y = f64::NEG_INFINITY;
 
-    for n in &nodes {
+    for n in nodes.iter() {
         min_x = min_x.min(n.bbox.x);
         min_y = min_y.min(n.bbox.y);
         max_x = max_x.max(n.bbox.right());
         max_y = max_y.max(n.bbox.bottom());
     }
-    for e in &edges {
+    for e in edges.iter() {
         for pt in &e.polyline {
             min_x = min_x.min(pt.x);
             min_y = min_y.min(pt.y);
@@ -1007,20 +1208,20 @@ fn finish_routing(
         }
     }
 
-    let canvas = if min_x.is_finite() {
+    if min_x.is_finite() {
         let pad = 24.0;
         let shift_x = if min_x < pad { pad - min_x } else { 0.0 };
         let shift_y = if min_y < pad { pad - min_y } else { 0.0 };
         if shift_x > 0.0 || shift_y > 0.0 {
-            for n in &mut nodes {
+            for n in nodes {
                 n.bbox.x += shift_x;
                 n.bbox.y += shift_y;
             }
-            for p in &mut ports {
+            for p in ports {
                 p.position.x += shift_x;
                 p.position.y += shift_y;
             }
-            for e in &mut edges {
+            for e in edges {
                 for pt in &mut e.polyline {
                     pt.x += shift_x;
                     pt.y += shift_y;
@@ -1036,22 +1237,7 @@ fn finish_routing(
         Rect::new(0.0, 0.0, width, height)
     } else {
         Rect::new(0.0, 0.0, 320.0, 200.0)
-    };
-
-    let rank =
-        scorer::rank_routed_candidate(&nodes, &edges, doc.direction, config.target_aspect_ratio);
-    let portfolio_score = rank.clamp(0.0, 100.0);
-    (
-        rank,
-        LayoutResult {
-            winning_strategy: strategy,
-            canvas,
-            nodes,
-            ports,
-            edges,
-            portfolio_score,
-        },
-    )
+    }
 }
 
 fn shift_into_outer_margin(nodes: &mut [NodeLayout], margin: f64) {
@@ -1176,6 +1362,33 @@ fn place_document(
     nodes
 }
 
+fn collect_container_subtree_ids<'a>(
+    container: &'a ContainerSpec,
+    out: &mut std::collections::BTreeSet<&'a str>,
+) {
+    out.insert(container.id.as_str());
+    for node in &container.nodes {
+        out.insert(node.id.as_str());
+    }
+    for sub in &container.containers {
+        collect_container_subtree_ids(sub, out);
+    }
+}
+
+fn count_container_border_edges(
+    container: &ContainerSpec,
+    all_edges: &[crate::ir::EdgeSpec],
+) -> usize {
+    let mut inside = std::collections::BTreeSet::new();
+    collect_container_subtree_ids(container, &mut inside);
+    all_edges
+        .iter()
+        .filter(|e| {
+            inside.contains(e.source.node_id.as_str()) != inside.contains(e.target.node_id.as_str())
+        })
+        .count()
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "recursive placement passes the shared gap overrides"
@@ -1213,22 +1426,57 @@ fn solve_container(
         allow_2d_flip,
     );
 
-    let pad = config.container_padding;
+    let is_diagram_mode =
+        config.container_footer_height <= 1e-6 && config.container_header_height > 1e-6;
     let clean_label = sizing::clean_display_text(crate::ir::NodeShape::Text, &container.label);
     let (label_w, label_h) = sizing::estimate_text_box(&clean_label, 14.0);
-    let header_h = if container.label.is_empty() {
-        12.0
+    let child_count = container.nodes.len() + container.containers.len();
+    let border_edges = if is_diagram_mode && child_count <= 1 {
+        count_container_border_edges(container, all_edges)
     } else {
-        config.container_header_height.max(label_h + 14.0)
+        usize::MAX
     };
-    let min_w = label_w + pad * 2.0 + 16.0;
+    let (side_pad, top_pad, vertical_pad, header_h, min_w, min_box_w, min_box_h) =
+        if is_diagram_mode && child_count <= 1 && border_edges <= 2 {
+            #[expect(clippy::cast_precision_loss, reason = "edge count fits in f64")]
+            let side_pad = (14.0 + 1.5 * (border_edges as f64)).min(config.container_padding);
+            let header_h = if container.label.is_empty() {
+                10.0
+            } else {
+                (label_h + 14.0)
+                    .max(30.0)
+                    .min(config.container_header_height.max(label_h + 14.0))
+            };
+            let top_pad = (side_pad * 0.45).clamp(10.0, config.container_padding * 0.5);
+            let bottom_pad = side_pad.clamp(14.0, config.container_padding);
+            let min_w = label_w + side_pad * 2.0 + 12.0;
+            (
+                side_pad,
+                top_pad,
+                top_pad + bottom_pad,
+                header_h,
+                min_w,
+                120.0,
+                76.0,
+            )
+        } else {
+            let pad = config.container_padding;
+            let header_h = if container.label.is_empty() {
+                12.0
+            } else {
+                config.container_header_height.max(label_h + 14.0)
+            };
+            let min_w = label_w + pad * 2.0 + 16.0;
+            (pad, pad * 0.5, pad * 2.0, header_h, min_w, 140.0, 88.0)
+        };
 
-    let total_w = (solved.width + pad * 2.0).max(min_w).max(140.0);
-    let total_h = (solved.height + header_h + pad * 2.0 + config.container_footer_height).max(88.0);
+    let total_w = (solved.width + side_pad * 2.0).max(min_w).max(min_box_w);
+    let total_h =
+        (solved.height + header_h + vertical_pad + config.container_footer_height).max(min_box_h);
 
     for node in &mut solved.nodes {
-        node.bbox.x += pad;
-        node.bbox.y += header_h + pad * 0.5;
+        node.bbox.x += side_pad;
+        node.bbox.y += header_h + top_pad;
     }
 
     let mut out = Vec::with_capacity(solved.nodes.len() + 1);
@@ -1262,7 +1510,9 @@ struct SiblingItem {
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "recursive scope carries parent, children, 2D flip allowance, and layout parameters"
+    clippy::too_many_lines,
+    reason = "recursive scope carries parent, children, 2D flip allowance, and layout parameters, \
+              and runs each placement pass over them in turn"
 )]
 fn solve_scope_with_2d(
     parent_id: Option<&str>,
@@ -1361,6 +1611,21 @@ fn solve_scope_with_2d(
             placed_dir = ortho_dir;
         }
     }
+    try_macro_layered_composition(
+        &siblings,
+        &local_edges,
+        direction,
+        allow_2d_flip,
+        grid,
+        strategy,
+        config,
+        !child_containers.is_empty()
+            && !has_pins
+            && grid.is_none()
+            && (2..=12).contains(&real_count),
+        &mut origins,
+        &mut placed_dir,
+    );
     if config.pack_blocks && !has_pins && grid.is_none() && real_count >= 2 {
         let items: Vec<PlaceItem> = siblings
             .iter()
@@ -1425,6 +1690,83 @@ fn solve_scope_with_2d(
         width: (max_x - min_x).max(0.0),
         height: (max_y - min_y).max(0.0),
         nodes: all_nodes,
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "macro composition compares layered candidates against severely elongated placements"
+)]
+fn try_macro_layered_composition(
+    siblings: &[SiblingItem],
+    local_edges: &[PlaceEdge],
+    direction: FlowDirection,
+    allow_2d_flip: bool,
+    grid: Option<crate::ir::GridSpec>,
+    strategy: StrategyKind,
+    config: &LayoutConfig,
+    eligible: bool,
+    origins: &mut Vec<Point>,
+    placed_dir: &mut FlowDirection,
+) {
+    if !eligible
+        || !matches!(
+            strategy,
+            StrategyKind::ConstrainedStress | StrategyKind::HolaArcol
+        )
+    {
+        return;
+    }
+    let aspect_of = |pts: &[Point]| -> f64 {
+        let (mut min_x, mut min_y) = (f64::INFINITY, f64::INFINITY);
+        let (mut max_x, mut max_y) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+        for (sib, pt) in siblings.iter().zip(pts.iter()) {
+            if sib.is_virtual {
+                continue;
+            }
+            min_x = min_x.min(pt.x);
+            min_y = min_y.min(pt.y);
+            max_x = max_x.max(pt.x + sib.width);
+            max_y = max_y.max(pt.y + sib.height);
+        }
+        let w = (max_x - min_x).max(1.0);
+        let h = (max_y - min_y).max(1.0);
+        (w / h).max(h / w)
+    };
+    let cur_ar = aspect_of(origins);
+    if cur_ar <= 2.2 {
+        return;
+    }
+    let ortho_dir = match direction {
+        FlowDirection::Down | FlowDirection::Up => FlowDirection::Right,
+        FlowDirection::Right | FlowDirection::Left => FlowDirection::Down,
+    };
+    let dirs = if allow_2d_flip {
+        vec![direction, ortho_dir]
+    } else {
+        vec![direction]
+    };
+    let mut best_cand: Option<(f64, Vec<Point>, FlowDirection)> = None;
+    for cand_dir in dirs {
+        let cand_origins = place_siblings(
+            siblings,
+            local_edges,
+            cand_dir,
+            grid,
+            StrategyKind::Layered,
+            config,
+        );
+        let cand_ar = aspect_of(&cand_origins);
+        if cand_ar < cur_ar * 0.75
+            && cand_ar <= 2.2
+            && best_cand.as_ref().is_none_or(|(ar, _, _)| cand_ar < *ar)
+        {
+            best_cand = Some((cand_ar, cand_origins, cand_dir));
+        }
+    }
+    if let Some((_, best_origins, best_dir)) = best_cand {
+        *origins = best_origins;
+        *placed_dir = best_dir;
     }
 }
 
@@ -1860,7 +2202,97 @@ fn push_unpinned_clear(pinned: &[Rect], items: &[PlaceItem], origins: &mut [Poin
 
 #[cfg(test)]
 mod tests {
-    use super::passes_race_gate;
+    use super::*;
+    use crate::ir::NodeShape;
+
+    #[test]
+    fn container_compaction_shrinks_nested_single_child_wrappers_preserving_headers() {
+        let leaf = NodeSpec {
+            id: "outer.inner.leaf".to_owned(),
+            label: "pod".to_owned(),
+            shape: NodeShape::Rectangle,
+            width: Some(100.0),
+            height: Some(50.0),
+            near: None,
+            pinned: None,
+            ports: Vec::new(),
+            detail_lines: Vec::new(),
+            style: VisualStyle::default(),
+        };
+        let inner = ContainerSpec {
+            id: "outer.inner".to_owned(),
+            label: "Inner".to_owned(),
+            direction: None,
+            grid: None,
+            near: None,
+            pinned: None,
+            style: VisualStyle::default(),
+            nodes: vec![leaf],
+            containers: Vec::new(),
+        };
+        let outer = ContainerSpec {
+            id: "outer".to_owned(),
+            label: "Outer".to_owned(),
+            direction: None,
+            grid: None,
+            near: None,
+            pinned: None,
+            style: VisualStyle::default(),
+            nodes: Vec::new(),
+            containers: vec![inner],
+        };
+        let doc = GraphDocument {
+            title: None,
+            direction: FlowDirection::Down,
+            root_nodes: Vec::new(),
+            containers: vec![outer],
+            edges: Vec::new(),
+        };
+
+        let result = PortfolioEngine
+            .layout(&doc, &LayoutConfig::default())
+            .expect("nested single-child container layout succeeds");
+        let outer_node = result
+            .nodes
+            .iter()
+            .find(|n| n.id == "outer")
+            .expect("outer");
+        let inner_node = result
+            .nodes
+            .iter()
+            .find(|n| n.id == "outer.inner")
+            .expect("inner");
+        let leaf_node = result
+            .nodes
+            .iter()
+            .find(|n| n.id == "outer.inner.leaf")
+            .expect("leaf");
+
+        // Compact zero-border wrappers use 14px side padding rather than legacy 28px/level.
+        assert!(
+            inner_node.bbox.width < 132.0,
+            "expected compact inner width < 132, got {:?}",
+            inner_node.bbox
+        );
+        assert!(
+            outer_node.bbox.width < 162.0,
+            "expected compact outer width < 162, got {:?}",
+            outer_node.bbox
+        );
+        // Header clearance (>= 30px) is strictly preserved above children.
+        assert!(
+            inner_node.bbox.y >= outer_node.bbox.y + 30.0,
+            "inner clipped outer header: outer={:?}, inner={:?}",
+            outer_node.bbox,
+            inner_node.bbox
+        );
+        assert!(
+            leaf_node.bbox.y >= inner_node.bbox.y + 30.0,
+            "leaf clipped inner header: inner={:?}, leaf={:?}",
+            inner_node.bbox,
+            leaf_node.bbox
+        );
+    }
 
     #[test]
     fn race_gate_rejects_severe_defects_and_extra_collinear_runs() {

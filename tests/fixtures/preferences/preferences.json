@@ -353,6 +353,60 @@
       "b": "stage2-review/0049_stage2.svg",
       "winner": "a",
       "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage4-review/0017_stage4.svg",
+      "b": "stage4-review/0017_main.svg",
+      "winner": "b",
+      "note": "Stage 4 blind review (2026-12-10): main vs stage-4 compaction trade-offs, sides shuffled"
+    },
+    {
+      "a": "stage4-review/0021_stage4.svg",
+      "b": "stage4-review/0021_main.svg",
+      "winner": "a",
+      "note": "Stage 4 blind review (2026-12-10): main vs stage-4 compaction trade-offs, sides shuffled"
+    },
+    {
+      "a": "stage4-review/0025_main.svg",
+      "b": "stage4-review/0025_stage4.svg",
+      "winner": "b",
+      "note": "Stage 4 blind review (2026-12-10): main vs stage-4 compaction trade-offs, sides shuffled"
+    },
+    {
+      "a": "stage4-review/0026_main.svg",
+      "b": "stage4-review/0026_stage4.svg",
+      "winner": "b",
+      "note": "Stage 4 blind review (2026-12-10): main vs stage-4 compaction trade-offs, sides shuffled"
+    },
+    {
+      "a": "stage4-review/0027_stage4.svg",
+      "b": "stage4-review/0027_main.svg",
+      "winner": "a",
+      "note": "Stage 4 blind review (2026-12-10): main vs stage-4 compaction trade-offs, sides shuffled"
+    },
+    {
+      "a": "stage4-review/0037_stage4.svg",
+      "b": "stage4-review/0037_main.svg",
+      "winner": "a",
+      "note": "Stage 4 blind review (2026-12-10): main vs stage-4 compaction trade-offs, sides shuffled"
+    },
+    {
+      "a": "stage4-review/0038_stage4.svg",
+      "b": "stage4-review/0038_main.svg",
+      "winner": "tie",
+      "note": "Stage 4 blind review (2026-12-10): main vs stage-4 compaction trade-offs, sides shuffled"
+    },
+    {
+      "a": "stage4-review/0039_main.svg",
+      "b": "stage4-review/0039_stage4.svg",
+      "winner": "b",
+      "note": "Stage 4 blind review (2026-12-10): main vs stage-4 compaction trade-offs, sides shuffled"
+    },
+    {
+      "a": "stage4-review/0042_main.svg",
+      "b": "stage4-review/0042_stage4.svg",
+      "winner": "a",
+      "note": "Stage 4 blind review (2026-12-10): main vs stage-4 compaction trade-offs, sides shuffled"
     }
   ]
 }

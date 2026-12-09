@@ -7,6 +7,8 @@
 //! edges that must pass between neighbours, and the layer separation of connected blocks along
 //! the flow axis (so edges still run with the flow).
 
+pub(crate) mod klau_mutzel;
+
 use std::collections::BTreeMap;
 
 use crate::ir::FlowDirection;
