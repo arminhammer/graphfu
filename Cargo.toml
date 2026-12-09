@@ -14,9 +14,9 @@ anyhow = "1.0.105"
 base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive"] }
 cucumber = "0.23.0"
-graph-layout-engine = { path = "crates/graph-layout-engine" }
-graph-layout-eval = { path = "crates/graph-layout-eval" }
-graph-layout-iso = { path = "crates/graph-layout-iso", default-features = false }
+graphmason-engine = { path = "crates/graphmason-engine" }
+graphmason-eval = { path = "crates/graphmason-eval" }
+graphmason-iso = { path = "crates/graphmason-iso", default-features = false }
 kurbo = "0.13.1"
 png = "0.18.1"
 rand = { version = "0.10.4", default-features = false, features = ["alloc"] }
@@ -73,7 +73,7 @@ large_enum_variant = "deny"
 # The layout engine does heavy numeric work; unoptimized it dominates test time (the BDD suite
 # took over 10 minutes). Optimize it (and every dependency) in dev and test builds while
 # keeping debug assertions and overflow checks.
-[profile.dev.package.graph-layout-engine]
+[profile.dev.package.graphmason-engine]
 opt-level = 2
 
 [profile.dev.package."*"]

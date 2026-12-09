@@ -1,6 +1,6 @@
 # Semantic isometric diagrams: implementation plan
 
-> **Crate names**: `graph-layout-iso-icon` and `graph-layout-iso-scene` are now one crate, `graph-layout-iso` (the icon generator is its `icon` module); `graph-layout-client` and the `iso-icon` binary are now the `graph-layout` crate and its `graph-layout` binary (`graph-layout layout`, `graph-layout icon`).
+> **Crate names**: `graph-layout-iso-icon` and `graph-layout-iso-scene` are now one crate, `graph-layout-iso` (the icon generator is its `icon` module); `graph-layout-client` and the `iso-icon` binary are now the `graph-layout` crate and its `graph-layout` binary (`graph-layout layout`, `graph-layout icon`). The project has since been renamed to `graphmason`: read `graph-layout*` below as `graphmason*`.
 
 Join the layout engine (`graph-layout-engine`) and the isometric icon generator
 (`graph-layout-iso-icon`). Icons are generated on the fly from what each node *is* (a pod, a

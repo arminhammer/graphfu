@@ -12,7 +12,7 @@ Point the client at the pack directory and it finds where each icon's footprint 
 SVG by itself, so the icon can be scaled and placed on a node's floor cell:
 
 ```sh
-graph-layout layout diagram.d2 --projection isometric \
+graphmason layout diagram.d2 --projection isometric \
   --icon-pack assets/isometric/cloud-native-isometric-icons -o diagram.svg
 ```
 
@@ -28,7 +28,7 @@ graph-layout layout diagram.d2 --projection isometric \
 
 ## How icons are measured
 
-The client (`graph_layout_client::icons`) rasterizes each icon it uses with `resvg` and measures
+The client (`graphmason::icons`) rasterizes each icon it uses with `resvg` and measures
 the footprint from its outline: the leftmost and rightmost opaque columns are the block's
 vertical edges, and the lowest opaque pixel on each is a floor corner. This is exact for
 block-shaped icons (cubes, servers, pods, containers) and approximate for round ones (clouds,
@@ -40,7 +40,7 @@ The wasm module cannot read directories, so it takes the measurements as a manif
 with:
 
 ```sh
-graph-layout layout --icon-pack assets/isometric/cloud-native-isometric-icons \
+graphmason layout --icon-pack assets/isometric/cloud-native-isometric-icons \
   --write-icon-pack cloud-native-isometric-icons.json
 ```
 

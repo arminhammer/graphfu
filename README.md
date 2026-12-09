@@ -1,25 +1,25 @@
-# graph-layout
+# graphmason
 
 A pure-Rust layout engine for [D2](https://d2lang.com) diagrams, with flat, isometric and plan
-views, usable as a library, a WebAssembly module, or the `graph-layout` command-line tool.
+views, usable as a library, a WebAssembly module, or the `graphmason` command-line tool.
 
 ## Crates
 
 | Crate | What it is |
 |---|---|
-| [`graph-layout-engine`](crates/graph-layout-engine) | D2 parser, compound graph IR, portfolio layout engine (layered, tree, grid, stress, HOLA), orthogonal router and SVG renderer. Pure Rust. |
-| [`graph-layout-iso`](crates/graph-layout-iso) | Isometric icons (compute modules, containers, hosts, catalog shapes, embedded AWS/CNCF artwork) and semantic scenes (what each node *is*). |
-| [`graph-layout-eval`](crates/graph-layout-eval) | Evaluation tooling: SVG layout quality analyzer and deterministic D2 corpus generator / multi-engine renderer. |
-| [`graph-layout`](crates/graph-layout) | The public library, the WebAssembly module, and the `graph-layout` binary, with readers for the non-D2 inputs (`input` module). |
+| [`graphmason-engine`](crates/graphmason-engine) | D2 parser, compound graph IR, portfolio layout engine (layered, tree, grid, stress, HOLA), orthogonal router and SVG renderer. Pure Rust. |
+| [`graphmason-iso`](crates/graphmason-iso) | Isometric icons (compute modules, containers, hosts, catalog shapes, embedded AWS/CNCF artwork) and semantic scenes (what each node *is*). |
+| [`graphmason-eval`](crates/graphmason-eval) | Evaluation tooling: SVG layout quality analyzer and deterministic D2 corpus generator / multi-engine renderer. |
+| [`graphmason`](crates/graphmason) | The public library, the WebAssembly module, and the `graphmason` binary, with readers for the non-D2 inputs (`input` module). |
 
-The `graph-layout` crate reads these inputs besides D2, each as a module of `input` (new input
+The `graphmason` crate reads these inputs besides D2, each as a module of `input` (new input
 formats go there too, not in crates of their own):
 
 | Module | What it reads |
 |---|---|
-| [`input::k8s`](crates/graph-layout/src/input/k8s) | Kubernetes manifests and Helm charts as compound graphs: every resource, workloads as their pods' containers and volumes, and what mounts, reads, selects, binds, routes to or scales what. |
-| [`input::cfn`](crates/graph-layout/src/input/cfn) | CloudFormation templates (and the CDK stacks synthesized to them) as compound graphs: VPCs and subnets as the floor, constructs, APIs, load balancers and ECS services as containers, and permissions, routes and security group rules as edges. |
-| [`input::mermaid`](crates/graph-layout/src/input/mermaid) | Mermaid flowcharts (`flowchart` / `graph`), `stateDiagram-v2`, `erDiagram`, `classDiagram` and `architecture-beta` diagrams, as `.mmd` files or in a Markdown fence, as compound graphs: subgraphs, composite states and groups as containers, entities and classes as tables and boxes, links as edges (with their sides as ports), shapes, classes, styles and icons kept. |
+| [`input::k8s`](crates/graphmason/src/input/k8s) | Kubernetes manifests and Helm charts as compound graphs: every resource, workloads as their pods' containers and volumes, and what mounts, reads, selects, binds, routes to or scales what. |
+| [`input::cfn`](crates/graphmason/src/input/cfn) | CloudFormation templates (and the CDK stacks synthesized to them) as compound graphs: VPCs and subnets as the floor, constructs, APIs, load balancers and ECS services as containers, and permissions, routes and security group rules as edges. |
+| [`input::mermaid`](crates/graphmason/src/input/mermaid) | Mermaid flowcharts (`flowchart` / `graph`), `stateDiagram-v2`, `erDiagram`, `classDiagram` and `architecture-beta` diagrams, as `.mmd` files or in a Markdown fence, as compound graphs: subgraphs, composite states and groups as containers, entities and classes as tables and boxes, links as edges (with their sides as ports), shapes, classes, styles and icons kept. |
 
 ## CLI
 
@@ -36,7 +36,7 @@ cargo run --release -- analyze out/*.svg
 cargo run --release -- --help
 ```
 
-See [crates/graph-layout/README.md](crates/graph-layout/README.md) for the layout options,
+See [crates/graphmason/README.md](crates/graphmason/README.md) for the layout options,
 isometric views, icon packs and the WebAssembly API.
 
 ## Development
