@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
-use crate::ir::{FlowDirection, GraphDocument, Point, Rect};
+use crate::ir::{FlowDirection, GraphDocument, NodeShape, Point, Rect};
 use crate::layout::{EdgeLayout, NodeLayout};
 
 /// Fast placement-only heuristic score used when pruning large graphs (`> 40` leaf nodes).
@@ -985,7 +985,7 @@ fn count_label_overlaps_estimate(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> 
         .iter()
         .filter(|n| n.is_container && !n.label.is_empty())
     {
-        let text = super::sizing::clean_display_text(crate::ir::NodeShape::Text, &container.label);
+        let text = super::sizing::clean_display_text(NodeShape::Text, &container.label);
         let (tw, th) = super::sizing::estimate_text_box(&text, 13.0);
         let hdr_rect = Rect::new(container.bbox.x + 12.0, container.bbox.y + 7.0, tw, th);
         if hdr_rect.right() > container.bbox.right() - 2.0 {
@@ -1069,9 +1069,10 @@ pub(super) fn visit_edge_node_hits<'a>(
 }
 
 fn container_header_cut(container: &NodeLayout, edge: &EdgeLayout) -> bool {
-    let (tw, _) = crate::layout::sizing::estimate_text_box(&container.label, 13.0);
+    let text = crate::layout::sizing::clean_display_text(NodeShape::Text, &container.label);
+    let (tw, _) = crate::layout::sizing::estimate_text_box(&text, 13.0);
     // Matches the analyzer's `min_y + 1 ..= min_y + 28` strip; `segment_hits_rect` insets by 1px,
-    // so the rect is one pixel taller.
+    // so `title_zone` is expanded by >1px on all sides to strictly cover `dx >= container.x + 10`.
     let h_strip = 28.0_f64.min((container.bbox.height - 2.0).max(1.0));
     let header_strip = Rect::new(
         container.bbox.x + 2.0,
@@ -1079,12 +1080,12 @@ fn container_header_cut(container: &NodeLayout, edge: &EdgeLayout) -> bool {
         (container.bbox.width - 4.0).max(1.0),
         h_strip,
     );
-    let max_title_w = (container.bbox.width - 12.0).max(1.0);
+    let max_title_w = (container.bbox.width - 9.5).max(1.0);
     let title_zone = Rect::new(
-        container.bbox.x + 10.0,
-        container.bbox.y + 1.0,
-        (tw + 4.0).min(max_title_w),
-        h_strip,
+        container.bbox.x + 8.5,
+        container.bbox.y,
+        (tw + 9.0).min(max_title_w),
+        (h_strip + 2.0).min(container.bbox.height),
     );
     edge.polyline.windows(2).any(|win| {
         let (Some(&a), Some(&b)) = (win.first(), win.get(1)) else {
@@ -1908,5 +1909,35 @@ mod tests {
             ),
         ];
         assert_eq!(defect_vector(&fork_nodes, &reoverlap_edges)[2], 1);
+
+        // 3) Vertical wire at container.x + 10.0 across container title header is flagged.
+        let hdr_nodes = vec![
+            make_node(
+                "c0",
+                None,
+                true,
+                Rect::new(100.0, 100.0, 220.0, 200.0),
+                "Edge Ingress",
+            ),
+            make_node(
+                "c0.a",
+                Some("c0"),
+                false,
+                Rect::new(140.0, 180.0, 60.0, 40.0),
+                "A",
+            ),
+            make_node("out", None, false, Rect::new(80.0, 20.0, 60.0, 40.0), "Out"),
+        ];
+        let e_hdr = make_edge(
+            "e_hdr",
+            "out",
+            "c0.a",
+            vec![
+                Point::new(110.0, 60.0),
+                Point::new(110.0, 200.0),
+                Point::new(140.0, 200.0),
+            ],
+        );
+        assert_eq!(defect_vector(&hdr_nodes, &[e_hdr])[1], 1);
     }
 }

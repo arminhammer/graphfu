@@ -119,6 +119,11 @@ Feature: Graph layout engine foundation
     When I lay out a chain a-b-c-d-e plus a lone source x feeding e with network-simplex layering
     Then x sits in the layer directly above e and the total vertical edge span is minimal
 
+  @implemented
+  Scenario: Brandes-Koepf layered placement keeps nested leaf containers compact
+    When I lay out corpus diagrams "0038" and "0040" with the layered strategy
+    Then every nested leaf container in those layered layouts has leaf area density at least 0.12
+
   Scenario: An off-center arrow touches the painted diamond
     Given a 300x200 canvas with a horizontal directed edge at y 75 from x 20 to x 160
     And a leaf node box "160,50,100,100"

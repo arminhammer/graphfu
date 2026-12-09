@@ -59,6 +59,7 @@ pub struct TestWorld {
         LayoutQualityReport,
     )>,
     routed_presets: Vec<(String, LayoutResult)>,
+    layered_runs: Vec<(String, LayoutResult)>,
 }
 
 fn tala_fixtures_dir() -> PathBuf {
@@ -1293,6 +1294,75 @@ fn assert_compact_vs_tala(world: &mut TestWorld) {
         }
     }
     assert!(bad.is_empty(), "not compact enough: {bad:?}");
+}
+
+#[when(expr = "I lay out corpus diagrams {string} and {string} with the layered strategy")]
+fn lay_out_corpus_with_layered(world: &mut TestWorld, a: String, b: String) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let cfg = LayoutConfig {
+        strategy: StrategyKind::Layered,
+        ..LayoutConfig::default()
+    };
+    world.layered_runs.clear();
+    for id in [a, b] {
+        let source = std::fs::read_dir(root.join("diagrams"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| {
+                p.extension().is_some_and(|x| x == "d2")
+                    && p.file_name().unwrap().to_string_lossy().starts_with(&id)
+            })
+            .unwrap_or_else(|| panic!("no corpus diagram {id}"));
+        let doc = parse_graph(SourceFormat::D2, &std::fs::read_to_string(source).unwrap()).unwrap();
+        let layout = PortfolioEngine.layout(&doc, &cfg).unwrap();
+        world.layered_runs.push((id, layout));
+    }
+}
+
+#[then(
+    expr = "every nested leaf container in those layered layouts has leaf area density at least {float}"
+)]
+fn assert_nested_leaf_density_at_least(world: &mut TestWorld, min_density: f64) {
+    assert!(!world.layered_runs.is_empty(), "no layered runs recorded");
+    let mut checked = 0_usize;
+    let mut bad = Vec::new();
+    for (id, layout) in &world.layered_runs {
+        for cont in layout
+            .nodes
+            .iter()
+            .filter(|n| n.is_container && n.parent_id.is_some())
+        {
+            let mut leaf_count = 0_usize;
+            let mut subcontainer_count = 0_usize;
+            let mut leaf_area = 0.0_f64;
+            for child in layout
+                .nodes
+                .iter()
+                .filter(|n| n.parent_id.as_deref() == Some(cont.id.as_str()))
+            {
+                if child.is_container {
+                    subcontainer_count += 1;
+                } else {
+                    leaf_count += 1;
+                    leaf_area += child.bbox.width * child.bbox.height;
+                }
+            }
+            if leaf_count > 0 && subcontainer_count == 0 {
+                checked += 1;
+                let cont_area = (cont.bbox.width * cont.bbox.height).max(1.0);
+                let density = leaf_area / cont_area;
+                if density < min_density {
+                    bad.push(format!(
+                        "{id}::{}: leaves={leaf_count} density={density:.4} (< {min_density:.2})",
+                        cont.id
+                    ));
+                }
+            }
+        }
+    }
+    assert!(checked > 0, "expected at least one nested leaf container");
+    assert!(bad.is_empty(), "sparse nested leaf containers: {bad:?}");
 }
 
 #[when("I lay out a chain a-b-c-d-e plus a lone source x feeding e with network-simplex layering")]
