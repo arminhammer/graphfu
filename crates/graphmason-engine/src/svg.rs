@@ -392,20 +392,15 @@ fn emit_node(
     {
         emit_structured_node_text(out, node, b, stroke, font_color);
     } else {
-        let display = clean_display_text(node.shape, &node.label);
-        let font_size = node.style.font_size.unwrap_or(13.5);
-        let is_bold = node.label.contains("**")
-            || node.label.trim_start().starts_with('#')
-            || (node.shape == NodeShape::Text && font_size >= 18.0);
-        let label_box = if node.shape == NodeShape::Person {
-            Rect::new(b.x, b.y + b.height * 0.24, b.width, b.height * 0.74)
-        } else if node.shape == NodeShape::Cylinder {
-            let ry = cylinder_radius(b);
-            Rect::new(b.x, b.y + 2.0 * ry, b.width, b.height - 3.0 * ry)
-        } else {
-            b
-        };
-        emit_centered_label(out, label_box, &display, font_color, font_size, is_bold);
+        let caption = leaf_caption(node);
+        emit_centered_label(
+            out,
+            caption.frame,
+            &caption.text,
+            font_color,
+            caption.font_size,
+            caption.bold,
+        );
     }
     if let Some(light) = &node_motion.light {
         emit_led(out, node, light);
@@ -769,6 +764,56 @@ fn emit_structured_node_text(
     }
 }
 
+/// A leaf's caption as [`emit_centered_label`] draws it: the cleaned text, its font, and the
+/// frame it is centred in.
+pub(crate) struct LeafCaption {
+    pub(crate) text: String,
+    pub(crate) font_size: f64,
+    pub(crate) bold: bool,
+    pub(crate) frame: Rect,
+}
+
+impl LeafCaption {
+    /// Line pitch of the caption's lines, as [`emit_centered_label`] spaces them.
+    pub(crate) fn line_height(&self) -> f64 {
+        18.0 * (self.font_size / 14.0).clamp(0.75, 2.2)
+    }
+
+    /// Baseline of the caption's first line.
+    pub(crate) fn first_baseline(&self) -> f64 {
+        let lines = self.text.lines().count();
+        if lines <= 1 {
+            self.frame.center().y + self.font_size * 0.35
+        } else {
+            #[expect(clippy::cast_precision_loss, reason = "line counts fit in f64")]
+            let total_h = lines as f64 * self.line_height();
+            self.frame.center().y - total_h * 0.5 + self.line_height() * 0.72
+        }
+    }
+}
+
+pub(crate) fn leaf_caption(node: &NodeLayout) -> LeafCaption {
+    let b = node.bbox;
+    let font_size = node.style.font_size.unwrap_or(13.5);
+    let bold = node.label.contains("**")
+        || node.label.trim_start().starts_with('#')
+        || (node.shape == NodeShape::Text && font_size >= 18.0);
+    let frame = if node.shape == NodeShape::Person {
+        Rect::new(b.x, b.y + b.height * 0.24, b.width, b.height * 0.74)
+    } else if node.shape == NodeShape::Cylinder {
+        let ry = cylinder_radius(b);
+        Rect::new(b.x, b.y + 2.0 * ry, b.width, b.height - 3.0 * ry)
+    } else {
+        b
+    };
+    LeafCaption {
+        text: clean_display_text(node.shape, &node.label),
+        font_size,
+        bold,
+        frame,
+    }
+}
+
 fn emit_centered_label(
     out: &mut String,
     b: Rect,
@@ -957,22 +1002,31 @@ fn line_with_hops(d: &mut String, from: Point, to: Point, hops: &[Hop]) {
         .collect();
     run.sort_by(|a, b| (dir * a.center.x).total_cmp(&(dir * b.center.x)));
     for hop in run {
-        let _ = write!(
-            d,
-            " L {:.2} {:.2}",
-            hop.center.x - dir * hop.rx,
-            hop.center.y
-        );
         // Moving +x, a clockwise (sweep=1) arc bulges up (toward smaller y) on screen.
         let sweep = u8::from((dir > 0.0) == hop.up);
-        let _ = write!(
-            d,
-            " A {:.2} {:.2} 0 0 {sweep} {:.2} {:.2}",
-            hop.rx,
-            hop.ry,
-            hop.center.x + dir * hop.rx,
-            hop.center.y
-        );
+        let x0 = hop.center.x - dir * hop.rx;
+        let x3 = hop.center.x + dir * hop.rx;
+        if hop.rx > hop.ry + 1.5 {
+            // Wide multi-track bundle: flat-top C1 stadium bridge deck between two quarter-arcs.
+            let r = hop.ry.min(hop.rx * 0.45);
+            let dy = if hop.up { -r } else { r };
+            let y_top = hop.center.y + dy;
+            let x1 = hop.center.x - dir * (hop.rx - r);
+            let x2 = hop.center.x + dir * (hop.rx - r);
+            let _ = write!(
+                d,
+                " L {x0:.2} {y:.2} A {r:.2} {r:.2} 0 0 {sweep} {x1:.2} {y_top:.2} L {x2:.2} {y_top:.2} A {r:.2} {r:.2} 0 0 {sweep} {x3:.2} {:.2}",
+                hop.center.y,
+                y = hop.center.y
+            );
+        } else {
+            let _ = write!(d, " L {x0:.2} {:.2}", hop.center.y);
+            let _ = write!(
+                d,
+                " A {:.2} {:.2} 0 0 {sweep} {x3:.2} {:.2}",
+                hop.rx, hop.ry, hop.center.y
+            );
+        }
     }
     let _ = write!(d, " L {:.2} {:.2}", to.x, to.y);
 }
@@ -1241,5 +1295,67 @@ mod tests {
             rounded_svg.contains(" Q "),
             "expected quadratic corner fillets when edge_corner_radius > 0:\n{rounded_svg}"
         );
+    }
+
+    #[test]
+    fn wide_bundle_hop_emits_flat_top_stadium_bridge_deck() {
+        let mut nodes = vec![NodeLayout {
+            id: "l".to_owned(),
+            parent_id: None,
+            is_container: false,
+            label: "L".to_owned(),
+            shape: NodeShape::Rectangle,
+            bbox: Rect::new(20.0, 120.0, 60.0, 40.0),
+            detail_lines: Vec::new(),
+            style: VisualStyle::default(),
+        }];
+        nodes.push(NodeLayout {
+            id: "r".to_owned(),
+            parent_id: None,
+            is_container: false,
+            label: "R".to_owned(),
+            shape: NodeShape::Rectangle,
+            bbox: Rect::new(340.0, 120.0, 60.0, 40.0),
+            detail_lines: Vec::new(),
+            style: VisualStyle::default(),
+        });
+        let mut edges = vec![EdgeLayout {
+            id: "h".to_owned(),
+            source: EndpointRef::node("l"),
+            target: EndpointRef::node("r"),
+            label: None,
+            label_pos: None,
+            directed: true,
+            bidirectional: false,
+            polyline: vec![Point::new(80.0, 140.0), Point::new(340.0, 140.0)],
+            style: EdgeVisualStyle::default(),
+        }];
+        for (i, x) in [180.0, 188.0, 196.0, 204.0, 212.0, 220.0]
+            .into_iter()
+            .enumerate()
+        {
+            edges.push(EdgeLayout {
+                id: format!("v{i}"),
+                source: EndpointRef::node("l"),
+                target: EndpointRef::node("r"),
+                label: None,
+                label_pos: None,
+                directed: false,
+                bidirectional: false,
+                polyline: vec![Point::new(x, 20.0), Point::new(x, 260.0)],
+                style: EdgeVisualStyle::default(),
+            });
+        }
+        let layout = LayoutResult {
+            winning_strategy: StrategyKind::Layered,
+            portfolio_score: 90.0,
+            canvas: Rect::new(0.0, 0.0, 420.0, 280.0),
+            nodes,
+            edges,
+            ports: Vec::new(),
+        };
+        let svg = render_svg(&layout, &SvgRenderOptions::default());
+        assert_eq!(svg.matches(" A 6.50 6.50 0 0 1 ").count(), 2, "{svg}");
+        assert!(svg.contains(" 133.50 L 218.50 133.50 A "), "{svg}");
     }
 }

@@ -64,7 +64,8 @@ Feature: Graph layout engine foundation
       | 200,208         | none               | 1    | up   | dense pair merges into one wide hop   |
       | 200,206,212     | none               | 1    | up   | dense triple merges into one wide hop |
       | 200,204,208,212 | none               | 1    | up   | four tracks fit in a compact arch     |
-      | 200,206,212,218 | none               | 0    | none | bundle too large to bridge            |
+      | 200,206,212,218 | none               | 1    | up   | four-track 18px bundle merges into one arch |
+      | 200,208,216,224,232,240 | none       | 1    | up   | six-track 40px bundle merges into one stadium arch |
       | 200,240         | none               | 2    | up   | spaced crossings each get a hop       |
 
   @implemented
@@ -150,6 +151,45 @@ Feature: Graph layout engine foundation
     Given two side-by-side containers with vertically offset children and a direct container edge
     When I select the portfolio layout
     Then the placer assigns facing border ports on both containers and every inter-container edge exits through the facing border
+
+  @implemented
+  Scenario: Wide parallel bundle hops render as flat-top arches and round-trip cleanly through the analyzer
+    Given a 400x300 canvas with a horizontal directed edge at y 150 from x 20 to x 380
+    And vertical edges crossing at x "200,208,216,224,232,240" from y 20 to y 280
+    When I render the layout to SVG with and without line hops and analyze both
+    Then the hop SVG contains a flat-top bridge arch and reports 0 edge crossings and 6 edge hops
+    And the plain SVG reports 6 edge crossings and 0 edge hops
+    And both SVGs report identical bends, orthogonality, and total edge length
+    And the hop SVG scores higher than the plain SVG
+
+  @implemented
+  Scenario Outline: A high-degree implicit hub grows along its crowded flow face
+    Given a "<direction>" diagram with an implicit hub connected to <targets> workers
+    When I select the portfolio layout
+    Then the implicit hub crowded face allows at least 14 pixel spacing per wire while its perpendicular dimension matches a plain node
+
+    Examples:
+      | direction | targets |
+      | down      | 8       |
+      | right     | 6       |
+
+  @implemented
+  Scenario: Planar cyclic port order and global MLCM keep unequal parallel branches crossing-free
+    Given three unequal-length parallel branches feeding a reordered tall collector
+    When I select the portfolio layout
+    Then the collector wires arrive in monotonic physical order with 0 crossings
+
+  @implemented
+  Scenario: Short implicit neighbor connections respect per-edge bend budgets
+    Given two adjacent implicit leaves with an obstacle blocking the center L-corner
+    When I select the portfolio layout
+    Then the connecting edge uses at most 2 bends with at least 14 px arrow run and 0 obstacle hits
+
+  @implemented
+  Scenario: Arrow-run completion lengthens tight Z-edges and two-point stubs
+    Given tightly spaced leaves joined by a four-point Z edge and a two-point stub
+    When I complete terminal arrow runs with minimum 14
+    Then every directed edge has terminal runs at least 14 px with 0 obstacle hits
 
   Scenario: An off-center arrow touches the painted diamond
     Given a 300x200 canvas with a horizontal directed edge at y 75 from x 20 to x 160

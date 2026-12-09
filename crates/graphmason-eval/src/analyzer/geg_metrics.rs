@@ -769,6 +769,7 @@ mod tests {
             is_directed: false,
             has_edge_mask: false,
             hops: Vec::new(),
+            hop_spans: Vec::new(),
         }
     }
 

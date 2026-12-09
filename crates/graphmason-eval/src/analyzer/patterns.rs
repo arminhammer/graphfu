@@ -680,6 +680,7 @@ mod tests {
                 is_directed: true,
                 has_edge_mask: false,
                 hops: Vec::new(),
+                hop_spans: Vec::new(),
             }],
             labels: vec![ExtractedLabel {
                 bbox: Rect::new(110.0, lbl_y0, 150.0, lbl_y1),

@@ -331,6 +331,10 @@ const HOP_RADIUS: f64 = 5.0;
 const BRIDGED_CROSSING_WEIGHT: f64 = 0.2;
 /// Node-area density at which the density term saturates (matches the analyzer).
 const TARGET_NODE_AREA_RATIO: f64 = 0.16;
+/// Node-area density at which the log-scaled density term reaches zero (matches the analyzer).
+const SPARSE_NODE_AREA_RATIO: f64 = 0.025;
+/// Weight of the compactness penalty (matches the analyzer).
+const COMPACTNESS_WEIGHT: f64 = 18.0;
 /// Mean-edge-length / `sqrt(canvas area)` below which the economy term saturates.
 const ECONOMY_FLOOR: f64 = 0.12;
 /// Ratio span over which the economy term falls from `1.0` to `0.0`.
@@ -438,7 +442,7 @@ fn legibility_penalty(nodes: &[NodeLayout], edges: &[EdgeLayout], cw: f64, ch: f
     LEGIBILITY_WEIGHT * (1.0 - leg)
 }
 
-/// Mirror of the analyzer's `compactness_score` penalty (`14 * (1 - compactness)`), computed from
+/// Mirror of the analyzer's `compactness_score` penalty (`18 * (1 - compactness)`), computed from
 /// the node/edge extent plus the renderer's outer margin.
 fn compactness_penalty(nodes: &[NodeLayout], edges: &[EdgeLayout], leaves: &[&NodeLayout]) -> f64 {
     if leaves.is_empty() {
@@ -458,7 +462,9 @@ fn compactness_penalty(nodes: &[NodeLayout], edges: &[EdgeLayout], leaves: &[&No
             .sum::<f64>();
     }
     let leaf_area: f64 = leaves.iter().map(|n| n.bbox.area()).sum();
-    let density = (leaf_area / area / TARGET_NODE_AREA_RATIO).clamp(0.0, 1.0);
+    let density = ((leaf_area / area).max(1e-9) / SPARSE_NODE_AREA_RATIO).ln()
+        / (TARGET_NODE_AREA_RATIO / SPARSE_NODE_AREA_RATIO).ln();
+    let density = density.clamp(0.0, 1.0);
     let economy = if edges.is_empty() {
         1.0
     } else {
@@ -466,7 +472,7 @@ fn compactness_penalty(nodes: &[NodeLayout], edges: &[EdgeLayout], leaves: &[&No
         let mean_len = total_len / (edges.len() as f64);
         1.0 - ((mean_len / area.sqrt() - ECONOMY_FLOOR) / ECONOMY_SPAN).clamp(0.0, 1.0)
     };
-    14.0 * (1.0 - (density * economy).sqrt())
+    COMPACTNESS_WEIGHT * (1.0 - (density * economy).sqrt())
 }
 
 /// Hard routing defects in a candidate, by kind: `[leaf overlaps, edges cutting through nodes,
@@ -1132,10 +1138,28 @@ fn point_segment_distance(p: Point, a: Point, b: Point) -> f64 {
 /// shallow grazes against a shared bus trunk. A crossing within [`HOP_MATCH_RADIUS_PX`] of a hop
 /// the renderer will draw is bridged.
 fn measure_crossings(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> (usize, usize) {
-    let hop_centers: Vec<Vec<Point>> = crate::hops::plan_hops_for(nodes, edges, HOP_RADIUS, 0.0)
-        .iter()
-        .map(|segs| segs.iter().flatten().map(|h| h.center).collect())
-        .collect();
+    // Each hop's baseline span: a merged hop bridges every crossing under its arch, as the
+    // analyzer reads it (`collapse_hops_with_spans`), not only the one at its centre.
+    let hop_spans: Vec<Vec<(Point, Point)>> =
+        crate::hops::plan_hops_for(nodes, edges, HOP_RADIUS, 0.0)
+            .iter()
+            .zip(edges)
+            .map(|(segs, edge)| {
+                segs.iter()
+                    .zip(edge.polyline.iter().zip(edge.polyline.iter().skip(1)))
+                    .flat_map(|(hops, (&a, &b))| {
+                        let len = a.distance(b).max(1e-9);
+                        let (ux, uy) = ((b.x - a.x) / len, (b.y - a.y) / len);
+                        hops.iter().map(move |h| {
+                            (
+                                Point::new(h.center.x - ux * h.rx, h.center.y - uy * h.rx),
+                                Point::new(h.center.x + ux * h.rx, h.center.y + uy * h.rx),
+                            )
+                        })
+                    })
+                    .collect()
+            })
+            .collect();
     let boxes: Vec<Option<Rect>> = edges.iter().map(|e| polyline_bbox(&e.polyline)).collect();
     let mut real = 0_usize;
     let mut bridged = 0_usize;
@@ -1194,9 +1218,11 @@ fn measure_crossings(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> (usize, usiz
             }
             for hit in hits {
                 let is_bridged = [i, j].iter().any(|&k| {
-                    hop_centers
-                        .get(k)
-                        .is_some_and(|hs| hs.iter().any(|h| h.distance(hit) <= HOP_MATCH_RADIUS_PX))
+                    hop_spans.get(k).is_some_and(|hs| {
+                        hs.iter().any(|&(s, e)| {
+                            distance_to_polyline(hit, &[s, e]) <= HOP_MATCH_RADIUS_PX
+                        })
+                    })
                 });
                 if is_bridged {
                     bridged += 1;
@@ -1382,6 +1408,36 @@ fn rendered_text_box(text: &str, font_size: f64, bold: bool, line_gap: f64) -> (
     )
 }
 
+/// The text boxes of leaf captions as the renderer draws them (centred in the node's caption
+/// frame). They sit inside their own node, so they only meet other labels and edges; the analyzer
+/// counts an edge label laid over a caption both on the node and on the caption.
+fn leaf_caption_boxes(nodes: &[NodeLayout]) -> Vec<Rect> {
+    nodes
+        .iter()
+        .filter(|n| {
+            !n.is_container
+                && !n.label.trim().is_empty()
+                && (!matches!(n.shape, NodeShape::SqlTable | NodeShape::Class)
+                    || n.detail_lines.is_empty())
+        })
+        .map(|leaf| {
+            let caption = crate::svg::leaf_caption(leaf);
+            let (w, h) = rendered_text_box(
+                &caption.text,
+                caption.font_size,
+                caption.bold,
+                caption.line_height(),
+            );
+            Rect::new(
+                caption.frame.center().x - w * 0.5,
+                caption.first_baseline() - SANS_ASCENT * caption.font_size,
+                w,
+                h,
+            )
+        })
+        .collect()
+}
+
 /// Label collisions counted the analyzer's way (`count_label_pair_overlaps`,
 /// `count_label_edge_overlaps`, `count_label_node_overlaps`) on the unpadded text boxes: label
 /// pairs overlapping by more than 5% of the smaller one, labels crossed by an edge other than
@@ -1432,6 +1488,8 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
         ));
     }
 
+    let captions = leaf_caption_boxes(nodes);
+
     // The analyzer tests labels against the painted edges trimmed 6px at both ends (arrowheads
     // and ports).
     let trimmed: Vec<Vec<Point>> = crate::svg::attachments::paint_edges(nodes, edges)
@@ -1439,8 +1497,13 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
         .map(|e| trim_polyline_ends(&e.polyline, 6.0))
         .collect();
     let mut hits = 0_usize;
-    for (i, &(a, _, _)) in labels.iter().enumerate() {
-        for &(b, _, _) in labels.iter().skip(i + 1) {
+    let all_boxes: Vec<Rect> = labels
+        .iter()
+        .map(|&(r, _, _)| r)
+        .chain(captions.iter().copied())
+        .collect();
+    for (i, &a) in all_boxes.iter().enumerate() {
+        for &b in all_boxes.iter().skip(i + 1) {
             if let Some(inter) = intersection(a, b)
                 && inter.width > 2.0
                 && inter.height > 2.0
@@ -1448,6 +1511,17 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
             {
                 hits += 1;
             }
+        }
+    }
+    for &caption in &captions {
+        if let Some(inner) = shrink(caption, 1.5) {
+            hits += trimmed
+                .iter()
+                .filter(|pts| {
+                    pts.windows(2)
+                        .any(|w| matches!(*w, [a, b] if segment_clips_rect(a, b, inner)))
+                })
+                .count();
         }
     }
     for &(bbox, owner_edge, owner_node) in &labels {
@@ -1551,14 +1625,16 @@ pub(super) fn visit_edge_node_hits<'a>(
         for node in nodes {
             let is_endpoint = node.id == src || node.id == dst;
             let obstacle_rect = if is_endpoint {
-                if related || node.bbox.width <= 16.0 || node.bbox.height <= 16.0 {
+                if related || node.bbox.width <= 12.0 || node.bbox.height <= 12.0 {
                     continue;
                 }
+                // `segment_hits_rect` adds a 1px interior margin, so a 5px inset gives the analyzer's
+                // 6px own-leaf margin.
                 Rect::new(
-                    node.bbox.x + 6.0,
-                    node.bbox.y + 6.0,
-                    node.bbox.width - 12.0,
-                    node.bbox.height - 12.0,
+                    node.bbox.x + 5.0,
+                    node.bbox.y + 5.0,
+                    node.bbox.width - 10.0,
+                    node.bbox.height - 10.0,
                 )
             } else if node.is_container {
                 let encloses_endpoint =
@@ -2464,7 +2540,8 @@ mod tests {
 
         let mut e_on_node = e_border.clone();
         e_on_node.label_pos = Some(Point::new(320.0, 100.0));
-        assert_eq!(defect_vector(&frame_nodes, &[e_on_node])[3], 1);
+        // On the node and on its "Out" caption: one label-node and one label-label overlap.
+        assert_eq!(defect_vector(&frame_nodes, &[e_on_node])[3], 2);
 
         let mut e_inside = e_border.clone();
         e_inside.label_pos = Some(Point::new(150.0, 100.0));
@@ -2565,5 +2642,70 @@ mod tests {
             ],
         );
         assert_eq!(defect_vector(&hdr_nodes, &[e_hdr])[1], 1);
+    }
+
+    #[test]
+    fn defect_vector_detects_own_endpoint_interior_cut_at_six_px() {
+        // Reproduces the 0018.d2 pattern where an orthogonal detour cuts ~6.2px into its own
+        // SqlTable endpoint bbox and must register as an edge-node overlap.
+        let mut src = make_node(
+            "c2.n16",
+            None,
+            false,
+            Rect::new(1288.08, 459.40, 267.50, 156.00),
+            "c2.n16",
+        );
+        src.shape = NodeShape::SqlTable;
+        let mut dst = make_node(
+            "c2.n14",
+            None,
+            false,
+            Rect::new(1010.77, 371.20, 267.50, 112.00),
+            "c2.n14",
+        );
+        dst.shape = NodeShape::SqlTable;
+        let nodes = vec![src, dst];
+        let edges = vec![make_edge(
+            "e4",
+            "c2.n16",
+            "c2.n14",
+            vec![
+                Point::new(1288.08, 532.73),
+                Point::new(1282.08, 532.73),
+                Point::new(1282.08, 477.97),
+                Point::new(1294.28, 477.97),
+                Point::new(1294.28, 423.20),
+                Point::new(1278.28, 423.20),
+            ],
+        )];
+        assert!(defect_vector(&nodes, &edges)[1] >= 1);
+    }
+
+    #[test]
+    fn edge_label_on_a_leaf_caption_counts_on_the_node_and_on_the_caption() {
+        // 0021.d2: an edge label parked on "API Gateway 16" is a label-node overlap and a
+        // label-label overlap for the analyzer, so the ranker must count both.
+        let gateway = make_node(
+            "gw",
+            None,
+            false,
+            Rect::new(1550.0, 240.0, 132.0, 56.0),
+            "API Gateway 16",
+        );
+        let a = make_node("a", None, false, Rect::new(100.0, 600.0, 120.0, 56.0), "a");
+        let b = make_node("b", None, false, Rect::new(400.0, 600.0, 120.0, 56.0), "b");
+        let mut edge = make_edge(
+            "e",
+            "a",
+            "b",
+            vec![Point::new(220.0, 628.0), Point::new(400.0, 628.0)],
+        );
+        edge.label = Some("emit event".to_owned());
+        edge.label_pos = Some(Point::new(1616.0, 266.0));
+        let nodes = vec![gateway, a, b];
+        assert_eq!(count_label_defects(&nodes, std::slice::from_ref(&edge)), 2);
+
+        edge.label_pos = Some(Point::new(310.0, 560.0));
+        assert_eq!(count_label_defects(&nodes, &[edge]), 0);
     }
 }

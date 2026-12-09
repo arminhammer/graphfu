@@ -291,9 +291,13 @@ All normalized sub-metrics live in `[0.0, 1.0]` where **`1.0` = best**.
 - [ ] BDD: HOLA expert wins the portfolio on >= N dense cyclic corpus diagrams and beats Layered's rank there.
 
 #### Phase 7E — Global Ordered Edge Bundling (`routing.rs`, `nudge.rs`, `hops.rs`)
-- [ ] **Metro-line crossing minimization (MLCM)**: global track order for parallel bundles (today `optimize_bus_order_mlcm` works per cluster), so hops/crossings fall across whole bundles.
-- [~] Bundle-aware hop merging (`hops.rs` merges up to `MAX_GROUP = 4` crossings within `MAX_GROUP_SPAN = 14px`; arbitrary-width bundle arches remain open).
-- [ ] Arrow-run completion: handle 4-point Z-shaped and 2-point stub edges (`1.4%` of directed ends still `< 12px`).
+- [x] **Metro-line crossing minimization (MLCM)** (`nudge.rs`, `routing.rs`): global track order across coupled corridors (`optimize_coupled_components`, alternating `optimize_bus_order_global_mlcm` sweeps) instead of per cluster, a post-frame pass that untangles degenerate Z/U crossings and leftover collinear tracks (`resolve_remaining_collinear_tracks`), and cyclic port order around each face (`face_cyclic_key`, `compute_mixed_face_coords`). BDD: `Planar cyclic port order and global MLCM keep unequal parallel branches crossing-free`.
+- [x] **Bundle-aware hop merging** (`hops.rs`, `svg.rs`, `svg/iso.rs`): up to `MAX_GROUP = 32` crossings within `MAX_GROUP_SPAN = 180px` merge into one flat-top stadium arch. The analyzer reads the arch's whole span back (`ExtractedEdge::hop_spans`, `collapse_hops_with_spans`) and counts every crossing under it as bridged, and the ranker does the same from the planned hops. BDD: `Wide parallel bundle hops render as flat-top arches and round-trip cleanly through the analyzer`.
+- [x] **Arrow-run completion, bend budgets and implicit hub sizing** (`routing/bend_budget.rs`, `sizing.rs`): 4-point Z edges and 2-point stubs whose arrow run is too short are re-anchored (`complete_arrow_runs`); local neighbour pairs (within `300px`) get per-edge bend budgets (`enforce_per_edge_bend_budgets`); unported hubs grow a face to fit their edges at a `16px` pitch (`compute_node_size_for_edges`). BDD: `Short implicit neighbor connections respect per-edge bend budgets`, `Arrow-run completion lengthens tight Z-edges and two-point stubs`, `A high-degree implicit hub grows along its crowded flow face`.
+- [x] **Raced against main's routing** (`LayoutConfig::classic_routing`): on their own these changes drew 10 corpus diagrams worse than stage 4 (mean `61.22 → 62.41`, by the stage 5 analyzer). Main's side choice, slot order, channel separation, arrow-run slide and plain node sizing are kept verbatim behind `classic_routing` (`*_classic` in `routing.rs` and `nudge.rs`) and raced as a second router: four race slots (hierarchy × router), the top two compaction finalists per strategy and router, roomier redraws per router, and on the large path a full `race_large` per router with the better rank kept (`0027` lost HolaArcol otherwise). The race gate compares each router's spacing variants with that router's best drawing at the requested spacing, structure variants included, so neither router's race adds a collinear run that router already avoids at the requested spacing (`0015`), and main's drawing is never held to stage 5's (`0036`).
+- [x] **Ranker fidelity fixes**: edge labels over a leaf's caption count as label-label collisions as well as label-node ones, as the analyzer counts them (`0021`); captions are placed by one shared function (`svg::leaf_caption`) so renderer and ranker cannot drift. The own-endpoint edge-node check uses the analyzer's `6px` margin.
+- [x] **Blind review and analyzer recalibration**: 10 diagrams where stage 5 and main differ were judged blind: stage 5 won 6 (`0015`, `0020`, `0028`, `0031`, `0034`, `0040`), main 3 (`0036`, `0038`, `0050`), one tie (`0049`). Main's three wins were drawings stage 5 had grown for fewer defects (`0038` `1.68x`, `0050` `2.1x` the area), which the analyzer scored higher: its density term was linear in node coverage, so a sparse drawing barely paid for doubling its canvas. Density is now log-scaled between `2.5%` and `16%` node coverage (`SPARSE_NODE_AREA_RATIO`) and the compactness weight is `18` (was `14`), mirrored in the ranker. Agreement with the recorded preferences (`stage5-review/`): `51/65 → 54/65` decided pairs, gaining both votes and stage 2's `0036` and losing none; every floor in `0.025–0.03` with weights `16–20` gives the same. Tripling the legibility weight fit as well but would have let canvas size swamp every other term. A gate capping raced drawings at `1.5x` the unraced winner's area was tried and dropped: it blocked drawings far better than a cramped unraced one (`0032` `40.3 → 24.5`, `0038`, `0050`).
+- [x] Result against main (stage 4) on the 50-diagram corpus, both scored by the recalibrated analyzer: **0 worse, 25 better** by more than 0.5, mean `60.28 → 62.39`; `corpus-scores.tsv` regenerated for the new yardstick. Cost: corpus wall time about `95 s → 180–240 s` on 12 jobs, from racing the second router.
 
 #### Phase 7F — Compound-Graph Hierarchy (`layout/hierarchy.rs`, `layout/mod.rs`, `layout/routing.rs`)
 - [x] **Cross-hierarchy crossing minimization** (`hierarchy::refine_hierarchy_ordering`, `layout/mod.rs`): Virtual Pass 1 boundary anchors keyed by divergent LCA peer (`external_peer_key`, top 6 by degree), followed by 2-sweep top-down refinement minimizing `(straight_crossings, container_border_inversions, manhattan_length)` via mirror sweeps, whole-track external-barycenter sorting (`try_barycenter_sort_tracks`), and full-track swaps. BDD: `Cross-hierarchy refinement reorders container children to untangle inter-container crossings`.
@@ -347,14 +351,14 @@ cargo run --release --locked -- benchmark --manifest examples/manifest.json --pr
 
 ---
 
-## 6. Empirical Benchmark Log (Post-Phase 7F — Klau–Mutzel Container Compaction)
+## 6. Empirical Benchmark Log (Post-Phase 7E — Global Bundling, Routing Race and Log-Density Compactness)
 
 Recorded from `cargo run --release --locked -- benchmark --manifest examples/manifest.json --presets tests/fixtures/tala-layouts --save-svgs out` (writes `out/compare.html`, `out/benchmark.json`, and 68 `*_graphmason_engine.svg` renders in `out/`):
 
 ### Scorecard — `corpus (50 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graphmason_engine` | 50 | 60.72 | 9.36 | 0.62 | 0.00 | 0.00 | 1.32 | 0.795 | 0.654 | 0.683 | 0.397 | 0.909 | 0.438 | 0.644 | 8103.6 |
+| `graphmason_engine` | 50 | 62.29 | 7.94 | 0.30 | 0.00 | 0.00 | 2.10 | 0.763 | 0.649 | 0.710 | 0.418 | 0.928 | 0.447 | 0.646 | 19089.9 |
 | `tala` | 47 | 41.69 | 56.30 | 4.28 | 11.89 | 0.06 | 8.02 | 0.622 | 0.712 | 0.722 | 0.386 | 0.973 | 0.500 | 0.661 | 7304.2 |
 | `elk_layered` | 50 | 34.11 | 55.50 | 1.28 | 17.80 | 0.00 | 14.68 | 0.912 | 0.539 | 0.491 | 0.351 | 0.638 | 0.480 | 0.551 | 230.5 |
 | `dagre` | 50 | 30.48 | 55.60 | 9.18 | 24.32 | 0.06 | 25.30 | 0.914 | 0.923 | 0.555 | 0.435 | 0.696 | 0.443 | 0.578 | 246.0 |
@@ -363,21 +367,21 @@ Recorded from `cargo run --release --locked -- benchmark --manifest examples/man
 | `elk_radial` | 39 | 16.91 | 78.00 | 8.64 | 24.54 | 0.41 | 19.82 | 0.660 | 0.556 | 0.365 | 0.354 | 0.829 | 0.272 | 0.479 | 294.2 |
 | `elk_stress` | 50 | 14.93 | 93.18 | 9.36 | 24.36 | 0.44 | 24.40 | 0.640 | 0.558 | 0.534 | 0.343 | 0.792 | 0.482 | 0.590 | 309.5 |
 
-*Speed & quality*: corpus score **`60.72`** (up from `58.92` after Phase 7F), with mean crossings unchanged at **`9.36`** (vs TALA `56.30`), collinear overlaps **`0.62`** (from `0.80`), edge-node overlaps **`0.00`** on all 50 diagrams, and label overlaps `1.32` (from `1.28`). Edge length rises `0.653 -> 0.683` and `tala-real-world` `78.76 -> 81.76` as compaction tightens containers; grid alignment falls `0.447 -> 0.397`, the price of walls pulled in off the grid. No corpus diagram scores lower than in the Phase 7F log. Time is `8103.6 ms` per corpus diagram, down from `8870.2 ms`, still above TALA's `7304.2 ms`. The other engines' corpus rows are cached in the manifest and have not been rescored.
+*Speed & quality*: scored by the Phase 7E analyzer (log-scaled density, compactness weight `18`), which moves every score: main's own corpus drawings fall `61.22 -> 60.28` and TALA's real-world renders `66.87 -> 65.91` with no drawing changed. Corpus score **`62.29`** (Phase 7F's drawings `60.28` on the same yardstick), with mean crossings **`7.94`** (from `9.36`; TALA `56.30`), collinear overlaps **`0.30`** (from `0.62`), edge-node overlaps **`0.00`** on all 50 diagrams, and label overlaps `2.10` (from `1.32`, mostly `0044` and `0038`, which trade them for far smaller and shorter drawings). On `tala-real-world` and `tala-positioning`, 17 of 18 presets draw exactly as in Phase 7F and `positioning/robot-chassis` improves `73.57 -> 75.10`; the lower means (`81.76 -> 81.12`, `83.44 -> 82.92`) are the yardstick. Time is `19089.9 ms` per corpus diagram, up from `8103.6 ms` and well above TALA's `7304.2 ms`: the cost of racing main's router alongside Phase 7E's. The other engines' corpus rows are cached in the manifest and have not been rescored.
 
 ### Scorecard — `tala-real-world (7 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graphmason_engine` | 7 | 81.76 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.876 | 0.599 | 0.819 | 0.456 | 0.960 | 0.436 | 0.690 | 507.4 |
-| `tala` | 7 | 66.87 | 0.14 | 0.00 | 0.57 | 0.00 | 2.71 | 0.860 | 0.619 | 0.773 | 0.438 | 0.984 | 0.289 | 0.693 | 0.0 |
-| `elk` | 7 | 64.93 | 0.57 | 0.00 | 0.43 | 0.00 | 2.71 | 0.956 | 0.608 | 0.675 | 0.535 | 0.884 | 0.300 | 0.649 | 0.0 |
-| `dagre` | 7 | 64.77 | 0.86 | 0.00 | 0.57 | 0.00 | 3.00 | 0.957 | 0.928 | 0.713 | 0.514 | 0.820 | 0.278 | 0.665 | 0.0 |
+| `graphmason_engine` | 7 | 81.12 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.876 | 0.599 | 0.819 | 0.456 | 0.960 | 0.436 | 0.690 | 1167.3 |
+| `tala` | 7 | 65.91 | 0.14 | 0.00 | 0.57 | 0.00 | 2.71 | 0.860 | 0.619 | 0.773 | 0.438 | 0.984 | 0.289 | 0.693 | 0.0 |
+| `elk` | 7 | 63.40 | 0.57 | 0.00 | 0.43 | 0.00 | 2.71 | 0.956 | 0.610 | 0.675 | 0.535 | 0.884 | 0.300 | 0.649 | 0.0 |
+| `dagre` | 7 | 63.18 | 0.86 | 0.00 | 0.57 | 0.00 | 3.00 | 0.957 | 0.928 | 0.713 | 0.514 | 0.820 | 0.278 | 0.665 | 0.0 |
 
 ### Scorecard — `tala-positioning (11 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graphmason_engine` | 11 | 83.44 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.632 | 0.741 | 0.904 | 0.557 | 0.997 | 0.547 | 0.685 | 90.3 |
-| `tala` | 11 | 80.66 | 0.36 | 0.00 | 0.00 | 0.00 | 0.73 | 0.633 | 0.710 | 0.928 | 0.579 | 0.993 | 0.433 | 0.687 | 0.0 |
+| `graphmason_engine` | 11 | 82.92 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.622 | 0.737 | 0.915 | 0.569 | 0.985 | 0.550 | 0.683 | 200.6 |
+| `tala` | 11 | 80.49 | 0.36 | 0.00 | 0.00 | 0.00 | 0.73 | 0.633 | 0.713 | 0.929 | 0.579 | 0.993 | 0.433 | 0.687 | 0.0 |
 
 ### Key Spot-Check Comparison (recorded before the legibility recalibration and ranker re-sync) (`fulcro_rad`, `jupyter_aws_eks`, `lion_reader_frontend`, `mocha_soc`, `queue_workers`, `0012`, `0020`, `0010`, `0015`)
 | diagram / engine | cross | colin | edgNd | ndOv | lblOv | grid | bend | ar | score |

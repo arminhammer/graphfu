@@ -329,7 +329,14 @@ fn measure_edge_crossings(
                     .hops
                     .iter()
                     .chain(edge_b.hops.iter())
-                    .any(|h| h.distance(hit) <= HOP_MATCH_RADIUS_PX);
+                    .any(|h| h.distance(hit) <= HOP_MATCH_RADIUS_PX)
+                    || edge_a
+                        .hop_spans
+                        .iter()
+                        .chain(edge_b.hop_spans.iter())
+                        .any(|&(s, e)| {
+                            point_to_polyline_distance(hit, &[s, e]) <= HOP_MATCH_RADIUS_PX
+                        });
                 if is_bridged {
                     bridged += 1;
                 } else {
@@ -913,7 +920,7 @@ fn compute_rank_terms(inputs: &ScoreInputs<'_>) -> RankTerms {
     let grid_pen = 5.5 * (1.0 - inputs.aesthetics.grid_alignment_score);
     let aspect_pen = 12.0 * (1.0 - inputs.aesthetics.aspect_ratio_score);
     let whitespace_pen = 4.0 * ((inputs.aesthetics.wasted_whitespace_ratio - 0.40).max(0.0) / 0.60);
-    let compactness_pen = 14.0 * (1.0 - inputs.compactness_score);
+    let compactness_pen = COMPACTNESS_WEIGHT * (1.0 - inputs.compactness_score);
     let legibility_pen = LEGIBILITY_WEIGHT * (1.0 - inputs.legibility_score);
     let geg_pen = if inputs.detected_nodes >= 4 && inputs.detected_edges >= 2 {
         let triad = (inputs.geg.kruskal_stress
@@ -947,14 +954,30 @@ fn compute_rank_terms(inputs: &ScoreInputs<'_>) -> RankTerms {
 
 /// Node-area density at which the density term saturates at `1.0`.
 const TARGET_NODE_AREA_RATIO: f64 = 0.16;
+/// Node-area density at which the density term reaches `0.0`. Density is scored on a log scale
+/// between this and [`TARGET_NODE_AREA_RATIO`], so halving it costs the same at any size: on a
+/// linear scale a sparse drawing barely paid for doubling its canvas, and the stage 5 blind review
+/// preferred the denser drawing of `0038` and `0050` that the analyzer scored lower.
+const SPARSE_NODE_AREA_RATIO: f64 = 0.025;
+/// Weight of the compactness penalty, refit with [`SPARSE_NODE_AREA_RATIO`] on the recorded
+/// preferences (`tests/fixtures/preferences`).
+const COMPACTNESS_WEIGHT: f64 = 18.0;
 /// Mean-edge-length / `sqrt(canvas area)` below which the economy term saturates at `1.0`.
 const ECONOMY_FLOOR: f64 = 0.12;
 /// Ratio span over which the economy term falls from `1.0` to `0.0`.
 const ECONOMY_SPAN: f64 = 0.28;
 
+/// Node-area density in `0.0..=1.0` on a log scale from [`SPARSE_NODE_AREA_RATIO`] to
+/// [`TARGET_NODE_AREA_RATIO`].
+fn log_density(node_area_ratio: f64) -> f64 {
+    ((node_area_ratio.max(1e-9) / SPARSE_NODE_AREA_RATIO).ln()
+        / (TARGET_NODE_AREA_RATIO / SPARSE_NODE_AREA_RATIO).ln())
+    .clamp(0.0, 1.0)
+}
+
 /// Compactness in `0.0..=1.0`: geometric mean of node-area density and edge economy.
 fn compute_compactness(node_area_ratio: f64, edge_length_ratio: f64, detected_edges: usize) -> f64 {
-    let density = (node_area_ratio / TARGET_NODE_AREA_RATIO).clamp(0.0, 1.0);
+    let density = log_density(node_area_ratio);
     let economy = if detected_edges == 0 {
         1.0
     } else {
@@ -1250,6 +1273,7 @@ mod tests {
                     is_directed: false,
                     has_edge_mask: false,
                     hops: Vec::new(),
+                    hop_spans: Vec::new(),
                 },
                 ExtractedEdge {
                     points: vec![Point::new(120.0, 65.0), Point::new(260.0, 205.0)],
@@ -1258,6 +1282,7 @@ mod tests {
                     is_directed: false,
                     has_edge_mask: false,
                     hops: Vec::new(),
+                    hop_spans: Vec::new(),
                 },
             ],
             labels: Vec::new(),
@@ -1269,8 +1294,9 @@ mod tests {
         assert_eq!(report.edge_crossings, 0);
         assert_eq!(report.node_overlaps, 0);
         assert_eq!(report.edge_node_overlaps, 0);
-        // Sparse 3-node scene on a large canvas: compactness legitimately costs a few points.
-        assert!(report.overall_score >= 80.0, "{report:?}");
+        // Sparse 3-node scene on a large canvas: compactness legitimately costs its full weight
+        // (`COMPACTNESS_WEIGHT`, the edges are too long for any economy credit), nothing else.
+        assert!(report.overall_score >= 75.0, "{report:?}");
     }
 
     #[test]
@@ -1346,6 +1372,7 @@ mod tests {
                     is_directed: false,
                     has_edge_mask: false,
                     hops: Vec::new(),
+                    hop_spans: Vec::new(),
                 },
                 ExtractedEdge {
                     points: vec![Point::new(176.0, 50.0), Point::new(176.0, 160.0)],
@@ -1354,6 +1381,7 @@ mod tests {
                     is_directed: false,
                     has_edge_mask: false,
                     hops: Vec::new(),
+                    hop_spans: Vec::new(),
                 },
                 ExtractedEdge {
                     points: vec![Point::new(40.0, 105.0), Point::new(25.0, 200.0)],
@@ -1362,6 +1390,7 @@ mod tests {
                     is_directed: false,
                     has_edge_mask: false,
                     hops: Vec::new(),
+                    hop_spans: Vec::new(),
                 },
             ],
             labels: Vec::new(),
@@ -1483,6 +1512,7 @@ mod tests {
             is_directed: true,
             has_edge_mask: false,
             hops: Vec::new(),
+            hop_spans: Vec::new(),
         };
 
         // 1) Shared source fork that diverges and then re-overlaps downstream must still flag.

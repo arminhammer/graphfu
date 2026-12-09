@@ -18,7 +18,8 @@
 //!    at bends and the arrowhead length at arrow ends.
 //! 3. Crossings closer together than a hop is wide are merged into one wider hop (up to
 //!    [`MAX_GROUP`] crossings and [`MAX_GROUP_SPAN`] px) so dense parallel "metro" bundles are
-//!    bridged by a single arch; larger bundles are left as plain crossings.
+//!    bridged by a single semicircular or flat-top stadium bridge arch; larger bundles are left as
+//!    plain crossings.
 //! 4. The hop footprint (above, else below) must not touch a leaf node, an edge label, a
 //!    container border, or any other edge segment.
 
@@ -26,9 +27,9 @@ use crate::ir::{Point, Rect};
 use crate::layout::{EdgeLayout, LayoutResult, NodeLayout};
 
 /// Maximum number of parallel crossings bridged by one merged hop.
-pub const MAX_GROUP: usize = 4;
+pub const MAX_GROUP: usize = 32;
 /// Maximum distance between the outer crossings of a merged hop.
-pub const MAX_GROUP_SPAN: f64 = 14.0;
+pub const MAX_GROUP_SPAN: f64 = 180.0;
 /// Arrowhead marker length (px) that a hop must stay clear of.
 const ARROW_LEN: f64 = 12.0;
 /// Extra padding beyond the hop radius kept on each side of a hop.
@@ -245,7 +246,11 @@ pub fn plan_hops_for(
             }
             let cx = f64::midpoint(first.x, last.x);
             let rx = span * 0.5 + radius;
-            let ry = rx.min(MAX_HEIGHT);
+            let ry = if span > radius {
+                (radius + 1.5).min(MAX_HEIGHT)
+            } else {
+                rx.min(MAX_HEIGHT)
+            };
             if cx - rx - (m_lo - radius) < x_lo || cx + rx + (m_hi - radius) > x_hi {
                 continue;
             }

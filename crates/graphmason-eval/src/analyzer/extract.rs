@@ -9,7 +9,9 @@ use roxmltree::{Document, Node as XmlNode};
 use usvg::{Options, Tree};
 
 use crate::analyzer::error::AnalyzeError;
-use crate::analyzer::geometry::{Point, Rect, collapse_hops, flatten_path, polyline_length};
+use crate::analyzer::geometry::{
+    Point, Rect, collapse_hops_with_spans, flatten_path, polyline_length,
+};
 use crate::analyzer::{AnalysisMode, SvgDialect};
 
 struct FontEnv {
@@ -157,6 +159,8 @@ pub struct ExtractedEdge {
     /// World-space centres of "line hop" bumps collapsed out of [`Self::points`] (the polyline
     /// already follows the straight baseline through each hop).
     pub hops: Vec<Point>,
+    /// Baseline `(start, end)` spans of collapsed hops so wide arches cover all interior tracks.
+    pub hop_spans: Vec<(Point, Point)>,
 }
 
 /// Deduplicated world-space text label bounding box.
@@ -1026,7 +1030,7 @@ fn extract_semantic(
         if polyline_length(&chosen.points) < 6.0 {
             continue;
         }
-        let (mut points, hops) = collapse_hops(&chosen.points);
+        let (mut points, hops, hop_spans) = collapse_hops_with_spans(&chosen.points);
         if group.reversed {
             points.reverse();
         }
@@ -1057,6 +1061,7 @@ fn extract_semantic(
             is_directed: group.is_directed,
             has_edge_mask: chosen.has_mask,
             hops,
+            hop_spans,
         });
     }
 
@@ -1230,7 +1235,7 @@ fn extract_generic(
     let edges: Vec<ExtractedEdge> = edge_pts
         .into_iter()
         .filter_map(|(raw_points, has_edge_mask)| {
-            let (mut points, hops) = collapse_hops(&raw_points);
+            let (mut points, hops, hop_spans) = collapse_hops_with_spans(&raw_points);
             let mut source_node = points
                 .first()
                 .and_then(|p| snap_endpoint(*p, &nodes, snap_tol));
@@ -1266,6 +1271,7 @@ fn extract_generic(
                 is_directed,
                 has_edge_mask,
                 hops,
+                hop_spans,
             })
         })
         .collect();
