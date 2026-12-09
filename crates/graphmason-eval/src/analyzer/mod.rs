@@ -25,7 +25,8 @@ pub use error::AnalyzeError;
 #[doc(inline)]
 pub use geg_metrics::GegMetrics;
 pub use preferences::{
-    CalibrationReport, PairOutcome, Preference, PreferenceSet, Winner, evaluate_preferences,
+    CalibrationReport, PairOutcome, Preference, PreferenceSet, Winner, diagram_group,
+    evaluate_preferences,
 };
 
 /// Expected primary flow axis for directed graph layouts.
@@ -180,6 +181,9 @@ pub struct AnalyzeConfig {
     /// Width in px the diagram is assumed to be viewed at (scaled down to fit, never up) when
     /// judging text legibility.
     pub target_view_width: f64,
+    /// Optional ordered node keys from source declaration order, used to score mental-map
+    /// (`order_preservation`) alignment.
+    pub expected_node_order: Option<Vec<String>>,
 }
 
 impl Default for AnalyzeConfig {
@@ -189,6 +193,7 @@ impl Default for AnalyzeConfig {
             expected_direction: None,
             target_aspect_ratio: None,
             target_view_width: 1200.0,
+            expected_node_order: None,
         }
     }
 }

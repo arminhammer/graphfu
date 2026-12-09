@@ -300,10 +300,12 @@ pub fn run_calibrate(preferences: &Path, json: bool) -> Result<()> {
         return Ok(());
     }
     println!(
-        "scorer agrees with the human on {}/{} decided pairs ({:.1}%), {} ties",
+        "scorer agrees with the human on {}/{} decided pairs ({:.1}%) across {} diagram groups ({} fully agreed), {} ties",
         report.agreements,
         report.decided,
         report.agreement * 100.0,
+        report.group_count,
+        report.groups_fully_agreed,
         report.ties
     );
     for o in report.outcomes.iter().filter(|o| o.agrees == Some(false)) {

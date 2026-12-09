@@ -1,11 +1,14 @@
 //! Geometric layout-quality scoring over an [`ExtractedScene`].
 
+use std::ops::RangeInclusive;
+
 use crate::analyzer::aesthetic_metrics::{DiagramAestheticMetrics, compute_aesthetic_metrics};
 use crate::analyzer::extract::{ExtractedEdge, ExtractedLabel, ExtractedNode, ExtractedScene};
 use crate::analyzer::geg_metrics::{GegMetrics, compute_geg_metrics};
 use crate::analyzer::geometry::{
-    Point, Rect, collinear_overlap_length, count_bends, orthogonality_ratio, polyline_length,
-    segment_intersection, segment_intersects_rect, trim_polyline_ends,
+    Point, Rect, collinear_overlap_length, count_bends, orthogonality_ratio,
+    point_to_polyline_distance, polyline_length, segment_intersection, segment_intersects_rect,
+    trim_polyline_ends,
 };
 use crate::analyzer::{AnalyzeConfig, LayoutQualityReport};
 
@@ -17,6 +20,9 @@ const NEAR_PARALLEL_WIDTH_TOL_PX: f64 = 8.0;
 const HOP_MATCH_RADIUS_PX: f64 = 4.0;
 const NEAR_PARALLEL_MIN_LEN_PX: f64 = 18.0;
 const MIN_CROSSING_ANGLE_DEG: f64 = 2.5;
+const BUS_END_PROXIMITY_PX: f64 = 8.0;
+const BUS_CURVE_EXEMPT_RADIUS_PX: f64 = 18.0;
+const BUS_CURVE_EXEMPT_MAX_ANGLE_DEG: f64 = 35.0;
 
 fn shares_resolved_node(a: &ExtractedEdge, b: &ExtractedEdge) -> bool {
     let a_eps = [a.source_node, a.target_node];
@@ -61,6 +67,205 @@ struct EdgePairStats {
     near_parallel_overlaps: usize,
 }
 
+struct DirectedSeg {
+    orig_idx: usize,
+    p0: Point,
+    p1: Point,
+    len: f64,
+    ux: f64,
+    uy: f64,
+}
+
+struct BusTrunk {
+    segs_a: RangeInclusive<usize>,
+    segs_b: RangeInclusive<usize>,
+    trunk_points: Vec<Point>,
+}
+
+impl BusTrunk {
+    fn contains_pair(&self, seg_a: usize, seg_b: usize) -> bool {
+        self.segs_a.contains(&seg_a) && self.segs_b.contains(&seg_b)
+    }
+}
+
+fn shared_bus_end(a: &ExtractedEdge, b: &ExtractedEdge) -> Option<(bool, bool)> {
+    let share_src = a.source_node.is_some()
+        && a.source_node == b.source_node
+        && a.target_node != b.target_node
+        && a.source_node != b.target_node
+        && a.target_node != b.source_node
+        && a.points
+            .first()
+            .zip(b.points.first())
+            .is_some_and(|(pa, pb)| pa.distance(*pb) <= BUS_END_PROXIMITY_PX);
+    if share_src {
+        return Some((true, true));
+    }
+    let share_dst = a.target_node.is_some()
+        && a.target_node == b.target_node
+        && a.source_node != b.source_node
+        && a.source_node != b.target_node
+        && a.target_node != b.source_node
+        && a.points
+            .last()
+            .zip(b.points.last())
+            .is_some_and(|(pa, pb)| pa.distance(*pb) <= BUS_END_PROXIMITY_PX);
+    if share_dst {
+        return Some((false, false));
+    }
+    if !a.is_directed && !b.is_directed {
+        let a_src_b_dst = a.source_node.is_some()
+            && a.source_node == b.target_node
+            && a.target_node != b.source_node
+            && a.points
+                .first()
+                .zip(b.points.last())
+                .is_some_and(|(pa, pb)| pa.distance(*pb) <= BUS_END_PROXIMITY_PX);
+        if a_src_b_dst {
+            return Some((true, false));
+        }
+        let a_dst_b_src = a.target_node.is_some()
+            && a.target_node == b.source_node
+            && a.source_node != b.target_node
+            && a.points
+                .last()
+                .zip(b.points.first())
+                .is_some_and(|(pa, pb)| pa.distance(*pb) <= BUS_END_PROXIMITY_PX);
+        if a_dst_b_src {
+            return Some((false, true));
+        }
+    }
+    None
+}
+
+fn directed_segments_from_end(pts: &[Point], from_start: bool) -> Vec<DirectedSeg> {
+    let n_segs = pts.len().saturating_sub(1);
+    let mut out = Vec::with_capacity(n_segs);
+    for k in 0..n_segs {
+        let orig_idx = if from_start { k } else { n_segs - 1 - k };
+        let (Some(&raw_a), Some(&raw_b)) = (pts.get(orig_idx), pts.get(orig_idx + 1)) else {
+            continue;
+        };
+        let (p0, p1) = if from_start {
+            (raw_a, raw_b)
+        } else {
+            (raw_b, raw_a)
+        };
+        let dx = p1.x - p0.x;
+        let dy = p1.y - p0.y;
+        let len = dx.hypot(dy);
+        if len > 1e-6 {
+            out.push(DirectedSeg {
+                orig_idx,
+                p0,
+                p1,
+                len,
+                ux: dx / len,
+                uy: dy / len,
+            });
+        }
+    }
+    out
+}
+
+fn shared_bus_trunk_bounds(
+    a: &[Point],
+    b: &[Point],
+    a_at_start: bool,
+    b_at_start: bool,
+) -> Option<BusTrunk> {
+    let segs_a = directed_segments_from_end(a, a_at_start);
+    let segs_b = directed_segments_from_end(b, b_at_start);
+    let (Some(sa0), Some(sb0)) = (segs_a.first(), segs_b.first()) else {
+        return None;
+    };
+    if sa0.p0.distance(sb0.p0) > 12.0 {
+        return None;
+    }
+
+    let origin = sa0.p0;
+    let tol = COLLINEAR_WIDTH_TOL_PX + 1.0;
+    let mut ka = 0_usize;
+    let mut kb = 0_usize;
+    let mut min_a = usize::MAX;
+    let mut max_a = 0_usize;
+    let mut min_b = usize::MAX;
+    let mut max_b = 0_usize;
+    let mut trunk_len = 0.0_f64;
+    let mut trunk_points = Vec::new();
+
+    while let (Some(sa), Some(sb)) = (segs_a.get(ka), segs_b.get(kb)) {
+        let cross = (sa.ux * sb.uy - sa.uy * sb.ux).abs();
+        let dot = sa.ux * sb.ux + sa.uy * sb.uy;
+        if cross >= 0.08 || dot <= 0.0 {
+            break;
+        }
+        let a0 = (sa.p0.x - origin.x) * sa.ux + (sa.p0.y - origin.y) * sa.uy;
+        let a1 = a0 + sa.len;
+        let b0 = (sb.p0.x - origin.x) * sa.ux + (sb.p0.y - origin.y) * sa.uy;
+        let b1 = (sb.p1.x - origin.x) * sa.ux + (sb.p1.y - origin.y) * sa.uy;
+        if b1 <= b0 + 1e-6 {
+            break;
+        }
+
+        if trunk_points.is_empty() {
+            if a1 <= b0 + 0.5 && (b0 - a1).abs() <= 10.0 && sa.p1.distance(sb.p0) <= 12.0 {
+                ka += 1;
+                continue;
+            }
+            if b1 <= a0 + 0.5 && (a0 - b1).abs() <= 10.0 && sb.p1.distance(sa.p0) <= 12.0 {
+                kb += 1;
+                continue;
+            }
+        }
+
+        let ov_lo = a0.max(b0);
+        let ov_hi = a1.min(b1);
+        if ov_hi <= ov_lo + 1e-3 {
+            break;
+        }
+        let t_first_lo = ((ov_lo - a0) / sa.len).clamp(0.0, 1.0);
+        let t_first_hi = ((ov_hi - a0) / sa.len).clamp(0.0, 1.0);
+        let t_second_lo = ((ov_lo - b0) / (b1 - b0)).clamp(0.0, 1.0);
+        let t_second_hi = ((ov_hi - b0) / (b1 - b0)).clamp(0.0, 1.0);
+        let pt_first_lo = sa.p0.lerp(sa.p1, t_first_lo);
+        let pt_first_hi = sa.p0.lerp(sa.p1, t_first_hi);
+        let pt_second_lo = sb.p0.lerp(sb.p1, t_second_lo);
+        let pt_second_hi = sb.p0.lerp(sb.p1, t_second_hi);
+        if pt_first_lo.distance(pt_second_lo) > tol || pt_first_hi.distance(pt_second_hi) > tol {
+            break;
+        }
+
+        if trunk_points.is_empty() {
+            trunk_points.push(pt_first_lo);
+        }
+        trunk_points.push(pt_first_hi);
+        trunk_len += ov_hi - ov_lo;
+        min_a = min_a.min(sa.orig_idx);
+        max_a = max_a.max(sa.orig_idx);
+        min_b = min_b.min(sb.orig_idx);
+        max_b = max_b.max(sb.orig_idx);
+
+        if (a1 - b1).abs() <= 1.0 {
+            ka += 1;
+            kb += 1;
+        } else if a1 < b1 {
+            ka += 1;
+        } else {
+            kb += 1;
+        }
+    }
+
+    if trunk_len < 4.0 || min_a > max_a || min_b > max_b {
+        return None;
+    }
+    Some(BusTrunk {
+        segs_a: min_a..=max_a,
+        segs_b: min_b..=max_b,
+        trunk_points,
+    })
+}
+
 fn measure_edge_crossings(
     edges: &[ExtractedEdge],
     raw_boxes: &[Option<Rect>],
@@ -82,6 +287,9 @@ fn measure_edge_crossings(
                 continue;
             }
             let shared_node = shares_resolved_node(edge_a, edge_b);
+            let bus_trunk = shared_bus_end(edge_a, edge_b).and_then(|(a_s, b_s)| {
+                shared_bus_trunk_bounds(&edge_a.points, &edge_b.points, a_s, b_s)
+            });
             let mut pair_hits: Vec<(Point, f64)> = Vec::new();
 
             for seg_a in edge_a.points.windows(2) {
@@ -101,7 +309,12 @@ fn measure_edge_crossings(
                                 || near_edge_endpoint(edge_b, hit, 4.0));
                         let touching_tip = near_edge_endpoint(edge_a, hit, 2.5)
                             && near_edge_endpoint(edge_b, hit, 2.5);
-                        if endpoint_contact || touching_tip {
+                        let bus_fillet_graze = bus_trunk.as_ref().is_some_and(|trunk| {
+                            angle < BUS_CURVE_EXEMPT_MAX_ANGLE_DEG
+                                && point_to_polyline_distance(hit, &trunk.trunk_points)
+                                    <= BUS_CURVE_EXEMPT_RADIUS_PX
+                        });
+                        if endpoint_contact || touching_tip || bus_fillet_graze {
                             continue;
                         }
                         if !pair_hits.iter().any(|(p, _)| p.distance(hit) <= 3.0) {
@@ -131,6 +344,7 @@ fn measure_edge_crossings(
 }
 
 fn measure_collinear_and_crowding(
+    edges: &[ExtractedEdge],
     trimmed: &[Vec<Point>],
     trimmed_boxes: &[Option<Rect>],
 ) -> (usize, f64, usize) {
@@ -139,12 +353,16 @@ fn measure_collinear_and_crowding(
     let mut near_parallel_overlaps = 0_usize;
 
     for i in 0..trimmed.len() {
-        let (Some(pts_a), Some(Some(box_a))) = (trimmed.get(i), trimmed_boxes.get(i)) else {
+        let (Some(edge_a), Some(pts_a), Some(Some(box_a))) =
+            (edges.get(i), trimmed.get(i), trimmed_boxes.get(i))
+        else {
             continue;
         };
         let expanded_a = box_a.expanded(NEAR_PARALLEL_WIDTH_TOL_PX + 1.0);
         for j in (i + 1)..trimmed.len() {
-            let (Some(pts_b), Some(Some(box_b))) = (trimmed.get(j), trimmed_boxes.get(j)) else {
+            let (Some(edge_b), Some(pts_b), Some(Some(box_b))) =
+                (edges.get(j), trimmed.get(j), trimmed_boxes.get(j))
+            else {
                 continue;
             };
             if expanded_a
@@ -153,16 +371,24 @@ fn measure_collinear_and_crowding(
             {
                 continue;
             }
+            let bus_trunk = shared_bus_end(edge_a, edge_b)
+                .and_then(|(a_s, b_s)| shared_bus_trunk_bounds(pts_a, pts_b, a_s, b_s));
             let mut pair_collinear = 0.0;
             let mut pair_crowded = 0.0;
-            for seg_a in pts_a.windows(2) {
+            for (seg_a_idx, seg_a) in pts_a.windows(2).enumerate() {
                 let [a1, a2] = *seg_a else {
                     continue;
                 };
-                for seg_b in pts_b.windows(2) {
+                for (seg_b_idx, seg_b) in pts_b.windows(2).enumerate() {
                     let [b1, b2] = *seg_b else {
                         continue;
                     };
+                    if bus_trunk
+                        .as_ref()
+                        .is_some_and(|trunk| trunk.contains_pair(seg_a_idx, seg_b_idx))
+                    {
+                        continue;
+                    }
                     let strict = collinear_overlap_length(a1, a2, b1, b2, COLLINEAR_WIDTH_TOL_PX);
                     let wide = collinear_overlap_length(a1, a2, b1, b2, NEAR_PARALLEL_WIDTH_TOL_PX);
                     pair_collinear += strict;
@@ -189,7 +415,7 @@ fn measure_edge_pair_metrics(
 ) -> EdgePairStats {
     let (crossings, bridged_crossings, crossing_angles) = measure_edge_crossings(edges, raw_boxes);
     let (collinear_overlaps, collinear_length, near_parallel_overlaps) =
-        measure_collinear_and_crowding(trimmed, trimmed_boxes);
+        measure_collinear_and_crowding(edges, trimmed, trimmed_boxes);
 
     EdgePairStats {
         crossings,
@@ -356,9 +582,10 @@ fn measure_edge_node_overlaps(
             }
 
             if let Some(inner) = node.bbox.shrunk(1.5)
-                && pts
-                    .windows(2)
-                    .any(|w| matches!(*w, [a, b] if segment_intersects_rect(a, b, inner)))
+                && pts.windows(2).any(|w| {
+                    matches!(*w, [a, b] if segment_intersects_rect(a, b, inner)
+                        && enters_contour(a, b, &node.outline))
+                })
             {
                 overlaps += 1;
             }
@@ -820,7 +1047,7 @@ pub(crate) fn score_scene_with_rank(
     });
 
     let report = LayoutQualityReport {
-        patterns: crate::analyzer::patterns::measure(scene),
+        patterns: crate::analyzer::patterns::measure(scene, config),
         source: None,
         dialect: scene.dialect,
         mode_used: scene.mode_used,
@@ -1144,5 +1371,84 @@ mod tests {
             crowded.overall_score,
             spaced.overall_score
         );
+    }
+
+    #[test]
+    fn shared_bus_exempts_clean_forks_but_flags_reoverlap_and_opposite_direction() {
+        let node = |id: usize, x: f64, y: f64| ExtractedNode {
+            id,
+            key: None,
+            bbox: Rect::new(x, y, x + 40.0, y + 40.0),
+            outline: Vec::new(),
+            is_container: false,
+            parent: None,
+        };
+        let edge = |src: usize, dst: usize, pts: Vec<Point>| ExtractedEdge {
+            points: pts,
+            source_node: Some(src),
+            target_node: Some(dst),
+            is_directed: true,
+            has_edge_mask: false,
+            hops: Vec::new(),
+        };
+
+        // 1) Shared source fork that diverges and then re-overlaps downstream must still flag.
+        let reoverlap = ExtractedScene {
+            dialect: SvgDialect::Graphmason,
+            mode_used: AnalysisMode::Auto,
+            canvas_width: 400.0,
+            canvas_height: 300.0,
+            nodes: vec![
+                node(0, 20.0, 100.0),
+                node(1, 320.0, 40.0),
+                node(2, 320.0, 200.0),
+            ],
+            edges: vec![
+                edge(
+                    0,
+                    1,
+                    vec![
+                        Point::new(60.0, 120.0),
+                        Point::new(100.0, 120.0),
+                        Point::new(100.0, 60.0),
+                        Point::new(260.0, 60.0),
+                        Point::new(320.0, 60.0),
+                    ],
+                ),
+                edge(
+                    0,
+                    2,
+                    vec![
+                        Point::new(60.0, 120.0),
+                        Point::new(100.0, 120.0),
+                        Point::new(100.0, 180.0),
+                        Point::new(160.0, 180.0),
+                        Point::new(160.0, 60.0),
+                        Point::new(260.0, 60.0),
+                        Point::new(260.0, 220.0),
+                        Point::new(320.0, 220.0),
+                    ],
+                ),
+            ],
+            labels: Vec::new(),
+        };
+        let rep_reov = score_scene(&reoverlap, &AnalyzeConfig::default());
+        assert_eq!(rep_reov.collinear_edge_overlaps, 1, "{rep_reov:?}");
+
+        // 2) Parallel edges between same endpoints (A -> B and B -> A) are never exempted.
+        let opposite = ExtractedScene {
+            dialect: SvgDialect::Graphmason,
+            mode_used: AnalysisMode::Auto,
+            canvas_width: 300.0,
+            canvas_height: 120.0,
+            nodes: vec![node(0, 20.0, 40.0), node(1, 240.0, 40.0)],
+            edges: vec![
+                edge(0, 1, vec![Point::new(60.0, 60.0), Point::new(240.0, 60.0)]),
+                edge(1, 0, vec![Point::new(240.0, 60.0), Point::new(60.0, 60.0)]),
+            ],
+            labels: Vec::new(),
+        };
+        let rep_opp = score_scene(&opposite, &AnalyzeConfig::default());
+        assert_eq!(rep_opp.collinear_edge_overlaps, 1, "{rep_opp:?}");
     }
 }

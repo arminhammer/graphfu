@@ -149,3 +149,22 @@ Feature: Universal SVG graph layout quality analysis
   Scenario: Regular rows have more reflective symmetry and more uniform gaps
     When I analyze a regular row and the same nodes with the middle one shifted
     Then the regular row has stronger symmetry and whitespace rhythm
+
+  @implemented
+  Scenario: Shared-endpoint bus forks and merges avoid false crossings and collinear penalties
+    Given an empty temporary workspace
+    When I analyze a shared-bus fork-merge SVG, vendored "ross_overview/tala.svg", and a true collinear overlap SVG
+    Then the shared-bus SVG and vendored "ross_overview/tala.svg" report 0 edge crossings and 0 collinear edge overlaps
+    And the true collinear overlap SVG reports at least 1 collinear edge overlap
+
+  @implemented
+  Scenario: Non-own edges passing the empty corner of a diamond outline avoid false edge-node overlaps
+    Given an empty temporary workspace
+    When I compare an edge skirting the empty AABB corner of a non-endpoint diamond against an edge cutting its fill
+    Then the corner-skirting SVG reports 0 edge-node overlaps and the fill-cutting SVG reports at least 1 edge-node overlap
+
+  @implemented
+  Scenario: Extended pattern aesthetics reward symmetry, close edge labels, and preserved input order
+    Given an empty temporary workspace
+    When I analyze an ordered symmetric diagram with tucked edge labels against a scrambled offset diagram
+    Then the ordered symmetric diagram scores higher on reflection_symmetry, translational_symmetry, label_proximity, and order_preservation
