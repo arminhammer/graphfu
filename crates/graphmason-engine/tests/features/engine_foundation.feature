@@ -134,6 +134,18 @@ Feature: Graph layout engine foundation
     When I lay out corpus diagrams "0038" and "0040" with the layered strategy
     Then each layered layout has no edge-node overlaps and is narrower than its pre-audit width: "0038" 8217 px, "0040" 7949 px
 
+  @implemented
+  Scenario: Cross-hierarchy refinement reorders container children to untangle inter-container crossings
+    Given two side-by-side containers with three inverted cross-container edges
+    When I run the layered strategy on the compound diagram
+    Then the inter-container edges have zero crossings and cross through the facing container borders
+
+  @implemented
+  Scenario: Placer assigns facing container border ports for inter-container edges
+    Given two side-by-side containers with vertically offset children and a direct container edge
+    When I select the portfolio layout
+    Then the placer assigns facing border ports on both containers and every inter-container edge exits through the facing border
+
   Scenario: An off-center arrow touches the painted diamond
     Given a 300x200 canvas with a horizontal directed edge at y 75 from x 20 to x 160
     And a leaf node box "160,50,100,100"

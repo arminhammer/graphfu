@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::ir::{NodeShape, Point, PortSide, Rect};
 use crate::layout::routing::{
-    EdgeEndpointPlan, Segment, collect_edge_obstacles, route_single_edge,
+    EdgeEndpointPlan, Segment, collect_edge_obstacles, route_single_edge, satisfies_border_plan,
     segment_interaction_metrics, segment_obstacle_penalty, simplify_orthogonal_polyline,
 };
 use crate::layout::{EdgeLayout, NodeLayout};
@@ -716,6 +716,9 @@ pub(crate) fn rip_up_and_reroute(
             }
         }
 
+        let cur_border_ok = plan
+            .border_plan
+            .is_some_and(|bp| cur_score.0 == 0 && satisfies_border_plan(&cur_edge.polyline, bp));
         let mut best_poly = cur_edge.polyline;
         let mut best_score = cur_score;
         for (s_side, d_side, s_pt, d_pt) in candidates {
@@ -723,6 +726,13 @@ pub(crate) fn rip_up_and_reroute(
                 s_pt, s_side, d_pt, d_side, &obstacles, &others, &col_lanes, &row_lanes,
             );
             let cand_score = measure_route_defects(&cand_poly, &obstacles, &others);
+            if cur_border_ok
+                && let Some(bp) = plan.border_plan
+                && !satisfies_border_plan(&cand_poly, bp)
+                && cand_score.1 + 1 >= cur_score.1
+            {
+                continue;
+            }
             if strictly_better_route(cand_score, best_score) {
                 best_score = cand_score;
                 best_poly = cand_poly;

@@ -217,9 +217,14 @@ pub fn rank_terms(
         terms.node_overlap = (count_leaf_overlaps(&leaves) as f64) * 30.0;
     }
 
-    let pair_metrics = count_edge_crossings_and_collinear(edges);
+    // Edge pairs are judged as painted, each end on its shape's outline rather than on the
+    // rectangular routing anchor: an edge into a diamond's slanted face runs on, past the anchor,
+    // and can lie along a neighbour (`0045`). Node and label checks keep the routed ends, which
+    // the analyzer's bounding boxes treat the same way.
+    let painted = crate::svg::attachments::paint_edges(nodes, edges);
+    let pair_metrics = count_edge_crossings_and_collinear(&painted);
     // Crossings that the renderer will bridge with a line hop cost a fraction of a real crossing.
-    let (real_crossings, bridged) = measure_crossings(nodes, edges);
+    let (real_crossings, bridged) = measure_crossings(nodes, &painted);
     let edge_node_hits = count_edge_node_hits(nodes, edges);
     let label_hits = count_label_defects(nodes, edges);
     // Every text element the renderer emits, as the analyzer counts them: edge labels, node and
@@ -475,7 +480,8 @@ pub fn defect_vector(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> [usize; 4] {
     [
         count_leaf_overlaps(&leaves),
         count_edge_node_hits(nodes, edges),
-        count_edge_crossings_and_collinear(edges).col_pairs,
+        count_edge_crossings_and_collinear(&crate::svg::attachments::paint_edges(nodes, edges))
+            .col_pairs,
         count_label_defects(nodes, edges),
     ]
 }
@@ -1318,21 +1324,69 @@ fn count_edge_crossings_and_collinear(edges: &[EdgeLayout]) -> EdgePairMetrics {
     }
 }
 
+/// Advance widths (per 1000 em) of printable ASCII in the metric-compatible Arial/Helvetica/
+/// Liberation Sans regular face, from `' '` to `'~'`.
+const SANS_REGULAR_ADVANCE: [u16; 95] = [
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+    1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+    333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
+    556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+];
+
+/// [`SANS_REGULAR_ADVANCE`] for the bold face (weights 600 and up).
+const SANS_BOLD_ADVANCE: [u16; 95] = [
+    278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278,
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611,
+    975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556,
+    333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611,
+    611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
+];
+
+/// Ascent and descent of that face, in em: a rendered line's box spans this much around its
+/// baseline.
+const SANS_ASCENT: f64 = 0.905;
+const SANS_DESCENT: f64 = 0.212;
+
+/// Text box as the analyzer measures rendered text: the summed glyph advances of the widest line
+/// in the sans face the renderer's font stack resolves to (Arial metrics; other characters at the
+/// width of a digit), and one line's ascent plus descent with `line_gap` per further line. The
+/// layout estimate ([`super::sizing::estimate_text_box`]) charges every character alike, so it
+/// undersizes captions of wide letters (`webhook`) by an eighth and lets the ranker miss their
+/// collisions.
+fn rendered_text_box(text: &str, font_size: f64, bold: bool, line_gap: f64) -> (f64, f64) {
+    let table = if bold {
+        &SANS_BOLD_ADVANCE
+    } else {
+        &SANS_REGULAR_ADVANCE
+    };
+    let advance = |c: char| {
+        u32::from(c)
+            .checked_sub(0x20)
+            .and_then(|i| table.get(usize::try_from(i).ok()?))
+            .copied()
+            .unwrap_or(556)
+    };
+    let widest = text
+        .lines()
+        .map(|line| line.chars().map(|c| u32::from(advance(c))).sum::<u32>())
+        .max()
+        .unwrap_or(0);
+    #[expect(clippy::cast_precision_loss, reason = "line count fits in f64")]
+    let lines = text.lines().count().max(1) as f64;
+    (
+        f64::from(widest) * font_size / 1000.0,
+        (lines - 1.0) * line_gap + (SANS_ASCENT + SANS_DESCENT) * font_size,
+    )
+}
+
 /// Label collisions counted the analyzer's way (`count_label_pair_overlaps`,
 /// `count_label_edge_overlaps`, `count_label_node_overlaps`) on the unpadded text boxes: label
 /// pairs overlapping by more than 5% of the smaller one, labels crossed by an edge other than
 /// their own, edge labels on a leaf or on a container the edge does not belong to, and container
 /// titles that overflow their frame or sit on a node.
-/// Glyph-tight text box as the analyzer measures rendered text: the layout estimate
-/// ([`super::sizing::estimate_text_box`]) reserves breathing room, while real glyph bounds average
-/// 0.84x its width and 1.11x the font size per line (measured over the corpus edge labels).
-fn rendered_text_box(text: &str, font_size: f64) -> (f64, f64) {
-    let (w, _) = super::sizing::estimate_text_box(text, font_size);
-    #[expect(clippy::cast_precision_loss, reason = "line count fits in f64")]
-    let lines = text.lines().count().max(1) as f64;
-    (w * 0.84, lines * font_size * 1.11)
-}
-
 fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
     let shrink = |r: Rect, m: f64| {
         (r.width > 2.0 * m && r.height > 2.0 * m)
@@ -1351,7 +1405,7 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
     let mut labels: Vec<(Rect, Option<usize>, Option<&NodeLayout>)> = Vec::new();
     for (idx, edge) in edges.iter().enumerate() {
         if let (Some(text), Some(pos)) = (edge.label.as_deref(), edge.label_pos) {
-            let (w, h) = rendered_text_box(text, 11.5);
+            let (w, h) = rendered_text_box(text, 11.5, false, 14.0);
             labels.push((
                 Rect::new(pos.x - w * 0.5, pos.y - h * 0.5, w, h),
                 Some(idx),
@@ -1364,9 +1418,15 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
         .filter(|n| n.is_container && !n.label.is_empty())
     {
         let text = super::sizing::clean_display_text(NodeShape::Text, &c.label);
-        let (tw, th) = rendered_text_box(&text, 13.0);
+        let (tw, th) = rendered_text_box(&text, 13.0, true, 15.5);
+        // The renderer sets the first baseline 20px below the frame's top edge.
         labels.push((
-            Rect::new(c.bbox.x + 12.0, c.bbox.y + 7.0, tw, th),
+            Rect::new(
+                c.bbox.x + 12.0,
+                c.bbox.y + 20.0 - SANS_ASCENT * 13.0,
+                tw,
+                th,
+            ),
             None,
             Some(c),
         ));

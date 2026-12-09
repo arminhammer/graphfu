@@ -86,12 +86,57 @@ fn reachable_contact(
 }
 
 pub(super) fn resolve(layout: &LayoutResult) -> (Vec<EdgeLayout>, Vec<PortLayout>) {
-    let outlines: BTreeMap<_, _> = layout
-        .nodes
+    let edges = paint_edges(&layout.nodes, &layout.edges);
+    // A logical SQL row port may be routed on either face. Paint the dot on
+    // every face actually used, including when several edges share a port.
+    let mut used: BTreeMap<(&str, &str), Vec<Point>> = BTreeMap::new();
+    for edge in &edges {
+        for (endpoint, point) in [
+            (&edge.source, edge.polyline.first()),
+            (&edge.target, edge.polyline.last()),
+        ] {
+            if let (Some(id), Some(&position)) = (endpoint.port_id.as_deref(), point) {
+                let positions = used.entry((&endpoint.node_id, id)).or_default();
+                if !positions.contains(&position) {
+                    positions.push(position);
+                }
+            }
+        }
+    }
+    let mut ports = Vec::new();
+    for port in &layout.ports {
+        if let Some(positions) = used.get(&(port.node_id.as_str(), port.port_id.as_str())) {
+            ports.extend(positions.iter().map(|&position| PortLayout {
+                position,
+                ..port.clone()
+            }));
+        } else {
+            let position = layout
+                .nodes
+                .iter()
+                .find(|n| n.id == port.node_id)
+                .and_then(|node| {
+                    reachable_contact(node, &outline(node)?, port.position, port.side)
+                })
+                .unwrap_or(port.position);
+            ports.push(PortLayout {
+                position,
+                ..port.clone()
+            });
+        }
+    }
+    (edges, ports)
+}
+
+/// The edges as they are painted: each end moved from its rectangular routing anchor onto the
+/// outline of the shape it attaches to (a diamond's slanted face, an ellipse), with a short jog
+/// where the anchor misses the ink. The ranker scores these, as the analyzer sees them.
+pub(crate) fn paint_edges(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> Vec<EdgeLayout> {
+    let outlines: BTreeMap<_, _> = nodes
         .iter()
         .filter_map(|n| Some((n.id.as_str(), (n, outline(n)?))))
         .collect();
-    let mut edges = layout.edges.clone();
+    let mut edges = edges.to_vec();
     for edge in &mut edges {
         for source in [true, false] {
             let id = if source {
@@ -152,39 +197,5 @@ pub(super) fn resolve(layout: &LayoutResult) -> (Vec<EdgeLayout>, Vec<PortLayout
             }
         }
     }
-    // A logical SQL row port may be routed on either face. Paint the dot on
-    // every face actually used, including when several edges share a port.
-    let mut used: BTreeMap<(&str, &str), Vec<Point>> = BTreeMap::new();
-    for edge in &edges {
-        for (endpoint, point) in [
-            (&edge.source, edge.polyline.first()),
-            (&edge.target, edge.polyline.last()),
-        ] {
-            if let (Some(id), Some(&position)) = (endpoint.port_id.as_deref(), point) {
-                let positions = used.entry((&endpoint.node_id, id)).or_default();
-                if !positions.contains(&position) {
-                    positions.push(position);
-                }
-            }
-        }
-    }
-    let mut ports = Vec::new();
-    for port in &layout.ports {
-        if let Some(positions) = used.get(&(port.node_id.as_str(), port.port_id.as_str())) {
-            ports.extend(positions.iter().map(|&position| PortLayout {
-                position,
-                ..port.clone()
-            }));
-        } else {
-            let position = outlines
-                .get(port.node_id.as_str())
-                .and_then(|(node, path)| reachable_contact(node, path, port.position, port.side))
-                .unwrap_or(port.position);
-            ports.push(PortLayout {
-                position,
-                ..port.clone()
-            });
-        }
-    }
-    (edges, ports)
+    edges
 }

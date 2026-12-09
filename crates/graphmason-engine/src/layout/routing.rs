@@ -7,6 +7,8 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap};
 
 use crate::ir::{EdgeSpec, NodeShape, NodeSpec, Point, PortSide, Rect};
+use crate::layout::hierarchy::{EdgeBorderPlan, crosses_border_on_side};
+use crate::layout::nudge::measure_route_defects;
 use crate::layout::sizing::estimate_text_box;
 use crate::layout::{EdgeLayout, NodeLayout, PortLayout};
 
@@ -171,6 +173,7 @@ pub(crate) struct EdgeEndpointPlan<'a> {
     pub(crate) src_slot: usize,
     pub(crate) dst_slot: usize,
     pub(crate) direct_coord: Option<f64>,
+    pub(crate) border_plan: Option<&'a EdgeBorderPlan>,
     clear_fan_lane: bool,
 }
 
@@ -265,78 +268,155 @@ fn face_angle_key(node_center: Point, other_pt: Point, side: PortSide) -> f64 {
     }
 }
 
+fn face_center(bbox: Rect, side: PortSide) -> Point {
+    match side {
+        PortSide::Left => Point::new(bbox.x, bbox.center().y),
+        PortSide::Right => Point::new(bbox.right(), bbox.center().y),
+        PortSide::Top => Point::new(bbox.center().x, bbox.y),
+        PortSide::Bottom => Point::new(bbox.center().x, bbox.bottom()),
+    }
+}
+
+fn build_edge_endpoint_plan<'a>(
+    edge: &'a EdgeSpec,
+    border_plan: Option<&'a EdgeBorderPlan>,
+    nodes: &[NodeLayout],
+    node_map: &BTreeMap<&str, usize>,
+    parent_of: &BTreeMap<&str, Option<&str>>,
+    port_map: &BTreeMap<(&'a str, &'a str), &'a PortLayout>,
+) -> Option<EdgeEndpointPlan<'a>> {
+    let src_n = node_map
+        .get(edge.source.node_id.as_str())
+        .and_then(|&i| nodes.get(i))?;
+    let dst_n = node_map
+        .get(edge.target.node_id.as_str())
+        .and_then(|&i| nodes.get(i))?;
+
+    let src_port = edge
+        .source
+        .port_id
+        .as_deref()
+        .and_then(|pid| port_map.get(&(edge.source.node_id.as_str(), pid)).copied());
+    let dst_port = edge
+        .target
+        .port_id
+        .as_deref()
+        .and_then(|pid| port_map.get(&(edge.target.node_id.as_str(), pid)).copied());
+
+    let (mut fixed_src_side, mut src_pt_override) =
+        dynamic_sql_port_attachment(src_n, src_port, dst_n.bbox.center());
+    let (mut fixed_dst_side, mut dst_pt_override) =
+        dynamic_sql_port_attachment(dst_n, dst_port, src_n.bbox.center());
+
+    if src_n.is_container
+        && src_port.is_none()
+        && let Some(sb) = border_plan
+            .and_then(|bp| bp.src_border.as_ref())
+            .filter(|b| b.container_id == src_n.id)
+    {
+        fixed_src_side = Some(sb.side);
+        src_pt_override = Some(sb.position);
+    }
+    if dst_n.is_container
+        && dst_port.is_none()
+        && let Some(db) = border_plan
+            .and_then(|bp| bp.dst_border.as_ref())
+            .filter(|b| b.container_id == dst_n.id)
+    {
+        fixed_dst_side = Some(db.side);
+        dst_pt_override = Some(db.position);
+    }
+
+    let (mut src_side, mut dst_side, direct_coord) = if let (Some(ss), Some(ds)) =
+        (fixed_src_side, fixed_dst_side)
+    {
+        (ss, ds, None)
+    } else {
+        let obstacles = collect_edge_obstacles(
+            nodes,
+            parent_of,
+            src_n.id.as_str(),
+            dst_n.id.as_str(),
+            src_n.bbox,
+            dst_n.bbox,
+        );
+        let (mut s_side, mut d_side, dc, clean_l_corner) = choose_best_sides(
+            src_n.bbox,
+            dst_n.bbox,
+            fixed_src_side.zip(src_pt_override.or_else(|| src_port.map(|p| p.position))),
+            fixed_dst_side.zip(dst_pt_override.or_else(|| dst_port.map(|p| p.position))),
+            &obstacles,
+        );
+        if dc.is_none()
+            && !src_n.is_container
+            && !dst_n.is_container
+            && fixed_src_side.is_none()
+            && fixed_dst_side.is_none()
+            && let Some(bp) = border_plan
+            && (!clean_l_corner || bp.strictly_facing)
+        {
+            if let Some(sb) = &bp.src_border
+                && sb.side != s_side
+                && nearest_ahead_clearance(face_center(src_n.bbox, sb.side), sb.side, &obstacles)
+                    >= 12.0
+            {
+                s_side = sb.side;
+            }
+            if let Some(db) = &bp.dst_border
+                && db.side != d_side
+                && nearest_ahead_clearance(face_center(dst_n.bbox, db.side), db.side, &obstacles)
+                    >= 12.0
+            {
+                d_side = db.side;
+            }
+        }
+        (s_side, d_side, dc)
+    };
+    if let Some(ss) = fixed_src_side {
+        src_side = ss;
+    }
+    if let Some(ds) = fixed_dst_side {
+        dst_side = ds;
+    }
+
+    Some(EdgeEndpointPlan {
+        edge,
+        src_port,
+        dst_port,
+        src_pt_override,
+        dst_pt_override,
+        src_side,
+        dst_side,
+        src_slot: 0,
+        dst_slot: 0,
+        direct_coord,
+        border_plan,
+        clear_fan_lane: true,
+    })
+}
+
 fn prepare_endpoint_plans<'a>(
     nodes: &[NodeLayout],
     node_map: &BTreeMap<&str, usize>,
     parent_of: &BTreeMap<&str, Option<&str>>,
     port_map: &BTreeMap<(&'a str, &'a str), &'a PortLayout>,
     edges: &'a [EdgeSpec],
+    border_plans: &'a [EdgeBorderPlan],
 ) -> (Vec<EdgeEndpointPlan<'a>>, BTreeMap<(&'a str, usize), usize>) {
-    let mut plans = Vec::with_capacity(edges.len());
-
-    for edge in edges {
-        let src_node = node_map
-            .get(edge.source.node_id.as_str())
-            .and_then(|&i| nodes.get(i));
-        let dst_node = node_map
-            .get(edge.target.node_id.as_str())
-            .and_then(|&i| nodes.get(i));
-
-        let (Some(src_n), Some(dst_n)) = (src_node, dst_node) else {
-            continue;
-        };
-
-        let src_port = edge
-            .source
-            .port_id
-            .as_deref()
-            .and_then(|pid| port_map.get(&(edge.source.node_id.as_str(), pid)).copied());
-        let dst_port = edge
-            .target
-            .port_id
-            .as_deref()
-            .and_then(|pid| port_map.get(&(edge.target.node_id.as_str(), pid)).copied());
-
-        let (fixed_src_side, src_pt_override) =
-            dynamic_sql_port_attachment(src_n, src_port, dst_n.bbox.center());
-        let (fixed_dst_side, dst_pt_override) =
-            dynamic_sql_port_attachment(dst_n, dst_port, src_n.bbox.center());
-
-        let (src_side, dst_side, direct_coord) =
-            if let (Some(ss), Some(ds)) = (fixed_src_side, fixed_dst_side) {
-                (ss, ds, None)
-            } else {
-                let obstacles = collect_edge_obstacles(
-                    nodes,
-                    parent_of,
-                    src_n.id.as_str(),
-                    dst_n.id.as_str(),
-                    src_n.bbox,
-                    dst_n.bbox,
-                );
-                choose_best_sides(
-                    src_n.bbox,
-                    dst_n.bbox,
-                    fixed_src_side.zip(src_pt_override.or_else(|| src_port.map(|p| p.position))),
-                    fixed_dst_side.zip(dst_pt_override.or_else(|| dst_port.map(|p| p.position))),
-                    &obstacles,
-                )
-            };
-
-        plans.push(EdgeEndpointPlan {
-            edge,
-            src_port,
-            dst_port,
-            src_pt_override,
-            dst_pt_override,
-            src_side,
-            dst_side,
-            src_slot: 0,
-            dst_slot: 0,
-            direct_coord,
-            clear_fan_lane: true,
-        });
-    }
+    let mut plans: Vec<EdgeEndpointPlan<'a>> = edges
+        .iter()
+        .enumerate()
+        .filter_map(|(edge_idx, edge)| {
+            build_edge_endpoint_plan(
+                edge,
+                border_plans.get(edge_idx),
+                nodes,
+                node_map,
+                parent_of,
+                port_map,
+            )
+        })
+        .collect();
 
     // Group unported attachments by `(node_id, side)` and sort angularly to prevent fan-out crossings.
     let mut groups: BTreeMap<(&'a str, usize), Vec<FaceSlotEntry>> = BTreeMap::new();
@@ -473,7 +553,7 @@ fn choose_best_sides(
     fixed_src: Option<(PortSide, Point)>,
     fixed_dst: Option<(PortSide, Point)>,
     obstacles: &[Rect],
-) -> (PortSide, PortSide, Option<f64>) {
+) -> (PortSide, PortSide, Option<f64>, bool) {
     if fixed_src.is_some() || fixed_dst.is_some() {
         let (ds, dd) = choose_preferred_sides(src, dst);
         return match (fixed_src, fixed_dst) {
@@ -481,13 +561,15 @@ fn choose_best_sides(
                 side,
                 short_connection_face(anchor, side, dst, dd, obstacles),
                 None,
+                false,
             ),
             (None, Some((side, anchor))) => (
                 short_connection_face(anchor, side, src, ds, obstacles),
                 side,
                 None,
+                false,
             ),
-            _ => (ds, dd, None),
+            _ => (ds, dd, None, false),
         };
     }
     // Facing anchors on touching boxes can coincide, erasing the entire edge.
@@ -497,10 +579,10 @@ fn choose_best_sides(
         < 0.01;
     let touches_x = (src.x - dst.right()).abs().min((dst.x - src.right()).abs()) < 0.01;
     if touches_y && src.x.max(dst.x) < src.right().min(dst.right()) {
-        return (PortSide::Right, PortSide::Right, None);
+        return (PortSide::Right, PortSide::Right, None, false);
     }
     if touches_x && src.y.max(dst.y) < src.bottom().min(dst.bottom()) {
-        return (PortSide::Top, PortSide::Top, None);
+        return (PortSide::Top, PortSide::Top, None, false);
     }
 
     let sc = src.center();
@@ -521,7 +603,7 @@ fn choose_best_sides(
                 b: Point::new(cand_x, dy),
             };
             if segment_obstacle_penalty(seg, obstacles) == 0.0 {
-                return (s_side, d_side, Some(cand_x));
+                return (s_side, d_side, Some(cand_x), false);
             }
         }
     }
@@ -540,7 +622,7 @@ fn choose_best_sides(
                 b: Point::new(dx, cand_y),
             };
             if segment_obstacle_penalty(seg, obstacles) == 0.0 {
-                return (s_side, d_side, Some(cand_y));
+                return (s_side, d_side, Some(cand_y), false);
             }
         }
     }
@@ -608,7 +690,7 @@ fn choose_best_sides(
                 obstacles,
             ) == 0.0
         {
-            return (horiz_s, vert_d, None);
+            return (horiz_s, vert_d, None, true);
         }
 
         // V-then-H corner `(sc.x, dc.y)`.
@@ -628,12 +710,12 @@ fn choose_best_sides(
                 obstacles,
             ) == 0.0
         {
-            return (vert_s, horiz_d, None);
+            return (vert_s, horiz_d, None, true);
         }
     }
 
     let (ds, dd) = choose_preferred_sides(src, dst);
-    (ds, dd, None)
+    (ds, dd, None, false)
 }
 
 /// Route all edges orthogonally around unrelated containers, leaf nodes, and own interiors,
@@ -643,6 +725,17 @@ pub fn route_edges(
     nodes: &[NodeLayout],
     ports: &[PortLayout],
     edges: &[EdgeSpec],
+) -> Vec<EdgeLayout> {
+    route_edges_with_border_ports(nodes, ports, edges, &[])
+}
+
+/// Route all edges orthogonally while honoring placer-assigned container border ports when present.
+#[must_use]
+pub fn route_edges_with_border_ports(
+    nodes: &[NodeLayout],
+    ports: &[PortLayout],
+    edges: &[EdgeSpec],
+    border_plans: &[EdgeBorderPlan],
 ) -> Vec<EdgeLayout> {
     let node_map: BTreeMap<&str, usize> = nodes
         .iter()
@@ -659,7 +752,7 @@ pub fn route_edges(
         .collect();
 
     let (plans, face_totals) =
-        prepare_endpoint_plans(nodes, &node_map, &parent_of, &port_map, edges);
+        prepare_endpoint_plans(nodes, &node_map, &parent_of, &port_map, edges, border_plans);
 
     let mut order: Vec<usize> = (0..plans.len()).collect();
     order.sort_by(|&a, &b| {
@@ -1175,7 +1268,7 @@ fn route_plan_entry(
             plan.dst_port.is_some(),
             &obstacles,
         );
-        route_single_edge_with_stubs(
+        let polyline_initial = route_single_edge_with_stubs(
             src_pt,
             plan.src_side,
             src_stub_len,
@@ -1186,6 +1279,20 @@ fn route_plan_entry(
             prior_segments,
             col_lanes,
             row_lanes,
+        );
+        try_border_port_route(
+            plan,
+            nodes,
+            node_map,
+            src_pt,
+            src_stub_len,
+            dst_pt,
+            dst_stub_len,
+            &obstacles,
+            prior_segments,
+            col_lanes,
+            row_lanes,
+            polyline_initial,
         )
     };
 
@@ -1200,6 +1307,324 @@ fn route_plan_entry(
         polyline,
         style: edge.style.clone(),
     }
+}
+
+fn opposite_side(side: PortSide) -> PortSide {
+    match side {
+        PortSide::Left => PortSide::Right,
+        PortSide::Right => PortSide::Left,
+        PortSide::Top => PortSide::Bottom,
+        PortSide::Bottom => PortSide::Top,
+    }
+}
+
+pub(crate) fn satisfies_border_plan(poly: &[Point], bp: &EdgeBorderPlan) -> bool {
+    let s_ok = bp
+        .src_border
+        .as_ref()
+        .is_none_or(|b| crosses_border_on_side(poly, b.container_bbox, b.side, true));
+    let d_ok = bp
+        .dst_border
+        .as_ref()
+        .is_none_or(|b| crosses_border_on_side(poly, b.container_bbox, b.side, false));
+    s_ok && d_ok
+}
+
+struct BorderLegSpec<'a> {
+    src_pt: Point,
+    src_side: PortSide,
+    src_stub_len: f64,
+    dst_pt: Point,
+    dst_side: PortSide,
+    dst_stub_len: f64,
+    obstacles: &'a [Rect],
+    outer_obstacles: &'a [Rect],
+    prior_segments: &'a [Segment],
+    col_lanes: &'a [f64],
+    row_lanes: &'a [f64],
+}
+
+fn border_pass_stub_len(
+    anchor: Point,
+    side: PortSide,
+    obstacles: &[Rect],
+    col_lanes: &[f64],
+    row_lanes: &[f64],
+) -> f64 {
+    let ahead = nearest_ahead_clearance(anchor, side, obstacles);
+    let max_len = if ahead < 22.0 {
+        MAX_STUB_LEN.min((ahead * 0.5).max(4.0))
+    } else {
+        (ahead - 8.0).clamp(4.0, 42.0)
+    };
+    let mut len = 10.0_f64.min(max_len);
+    let (base, sign, used) = match side {
+        PortSide::Left => (anchor.x, -1.0, col_lanes),
+        PortSide::Right => (anchor.x, 1.0, col_lanes),
+        PortSide::Top => (anchor.y, -1.0, row_lanes),
+        PortSide::Bottom => (anchor.y, 1.0, row_lanes),
+    };
+    for _step in 0..4 {
+        let track = base + sign * len;
+        if used.iter().any(|&u| (u - track).abs() < 8.0) && len + 9.0 <= max_len {
+            len += 9.0;
+        } else {
+            break;
+        }
+    }
+    len
+}
+
+fn build_border_route_polyline(
+    spec: &BorderLegSpec<'_>,
+    sb: Option<&crate::layout::hierarchy::ContainerBorderPort>,
+    db: Option<&crate::layout::hierarchy::ContainerBorderPort>,
+) -> Vec<Point> {
+    let route_leg = |s_pt: Point,
+                     s_side: PortSide,
+                     s_len: f64,
+                     d_pt: Point,
+                     d_side: PortSide,
+                     d_len: f64,
+                     obs: &[Rect]| {
+        route_single_edge_with_stubs(
+            s_pt,
+            s_side,
+            s_len,
+            d_pt,
+            d_side,
+            d_len,
+            obs,
+            spec.prior_segments,
+            spec.col_lanes,
+            spec.row_lanes,
+        )
+    };
+
+    let mut raw_pts = Vec::new();
+    match (sb, db) {
+        (Some(s_b), Some(d_b)) => {
+            let s_in = opposite_side(s_b.side);
+            let d_in = opposite_side(d_b.side);
+            let l1_d = border_pass_stub_len(
+                s_b.position,
+                s_in,
+                spec.obstacles,
+                spec.col_lanes,
+                spec.row_lanes,
+            );
+            let l2_s = border_pass_stub_len(
+                s_b.position,
+                s_b.side,
+                spec.outer_obstacles,
+                spec.col_lanes,
+                spec.row_lanes,
+            );
+            let l2_d = border_pass_stub_len(
+                d_b.position,
+                d_b.side,
+                spec.outer_obstacles,
+                spec.col_lanes,
+                spec.row_lanes,
+            );
+            let l3_s = border_pass_stub_len(
+                d_b.position,
+                d_in,
+                spec.obstacles,
+                spec.col_lanes,
+                spec.row_lanes,
+            );
+            raw_pts.extend(route_leg(
+                spec.src_pt,
+                spec.src_side,
+                spec.src_stub_len,
+                s_b.position,
+                s_in,
+                l1_d,
+                spec.obstacles,
+            ));
+            raw_pts.extend(route_leg(
+                s_b.position,
+                s_b.side,
+                l2_s,
+                d_b.position,
+                d_b.side,
+                l2_d,
+                spec.outer_obstacles,
+            ));
+            raw_pts.extend(route_leg(
+                d_b.position,
+                d_in,
+                l3_s,
+                spec.dst_pt,
+                spec.dst_side,
+                spec.dst_stub_len,
+                spec.obstacles,
+            ));
+        }
+        (Some(s_b), None) => {
+            let s_in = opposite_side(s_b.side);
+            raw_pts.extend(route_leg(
+                spec.src_pt,
+                spec.src_side,
+                spec.src_stub_len,
+                s_b.position,
+                s_in,
+                border_pass_stub_len(
+                    s_b.position,
+                    s_in,
+                    spec.obstacles,
+                    spec.col_lanes,
+                    spec.row_lanes,
+                ),
+                spec.obstacles,
+            ));
+            raw_pts.extend(route_leg(
+                s_b.position,
+                s_b.side,
+                border_pass_stub_len(
+                    s_b.position,
+                    s_b.side,
+                    spec.outer_obstacles,
+                    spec.col_lanes,
+                    spec.row_lanes,
+                ),
+                spec.dst_pt,
+                spec.dst_side,
+                spec.dst_stub_len,
+                spec.outer_obstacles,
+            ));
+        }
+        (None, Some(d_b)) => {
+            let d_in = opposite_side(d_b.side);
+            raw_pts.extend(route_leg(
+                spec.src_pt,
+                spec.src_side,
+                spec.src_stub_len,
+                d_b.position,
+                d_b.side,
+                border_pass_stub_len(
+                    d_b.position,
+                    d_b.side,
+                    spec.outer_obstacles,
+                    spec.col_lanes,
+                    spec.row_lanes,
+                ),
+                spec.outer_obstacles,
+            ));
+            raw_pts.extend(route_leg(
+                d_b.position,
+                d_in,
+                border_pass_stub_len(
+                    d_b.position,
+                    d_in,
+                    spec.obstacles,
+                    spec.col_lanes,
+                    spec.row_lanes,
+                ),
+                spec.dst_pt,
+                spec.dst_side,
+                spec.dst_stub_len,
+                spec.obstacles,
+            ));
+        }
+        (None, None) => {}
+    }
+    simplify_orthogonal_polyline(&raw_pts)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "attempts 2/3-leg opaque-container border-port route when primary exits non-facing borders"
+)]
+fn try_border_port_route(
+    plan: &EdgeEndpointPlan<'_>,
+    nodes: &[NodeLayout],
+    node_map: &BTreeMap<&str, usize>,
+    src_pt: Point,
+    src_stub_len: f64,
+    dst_pt: Point,
+    dst_stub_len: f64,
+    obstacles: &[Rect],
+    prior_segments: &[Segment],
+    col_lanes: &[f64],
+    row_lanes: &[f64],
+    primary: Vec<Point>,
+) -> Vec<Point> {
+    let Some(bp) = plan.border_plan else {
+        return primary;
+    };
+    if bp.src_border.is_none() && bp.dst_border.is_none() {
+        return primary;
+    }
+    let src_is_cont = node_map
+        .get(plan.edge.source.node_id.as_str())
+        .and_then(|&i| nodes.get(i))
+        .is_some_and(|n| n.is_container);
+    let dst_is_cont = node_map
+        .get(plan.edge.target.node_id.as_str())
+        .and_then(|&i| nodes.get(i))
+        .is_some_and(|n| n.is_container);
+    if src_is_cont || dst_is_cont || plan.src_port.is_some() || plan.dst_port.is_some() {
+        return primary;
+    }
+
+    let primary_ok = satisfies_border_plan(&primary, bp);
+    if primary_ok {
+        return primary;
+    }
+    let cur_score = measure_route_defects(&primary, obstacles, prior_segments);
+
+    let mut outer_obstacles = obstacles.to_vec();
+    if let Some(sb) = &bp.src_border {
+        outer_obstacles.push(sb.container_bbox);
+    }
+    if let Some(db) = &bp.dst_border {
+        outer_obstacles.push(db.container_bbox);
+    }
+
+    let sb_active = bp
+        .src_border
+        .as_ref()
+        .filter(|b| b.container_id != plan.edge.source.node_id);
+    let db_active = bp
+        .dst_border
+        .as_ref()
+        .filter(|b| b.container_id != plan.edge.target.node_id);
+    let spec = BorderLegSpec {
+        src_pt,
+        src_side: plan.src_side,
+        src_stub_len,
+        dst_pt,
+        dst_side: plan.dst_side,
+        dst_stub_len,
+        obstacles,
+        outer_obstacles: &outer_obstacles,
+        prior_segments,
+        col_lanes,
+        row_lanes,
+    };
+    let cand = build_border_route_polyline(&spec, sb_active, db_active);
+    let (Some(&[a, next]), Some(&[prev, b])) = (cand.first_chunk(), cand.last_chunk()) else {
+        return primary;
+    };
+    if !points_outward(a, next, plan.src_side) || !points_outward(b, prev, plan.dst_side) {
+        return primary;
+    }
+
+    let cand_score = measure_route_defects(&cand, obstacles, prior_segments);
+    if cand_score.0 > cur_score.0 {
+        return primary;
+    }
+    let cand_ok = satisfies_border_plan(&cand, bp);
+    if cand_ok
+        && cand_score.1 <= cur_score.1
+        && cand_score.2 <= cur_score.2 + 1.0
+        && cand_score.4 <= cur_score.4 * 1.35 + 120.0
+    {
+        return cand;
+    }
+    primary
 }
 
 fn approx_span(
@@ -3130,6 +3555,34 @@ mod face_slot_order_tests {
             pen, 0.0,
             "expected obstacle-free repair: {:?}",
             edge.polyline
+        );
+    }
+
+    #[test]
+    fn inter_container_vertically_offset_leaves_route_through_facing_borders() {
+        let mut nodes = vec![
+            test_node("left", true, Rect::new(0.0, 0.0, 160.0, 320.0), "Left"),
+            test_node("left.a", false, Rect::new(30.0, 50.0, 90.0, 40.0), "a"),
+            test_node("right", true, Rect::new(220.0, 0.0, 160.0, 320.0), "Right"),
+            test_node("right.b", false, Rect::new(250.0, 240.0, 90.0, 40.0), "b"),
+        ];
+        nodes[1].parent_id = Some("left".to_owned());
+        nodes[3].parent_id = Some("right".to_owned());
+        let edges = vec![EdgeSpec {
+            id: "e0".to_owned(),
+            source: crate::ir::EndpointRef::node("left.a"),
+            target: crate::ir::EndpointRef::node("right.b"),
+            label: None,
+            directed: true,
+            bidirectional: false,
+            style: crate::ir::EdgeVisualStyle::default(),
+        }];
+        let border_plans = crate::layout::hierarchy::assign_container_border_ports(&nodes, &edges);
+        let routed = route_edges_with_border_ports(&nodes, &[], &edges, &border_plans);
+        assert!(
+            satisfies_border_plan(&routed[0].polyline, &border_plans[0]),
+            "expected route through facing Right->Left borders: {:?}",
+            routed[0].polyline
         );
     }
 }

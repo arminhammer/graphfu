@@ -3,6 +3,8 @@
 mod branches;
 pub mod compact;
 pub mod grid;
+pub mod hierarchy;
+mod hierarchy_classic;
 pub mod layered;
 mod layered_classic;
 pub mod layering;
@@ -103,6 +105,10 @@ pub struct LayoutConfig {
     /// which keeps whichever placement scores better.
     #[serde(default)]
     pub classic_placement: bool,
+    /// Use Stage 2's container handling (see `hierarchy_classic`): its container reordering,
+    /// boundary anchors grouped by external root, and routing without container border ports.
+    #[serde(default)]
+    pub classic_hierarchy: bool,
     /// Whether the portfolio also races block-packed and network-simplex-layered variants of every spacing scale.
     #[serde(default = "default_true")]
     pub race_structure_variants: bool,
@@ -139,6 +145,7 @@ impl Default for LayoutConfig {
             pack_channel: default_pack_channel(),
             simplex_layering: false,
             classic_placement: false,
+            classic_hierarchy: false,
             race_structure_variants: true,
         }
     }
@@ -224,6 +231,21 @@ impl LayoutConfig {
                         *is_base,
                         Self {
                             classic_placement: true,
+                            ..variant.clone()
+                        },
+                    )
+                })
+                .collect();
+            out.extend(classic);
+        }
+        if self.race_structure_variants && !self.classic_hierarchy {
+            let classic: Vec<(bool, Self)> = out
+                .iter()
+                .map(|(is_base, variant)| {
+                    (
+                        *is_base,
+                        Self {
+                            classic_hierarchy: true,
                             ..variant.clone()
                         },
                     )
@@ -388,10 +410,19 @@ impl PortfolioEngine {
         ];
 
         if leaf_count <= 40 {
-            let mut winning_config = config.clone();
+            // The race winner under each hierarchy handling (`classic_hierarchy` false, true), with
+            // the variant that drew it. Branch rows are re-raced from each: they rebuild the outer
+            // arrangement around the incumbent's branches, so the handling that ranks second
+            // before them can rank first after (`queue_workers`).
+            let mut slots: [Option<(f64, LayoutResult, LayoutConfig)>; 2] = [None, None];
             let mut best: Option<(f64, LayoutResult)> = None;
             let mut baseline_defects: Option<[usize; 4]> = None;
+            // Each strategy's best eligible rank and the hierarchy handling it was drawn with.
+            let mut finalists: Vec<(StrategyKind, f64, bool)> = Vec::new();
             for (is_baseline, variant) in config.race_variants() {
+                if variant.classic_hierarchy && doc.containers.is_empty() {
+                    continue;
+                }
                 if !is_baseline && baseline_defects.is_none() {
                     baseline_defects = best
                         .as_ref()
@@ -403,30 +434,65 @@ impl PortfolioEngine {
                     }
                     let cand = execute_single_strategy(doc, &node_specs, strat, &variant);
                     observe(&variant, cand.0, &cand.1);
-                    let accepted = if is_baseline {
-                        beats_incumbent(&cand, best.as_ref(), false)
-                    } else {
-                        beats_incumbent_raced(&cand, best.as_ref(), baseline_defects)
+                    let eligible = is_baseline
+                        || baseline_defects.is_none_or(|base| {
+                            passes_race_gate(
+                                scorer::defect_vector(&cand.1.nodes, &cand.1.edges),
+                                base,
+                            )
+                        });
+                    if eligible {
+                        match finalists.iter_mut().find(|(s, _, _)| *s == strat) {
+                            Some(entry) if entry.1 >= cand.0 => {}
+                            Some(entry) => *entry = (strat, cand.0, variant.classic_hierarchy),
+                            None => finalists.push((strat, cand.0, variant.classic_hierarchy)),
+                        }
+                    }
+                    let accepts = |incumbent: Option<&(f64, LayoutResult)>| {
+                        if is_baseline {
+                            beats_incumbent(&cand, incumbent, false)
+                        } else {
+                            beats_incumbent_raced(&cand, incumbent, baseline_defects)
+                        }
                     };
-                    if accepted {
-                        winning_config.clone_from(&variant);
-                        best = Some(cand);
+                    if accepts(best.as_ref()) {
+                        best = Some((cand.0, cand.1.clone()));
+                    }
+                    let slot = &mut slots[usize::from(variant.classic_hierarchy)];
+                    let held = slot.as_ref().map(|(rank, result, _)| (*rank, result.clone()));
+                    if accepts(held.as_ref()) {
+                        *slot = Some((cand.0, cand.1, variant.clone()));
                     }
                 }
             }
-            return best
+            let mut winner: Option<LayoutResult> = None;
+            for (rank, result, winning_config) in slots.into_iter().flatten() {
+                let base = repair_detours(
+                    doc,
+                    &node_specs,
+                    &winning_config,
+                    (rank, result),
+                    &mut observe,
+                );
+                let raced = race_branch_rows(
+                    doc,
+                    &node_specs,
+                    config,
+                    &winning_config,
+                    base,
+                    &mut observe,
+                );
+                if winner
+                    .as_ref()
+                    .is_none_or(|w| raced.portfolio_score > w.portfolio_score)
+                {
+                    winner = Some(raced);
+                }
+            }
+            finalists.sort_by(|a, b| b.1.total_cmp(&a.1));
+            return winner
                 .map(|winner| {
-                    let base =
-                        repair_detours(doc, &node_specs, &winning_config, winner, &mut observe);
-                    let raced = race_branch_rows(
-                        doc,
-                        &node_specs,
-                        config,
-                        &winning_config,
-                        base,
-                        &mut observe,
-                    );
-                    relieve_labels(doc, &node_specs, config, raced, &mut observe)
+                    race_roomier(doc, &node_specs, config, &finalists, winner, &mut observe)
                 })
                 .ok_or_else(|| LayoutError::LayoutFailed {
                     message: "portfolio failed to produce any candidate".to_owned(),
@@ -499,8 +565,9 @@ impl PortfolioEngine {
             .map(|(_, layout)| scorer::defect_vector(&layout.nodes, &layout.edges));
         for strat in strategies {
             for (_, variant) in config.race_variants().into_iter().filter(|(base, v)| {
-                (!*base || v.classic_placement)
+                (!*base || v.classic_placement || v.classic_hierarchy)
                     && (!v.classic_placement || strat == StrategyKind::Layered)
+                    && (!v.classic_hierarchy || !doc.containers.is_empty())
             }) {
                 let cand = execute_single_strategy(doc, &node_specs, strat, &variant);
                 observe(&variant, cand.0, &cand.1);
@@ -516,59 +583,59 @@ impl PortfolioEngine {
     }
 }
 
-/// How much rank (of 100) a roomier drawing may lose against the winner to clear label collisions.
-const LABEL_RELIEF_MAX_LOSS: f64 = 12.0;
+/// Spacing scales tried, roomiest last, by [`race_roomier`].
+const ROOMIER_SCALES: [f64; 4] = [1.25, 1.6, 2.0, 2.6];
 
-/// Spacing scales tried, roomiest last, when edge labels collide with what is around them.
-const LABEL_RELIEF_SCALES: [f64; 4] = [1.25, 1.6, 2.0, 2.6];
-
-/// Give edge labels room. Spacing is only ever raced tighter, so a long caption on a short edge
-/// can land on a neighbouring node. When the winner has label collisions, redraw it with the
-/// strategy that won at roomier spacing and keep the first drawing without any, as long as it
-/// has no worse defects of the other kinds and ranks at most [`LABEL_RELIEF_MAX_LOSS`] lower
-/// (looser is rarely worth a muddled drawing). If none is clean, the one with the fewest wins.
-/// Only small diagrams are relieved: the large ones are scored too coarsely to tell.
-fn relieve_labels(
+/// Race roomier spacing. The main race only ever tightens spacing, so a long caption on a short
+/// edge can land on a neighbouring node, and a grid or tree that needs air never gets it. Redraw
+/// every strategy's best raced variant (`finalists`, by strategy with its hierarchy handling) at
+/// [`ROOMIER_SCALES`] of the requested spacing and keep the best-ranked drawing that outranks the
+/// winner with no worse severe defects. The ranker charges label collisions by the analyzer's
+/// rules, so it weighs a cleared caption against the looser drawing itself; earlier this pass ran
+/// only for the winner's strategy when its labels collided and kept the fewest collisions
+/// regardless of rank, which overruled the ranker (`0019`) and missed roomier runners-up (`0018`).
+/// Only small diagrams take this pass: the large ones are scored too coarsely to tell.
+fn race_roomier(
     doc: &GraphDocument,
     specs: &BTreeMap<String, &NodeSpec>,
     config: &LayoutConfig,
+    finalists: &[(StrategyKind, f64, bool)],
     winner: LayoutResult,
     observe: &mut impl FnMut(&LayoutConfig, f64, &LayoutResult),
 ) -> LayoutResult {
-    let defects = |result: &LayoutResult| scorer::defect_vector(&result.nodes, &result.edges);
-    let original = defects(&winner);
-    if original[3] == 0 || config.strategy != StrategyKind::Auto || doc.pinned_node_count() > 0 {
+    if config.strategy != StrategyKind::Auto || doc.pinned_node_count() > 0 {
         return winner;
     }
-    let mut best: Option<(usize, LayoutResult)> = None;
-    let mut best_hits = original[3];
-    let placements: &[bool] = if winner.winning_strategy == StrategyKind::Layered
-        && config.race_structure_variants
-        && !config.classic_placement
-    {
-        &[false, true]
-    } else {
-        &[config.classic_placement]
-    };
-    for (scale, &classic_placement) in LABEL_RELIEF_SCALES
-        .into_iter()
-        .flat_map(|scale| placements.iter().map(move |c| (scale, c)))
-    {
-        let variant = LayoutConfig {
-            classic_placement,
-            ..config.with_spacing_scale(scale)
+    let original = scorer::defect_vector(&winner.nodes, &winner.edges);
+    let mut best: Option<(f64, LayoutResult)> = None;
+    for &(strategy, _, classic_hierarchy) in finalists {
+        let placements: &[bool] = if strategy == StrategyKind::Layered
+            && config.race_structure_variants
+            && !config.classic_placement
+        {
+            &[false, true]
+        } else {
+            &[config.classic_placement]
         };
-        let cand = execute_single_strategy(doc, specs, winner.winning_strategy, &variant);
-        observe(&variant, cand.0, &cand.1);
-        let found = defects(&cand.1);
-        let no_worse =
-            found[0] <= original[0] && found[1] <= original[1] && found[2] <= original[2];
-        let ranked = cand.0 >= winner.portfolio_score - LABEL_RELIEF_MAX_LOSS;
-        if no_worse && ranked && found[3] < best_hits {
-            best_hits = found[3];
-            best = Some((found[3], cand.1));
-            if best_hits == 0 {
-                break;
+        for (scale, &classic_placement) in ROOMIER_SCALES
+            .into_iter()
+            .flat_map(|scale| placements.iter().map(move |c| (scale, c)))
+        {
+            let variant = LayoutConfig {
+                classic_placement,
+                classic_hierarchy,
+                ..config.with_spacing_scale(scale)
+            };
+            let cand = execute_single_strategy(doc, specs, strategy, &variant);
+            observe(&variant, cand.0, &cand.1);
+            let found = scorer::defect_vector(&cand.1.nodes, &cand.1.edges);
+            let no_worse =
+                found[0] <= original[0] && found[1] <= original[1] && found[2] <= original[2];
+            let to_beat = best
+                .as_ref()
+                .map_or(winner.portfolio_score, |(rank, _)| *rank);
+            if no_worse && cand.0 > to_beat {
+                best = Some(cand);
             }
         }
     }
@@ -825,6 +892,7 @@ fn race_branch_rows(
             simplex_layering: winning_config.simplex_layering,
             pack_channel: winning_config.pack_channel,
             classic_placement: winning_config.classic_placement,
+            classic_hierarchy: winning_config.classic_hierarchy,
             ..config.with_spacing_scale(scale)
         };
         for clear_header in [false, true] {
@@ -858,11 +926,13 @@ fn route_with_fallback(
     nodes: &[NodeLayout],
     ports: &[PortLayout],
     edge_specs: &[crate::ir::EdgeSpec],
+    border_plans: &[hierarchy::EdgeBorderPlan],
     fallback: bool,
 ) -> Vec<EdgeLayout> {
     let route = |mode| {
         routing::with_routing_mode(mode, || {
-            let mut edges = routing::route_edges(nodes, ports, edge_specs);
+            let mut edges =
+                routing::route_edges_with_border_ports(nodes, ports, edge_specs, border_plans);
             routing::enforce_min_arrow_runs(&mut edges, nodes, routing::MIN_ARROW_RUN);
             routing::clear_header_lanes(&mut edges, nodes);
             edges
@@ -903,7 +973,12 @@ fn finish_routing(
 ) -> (f64, LayoutResult) {
     shift_into_outer_margin(&mut nodes, 24.0);
     let mut ports = routing::place_ports(node_specs, &nodes);
-    let mut edges = route_with_fallback(&nodes, &ports, &doc.edges, fallback);
+    let border_plans = if config.classic_hierarchy {
+        vec![hierarchy::EdgeBorderPlan::default(); doc.edges.len()]
+    } else {
+        hierarchy::assign_container_border_ports(&nodes, &doc.edges)
+    };
+    let mut edges = route_with_fallback(&nodes, &ports, &doc.edges, &border_plans, fallback);
 
     let mut min_x = f64::INFINITY;
     let mut min_y = f64::INFINITY;
@@ -1049,7 +1124,11 @@ fn place_document(
         false,
     );
     let mut nodes = scope.nodes;
-    refine_containers_top_down(doc, &mut nodes, config);
+    if config.classic_hierarchy {
+        hierarchy_classic::refine_containers_top_down(doc, &mut nodes, config);
+    } else {
+        hierarchy::refine_hierarchy_ordering(doc, &mut nodes, config);
+    }
     if floating_titles.is_empty() {
         return nodes;
     }
@@ -1250,8 +1329,20 @@ fn solve_scope_with_2d(
         s.pinned
             .is_some_and(|p| p.left.is_some() || p.top.is_some())
     });
-    if parent_id.is_some() && !has_pins && grid.is_none() && strategy != StrategyKind::GridPack {
-        append_virtual_boundary_anchors(&mut siblings, &mut local_edges, all_edges);
+    if let Some(pid) = parent_id
+        && !has_pins
+        && grid.is_none()
+        && strategy != StrategyKind::GridPack
+    {
+        if config.classic_hierarchy {
+            hierarchy_classic::append_virtual_boundary_anchors(
+                &mut siblings,
+                &mut local_edges,
+                all_edges,
+            );
+        } else {
+            append_virtual_boundary_anchors(pid, &mut siblings, &mut local_edges, all_edges);
+        }
     }
 
     let mut origins = place_siblings(&siblings, &local_edges, direction, grid, strategy, config);
@@ -1401,7 +1492,21 @@ fn score_container_orientation(
     ar_cost + size_cost + misalign_cost
 }
 
+fn external_peer_key(scope_parent: &str, ext_id: &str) -> String {
+    let scope_segs: Vec<&str> = scope_parent.split('.').collect();
+    let ext_segs: Vec<&str> = ext_id.split('.').collect();
+    let mut k = 0_usize;
+    while k < scope_segs.len() && k < ext_segs.len() && scope_segs.get(k) == ext_segs.get(k) {
+        k += 1;
+    }
+    ext_segs
+        .get(..=k)
+        .filter(|_| k < ext_segs.len())
+        .map_or_else(|| ext_id.to_owned(), |prefix| prefix.join("."))
+}
+
 fn append_virtual_boundary_anchors(
+    scope_parent: &str,
     siblings: &mut Vec<SiblingItem>,
     local_edges: &mut Vec<PlaceEdge>,
     all_edges: &[crate::ir::EdgeSpec],
@@ -1414,72 +1519,69 @@ fn append_virtual_boundary_anchors(
         }
     }
 
-    // Group external endpoints by top-level external root and incoming/outgoing role (capped at 4).
-    let base_len = siblings.len();
-    let mut anchors: BTreeMap<(bool, String), usize> = BTreeMap::new();
-    let mut extra_sibs: Vec<SiblingItem> = Vec::new();
+    // Group external endpoints by nearest divergent ancestor below LCA (capped at top 6 by degree).
+    let mut raw_links: Vec<(bool, usize, String)> = Vec::new();
+    let mut counts: BTreeMap<(bool, String), usize> = BTreeMap::new();
     for edge in all_edges {
         let s_in = inside_map.get(edge.source.node_id.as_str()).copied();
         let d_in = inside_map.get(edge.target.node_id.as_str()).copied();
         match (s_in, d_in) {
             (None, Some(dst_idx)) => {
-                let ext_root = edge
-                    .source
-                    .node_id
-                    .split('.')
-                    .next()
-                    .unwrap_or("ext")
-                    .to_owned();
-                let anchor_idx = if let Some(&existing) = anchors.get(&(true, ext_root.clone())) {
-                    existing
-                } else if anchors.len() < 4 {
-                    let idx = base_len + extra_sibs.len();
-                    extra_sibs.push(SiblingItem {
-                        id: format!("__virt_in_{ext_root}"),
-                        width: 1.0,
-                        height: 1.0,
-                        pinned: None,
-                        is_virtual: true,
-                        descendants: Vec::new(),
-                    });
-                    anchors.insert((true, ext_root), idx);
-                    idx
-                } else {
+                if edge.source.node_id == scope_parent {
                     continue;
-                };
-                local_edges.push(PlaceEdge::new(anchor_idx, dst_idx, true));
+                }
+                let peer = external_peer_key(scope_parent, &edge.source.node_id);
+                *counts.entry((true, peer.clone())).or_insert(0) += 1;
+                raw_links.push((true, dst_idx, peer));
             }
             (Some(src_idx), None) => {
-                let ext_root = edge
-                    .target
-                    .node_id
-                    .split('.')
-                    .next()
-                    .unwrap_or("ext")
-                    .to_owned();
-                let anchor_idx = if let Some(&existing) = anchors.get(&(false, ext_root.clone())) {
-                    existing
-                } else if anchors.len() < 4 {
-                    let idx = base_len + extra_sibs.len();
-                    extra_sibs.push(SiblingItem {
-                        id: format!("__virt_out_{ext_root}"),
-                        width: 1.0,
-                        height: 1.0,
-                        pinned: None,
-                        is_virtual: true,
-                        descendants: Vec::new(),
-                    });
-                    anchors.insert((false, ext_root), idx);
-                    idx
-                } else {
+                if edge.target.node_id == scope_parent {
                     continue;
-                };
-                local_edges.push(PlaceEdge::new(src_idx, anchor_idx, true));
+                }
+                let peer = external_peer_key(scope_parent, &edge.target.node_id);
+                *counts.entry((false, peer.clone())).or_insert(0) += 1;
+                raw_links.push((false, src_idx, peer));
             }
             _ => {}
         }
     }
-    siblings.extend(extra_sibs);
+
+    let mut ranked: Vec<(usize, bool, String)> = counts
+        .into_iter()
+        .map(|((is_in, peer), cnt)| (cnt, is_in, peer))
+        .collect();
+    ranked.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| a.1.cmp(&b.1))
+            .then_with(|| a.2.cmp(&b.2))
+    });
+
+    let base_len = siblings.len();
+    let mut anchors: BTreeMap<(bool, String), usize> = BTreeMap::new();
+    for (_, is_in, peer) in ranked.into_iter().take(6) {
+        let idx = base_len + anchors.len();
+        let prefix = if is_in { "__virt_in_" } else { "__virt_out_" };
+        siblings.push(SiblingItem {
+            id: format!("{prefix}{peer}"),
+            width: 1.0,
+            height: 1.0,
+            pinned: None,
+            is_virtual: true,
+            descendants: Vec::new(),
+        });
+        anchors.insert((is_in, peer), idx);
+    }
+
+    for (is_in, internal_idx, peer) in raw_links {
+        let Some(&anchor_idx) = anchors.get(&(is_in, peer)) else {
+            continue;
+        };
+        if is_in {
+            local_edges.push(PlaceEdge::new(anchor_idx, internal_idx, true));
+        } else {
+            local_edges.push(PlaceEdge::new(internal_idx, anchor_idx, true));
+        }
+    }
 }
 
 fn lift_edges_to_siblings(
@@ -1754,598 +1856,6 @@ fn push_unpinned_clear(pinned: &[Rect], items: &[PlaceItem], origins: &mut [Poin
             break;
         }
     }
-}
-
-fn collect_pinned_ids(doc: &GraphDocument) -> std::collections::BTreeSet<String> {
-    fn visit_container(c: &ContainerSpec, out: &mut std::collections::BTreeSet<String>) {
-        if c.pinned.is_some() {
-            out.insert(c.id.clone());
-        }
-        for n in &c.nodes {
-            if n.pinned.is_some() {
-                out.insert(n.id.clone());
-            }
-        }
-        for sub in &c.containers {
-            visit_container(sub, out);
-        }
-    }
-    let mut out = std::collections::BTreeSet::new();
-    for n in &doc.root_nodes {
-        if n.pinned.is_some() {
-            out.insert(n.id.clone());
-        }
-    }
-    for c in &doc.containers {
-        visit_container(c, &mut out);
-    }
-    out
-}
-
-struct StraightGraph {
-    centers: Vec<Point>,
-    edge_pairs: Vec<(usize, usize)>,
-    incident: Vec<Vec<usize>>,
-    edge_stamp: Vec<u32>,
-    cur_stamp: u32,
-}
-
-impl StraightGraph {
-    fn new(nodes: &[NodeLayout], edges: &[crate::ir::EdgeSpec]) -> Self {
-        let by_id: BTreeMap<&str, usize> = nodes
-            .iter()
-            .enumerate()
-            .map(|(i, n)| (n.id.as_str(), i))
-            .collect();
-        let centers: Vec<Point> = nodes.iter().map(|n| n.bbox.center()).collect();
-        let mut edge_pairs = Vec::with_capacity(edges.len());
-        let mut incident: Vec<Vec<usize>> = vec![Vec::new(); nodes.len()];
-        for e in edges {
-            let (Some(&si), Some(&di)) = (
-                by_id.get(e.source.node_id.as_str()),
-                by_id.get(e.target.node_id.as_str()),
-            ) else {
-                continue;
-            };
-            if si == di {
-                continue;
-            }
-            let e_idx = edge_pairs.len();
-            edge_pairs.push((si, di));
-            if let Some(v) = incident.get_mut(si) {
-                v.push(e_idx);
-            }
-            if let Some(v) = incident.get_mut(di) {
-                v.push(e_idx);
-            }
-        }
-        let edge_stamp = vec![0_u32; edge_pairs.len()];
-        Self {
-            centers,
-            edge_pairs,
-            incident,
-            edge_stamp,
-            cur_stamp: 0,
-        }
-    }
-}
-
-fn refine_containers_top_down(
-    doc: &GraphDocument,
-    nodes: &mut [NodeLayout],
-    config: &LayoutConfig,
-) {
-    if nodes.len() > 300 || doc.edges.len() > 420 {
-        return;
-    }
-    let pinned_ids = collect_pinned_ids(doc);
-    let container_order = sorted_containers_shallow_first(nodes);
-    let mut sg = StraightGraph::new(nodes, &doc.edges);
-
-    for c_idx in container_order {
-        let Some(c_id) = nodes.get(c_idx).map(|n| n.id.clone()) else {
-            continue;
-        };
-        let Some(c_bbox) = nodes.get(c_idx).map(|n| n.bbox) else {
-            continue;
-        };
-        let direct: Vec<usize> = nodes
-            .iter()
-            .enumerate()
-            .filter_map(|(i, n)| (n.parent_id.as_deref() == Some(c_id.as_str())).then_some(i))
-            .collect();
-        if direct.len() < 2
-            || direct
-                .iter()
-                .any(|&di| nodes.get(di).is_some_and(|n| pinned_ids.contains(&n.id)))
-        {
-            continue;
-        }
-
-        let subtrees: Vec<Vec<usize>> = direct
-            .iter()
-            .map(|&di| collect_subtree_indices(nodes, di))
-            .collect();
-        let all_desc: std::collections::BTreeSet<String> = subtrees
-            .iter()
-            .flatten()
-            .filter_map(|&idx| nodes.get(idx).map(|n| n.id.clone()))
-            .collect();
-        let has_external = doc.edges.iter().any(|e| {
-            let s_in = all_desc.contains(&e.source.node_id);
-            let d_in = all_desc.contains(&e.target.node_id);
-            s_in != d_in
-        });
-        if !has_external {
-            continue;
-        }
-
-        try_mirror_container_axis(nodes, &mut sg, &direct, &subtrees, true);
-        try_mirror_container_axis(nodes, &mut sg, &direct, &subtrees, false);
-        try_swap_container_subtrees(
-            nodes,
-            &mut sg,
-            c_bbox,
-            &direct,
-            &subtrees,
-            config.container_padding,
-        );
-    }
-}
-
-fn sorted_containers_shallow_first(nodes: &[NodeLayout]) -> Vec<usize> {
-    let parent_map: BTreeMap<&str, Option<&str>> = nodes
-        .iter()
-        .map(|n| (n.id.as_str(), n.parent_id.as_deref()))
-        .collect();
-    let mut with_depth: Vec<(usize, usize)> = nodes
-        .iter()
-        .enumerate()
-        .filter(|(_, n)| n.is_container)
-        .map(|(idx, n)| {
-            let mut d = 0_usize;
-            let mut cur = n.parent_id.as_deref();
-            while let Some(pid) = cur {
-                d += 1;
-                cur = parent_map.get(pid).copied().flatten();
-                if d > nodes.len() {
-                    break;
-                }
-            }
-            (d, idx)
-        })
-        .collect();
-    with_depth.sort_unstable();
-    with_depth.into_iter().map(|(_, idx)| idx).collect()
-}
-
-fn collect_subtree_indices(nodes: &[NodeLayout], root_idx: usize) -> Vec<usize> {
-    let mut out = vec![root_idx];
-    let Some(root) = nodes.get(root_idx) else {
-        return out;
-    };
-    if !root.is_container {
-        return out;
-    }
-    let mut in_tree: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
-    in_tree.insert(root.id.as_str());
-    loop {
-        let mut added = false;
-        for (i, n) in nodes.iter().enumerate() {
-            if !in_tree.contains(n.id.as_str())
-                && n.parent_id.as_deref().is_some_and(|p| in_tree.contains(p))
-            {
-                in_tree.insert(n.id.as_str());
-                out.push(i);
-                added = true;
-            }
-        }
-        if !added {
-            break;
-        }
-    }
-    out
-}
-
-fn translate_subtree(
-    nodes: &mut [NodeLayout],
-    centers: &mut [Point],
-    indices: &[usize],
-    dx: f64,
-    dy: f64,
-) {
-    for &idx in indices {
-        if let Some(n) = nodes.get_mut(idx) {
-            n.bbox.x += dx;
-            n.bbox.y += dy;
-            if let Some(c) = centers.get_mut(idx) {
-                *c = n.bbox.center();
-            }
-        }
-    }
-}
-
-fn affected_straight_cost(moved_nodes: &[usize], sg: &mut StraightGraph) -> (usize, f64) {
-    sg.cur_stamp = sg.cur_stamp.wrapping_add(1);
-    if sg.cur_stamp == 0 {
-        sg.edge_stamp.fill(0);
-        sg.cur_stamp = 1;
-    }
-    let stamp = sg.cur_stamp;
-    let mut moved_edges: Vec<usize> = Vec::new();
-    for &ni in moved_nodes {
-        if let Some(inc) = sg.incident.get(ni) {
-            for &ei in inc {
-                if let Some(slot) = sg.edge_stamp.get_mut(ei)
-                    && *slot != stamp
-                {
-                    *slot = stamp;
-                    moved_edges.push(ei);
-                }
-            }
-        }
-    }
-
-    let mut cross = 0_usize;
-    let mut len_sum = 0.0_f64;
-    let orient = |p: Point, q: Point, r: Point| -> f64 {
-        (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
-    };
-
-    for &ea in &moved_edges {
-        let Some(&(sa, da)) = sg.edge_pairs.get(ea) else {
-            continue;
-        };
-        let (Some(&a1), Some(&a2)) = (sg.centers.get(sa), sg.centers.get(da)) else {
-            continue;
-        };
-        len_sum += a1.manhattan(a2);
-        let (ax0, ax1) = (a1.x.min(a2.x), a1.x.max(a2.x));
-        let (ay0, ay1) = (a1.y.min(a2.y), a1.y.max(a2.y));
-
-        for (eb, &(sb, db)) in sg.edge_pairs.iter().enumerate() {
-            if sg.edge_stamp.get(eb).copied().unwrap_or(0) == stamp && ea >= eb {
-                continue;
-            }
-            if sa == sb || sa == db || da == sb || da == db {
-                continue;
-            }
-            let (Some(&b1), Some(&b2)) = (sg.centers.get(sb), sg.centers.get(db)) else {
-                continue;
-            };
-            if ax1 <= b1.x.min(b2.x)
-                || b1.x.max(b2.x) <= ax0
-                || ay1 <= b1.y.min(b2.y)
-                || b1.y.max(b2.y) <= ay0
-            {
-                continue;
-            }
-            let o1 = orient(a1, a2, b1);
-            let o2 = orient(a1, a2, b2);
-            let o3 = orient(b1, b2, a1);
-            let o4 = orient(b1, b2, a2);
-            if ((o1 > 1e-6 && o2 < -1e-6) || (o1 < -1e-6 && o2 > 1e-6))
-                && ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6))
-            {
-                cross += 1;
-            }
-        }
-    }
-    (cross, len_sum)
-}
-
-fn try_mirror_container_axis(
-    nodes: &mut [NodeLayout],
-    sg: &mut StraightGraph,
-    direct: &[usize],
-    subtrees: &[Vec<usize>],
-    horizontal: bool,
-) {
-    let mut min_c = f64::INFINITY;
-    let mut max_c = f64::NEG_INFINITY;
-    for &di in direct {
-        if let Some(n) = nodes.get(di) {
-            if horizontal {
-                min_c = min_c.min(n.bbox.x);
-                max_c = max_c.max(n.bbox.right());
-            } else {
-                min_c = min_c.min(n.bbox.y);
-                max_c = max_c.max(n.bbox.bottom());
-            }
-        }
-    }
-    if !min_c.is_finite() {
-        return;
-    }
-
-    let moved_all: Vec<usize> = subtrees.iter().flatten().copied().collect();
-    let before = affected_straight_cost(&moved_all, sg);
-    let mut shifts: Vec<(f64, f64)> = Vec::with_capacity(direct.len());
-    for (&di, tree) in direct.iter().zip(subtrees.iter()) {
-        let Some(b) = nodes.get(di).map(|n| n.bbox) else {
-            shifts.push((0.0, 0.0));
-            continue;
-        };
-        let (dx, dy) = if horizontal {
-            let new_x = min_c + (max_c - b.right());
-            (new_x - b.x, 0.0)
-        } else {
-            let new_y = min_c + (max_c - b.bottom());
-            (0.0, new_y - b.y)
-        };
-        translate_subtree(nodes, &mut sg.centers, tree, dx, dy);
-        shifts.push((dx, dy));
-    }
-
-    let after = affected_straight_cost(&moved_all, sg);
-    let strictly_better = after.0 < before.0 || (after.0 == before.0 && after.1 + 1.0 < before.1);
-    if !strictly_better {
-        for (tree, (dx, dy)) in subtrees.iter().zip(shifts) {
-            translate_subtree(nodes, &mut sg.centers, tree, -dx, -dy);
-        }
-    }
-}
-
-fn try_swap_container_subtrees(
-    nodes: &mut [NodeLayout],
-    sg: &mut StraightGraph,
-    c_bbox: Rect,
-    direct: &[usize],
-    subtrees: &[Vec<usize>],
-    pad: f64,
-) {
-    let inner_y = direct
-        .iter()
-        .filter_map(|&di| nodes.get(di).map(|n| n.bbox.y))
-        .fold(f64::INFINITY, f64::min);
-    let inner_bottom = c_bbox.bottom() - pad * 0.4;
-    let inner_left = c_bbox.x + pad * 0.4;
-    let inner_right = c_bbox.right() - pad * 0.4;
-    let in_bounds = |r: Rect| -> bool {
-        r.x >= inner_left
-            && r.right() <= inner_right
-            && r.y >= inner_y - 1.0
-            && r.bottom() <= inner_bottom
-    };
-
-    for i in 0..direct.len() {
-        let j_end = if direct.len() > 16 {
-            (i + 6).min(direct.len())
-        } else {
-            direct.len()
-        };
-        for j in (i + 1)..j_end {
-            let (Some(bi), Some(bj)) = (
-                direct.get(i).and_then(|&d| nodes.get(d)).map(|n| n.bbox),
-                direct.get(j).and_then(|&d| nodes.get(d)).map(|n| n.bbox),
-            ) else {
-                continue;
-            };
-            let ci = bi.center();
-            let cj = bj.center();
-
-            // 1) Try exact row/column repacking when direct children share a row or column track,
-            // preserving unequal item dimensions without overlap.
-            let same_row = (ci.y - cj.y).abs() <= 28.0;
-            let same_col = (ci.x - cj.x).abs() <= 28.0;
-            if (same_row || same_col)
-                && try_repack_axis_swap(nodes, sg, direct, subtrees, i, j, same_row, &in_bounds)
-            {
-                continue;
-            }
-
-            // 2) Fallback: centered rigid swap for equal-sized or general diagonal pairs.
-            let cand_i = Rect::new(
-                cj.x - bi.width * 0.5,
-                cj.y - bi.height * 0.5,
-                bi.width,
-                bi.height,
-            );
-            let cand_j = Rect::new(
-                ci.x - bj.width * 0.5,
-                ci.y - bj.height * 0.5,
-                bj.width,
-                bj.height,
-            );
-            if !in_bounds(cand_i) || !in_bounds(cand_j) || cand_i.overlaps_with_margin(cand_j, 8.0)
-            {
-                continue;
-            }
-            let hits_other = direct.iter().enumerate().any(|(k, &dk)| {
-                k != i
-                    && k != j
-                    && nodes.get(dk).is_some_and(|nk| {
-                        cand_i.overlaps_with_margin(nk.bbox, 8.0)
-                            || cand_j.overlaps_with_margin(nk.bbox, 8.0)
-                    })
-            });
-            if hits_other {
-                continue;
-            }
-
-            let (Some(ti), Some(tj)) = (subtrees.get(i), subtrees.get(j)) else {
-                continue;
-            };
-            let mut moved_pair = Vec::with_capacity(ti.len() + tj.len());
-            moved_pair.extend_from_slice(ti);
-            moved_pair.extend_from_slice(tj);
-
-            let before = affected_straight_cost(&moved_pair, sg);
-            let (dxi, dyi) = (cand_i.x - bi.x, cand_i.y - bi.y);
-            let (dxj, dyj) = (cand_j.x - bj.x, cand_j.y - bj.y);
-            translate_subtree(nodes, &mut sg.centers, ti, dxi, dyi);
-            translate_subtree(nodes, &mut sg.centers, tj, dxj, dyj);
-            let after = affected_straight_cost(&moved_pair, sg);
-            if !(after.0 < before.0 || (after.0 == before.0 && after.1 + 1.0 < before.1)) {
-                translate_subtree(nodes, &mut sg.centers, ti, -dxi, -dyi);
-                translate_subtree(nodes, &mut sg.centers, tj, -dxj, -dyj);
-            }
-        }
-    }
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "axis repack check swaps row/col sibling order safely"
-)]
-fn try_repack_axis_swap<F: Fn(Rect) -> bool>(
-    nodes: &mut [NodeLayout],
-    sg: &mut StraightGraph,
-    direct: &[usize],
-    subtrees: &[Vec<usize>],
-    idx_a: usize,
-    idx_b: usize,
-    horizontal: bool,
-    in_bounds: &F,
-) -> bool {
-    let (Some(ba), Some(bb)) = (
-        direct
-            .get(idx_a)
-            .and_then(|&d| nodes.get(d))
-            .map(|n| n.bbox),
-        direct
-            .get(idx_b)
-            .and_then(|&d| nodes.get(d))
-            .map(|n| n.bbox),
-    ) else {
-        return false;
-    };
-    let ref_cross = if horizontal {
-        f64::midpoint(ba.center().y, bb.center().y)
-    } else {
-        f64::midpoint(ba.center().x, bb.center().x)
-    };
-
-    // Collect every sibling sharing this same row/col band.
-    let mut track: Vec<usize> = (0..direct.len())
-        .filter(|&k| {
-            direct.get(k).and_then(|&d| nodes.get(d)).is_some_and(|nk| {
-                let c = nk.bbox.center();
-                if horizontal {
-                    (c.y - ref_cross).abs() <= 28.0
-                } else {
-                    (c.x - ref_cross).abs() <= 28.0
-                }
-            })
-        })
-        .collect();
-    if track.len() < 2 {
-        return false;
-    }
-    track.sort_by(|&a, &b| {
-        let va = direct
-            .get(a)
-            .and_then(|&d| nodes.get(d))
-            .map_or(0.0, |n| if horizontal { n.bbox.x } else { n.bbox.y });
-        let vb = direct
-            .get(b)
-            .and_then(|&d| nodes.get(d))
-            .map_or(0.0, |n| if horizontal { n.bbox.x } else { n.bbox.y });
-        va.total_cmp(&vb)
-    });
-
-    let Some(pos_a) = track.iter().position(|&k| k == idx_a) else {
-        return false;
-    };
-    let Some(pos_b) = track.iter().position(|&k| k == idx_b) else {
-        return false;
-    };
-
-    // Preserve original gaps along the track axis while exchanging `idx_a` and `idx_b`.
-    let orig_rects: Vec<Rect> = track
-        .iter()
-        .filter_map(|&k| direct.get(k).and_then(|&d| nodes.get(d)).map(|n| n.bbox))
-        .collect();
-    if orig_rects.len() != track.len() {
-        return false;
-    }
-    let mut gaps = Vec::with_capacity(track.len().saturating_sub(1));
-    for w in orig_rects.windows(2) {
-        if let [ra, rb] = *w {
-            gaps.push(if horizontal {
-                (rb.x - ra.right()).max(8.0)
-            } else {
-                (rb.y - ra.bottom()).max(8.0)
-            });
-        }
-    }
-
-    let mut swapped_track = track.clone();
-    swapped_track.swap(pos_a, pos_b);
-
-    let start_pos = orig_rects
-        .first()
-        .map_or(0.0, |r| if horizontal { r.x } else { r.y });
-    let mut cursor = start_pos;
-    let mut cand_moves: Vec<(usize, f64, f64, Rect)> = Vec::with_capacity(swapped_track.len());
-    for (slot, &sib_i) in swapped_track.iter().enumerate() {
-        let Some(old_r) = direct
-            .get(sib_i)
-            .and_then(|&d| nodes.get(d))
-            .map(|n| n.bbox)
-        else {
-            return false;
-        };
-        let (cand_r, dx, dy) = if horizontal {
-            let cy = orig_rects
-                .get(slot)
-                .map_or(old_r.center().y, |r| r.center().y);
-            let ny = cy - old_r.height * 0.5;
-            let nr = Rect::new(cursor, ny, old_r.width, old_r.height);
-            cursor += old_r.width + gaps.get(slot).copied().unwrap_or(0.0);
-            (nr, nr.x - old_r.x, nr.y - old_r.y)
-        } else {
-            let cx = orig_rects
-                .get(slot)
-                .map_or(old_r.center().x, |r| r.center().x);
-            let nx = cx - old_r.width * 0.5;
-            let nr = Rect::new(nx, cursor, old_r.width, old_r.height);
-            cursor += old_r.height + gaps.get(slot).copied().unwrap_or(0.0);
-            (nr, nr.x - old_r.x, nr.y - old_r.y)
-        };
-        if !in_bounds(cand_r) {
-            return false;
-        }
-        cand_moves.push((sib_i, dx, dy, cand_r));
-    }
-
-    // Ensure swapped track elements don't overlap siblings outside the track.
-    for (k, &dk) in direct.iter().enumerate() {
-        if track.contains(&k) {
-            continue;
-        }
-        if let Some(nk) = nodes.get(dk)
-            && cand_moves
-                .iter()
-                .any(|(_, _, _, nr)| nr.overlaps_with_margin(nk.bbox, 6.0))
-        {
-            return false;
-        }
-    }
-
-    let mut moved_track: Vec<usize> = Vec::new();
-    for &(sib_i, _, _, _) in &cand_moves {
-        if let Some(tree) = subtrees.get(sib_i) {
-            moved_track.extend_from_slice(tree);
-        }
-    }
-
-    let before = affected_straight_cost(&moved_track, sg);
-    for &(sib_i, dx, dy, _) in &cand_moves {
-        if let Some(tree) = subtrees.get(sib_i) {
-            translate_subtree(nodes, &mut sg.centers, tree, dx, dy);
-        }
-    }
-    let after = affected_straight_cost(&moved_track, sg);
-    let improved = after.0 < before.0 || (after.0 == before.0 && after.1 + 1.0 < before.1);
-    if !improved {
-        for &(sib_i, dx, dy, _) in &cand_moves {
-            if let Some(tree) = subtrees.get(sib_i) {
-                translate_subtree(nodes, &mut sg.centers, tree, -dx, -dy);
-            }
-        }
-    }
-    true
 }
 
 #[cfg(test)]

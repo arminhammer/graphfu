@@ -2517,3 +2517,182 @@ fn header_lane_clear(world: &mut TestWorld) {
         "{pts:?}"
     );
 }
+
+#[given("two side-by-side containers with three inverted cross-container edges")]
+fn two_containers_inverted(world: &mut TestWorld) {
+    let source = "direction: right
+left: {
+  grid-columns: 1
+  a1
+  a2
+  a3
+}
+right: {
+  grid-columns: 1
+  b1
+  b2
+  b3
+}
+left.a1 -> right.b3
+left.a2 -> right.b2
+left.a3 -> right.b1
+";
+    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, source).unwrap());
+}
+
+#[given("two side-by-side containers with vertically offset children and a direct container edge")]
+fn two_containers_offset(world: &mut TestWorld) {
+    let source = "direction: right
+left: {
+  direction: down
+  top_a -> mid_a -> low_a
+}
+right: {
+  direction: down
+  top_b -> mid_b -> bot_b
+}
+left.top_a -> right.bot_b
+left -> right
+";
+    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, source).unwrap());
+}
+
+#[when("I run the layered strategy on the compound diagram")]
+fn run_layered_on_compound(world: &mut TestWorld) {
+    let doc = world.synthetic_doc.as_ref().unwrap();
+    world.layout_result = Some(
+        PortfolioEngine
+            .layout(
+                doc,
+                &LayoutConfig {
+                    strategy: StrategyKind::Layered,
+                    ..LayoutConfig::default()
+                },
+            )
+            .unwrap(),
+    );
+}
+
+fn exited_side(poly: &[Point], box_r: Rect, outgoing: bool) -> Option<PortSide> {
+    let n = poly.len();
+    if n < 2 {
+        return None;
+    }
+    let in_box = |p: Point| {
+        p.x >= box_r.x - 0.5
+            && p.x <= box_r.right() + 0.5
+            && p.y >= box_r.y - 0.5
+            && p.y <= box_r.bottom() + 0.5
+    };
+    for step in 0..(n - 1) {
+        let (from, to) = if outgoing {
+            (poly[step], poly[step + 1])
+        } else {
+            (poly[n - 1 - step], poly[n - 2 - step])
+        };
+        if !in_box(from) || in_box(to) {
+            continue;
+        }
+        if (from.y - to.y).abs() <= 1e-3 {
+            if to.x > box_r.right() + 0.5 {
+                return Some(PortSide::Right);
+            }
+            if to.x < box_r.x - 0.5 {
+                return Some(PortSide::Left);
+            }
+        } else if (from.x - to.x).abs() <= 1e-3 {
+            if to.y > box_r.bottom() + 0.5 {
+                return Some(PortSide::Bottom);
+            }
+            if to.y < box_r.y - 0.5 {
+                return Some(PortSide::Top);
+            }
+        }
+    }
+    None
+}
+
+#[then(
+    "the inter-container edges have zero crossings and cross through the facing container borders"
+)]
+fn assert_untangled_facing_borders(world: &mut TestWorld) {
+    let doc = world.synthetic_doc.as_ref().unwrap();
+    let layout = world.layout_result.as_ref().unwrap();
+    let svg = render_svg(layout, &SvgRenderOptions::default());
+    let report = analyze_svg_str(&svg, &AnalyzeConfig::default()).unwrap();
+    assert_eq!(
+        report.edge_crossings, 0,
+        "expected zero crossings after hierarchy refinement: {report:?}"
+    );
+    let plans = graphmason_engine::layout::hierarchy::assign_container_border_ports(
+        &layout.nodes,
+        &doc.edges,
+    );
+    assert_eq!(plans.len(), layout.edges.len());
+    for (edge, plan) in layout.edges.iter().zip(plans.iter()) {
+        if let Some(sb) = &plan.src_border {
+            assert_eq!(
+                exited_side(&edge.polyline, sb.container_bbox, true),
+                Some(sb.side),
+                "{}: polyline {:?}",
+                edge.id,
+                edge.polyline
+            );
+        }
+        if let Some(db) = &plan.dst_border {
+            assert_eq!(
+                exited_side(&edge.polyline, db.container_bbox, false),
+                Some(db.side),
+                "{}: polyline {:?}",
+                edge.id,
+                edge.polyline
+            );
+        }
+    }
+}
+
+#[then(
+    "the placer assigns facing border ports on both containers and every inter-container edge exits through the facing border"
+)]
+fn assert_placer_facing_border_ports(world: &mut TestWorld) {
+    let doc = world.synthetic_doc.as_ref().unwrap();
+    let layout = world.layout_result.as_ref().unwrap();
+    let plans = graphmason_engine::layout::hierarchy::assign_container_border_ports(
+        &layout.nodes,
+        &doc.edges,
+    );
+    let mut inter_count = 0_usize;
+    for (spec, (edge, plan)) in doc.edges.iter().zip(layout.edges.iter().zip(plans.iter())) {
+        let crosses =
+            spec.source.node_id.split('.').next() != spec.target.node_id.split('.').next();
+        if !crosses {
+            continue;
+        }
+        inter_count += 1;
+        let sb = plan
+            .src_border
+            .as_ref()
+            .expect("inter-container edge must have placer src_border");
+        let db = plan
+            .dst_border
+            .as_ref()
+            .expect("inter-container edge must have placer dst_border");
+        assert_eq!(
+            exited_side(&edge.polyline, sb.container_bbox, true),
+            Some(sb.side),
+            "{}: expected exit on {:?}, got {:?}",
+            edge.id,
+            sb.side,
+            edge.polyline
+        );
+        assert_eq!(
+            exited_side(&edge.polyline, db.container_bbox, false),
+            Some(db.side),
+            "{}: expected entry on {:?}, got {:?}",
+            edge.id,
+            db.side,
+            edge.polyline
+        );
+    }
+    assert!(inter_count >= 2, "expected >= 2 inter-container edges");
+}
