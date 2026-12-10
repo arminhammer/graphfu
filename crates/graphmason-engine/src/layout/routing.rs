@@ -12,9 +12,52 @@ use crate::layout::{EdgeLayout, NodeLayout, PortLayout};
 
 const MAX_STUB_LEN: f64 = 16.0;
 const BEND_PENALTY: f64 = 32.0;
-const OBSTACLE_PENALTY: f64 = 40_000.0;
+/// Obstacle penalty in [`RoutingMode::Hardened`]: high enough that a long detour beats a cut.
+const OBSTACLE_PENALTY_HARDENED: f64 = 40_000.0;
+/// Obstacle penalty in [`RoutingMode::Standard`].
+const OBSTACLE_PENALTY_STANDARD: f64 = 1800.0;
 const CROSSING_PENALTY: f64 = 360.0;
 const COLLINEAR_PENALTY_PER_PX: f64 = 14.0;
+
+/// How hard the router works to keep edges out of nodes.
+///
+/// [`RoutingMode::Standard`] draws the shortest clean-looking routes but can leave an edge cutting
+/// a node in tight layouts. [`RoutingMode::Hardened`] adds the defect-elimination passes (a much
+/// higher obstacle penalty, wider escalation, perimeter tracks, clamped endpoint repair and
+/// hit-guarded nudging); it removes those cuts but reroutes edges that were already clean, often
+/// into longer, more tangled paths. Callers route in `Standard` first and fall back to `Hardened`
+/// only when an edge still cuts a node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RoutingMode {
+    Standard,
+    Hardened,
+}
+
+thread_local! {
+    static ROUTING_MODE: std::cell::Cell<RoutingMode> =
+        const { std::cell::Cell::new(RoutingMode::Hardened) };
+}
+
+/// Run `f` with the router in `mode`, restoring the previous mode afterwards.
+pub(crate) fn with_routing_mode<T>(mode: RoutingMode, f: impl FnOnce() -> T) -> T {
+    let prev = ROUTING_MODE.with(|m| m.replace(mode));
+    let out = f();
+    ROUTING_MODE.with(|m| m.set(prev));
+    out
+}
+
+/// Whether the router is currently in [`RoutingMode::Hardened`].
+pub(crate) fn hardened() -> bool {
+    ROUTING_MODE.with(std::cell::Cell::get) == RoutingMode::Hardened
+}
+
+fn obstacle_penalty() -> f64 {
+    if hardened() {
+        OBSTACLE_PENALTY_HARDENED
+    } else {
+        OBSTACLE_PENALTY_STANDARD
+    }
+}
 
 /// Place every explicit port strictly on its owner node perimeter.
 #[must_use]
@@ -849,8 +892,15 @@ fn repair_endpoint_approach(
         return;
     }
     let obstacles = collect_edge_obstacles(nodes, parents, &src.id, &dst.id, src.bbox, dst.bbox);
-    let start_len = clamp_stub_len(a, sa, &obstacles);
-    let end_len = clamp_stub_len(b, sb, &obstacles);
+    let hard = hardened();
+    let (start_len, end_len) = if hard {
+        (
+            clamp_stub_len(a, sa, &obstacles),
+            clamp_stub_len(b, sb, &obstacles),
+        )
+    } else {
+        (MIN_ARROW_RUN, MIN_ARROW_RUN)
+    };
     let start = step_outward(a, sa, start_len);
     let end = step_outward(b, sb, end_len);
     let bounds = src.bbox.union(dst.bbox).expand(MIN_ARROW_RUN * 2.0);
@@ -885,14 +935,15 @@ fn repair_endpoint_approach(
     ] {
         consider(Point::new(start.x, y), Point::new(end.x, y));
     }
-    let best_has_hit = best.as_ref().is_none_or(|(_, route)| {
-        route.windows(2).any(|w| match (w.first(), w.get(1)) {
-            (Some(&p), Some(&q)) => {
-                segment_obstacle_penalty(Segment { a: p, b: q }, &obstacles) > 0.0
-            }
-            _ => false,
-        })
-    });
+    let best_has_hit = hard
+        && best.as_ref().is_none_or(|(_, route)| {
+            route.windows(2).any(|w| match (w.first(), w.get(1)) {
+                (Some(&p), Some(&q)) => {
+                    segment_obstacle_penalty(Segment { a: p, b: q }, &obstacles) > 0.0
+                }
+                _ => false,
+            })
+        });
     if best_has_hit {
         let routed = route_single_edge_with_stubs(
             a,
@@ -922,7 +973,31 @@ fn repair_endpoint_approach(
     }
 }
 
+/// The container title strip edges should route around, sized for the current [`RoutingMode`].
 pub(crate) fn container_header_obstacle(n: &NodeLayout) -> Option<Rect> {
+    if hardened() {
+        container_header_zone(n)
+    } else {
+        container_header_obstacle_standard(n)
+    }
+}
+
+fn container_header_obstacle_standard(n: &NodeLayout) -> Option<Rect> {
+    if !n.is_container || n.label.is_empty() || n.bbox.width <= 18.0 || n.bbox.height <= 20.0 {
+        return None;
+    }
+    let text = super::sizing::clean_display_text(NodeShape::Text, &n.label);
+    let (tw, text_height) = estimate_text_box(&text, 13.0);
+    let w = (tw + 6.0).min((n.bbox.width - 14.0).max(1.0));
+    let h = (text_height + 7.0)
+        .max(25.0)
+        .min((n.bbox.height - 4.0).max(1.0));
+    Some(Rect::new(n.bbox.x + 10.0, n.bbox.y + 2.0, w, h))
+}
+
+/// The container title strip as the analyzer measures it (zero inset). The scorer always uses
+/// this; the router uses it in [`RoutingMode::Hardened`].
+pub(crate) fn container_header_zone(n: &NodeLayout) -> Option<Rect> {
     if !n.is_container || n.label.is_empty() || n.bbox.width <= 18.0 || n.bbox.height <= 20.0 {
         return None;
     }
@@ -1402,9 +1477,15 @@ pub(crate) fn route_single_edge_with_stubs(
                 _ => None,
             })
             .sum();
+        // Hardened mode ranks escalation steps by how much they still cut nodes, so a clean
+        // wide detour beats a cheaper route that hits something outside the narrow window.
         let better = best.as_ref().is_none_or(|(_, best_obs, best_cost)| {
-            full_obs_pen + 1e-6 < *best_obs
-                || ((full_obs_pen - *best_obs).abs() <= 1e-6 && cost < *best_cost)
+            if hardened() {
+                full_obs_pen + 1e-6 < *best_obs
+                    || ((full_obs_pen - *best_obs).abs() <= 1e-6 && cost < *best_cost)
+            } else {
+                cost < *best_cost
+            }
         });
         if better {
             best = Some((pts, full_obs_pen, cost));
@@ -1471,7 +1552,8 @@ fn route_in_window(
     }
 
     let dense = local_obstacles.len() > 35 || local_prior.len() > 80;
-    let track_cap = (if dense { 28 } else { 42 }) * effort.min(3);
+    let hard = hardened();
+    let track_cap = (if dense { 28 } else { 42 }) * effort.min(if hard { 3 } else { 2 });
     let max_iters = (if dense { 3500 } else { 7000 }) * effort;
 
     let (xs, ys) = build_corridor_tracks(
@@ -1489,16 +1571,21 @@ fn route_in_window(
         }
         _ => win,
     };
-    let grid_obstacles: Vec<Rect> = obstacles
-        .iter()
-        .copied()
-        .filter(|r| {
-            r.right() >= grid_win.x
-                && r.x <= grid_win.right()
-                && r.bottom() >= grid_win.y
-                && r.y <= grid_win.bottom()
-        })
-        .collect();
+    // Hardened mode checks every obstacle the track grid reaches, not just those in the window.
+    let grid_obstacles: Vec<Rect> = if hard {
+        obstacles
+            .iter()
+            .copied()
+            .filter(|r| {
+                r.right() >= grid_win.x
+                    && r.x <= grid_win.right()
+                    && r.bottom() >= grid_win.y
+                    && r.y <= grid_win.bottom()
+            })
+            .collect()
+    } else {
+        local_obstacles
+    };
 
     let astar_cand = run_hanan_astar(
         s_stub,
@@ -1803,7 +1890,10 @@ fn build_corridor_tracks(
         ys.push(nudge_away(obs.y - 16.0, used_y, -10.0));
         ys.push(nudge_away(obs.bottom() + 16.0, used_y, 10.0));
     }
-    if !local_obs.is_empty() {
+    // Hardened mode always keeps a perimeter track around the local obstacles, so the search can
+    // take the long way round instead of cutting through.
+    let hard = hardened();
+    if hard && !local_obs.is_empty() {
         let outer_lo_x = nudge_away(obs_min_x - 18.0, used_x, -10.0);
         let outer_hi_x = nudge_away(obs_max_x + 18.0, used_x, 10.0);
         let outer_lo_y = nudge_away(obs_min_y - 18.0, used_y, -10.0);
@@ -1840,9 +1930,17 @@ fn build_corridor_tracks(
 
     xs.sort_by(f64::total_cmp);
     ys.sort_by(f64::total_cmp);
-    let xs = thin_tracks(xs, &req_x, track_cap);
-    let ys = thin_tracks(ys, &req_y, track_cap);
-    (xs, ys)
+    if hard {
+        (
+            thin_tracks(xs, &req_x, track_cap),
+            thin_tracks(ys, &req_y, track_cap),
+        )
+    } else {
+        (
+            thin_tracks_standard(xs, s.x, d.x, track_cap),
+            thin_tracks_standard(ys, s.y, d.y, track_cap),
+        )
+    }
 }
 
 fn nudge_away(coord: f64, used: &[f64], delta: f64) -> f64 {
@@ -1855,6 +1953,50 @@ fn nudge_away(coord: f64, used: &[f64], delta: f64) -> f64 {
         }
     }
     candidate
+}
+
+/// Track thinning used by [`RoutingMode::Standard`]: evenly samples down to `cap`, keeping the
+/// two endpoint tracks.
+fn thin_tracks_standard(sorted: Vec<f64>, req_a: f64, req_b: f64, cap: usize) -> Vec<f64> {
+    let mut dedup: Vec<f64> = Vec::with_capacity(sorted.len());
+    for v in sorted {
+        let is_req = (v - req_a).abs() < 1e-4 || (v - req_b).abs() < 1e-4;
+        if let Some(&last) = dedup.last()
+            && (v - last).abs() < 2.0
+        {
+            if is_req {
+                let _ = dedup.pop();
+                dedup.push(v);
+            }
+            continue;
+        }
+        dedup.push(v);
+    }
+    if dedup.len() <= cap {
+        return dedup;
+    }
+    #[expect(clippy::cast_precision_loss, reason = "track counts fit in f64")]
+    let step = (dedup.len() as f64) / (cap as f64);
+    let mut out = Vec::with_capacity(cap + 2);
+    for k in 0..cap {
+        #[expect(
+            clippy::cast_precision_loss,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "sampled track index fits in usize"
+        )]
+        let idx = ((k as f64) * step) as usize;
+        if let Some(&v) = dedup.get(idx) {
+            out.push(v);
+        }
+    }
+    for req in [req_a, req_b] {
+        if !out.iter().any(|&v| (v - req).abs() < 1e-4) {
+            out.push(req);
+        }
+    }
+    out.sort_by(f64::total_cmp);
+    out
 }
 
 fn thin_tracks(sorted: Vec<f64>, required: &[f64], cap: usize) -> Vec<f64> {
@@ -1995,7 +2137,7 @@ fn build_astar_edge_costs(
                 let mut cost = x1 - x0;
                 for &(ox0, ox1) in &row_obs {
                     if x1 > ox0 + 0.5 && x0 < ox1 - 0.5 {
-                        cost += OBSTACLE_PENALTY;
+                        cost += obstacle_penalty();
                     }
                 }
                 for &(px0, px1) in &row_h {
@@ -2045,7 +2187,7 @@ fn build_astar_edge_costs(
                 let mut cost = y1 - y0;
                 for &(oy0, oy1) in &col_obs {
                     if y1 > oy0 + 0.5 && y0 < oy1 - 0.5 {
-                        cost += OBSTACLE_PENALTY;
+                        cost += obstacle_penalty();
                     }
                 }
                 for &(py0, py1) in &col_v {
@@ -2228,7 +2370,7 @@ pub(crate) fn segment_obstacle_penalty(seg: Segment, obstacles: &[Rect]) -> f64 
     let mut pen = 0.0_f64;
     for obs in obstacles {
         if segment_hits_rect(seg, *obs) {
-            pen += OBSTACLE_PENALTY;
+            pen += obstacle_penalty();
         }
     }
     pen

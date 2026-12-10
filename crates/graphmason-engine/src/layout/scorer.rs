@@ -946,7 +946,7 @@ fn count_label_overlaps_estimate(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> 
                             node.id.as_str(),
                         );
                 if encloses_endpoint {
-                    let header_hit = super::routing::container_header_obstacle(node)
+                    let header_hit = super::routing::container_header_zone(node)
                         .is_some_and(|header| label.padded.overlaps_with_margin(header, -0.5));
                     let inside_frame = label.raw.x > node.bbox.x
                         && label.raw.right() < node.bbox.right()

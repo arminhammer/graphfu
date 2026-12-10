@@ -109,6 +109,11 @@ Feature: Graph layout engine foundation
     When I lay out every examples/diagrams corpus diagram with and without the spacing race
     Then no corpus diagram has more edge-node overlaps or collinear edge overlaps with the race than without
 
+  @implemented
+  Scenario: No corpus diagram scores below its checked-in baseline
+    When I lay out and score every examples/diagrams corpus diagram
+    Then no corpus diagram scores more than 1.0 points below its checked-in baseline
+
   @todo
   Scenario: Large nested corpus diagrams are about as compact as TALA
     When I lay out corpus diagrams "0038" and "0040" and analyze them next to the vendored TALA renders

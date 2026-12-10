@@ -213,10 +213,13 @@ fn apply_cluster_spacing(
         ) else {
             continue;
         };
-        if let (Some(src_n), Some(dst_n)) = (
-            by_id.get(edge.source.node_id.as_str()),
-            by_id.get(edge.target.node_id.as_str()),
-        ) {
+        // Hardened routing refuses a nudge that would push the segment into more obstacles.
+        if crate::layout::routing::hardened()
+            && let (Some(src_n), Some(dst_n)) = (
+                by_id.get(edge.source.node_id.as_str()),
+                by_id.get(edge.target.node_id.as_str()),
+            )
+        {
             let obstacles = collect_edge_obstacles(
                 nodes,
                 parent_of,
@@ -404,11 +407,18 @@ fn compute_clearance_band(
                 bbox_opt = crate::layout::routing::container_header_obstacle(node);
             }
         } else {
-            let endpoint_of_all = group.iter().all(|sr| {
+            let hard = crate::layout::routing::hardened();
+            let endpoint_of = |sr: &SegRef| {
                 routed
                     .get(sr.edge_idx)
                     .is_some_and(|e| node.id == e.source.node_id || node.id == e.target.node_id)
-            });
+            };
+            // Hardened routing still clears a node the group only partly ends at.
+            let endpoint_of_all = if hard {
+                group.iter().all(endpoint_of)
+            } else {
+                group.iter().any(endpoint_of)
+            };
             if endpoint_of_all {
                 bbox_opt = None;
             }
@@ -429,11 +439,18 @@ fn compute_clearance_band(
         } else {
             (b.x, b.right())
         };
-        if obs_max <= mean_coord
-            || (obs_min < mean_coord && obs_max - mean_coord < mean_coord - obs_min)
-        {
+        if crate::layout::routing::hardened() {
+            // Clamp away from an obstacle straddling the mean on whichever side it mostly lies.
+            if obs_max <= mean_coord
+                || (obs_min < mean_coord && obs_max - mean_coord < mean_coord - obs_min)
+            {
+                lo = lo.max(obs_max + 4.0);
+            } else {
+                hi = hi.min(obs_min - 4.0);
+            }
+        } else if obs_max <= mean_coord {
             lo = lo.max(obs_max + 4.0);
-        } else {
+        } else if obs_min >= mean_coord {
             hi = hi.min(obs_min - 4.0);
         }
     }
@@ -623,10 +640,12 @@ pub(crate) fn rip_up_and_reroute(
     });
 
     let max_reroutes = if routed.len() > 140 { 16 } else { 24 };
+    // Hardened routing keeps rerouting past the cap while edges still cut nodes.
+    let hard = crate::layout::routing::hardened();
     for (_, _, _, idx) in defect_rank
         .into_iter()
         .enumerate()
-        .take_while(|&(i, (obs, _, _, _))| obs > 0 || i < max_reroutes)
+        .take_while(|&(i, (obs, _, _, _))| (hard && obs > 0) || i < max_reroutes)
         .map(|(_, item)| item)
     {
         let Some(plan) = plans.get(idx) else {

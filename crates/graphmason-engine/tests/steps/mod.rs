@@ -60,6 +60,7 @@ pub struct TestWorld {
     )>,
     routed_presets: Vec<(String, LayoutResult)>,
     layered_runs: Vec<(String, LayoutResult)>,
+    corpus_scores: Vec<(String, f64)>,
 }
 
 fn tala_fixtures_dir() -> PathBuf {
@@ -1225,6 +1226,86 @@ fn lay_out_corpus_with_and_without_race(world: &mut TestWorld) {
         let ur = analyze_svg_str(&render_svg(&unraced, &opts), &acfg).unwrap();
         world.spacing_runs.push((name, raced, unraced, rr, ur));
     }
+}
+
+#[when("I lay out and score every examples/diagrams corpus diagram")]
+fn lay_out_and_score_corpus(world: &mut TestWorld) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/diagrams");
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "d2"))
+        .collect();
+    paths.sort();
+    assert_eq!(paths.len(), 50, "expected the 50-diagram corpus");
+    let acfg = AnalyzeConfig::default();
+    world.corpus_scores = paths
+        .iter()
+        .map(|path| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let doc =
+                parse_graph(SourceFormat::D2, &std::fs::read_to_string(path).unwrap()).unwrap();
+            let layout = PortfolioEngine
+                .layout(&doc, &LayoutConfig::default())
+                .unwrap();
+            let report =
+                analyze_svg_str(&render_svg(&layout, &SvgRenderOptions::default()), &acfg).unwrap();
+            (name, report.overall_score)
+        })
+        .collect();
+}
+
+/// Per-diagram analyzer scores the corpus must keep. Regenerate with
+/// `UPDATE_CORPUS_BASELINE=1 cargo test -p graphmason-engine --test features` after a deliberate,
+/// reviewed change in scores.
+fn corpus_baseline_path() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/corpus-scores.tsv")
+}
+
+#[then(expr = "no corpus diagram scores more than {float} points below its checked-in baseline")]
+fn assert_corpus_scores_hold(world: &mut TestWorld, tolerance: f64) {
+    let path = corpus_baseline_path();
+    if std::env::var_os("UPDATE_CORPUS_BASELINE").is_some() {
+        let mut out = String::from(
+            "# Analyzer overall_score per corpus diagram (examples/diagrams), default config.\n\
+             # Guarded by the engine_foundation corpus baseline scenario; regenerate with\n\
+             # UPDATE_CORPUS_BASELINE=1 only for a reviewed change.\n",
+        );
+        for (name, score) in &world.corpus_scores {
+            writeln!(out, "{name}\t{score:.2}").unwrap();
+        }
+        std::fs::write(&path, out).unwrap();
+        return;
+    }
+    let baseline: BTreeMap<String, f64> = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        .map(|l| {
+            let (name, score) = l.split_once('\t').unwrap();
+            (name.to_owned(), score.trim().parse().unwrap())
+        })
+        .collect();
+    assert_eq!(
+        baseline.len(),
+        world.corpus_scores.len(),
+        "baseline and corpus differ in size"
+    );
+    let dropped: Vec<String> = world
+        .corpus_scores
+        .iter()
+        .filter_map(|(name, score)| {
+            let base = *baseline
+                .get(name)
+                .unwrap_or_else(|| panic!("{name} missing from the baseline"));
+            (*score < base - tolerance).then(|| format!("{name}: {base:.2} -> {score:.2}"))
+        })
+        .collect();
+    assert!(
+        dropped.is_empty(),
+        "corpus diagrams scored below their baseline: {dropped:#?}"
+    );
 }
 
 #[then(
