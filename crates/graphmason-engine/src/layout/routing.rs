@@ -2889,7 +2889,7 @@ pub(crate) fn simplify_orthogonal_polyline(pts: &[Point]) -> Vec<Point> {
     ortho
 }
 
-fn place_edge_labels(
+pub(crate) fn place_edge_labels(
     nodes: &[NodeLayout],
     parent_of: &BTreeMap<&str, Option<&str>>,
     edges: &mut [EdgeLayout],

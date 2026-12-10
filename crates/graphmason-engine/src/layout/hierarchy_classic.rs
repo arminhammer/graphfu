@@ -89,7 +89,6 @@ pub(super) fn append_virtual_boundary_anchors(
     siblings.extend(extra_sibs);
 }
 
-
 fn collect_pinned_ids(doc: &GraphDocument) -> std::collections::BTreeSet<String> {
     fn visit_container(c: &ContainerSpec, out: &mut std::collections::BTreeSet<String>) {
         if c.pinned.is_some() {
@@ -681,4 +680,3 @@ fn try_repack_axis_swap<F: Fn(Rect) -> bool>(
     }
     true
 }
-

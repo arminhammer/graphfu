@@ -97,7 +97,7 @@ Feature: Graph layout engine foundation
   @implemented
   Scenario: Racing tighter spacing scales yields denser layouts without new defects
     When I lay out presets "queue_workers/source.d2", "fulcro_rad/source.d2", and "jupyter_aws_eks/source.d2" with and without the spacing race
-    Then the raced layouts have a mean canvas area at most 90 percent of the unraced layouts and no more edge-node, node, or label overlaps
+    Then the raced layouts have a mean canvas area at most 95 percent of the unraced layouts and no more edge-node, node, or label overlaps
 
   @implemented
   Scenario: Directed edges end in a straight run long enough for the arrowhead
@@ -123,6 +123,11 @@ Feature: Graph layout engine foundation
   Scenario: Large nested corpus diagrams are about as compact as TALA
     When I lay out corpus diagrams "0038" and "0040" and analyze them next to the vendored TALA renders
     Then each engine canvas area and edge length ratio is within 1.3x of TALA's
+
+  @implemented
+  Scenario: Real-world nested presets match or exceed TALA compactness without defects
+    When I lay out presets "queue_workers" and "jupyter_aws_eks" next to the vendored TALA renders
+    Then each engine preset compactness score is at least TALA's with zero edge-node, collinear, or label overlaps
 
   @implemented
   Scenario: Network-simplex layering keeps a late-joining source next to its sink

@@ -580,7 +580,9 @@ fn scope_aware_flow_consistency(
             continue;
         }
         non_self += 1;
-        if !edge.directed || edge.bidirectional {
+        // The analyzer reads any arrowhead as direction, source to target, so a two-headed edge
+        // counts as directed there too.
+        if !edge.directed && !edge.bidirectional {
             continue;
         }
         let (Some(&first), Some(&last)) = (edge.polyline.first(), edge.polyline.last()) else {
@@ -1327,22 +1329,20 @@ fn count_edge_crossings_and_collinear(edges: &[EdgeLayout]) -> EdgePairMetrics {
 /// Advance widths (per 1000 em) of printable ASCII in the metric-compatible Arial/Helvetica/
 /// Liberation Sans regular face, from `' '` to `'~'`.
 const SANS_REGULAR_ADVANCE: [u16; 95] = [
-    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
-    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
-    1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
-    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
-    333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
-    556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+    556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667,
+    611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
+    667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500,
+    222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
 ];
 
 /// [`SANS_REGULAR_ADVANCE`] for the bold face (weights 600 and up).
 const SANS_BOLD_ADVANCE: [u16; 95] = [
-    278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278,
-    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611,
-    975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778,
-    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556,
-    333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611,
-    611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
+    278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+    556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667,
+    611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
+    667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556,
+    278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
 ];
 
 /// Ascent and descent of that face, in em: a rendered line's box spans this much around its
@@ -1432,8 +1432,9 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
         ));
     }
 
-    // The analyzer tests labels against edges trimmed 6px at both ends (arrowheads and ports).
-    let trimmed: Vec<Vec<Point>> = edges
+    // The analyzer tests labels against the painted edges trimmed 6px at both ends (arrowheads
+    // and ports).
+    let trimmed: Vec<Vec<Point>> = crate::svg::attachments::paint_edges(nodes, edges)
         .iter()
         .map(|e| trim_polyline_ends(&e.polyline, 6.0))
         .collect();
@@ -1459,7 +1460,7 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
                     Some(e_idx) != owner_edge
                         && pts
                             .windows(2)
-                            .any(|w| matches!(*w, [a, b] if segment_hits_rect(a, b, inner)))
+                            .any(|w| matches!(*w, [a, b] if segment_clips_rect(a, b, inner)))
                 })
                 .count();
         }
@@ -1625,6 +1626,29 @@ fn container_header_cut(container: &NodeLayout, edge: &EdgeLayout) -> bool {
             && a.x.max(b.x) >= header_strip.x
             && a.x.min(b.x) <= header_strip.right()
     })
+}
+
+/// The analyzer's inclusive Liang-Barsky test: whether segment `a`-`b` touches the closed rect.
+fn segment_clips_rect(a: Point, b: Point, r: Rect) -> bool {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+    for (p, q) in [
+        (-dx, a.x - r.x),
+        (dx, r.right() - a.x),
+        (-dy, a.y - r.y),
+        (dy, r.bottom() - a.y),
+    ] {
+        if p.abs() <= 1e-9 {
+            if q < 0.0 {
+                return false;
+            }
+        } else if p < 0.0 {
+            t0 = t0.max(q / p);
+        } else {
+            t1 = t1.min(q / p);
+        }
+    }
+    t0 <= t1
 }
 
 pub(crate) fn segment_hits_rect(a: Point, b: Point, r: Rect) -> bool {

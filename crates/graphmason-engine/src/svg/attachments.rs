@@ -115,9 +115,7 @@ pub(super) fn resolve(layout: &LayoutResult) -> (Vec<EdgeLayout>, Vec<PortLayout
                 .nodes
                 .iter()
                 .find(|n| n.id == port.node_id)
-                .and_then(|node| {
-                    reachable_contact(node, &outline(node)?, port.position, port.side)
-                })
+                .and_then(|node| reachable_contact(node, &outline(node)?, port.position, port.side))
                 .unwrap_or(port.position);
             ports.push(PortLayout {
                 position,
