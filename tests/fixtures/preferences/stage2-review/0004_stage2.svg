@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphmason-engine" viewBox="0 0 510.20 487.92" width="510.20" height="487.92" font-family="Inter, ui-sans-serif, system-ui, sans-serif">
+  <defs>
+    <marker id="gl-arrow-0" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="10.00" markerHeight="10.00" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="#475569" />
+    </marker>
+    <marker id="gl-arrow-1" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="10.00" markerHeight="10.00" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="#4338ca" />
+    </marker>
+    <marker id="gl-arrow-2" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="10.00" markerHeight="10.00" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="#a21caf" />
+    </marker>
+  </defs>
+  <rect width="510.20" height="487.92" fill="#ffffff" />
+  <g data-edge-id="e0" data-edge-src="n1" data-edge-dst="n0" data-edge-directed="true" data-edge-hops="0" data-src-port="parent_id" data-dst-port="id" color="#475569">
+    <path d="M 129.00 96.80 L 113.00 96.80 L 113.00 173.88 L 266.55 173.88 L 266.55 250.96 L 250.55 250.96" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e1" data-edge-src="n1" data-edge-dst="n2" data-edge-directed="true" data-edge-hops="0" color="#4338ca">
+    <path d="M 337.60 158.00 L 337.60 198.96" fill="none" stroke="#4338ca" stroke-width="2.0" marker-end="url(#gl-arrow-1)" />
+  </g>
+  <g data-edge-id="e2" data-edge-src="n2" data-edge-dst="n3" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 322.60 310.96 L 322.60 351.92" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e3" data-edge-src="n0" data-edge-dst="n3" data-edge-directed="true" data-edge-hops="0" color="#a21caf">
+    <path d="M 204.77 310.96 L 204.77 351.92" fill="none" stroke="#a21caf" stroke-width="1.6" marker-end="url(#gl-arrow-2)" />
+  </g>
+  <g data-node-id="n0">
+    <rect x="35.55" y="198.96" width="215.00" height="112.00" rx="4.0" fill="#f3e8ff" stroke="#7e22ce" stroke-width="1.5" />
+    <text x="143.05" y="220.96" text-anchor="middle" font-size="13" font-weight="700" fill="#3b0764">users_0</text>
+    <line x1="35.55" y1="230.96" x2="250.55" y2="230.96" stroke="#7e22ce" stroke-width="1.0" />
+    <text x="45.55" y="248.96" font-size="11.5" fill="#3b0764">id: uuid [primary-key]</text>
+    <text x="45.55" y="270.96" font-size="11.5" fill="#3b0764">code: text [unique]</text>
+    <text x="45.55" y="292.96" font-size="11.5" fill="#3b0764">status: text</text>
+  </g>
+  <g data-node-id="n1">
+    <rect x="129.00" y="24.00" width="267.50" height="134.00" rx="4.0" fill="#e0e7ff" stroke="#4338ca" stroke-width="1.5" />
+    <text x="262.75" y="46.00" text-anchor="middle" font-size="13" font-weight="700" fill="#1e1b4b">accounts_1</text>
+    <line x1="129.00" y1="56.00" x2="396.50" y2="56.00" stroke="#4338ca" stroke-width="1.0" />
+    <text x="139.00" y="74.00" font-size="11.5" fill="#1e1b4b">id: uuid [primary-key]</text>
+    <text x="139.00" y="96.00" font-size="11.5" fill="#1e1b4b">parent_id: uuid [foreign-key]</text>
+    <text x="139.00" y="118.00" font-size="11.5" fill="#1e1b4b">code: text [unique]</text>
+    <text x="139.00" y="140.00" font-size="11.5" fill="#1e1b4b">status: text</text>
+  </g>
+  <g data-node-id="n2">
+    <rect x="278.70" y="198.96" width="207.50" height="112.00" rx="4.0" fill="#fae8ff" stroke="#a21caf" stroke-width="1.5" />
+    <text x="382.45" y="220.96" text-anchor="middle" font-size="13" font-weight="700" fill="#4a044e">EventDispatcher2</text>
+    <line x1="278.70" y1="230.96" x2="486.20" y2="230.96" stroke="#a21caf" stroke-width="1.0" />
+    <text x="288.70" y="248.96" font-size="11.5" fill="#4a044e">-repo: Store</text>
+    <text x="288.70" y="270.96" font-size="11.5" fill="#4a044e">+execute(ctx): Result</text>
+    <text x="288.70" y="292.96" font-size="11.5" fill="#4a044e">+health(): bool</text>
+  </g>
+  <g data-node-id="n3">
+    <rect x="159.00" y="351.92" width="207.50" height="112.00" rx="4.0" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5" />
+    <text x="262.75" y="373.92" text-anchor="middle" font-size="13" font-weight="700" fill="#0c4a6e">LedgerRepo3</text>
+    <line x1="159.00" y1="383.92" x2="366.50" y2="383.92" stroke="#0369a1" stroke-width="1.0" />
+    <text x="169.00" y="401.92" font-size="11.5" fill="#0c4a6e">-repo: Store</text>
+    <text x="169.00" y="423.92" font-size="11.5" fill="#0c4a6e">+execute(ctx): Result</text>
+    <text x="169.00" y="445.92" font-size="11.5" fill="#0c4a6e">+health(): bool</text>
+  </g>
+  <circle cx="35.55" cy="270.96" r="2.5" fill="#0ea5e9" data-port-node="n0" data-port-id="code" />
+  <circle cx="250.55" cy="250.96" r="2.5" fill="#0ea5e9" data-port-node="n0" data-port-id="id" />
+  <circle cx="250.55" cy="290.96" r="2.5" fill="#0ea5e9" data-port-node="n0" data-port-id="status" />
+  <circle cx="129.00" cy="96.80" r="2.5" fill="#0ea5e9" data-port-node="n1" data-port-id="parent_id" />
+  <circle cx="129.00" cy="137.60" r="2.5" fill="#0ea5e9" data-port-node="n1" data-port-id="status" />
+  <circle cx="396.50" cy="76.40" r="2.5" fill="#0ea5e9" data-port-node="n1" data-port-id="id" />
+  <circle cx="396.50" cy="117.20" r="2.5" fill="#0ea5e9" data-port-node="n1" data-port-id="code" />
+  <g data-label-owner-edge="e0">
+    <text x="64.50" y="139.34" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">references</text>
+  </g>
+  <g data-label-owner-edge="e1">
+    <text x="393.00" y="182.48" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">read replica</text>
+  </g>
+  <g data-label-owner-edge="e2">
+    <text x="353.85" y="335.44" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">retry</text>
+  </g>
+  <g data-label-owner-edge="e3">
+    <text x="260.17" y="335.44" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">read replica</text>
+  </g>
+</svg>

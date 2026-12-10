@@ -1190,13 +1190,14 @@ fn assert_small_canvas_legible(world: &mut TestWorld) {
 }
 
 #[then(
-    "the huge canvas has effective_text_px <= 2 and legibility_score <= 0.05 and a strictly lower overall_score"
+    "the huge canvas has effective_text_px <= 2 and legibility_score <= 0.3 and a strictly lower overall_score"
 )]
 fn assert_huge_canvas_illegible(world: &mut TestWorld) {
     let small = world.analysis_report.as_ref().unwrap();
     let huge = world.comparison_report.as_ref().unwrap();
     assert!(huge.effective_text_px <= 2.0, "{}", huge.effective_text_px);
-    assert!(huge.legibility_score <= 0.05, "{}", huge.legibility_score);
+    // Log-scaled from 1 px: 2 px text keeps ln 2 / ln 11 ~ 0.29 of full legibility.
+    assert!(huge.legibility_score <= 0.3, "{}", huge.legibility_score);
     assert!(huge.overall_score < small.overall_score);
 }
 

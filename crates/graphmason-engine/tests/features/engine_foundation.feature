@@ -114,6 +114,11 @@ Feature: Graph layout engine foundation
     When I lay out and score every examples/diagrams corpus diagram
     Then no corpus diagram scores more than 1.0 points below its checked-in baseline
 
+  @implemented
+  Scenario: The engine ranker orders corpus candidates the way the analyzer scores them
+    When I rank every race candidate of every examples/diagrams corpus diagram with the engine and the analyzer
+    Then the engine orders at least 95.0% of the candidate pairs the analyzer separates by more than 2.0 points the same way
+
   @todo
   Scenario: Large nested corpus diagrams are about as compact as TALA
     When I lay out corpus diagrams "0038" and "0040" and analyze them next to the vendored TALA renders

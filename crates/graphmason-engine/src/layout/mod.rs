@@ -64,7 +64,10 @@ pub struct LayoutConfig {
     pub routing_style: RoutingStyle,
     /// Selected placement strategy or [`StrategyKind::Auto`] portfolio racing.
     pub strategy: StrategyKind,
-    /// Optional target `width / height` aspect ratio.
+    /// Optional target `width / height` aspect ratio. When set, placement shapes toward it and the
+    /// ranker charges deviation from it; when unset, placement shapes toward
+    /// [`DEFAULT_SHAPING_ASPECT_RATIO`] and the ranker only charges drawings outside the analyzer's
+    /// tolerance band (long side more than 1.45x the short side).
     pub target_aspect_ratio: Option<f64>,
     /// Minimum spacing between sibling nodes in the same layer/row.
     pub node_spacing: f64,
@@ -125,7 +128,7 @@ impl Default for LayoutConfig {
         Self {
             routing_style: RoutingStyle::Orthogonal,
             strategy: StrategyKind::Auto,
-            target_aspect_ratio: Some(1.35),
+            target_aspect_ratio: None,
             node_spacing: 44.0,
             layer_spacing: 64.0,
             container_padding: 28.0,
@@ -141,7 +144,18 @@ impl Default for LayoutConfig {
     }
 }
 
+/// Aspect ratio placement strategies shape toward when no target is configured.
+pub const DEFAULT_SHAPING_ASPECT_RATIO: f64 = 1.35;
+
 impl LayoutConfig {
+    /// The aspect ratio placement shapes toward: the configured target, else
+    /// [`DEFAULT_SHAPING_ASPECT_RATIO`].
+    #[must_use]
+    pub fn shaping_aspect_ratio(&self) -> Option<f64> {
+        self.target_aspect_ratio
+            .or(Some(DEFAULT_SHAPING_ASPECT_RATIO))
+    }
+
     /// Copy of this config with node/layer spacing scaled by `scale` (container padding shrinks
     /// more gently so titles and borders stay legible).
     #[must_use]
@@ -392,7 +406,7 @@ impl PortfolioEngine {
                     let accepted = if is_baseline {
                         beats_incumbent(&cand, best.as_ref(), false)
                     } else {
-                        beats_incumbent_against_baseline(&cand, best.as_ref(), baseline_defects)
+                        beats_incumbent_raced(&cand, best.as_ref(), baseline_defects)
                     };
                     if accepted {
                         winning_config.clone_from(&variant);
@@ -434,7 +448,7 @@ impl PortfolioEngine {
                 &placed,
                 doc,
                 doc.direction,
-                config.target_aspect_ratio,
+                config.shaping_aspect_ratio(),
             );
             ranked.push((p_score, strat, placed));
         }
@@ -490,7 +504,7 @@ impl PortfolioEngine {
             }) {
                 let cand = execute_single_strategy(doc, &node_specs, strat, &variant);
                 observe(&variant, cand.0, &cand.1);
-                if beats_incumbent_against_baseline(&cand, best.as_ref(), baseline_defects) {
+                if beats_incumbent_raced(&cand, best.as_ref(), baseline_defects) {
                     best = Some(cand);
                 }
             }
@@ -561,20 +575,18 @@ fn relieve_labels(
     best.map_or(winner, |(_, result)| result)
 }
 
-/// Whether a race candidate satisfies the portfolio defect gate relative to the unraced baseline.
+/// Whether a race candidate satisfies the portfolio defect gate against the unraced
+/// `baseline_defects`: no leaf overlaps, no edge through a node, and no more collinear runs than
+/// the baseline (tighter spacing stacks wires, which the race BDD forbids). Label collisions are
+/// left to the ranker, which charges them by the analyzer's rules; gating them overruled the
+/// ranker and kept drawings the analyzer and the blind review both scored lower (`0049`).
 fn passes_race_gate(cand_defects: [usize; 4], baseline_defects: [usize; 4]) -> bool {
-    if cand_defects[0] != 0 || cand_defects[1] != 0 || cand_defects[2] > baseline_defects[2] {
-        return false;
-    }
-    // Eliminating severe defects present in the unraced baseline (leaf overlaps or edges
-    // cutting nodes) takes precedence over a soft estimated label-collision difference;
-    // otherwise require no worse label collisions than the unraced baseline.
-    baseline_defects[0] > 0 || baseline_defects[1] > 0 || cand_defects[3] <= baseline_defects[3]
+    cand_defects[0] == 0 && cand_defects[1] == 0 && cand_defects[2] <= baseline_defects[2]
 }
 
-/// Whether `cand` should replace `best` during portfolio variant racing when checked against
-/// the unraced `baseline_defects`.
-fn beats_incumbent_against_baseline(
+/// Whether a raced variant `cand` should replace `best`: it must rank higher and pass the race
+/// gate ([`passes_race_gate`]) against the unraced `baseline_defects`.
+fn beats_incumbent_raced(
     cand: &(f64, LayoutResult),
     best: Option<&(f64, LayoutResult)>,
     baseline_defects: Option<[usize; 4]>,
@@ -582,15 +594,10 @@ fn beats_incumbent_against_baseline(
     let Some((best_rank, _)) = best else {
         return true;
     };
-    if cand.0 <= *best_rank {
-        return false;
-    }
-    baseline_defects.is_none_or(|base_def| {
-        passes_race_gate(
-            scorer::defect_vector(&cand.1.nodes, &cand.1.edges),
-            base_def,
-        )
-    })
+    cand.0 > *best_rank
+        && baseline_defects.is_none_or(|base| {
+            passes_race_gate(scorer::defect_vector(&cand.1.nodes, &cand.1.edges), base)
+        })
 }
 
 /// Whether `cand` should replace `best`: it must rank higher, and a `gated` variant (tighter
@@ -852,7 +859,7 @@ fn route_with_fallback(
     ports: &[PortLayout],
     edge_specs: &[crate::ir::EdgeSpec],
     fallback: bool,
-) -> (Vec<EdgeLayout>, bool) {
+) -> Vec<EdgeLayout> {
     let route = |mode| {
         routing::with_routing_mode(mode, || {
             let mut edges = routing::route_edges(nodes, ports, edge_specs);
@@ -864,21 +871,15 @@ fn route_with_fallback(
     let standard = route(routing::RoutingMode::Standard);
     let standard_hits = scorer::defect_vector(nodes, &standard)[1];
     if standard_hits == 0 || !fallback {
-        return (standard, false);
+        return standard;
     }
     let hardened = route(routing::RoutingMode::Hardened);
     if scorer::defect_vector(nodes, &hardened)[1] < standard_hits {
-        (hardened, true)
+        hardened
     } else {
-        (standard, false)
+        standard
     }
 }
-
-/// Rank handicap for drawings made with the Phase 7C machinery (hardened routing, audited
-/// Brandes-Kopf placement). The ranker and the analyzer disagree by about a point on close
-/// calls; without the handicap those calls drifted to the new drawings and lost score on 0036,
-/// 0041 and 0044.
-const NOVEL_DRAWING_MARGIN: f64 = 1.0;
 
 fn finish_routing_result(
     doc: &GraphDocument,
@@ -902,7 +903,7 @@ fn finish_routing(
 ) -> (f64, LayoutResult) {
     shift_into_outer_margin(&mut nodes, 24.0);
     let mut ports = routing::place_ports(node_specs, &nodes);
-    let (mut edges, hardened) = route_with_fallback(&nodes, &ports, &doc.edges, fallback);
+    let mut edges = route_with_fallback(&nodes, &ports, &doc.edges, fallback);
 
     let mut min_x = f64::INFINITY;
     let mut min_y = f64::INFINITY;
@@ -965,16 +966,8 @@ fn finish_routing(
     let rank =
         scorer::rank_routed_candidate(&nodes, &edges, doc.direction, config.target_aspect_ratio);
     let portfolio_score = rank.clamp(0.0, 100.0);
-    // Rank drawings that needed the hardened router or the audited placement a little lower, so
-    // they replace a classic drawing only when they are clearly better, not on ranker noise.
-    let novel = hardened || (strategy == StrategyKind::Layered && !config.classic_placement);
-
     (
-        if novel {
-            rank - NOVEL_DRAWING_MARGIN
-        } else {
-            rank
-        },
+        rank,
         LayoutResult {
             winning_strategy: strategy,
             canvas,
@@ -1546,7 +1539,7 @@ fn run_expert_placement(
                 direction,
                 config.node_spacing,
                 config.layer_spacing,
-                config.target_aspect_ratio,
+                config.shaping_aspect_ratio(),
                 config.simplex_layering,
             )
         }
@@ -1556,14 +1549,14 @@ fn run_expert_placement(
             direction,
             config.node_spacing,
             config.layer_spacing,
-            config.target_aspect_ratio,
+            config.shaping_aspect_ratio(),
             config.simplex_layering,
         ),
         StrategyKind::OrthoTree => tree::layout_ortho_tree(
             items,
             edges,
             direction,
-            config.target_aspect_ratio,
+            config.shaping_aspect_ratio(),
             config.node_spacing,
             config.layer_spacing,
         ),
@@ -1571,7 +1564,7 @@ fn run_expert_placement(
             items,
             edges,
             grid,
-            config.target_aspect_ratio,
+            config.shaping_aspect_ratio(),
             direction,
             config.node_spacing,
         ),
@@ -1579,14 +1572,14 @@ fn run_expert_placement(
             items,
             edges,
             direction,
-            config.target_aspect_ratio,
+            config.shaping_aspect_ratio(),
             config.node_spacing,
         ),
         StrategyKind::HolaArcol => stress::layout_hola_arcol(
             items,
             edges,
             direction,
-            config.target_aspect_ratio,
+            config.shaping_aspect_ratio(),
             config.node_spacing,
         ),
     }
@@ -2360,12 +2353,11 @@ mod tests {
     use super::passes_race_gate;
 
     #[test]
-    fn race_gate_checks_baseline_and_allows_clearing_severe_defects() {
+    fn race_gate_rejects_severe_defects_and_extra_collinear_runs() {
         assert!(!passes_race_gate([1, 0, 0, 0], [0, 0, 0, 0]));
         assert!(!passes_race_gate([0, 1, 0, 0], [0, 0, 0, 0]));
         assert!(!passes_race_gate([0, 0, 3, 0], [0, 0, 2, 0]));
-        assert!(!passes_race_gate([0, 0, 1, 2], [0, 0, 1, 1]));
-        assert!(passes_race_gate([0, 0, 2, 1], [0, 1, 3, 0]));
-        assert!(passes_race_gate([0, 0, 1, 2], [0, 0, 4, 3]));
+        // Label collisions are priced by the ranker, not gated.
+        assert!(passes_race_gate([0, 0, 1, 2], [0, 0, 1, 0]));
     }
 }

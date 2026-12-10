@@ -396,23 +396,18 @@ fn has_row(world: &mut DiagramWorld, id: String, row: String) {
 
 #[then("no edge label overlaps a node")]
 fn labels_clear(world: &mut DiagramWorld) {
-    use graphmason_engine::Rect;
-    use graphmason_engine::layout::sizing::estimate_text_box;
+    // Judge the drawing as rendered: glyph bounds against node shapes, by the analyzer's rules. A
+    // padded text estimate against node bounding boxes flags labels in the empty corner of a
+    // diamond's box.
+    use graphmason_eval::analyzer::{AnalyzeConfig, analyze_svg_str};
     let layout = world.layout.as_ref().expect("not laid out");
-    for edge in &layout.edges {
-        let (Some(text), Some(at)) = (edge.label.as_deref(), edge.label_pos) else {
-            continue;
-        };
-        let (w, h) = estimate_text_box(text, 11.5);
-        let label = Rect::new(at.x - w * 0.5, at.y - h * 0.5, w, h);
-        for node in layout.nodes.iter().filter(|n| !n.is_container) {
-            assert!(
-                !label.overlaps_with_margin(node.bbox, 0.0),
-                "the label {text:?} overlaps {}",
-                node.id
-            );
-        }
-    }
+    let svg = render_svg(layout, &SvgRenderOptions::default());
+    let report = analyze_svg_str(&svg, &AnalyzeConfig::default()).expect("analyze");
+    assert_eq!(
+        report.label_node_overlaps, 0,
+        "{} labels overlap a node",
+        report.label_node_overlaps
+    );
 }
 
 // ---------------------------------------------------------------- Then: classes

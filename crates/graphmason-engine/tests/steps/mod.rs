@@ -23,7 +23,8 @@ use graphmason_engine::{
     VisualStyle, parse_graph, render_svg,
 };
 use graphmason_eval::analyzer::{
-    AnalysisMode, AnalyzeConfig, LayoutQualityReport, SvgDialect, analyze_svg_file, analyze_svg_str,
+    AnalysisMode, AnalyzeConfig, LayoutQualityReport, SvgDialect, analyze_svg_file,
+    analyze_svg_str, analyze_svg_str_with_terms,
 };
 use graphmason_eval::corpus::{
     Archetype, FeatureInclusion, GenerateConfig, Tier, emit_d2, generate_diagram,
@@ -61,6 +62,8 @@ pub struct TestWorld {
     routed_presets: Vec<(String, LayoutResult)>,
     layered_runs: Vec<(String, LayoutResult)>,
     corpus_scores: Vec<(String, f64)>,
+    /// Per corpus diagram, `(engine rank, analyzer rank score)` of every distinct race candidate.
+    corpus_candidate_ranks: Vec<(String, Vec<(f64, f64)>)>,
 }
 
 fn tala_fixtures_dir() -> PathBuf {
@@ -1230,15 +1233,7 @@ fn lay_out_corpus_with_and_without_race(world: &mut TestWorld) {
 
 #[when("I lay out and score every examples/diagrams corpus diagram")]
 fn lay_out_and_score_corpus(world: &mut TestWorld) {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/diagrams");
-    let mut paths: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .unwrap()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "d2"))
-        .collect();
-    paths.sort();
-    assert_eq!(paths.len(), 50, "expected the 50-diagram corpus");
+    let paths = corpus_diagram_paths();
     let acfg = AnalyzeConfig::default();
     world.corpus_scores = paths
         .iter()
@@ -1254,6 +1249,102 @@ fn lay_out_and_score_corpus(world: &mut TestWorld) {
             (name, report.overall_score)
         })
         .collect();
+}
+
+fn corpus_diagram_paths() -> Vec<PathBuf> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/diagrams");
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "d2"))
+        .collect();
+    paths.sort();
+    assert_eq!(paths.len(), 50, "expected the 50-diagram corpus");
+    paths
+}
+
+#[when(
+    "I rank every race candidate of every examples/diagrams corpus diagram with the engine and the analyzer"
+)]
+fn rank_corpus_candidates_both_ways(world: &mut TestWorld) {
+    let paths = corpus_diagram_paths();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let results = std::sync::Mutex::new(Vec::new());
+    let workers = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                let acfg = AnalyzeConfig::default();
+                while let Some(path) =
+                    paths.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                {
+                    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                    let doc =
+                        parse_graph(SourceFormat::D2, &std::fs::read_to_string(path).unwrap())
+                            .unwrap();
+                    let mut ranks: Vec<(f64, f64)> = Vec::new();
+                    PortfolioEngine
+                        .layout_with_candidates(
+                            &doc,
+                            &LayoutConfig::default(),
+                            |_, rank, candidate: &LayoutResult| {
+                                let svg = render_svg(candidate, &SvgRenderOptions::default());
+                                let (_, terms) = analyze_svg_str_with_terms(&svg, &acfg).unwrap();
+                                let pair = (rank, terms.score());
+                                let seen = ranks.iter().any(|&(r, a)| {
+                                    (r - pair.0).abs() < 1e-9 && (a - pair.1).abs() < 1e-9
+                                });
+                                if !seen {
+                                    ranks.push(pair);
+                                }
+                            },
+                        )
+                        .unwrap();
+                    results.lock().unwrap().push((name, ranks));
+                }
+            });
+        }
+    });
+    let mut results = results.into_inner().unwrap();
+    results.sort_by(|a, b| a.0.cmp(&b.0));
+    world.corpus_candidate_ranks = results;
+}
+
+#[then(
+    expr = "the engine orders at least {float}% of the candidate pairs the analyzer separates by more than {float} points the same way"
+)]
+fn assert_ranker_agrees_with_analyzer(world: &mut TestWorld, min_pct: f64, margin: f64) {
+    let (mut agree, mut total) = (0_usize, 0_usize);
+    let mut worst: Vec<(f64, String)> = Vec::new();
+    for (name, ranks) in &world.corpus_candidate_ranks {
+        for (i, &(ra, aa)) in ranks.iter().enumerate() {
+            for &(rb, ab) in ranks.iter().skip(i + 1) {
+                if (aa - ab).abs() <= margin {
+                    continue;
+                }
+                total += 1;
+                if (aa > ab) == (ra > rb) {
+                    agree += 1;
+                } else {
+                    worst.push((
+                        (aa - ab).abs(),
+                        format!("{name}: analyzer {aa:.1} vs {ab:.1}, engine {ra:.1} vs {rb:.1}"),
+                    ));
+                }
+            }
+        }
+    }
+    assert!(total > 1000, "too few separated candidate pairs ({total})");
+    #[expect(clippy::cast_precision_loss, reason = "pair counts fit in f64")]
+    let pct = 100.0 * agree as f64 / total as f64;
+    worst.sort_by(|a, b| b.0.total_cmp(&a.0));
+    worst.truncate(10);
+    assert!(
+        pct >= min_pct,
+        "the engine ranker orders only {pct:.1}% of {total} candidate pairs like the analyzer; \
+         largest disagreements: {worst:#?}"
+    );
 }
 
 /// Per-diagram analyzer scores the corpus must keep. Regenerate with

@@ -491,7 +491,7 @@ fn split_join(
         &blocks,
         neighbors.len(),
         config.layer_spacing,
-        config.target_aspect_ratio,
+        config.shaping_aspect_ratio(),
     );
     Some(
         origins
