@@ -1154,6 +1154,34 @@ fn compare_legibility(world: &mut TestWorld) {
     world.comparison_report = Some(analyze_svg_str(&labelled_pair_svg(20.0), &cfg).unwrap());
 }
 
+fn vertical_labelled_pair_svg() -> String {
+    let w = 220.0_f64;
+    let h = 9200.0_f64;
+    let by = h - 140.0;
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphmason-engine" viewBox="0 0 {w} {h}" width="{w}" height="{h}">
+  <rect x="0" y="0" width="{w}" height="{h}" fill="#ffffff"/>
+  <g data-node-id="a"><rect x="50" y="40" width="120" height="50" fill="#dbeafe" stroke="#1d4ed8"/><text x="110" y="69" text-anchor="middle" font-size="13">Alpha</text></g>
+  <g data-node-id="b"><rect x="50" y="{by}" width="120" height="50" fill="#dbeafe" stroke="#1d4ed8"/><text x="110" y="{byc}" text-anchor="middle" font-size="13">Beta</text></g>
+  <g data-edge-id="e0" data-edge-src="a" data-edge-dst="b" data-edge-directed="true">
+    <path d="M 110 90 L 110 {by}" fill="none" stroke="#334155" stroke-width="2"/>
+    <g data-label-owner-edge="e0"><text x="122" y="{mid}" text-anchor="start" font-size="12">calls</text></g>
+  </g>
+</svg>"##,
+        byc = by + 29.0,
+        mid = f64::midpoint(90.0, by)
+    )
+}
+
+#[when(
+    "I compare a labelled 2-node diagram on a 460x220 canvas against the same diagram stretched vertically to 220x9200"
+)]
+fn compare_vertical_legibility(world: &mut TestWorld) {
+    let cfg = AnalyzeConfig::default();
+    world.analysis_report = Some(analyze_svg_str(&labelled_pair_svg(1.0), &cfg).unwrap());
+    world.comparison_report = Some(analyze_svg_str(&vertical_labelled_pair_svg(), &cfg).unwrap());
+}
+
 #[then("the small canvas has effective_text_px >= 11 and legibility_score >= 0.99")]
 fn assert_small_canvas_legible(world: &mut TestWorld) {
     let r = world.analysis_report.as_ref().unwrap();

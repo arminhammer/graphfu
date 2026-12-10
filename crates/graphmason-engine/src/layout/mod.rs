@@ -350,11 +350,22 @@ impl PortfolioEngine {
         if leaf_count <= 40 {
             let mut winning_config = config.clone();
             let mut best: Option<(f64, LayoutResult)> = None;
+            let mut baseline_defects: Option<[usize; 4]> = None;
             for (is_baseline, variant) in config.race_variants() {
+                if !is_baseline && baseline_defects.is_none() {
+                    baseline_defects = best
+                        .as_ref()
+                        .map(|(_, l)| scorer::defect_vector(&l.nodes, &l.edges));
+                }
                 for strat in candidates {
                     let cand = execute_single_strategy(doc, &node_specs, strat, &variant);
                     observe(&variant, cand.0, &cand.1);
-                    if beats_incumbent(&cand, best.as_ref(), !is_baseline) {
+                    let accepted = if is_baseline {
+                        beats_incumbent(&cand, best.as_ref(), false)
+                    } else {
+                        beats_incumbent_against_baseline(&cand, best.as_ref(), baseline_defects)
+                    };
+                    if accepted {
                         winning_config.clone_from(&variant);
                         best = Some(cand);
                     }
@@ -440,6 +451,9 @@ impl PortfolioEngine {
             }
             strategies.push(strat);
         }
+        let baseline_defects = best
+            .as_ref()
+            .map(|(_, layout)| scorer::defect_vector(&layout.nodes, &layout.edges));
         for strat in strategies {
             for (_, variant) in config
                 .race_variants()
@@ -448,7 +462,7 @@ impl PortfolioEngine {
             {
                 let cand = execute_single_strategy(doc, &node_specs, strat, &variant);
                 observe(&variant, cand.0, &cand.1);
-                if beats_incumbent(&cand, best.as_ref(), true) {
+                if beats_incumbent_against_baseline(&cand, best.as_ref(), baseline_defects) {
                     best = Some(cand);
                 }
             }
@@ -503,6 +517,38 @@ fn relieve_labels(
         }
     }
     best.map_or(winner, |(_, result)| result)
+}
+
+/// Whether a race candidate satisfies the portfolio defect gate relative to the unraced baseline.
+fn passes_race_gate(cand_defects: [usize; 4], baseline_defects: [usize; 4]) -> bool {
+    if cand_defects[0] != 0 || cand_defects[1] != 0 || cand_defects[2] > baseline_defects[2] {
+        return false;
+    }
+    // Eliminating severe defects present in the unraced baseline (leaf overlaps or edges
+    // cutting nodes) takes precedence over a soft estimated label-collision difference;
+    // otherwise require no worse label collisions than the unraced baseline.
+    baseline_defects[0] > 0 || baseline_defects[1] > 0 || cand_defects[3] <= baseline_defects[3]
+}
+
+/// Whether `cand` should replace `best` during portfolio variant racing when checked against
+/// the unraced `baseline_defects`.
+fn beats_incumbent_against_baseline(
+    cand: &(f64, LayoutResult),
+    best: Option<&(f64, LayoutResult)>,
+    baseline_defects: Option<[usize; 4]>,
+) -> bool {
+    let Some((best_rank, _)) = best else {
+        return true;
+    };
+    if cand.0 <= *best_rank {
+        return false;
+    }
+    baseline_defects.is_none_or(|base_def| {
+        passes_race_gate(
+            scorer::defect_vector(&cand.1.nodes, &cand.1.edges),
+            base_def,
+        )
+    })
 }
 
 /// Whether `cand` should replace `best`: it must rank higher, and a `gated` variant (tighter
@@ -2194,4 +2240,19 @@ fn try_repack_axis_swap<F: Fn(Rect) -> bool>(
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::passes_race_gate;
+
+    #[test]
+    fn race_gate_checks_baseline_and_allows_clearing_severe_defects() {
+        assert!(!passes_race_gate([1, 0, 0, 0], [0, 0, 0, 0]));
+        assert!(!passes_race_gate([0, 1, 0, 0], [0, 0, 0, 0]));
+        assert!(!passes_race_gate([0, 0, 3, 0], [0, 0, 2, 0]));
+        assert!(!passes_race_gate([0, 0, 1, 2], [0, 0, 1, 1]));
+        assert!(passes_race_gate([0, 0, 2, 1], [0, 1, 3, 0]));
+        assert!(passes_race_gate([0, 0, 1, 2], [0, 0, 4, 3]));
+    }
 }

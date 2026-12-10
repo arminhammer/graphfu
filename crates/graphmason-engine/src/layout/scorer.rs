@@ -163,7 +163,7 @@ pub fn rank_routed_candidate(
         let cross_ratio = effective_crossings / denom_edges;
         let cross_pen = 35.0 * cross_ratio.min(1.0)
             + 12.0 * (cross_ratio - 1.0).max(0.0)
-            + effective_crossings * 0.08;
+            + effective_crossings * 0.35;
         let col_pen = (18.0 * (pair_metrics.col_pairs as f64 / denom_edges)
             + 3.5 * (pair_metrics.col_pairs.min(3) as f64)
             + pair_metrics.collinear_px * 0.025)
@@ -230,11 +230,11 @@ pub fn rank_routed_candidate(
         score -= 8.0 * (1.0 - edge_length_score);
     }
 
-    let (cw, _) = canvas_extent(nodes, edges);
+    let (cw, ch) = canvas_extent(nodes, edges);
     score -= aspect_and_whitespace_penalty(nodes, edges, &leaves, target_ar);
     score -= grid_track_penalty(&leaves);
     score -= compactness_penalty(nodes, edges, &leaves);
-    score -= legibility_penalty(nodes, cw);
+    score -= legibility_penalty(nodes, cw, ch);
     score
 }
 
@@ -248,8 +248,9 @@ const TARGET_NODE_AREA_RATIO: f64 = 0.16;
 const ECONOMY_FLOOR: f64 = 0.12;
 /// Ratio span over which the economy term falls from `1.0` to `0.0`.
 const ECONOMY_SPAN: f64 = 0.28;
-/// Assumed viewport width (in px) used to check text legibility on wide canvases (matches analyzer).
-const LEGIBILITY_VIEW_WIDTH_PX: f64 = 1200.0;
+/// Assumed viewport extent (in px) applied symmetrically to both width and height when checking
+/// text legibility (matches the analyzer).
+const LEGIBILITY_VIEW_EXTENT_PX: f64 = 1200.0;
 
 fn canvas_extent(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> (f64, f64) {
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
@@ -292,7 +293,7 @@ fn leaf_characteristic_size(leaves: &[&NodeLayout]) -> f64 {
         .max(16.0)
 }
 
-fn legibility_penalty(nodes: &[NodeLayout], cw: f64) -> f64 {
+fn legibility_penalty(nodes: &[NodeLayout], cw: f64, ch: f64) -> f64 {
     let mut font_sizes: Vec<f64> = nodes
         .iter()
         .filter(|n| !n.label.is_empty())
@@ -306,7 +307,7 @@ fn legibility_penalty(nodes: &[NodeLayout], cw: f64) -> f64 {
         .get(font_sizes.len() / 2)
         .copied()
         .unwrap_or(14.0);
-    let scale = (LEGIBILITY_VIEW_WIDTH_PX / cw.max(1.0)).min(1.0);
+    let scale = (LEGIBILITY_VIEW_EXTENT_PX / cw.max(ch).max(1.0)).min(1.0);
     let effective = median_font * scale;
     let leg = ((effective - 5.0) / 6.0).clamp(0.0, 1.0);
     10.0 * (1.0 - leg)
@@ -1577,6 +1578,101 @@ mod tests {
     }
 
     #[test]
+    fn scorer_does_not_trade_many_crossings_for_one_label_on_large_graph() {
+        // On a large graph (120+ edges), eliminating 18+ crossings must outweigh 1 minor label hit.
+        let mut nodes = Vec::new();
+        for idx in 0..128_u32 {
+            let row = f64::from(idx / 8);
+            let col = f64::from(idx % 8);
+            nodes.push(make_node(
+                &format!("n{idx}"),
+                None,
+                false,
+                Rect::new(col * 180.0, row * 160.0, 80.0, 40.0),
+                &format!("N{idx}"),
+            ));
+        }
+
+        let mut base_edges = Vec::new();
+        for i in 0..64_usize {
+            let a = i * 2;
+            let b = a + 1;
+            let x0 = nodes[a].bbox.right();
+            let x1 = nodes[b].bbox.x;
+            let cx = f64::midpoint(x0, x1);
+            let y_top = nodes[a].bbox.center().y - 10.0;
+            let y_sep = y_top + 39.0;
+
+            let mut e_hi = make_edge(
+                &format!("e{i}a"),
+                &format!("n{a}"),
+                &format!("n{b}"),
+                vec![
+                    Point::new(x0, y_top),
+                    Point::new(cx, y_top),
+                    Point::new(cx, y_top - 42.0),
+                    Point::new(x1 - 4.0, y_top - 42.0),
+                    Point::new(x1 - 4.0, y_top),
+                    Point::new(x1, y_top),
+                ],
+            );
+            let e_lo = make_edge(
+                &format!("e{i}b"),
+                &format!("n{a}"),
+                &format!("n{b}"),
+                vec![
+                    Point::new(x0, nodes[a].bbox.center().y + 10.0),
+                    Point::new(x0 + 10.0, y_sep),
+                    Point::new(x1 - 10.0, y_sep),
+                    Point::new(x1, nodes[b].bbox.center().y + 10.0),
+                ],
+            );
+            if i < 24 {
+                e_hi.label = Some(format!("lbl{i}"));
+                e_hi.label_pos = Some(Point::new(cx, y_top - 26.0));
+            }
+            base_edges.push(e_hi);
+            base_edges.push(e_lo);
+        }
+
+        // Candidate A: 0 crossings, 1 label overlap (single label overlaps target node).
+        let mut one_lbl_edges = base_edges.clone();
+        one_lbl_edges[0].label_pos = Some(nodes[1].bbox.center());
+
+        // Candidate B: 18 orthogonal unbridged crossings (3px from corner so hops don't mask them),
+        // 0 label overlaps.
+        let mut many_cross_edges = base_edges;
+        for i in 0..18_usize {
+            let a = i * 2;
+            let b = a + 1;
+            let x0 = nodes[a].bbox.right();
+            let x1 = nodes[b].bbox.x;
+            let cx = f64::midpoint(x0, x1);
+            let y_top = nodes[a].bbox.center().y - 10.0;
+            many_cross_edges[i * 2].polyline = vec![
+                Point::new(x0, y_top),
+                Point::new(cx, y_top),
+                Point::new(cx, y_top + 42.0),
+                Point::new(x1 - 4.0, y_top + 42.0),
+                Point::new(x1 - 4.0, y_top),
+                Point::new(x1, y_top),
+            ];
+        }
+        assert_eq!(
+            count_edge_crossings_and_collinear(&many_cross_edges).crossings,
+            18
+        );
+
+        let s_one_lbl = rank_routed_candidate(&nodes, &one_lbl_edges, FlowDirection::Right, None);
+        let s_many_cross =
+            rank_routed_candidate(&nodes, &many_cross_edges, FlowDirection::Right, None);
+        assert!(
+            s_one_lbl > s_many_cross + 3.0,
+            "0 crossings + 1 label overlap ({s_one_lbl:.2}) should handily beat 18 crossings + 0 label overlaps ({s_many_cross:.2})"
+        );
+    }
+
+    #[test]
     fn scorer_penalizes_sprawling_unreadable_canvas() {
         // Legible compact canvas (cw <= 1200) beats sprawling unreadable canvas (cw > 4000).
         let leg_nodes = vec![
@@ -1611,6 +1707,99 @@ mod tests {
         assert!(
             s_leg > s_sprawl + 15.0,
             "legible compact canvas ({s_leg:.2}) should handily beat sprawling canvas ({s_sprawl:.2})"
+        );
+    }
+
+    #[test]
+    fn scorer_penalizes_tall_narrow_vertical_sprawl() {
+        // Symmetrical 2D legibility: a tall narrow vertical tower (`cw=700, ch=3800`) gets
+        // penalized for legibility and loses cleanly to a balanced 2D layout (`cw=1560, ch=1690`).
+        let balanced_nodes = vec![
+            make_node("a", None, false, Rect::new(0.0, 0.0, 160.0, 80.0), "Alpha"),
+            make_node(
+                "b",
+                None,
+                false,
+                Rect::new(1352.0, 0.0, 160.0, 80.0),
+                "Beta",
+            ),
+            make_node(
+                "c",
+                None,
+                false,
+                Rect::new(0.0, 1562.0, 160.0, 80.0),
+                "Gamma",
+            ),
+            make_node(
+                "d",
+                None,
+                false,
+                Rect::new(1352.0, 1562.0, 160.0, 80.0),
+                "Delta",
+            ),
+        ];
+        let balanced_edges = vec![
+            make_edge(
+                "e0",
+                "a",
+                "b",
+                vec![Point::new(160.0, 40.0), Point::new(1352.0, 40.0)],
+            ),
+            make_edge(
+                "e1",
+                "c",
+                "d",
+                vec![Point::new(160.0, 1602.0), Point::new(1352.0, 1602.0)],
+            ),
+        ];
+
+        let tall_nodes = vec![
+            make_node("a", None, false, Rect::new(0.0, 0.0, 160.0, 80.0), "Alpha"),
+            make_node("b", None, false, Rect::new(492.0, 0.0, 160.0, 80.0), "Beta"),
+            make_node(
+                "c",
+                None,
+                false,
+                Rect::new(0.0, 3672.0, 160.0, 80.0),
+                "Gamma",
+            ),
+            make_node(
+                "d",
+                None,
+                false,
+                Rect::new(492.0, 3672.0, 160.0, 80.0),
+                "Delta",
+            ),
+        ];
+        let tall_edges = vec![
+            make_edge(
+                "e0",
+                "a",
+                "b",
+                vec![Point::new(160.0, 40.0), Point::new(492.0, 40.0)],
+            ),
+            make_edge(
+                "e1",
+                "c",
+                "d",
+                vec![Point::new(160.0, 3712.0), Point::new(492.0, 3712.0)],
+            ),
+        ];
+
+        let (bal_w, bal_h) = canvas_extent(&balanced_nodes, &balanced_edges);
+        let (tall_w, tall_h) = canvas_extent(&tall_nodes, &tall_edges);
+        assert!(legibility_penalty(&tall_nodes, tall_w, tall_h) > 9.9);
+        assert!(
+            legibility_penalty(&balanced_nodes, bal_w, bal_h)
+                < legibility_penalty(&tall_nodes, tall_w, tall_h) - 3.0
+        );
+
+        let s_bal =
+            rank_routed_candidate(&balanced_nodes, &balanced_edges, FlowDirection::Down, None);
+        let s_tall = rank_routed_candidate(&tall_nodes, &tall_edges, FlowDirection::Down, None);
+        assert!(
+            s_bal > s_tall + 5.0,
+            "balanced 2D layout ({s_bal:.2}) should handily beat tall skyscraper ({s_tall:.2})"
         );
     }
 

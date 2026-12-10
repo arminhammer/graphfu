@@ -257,10 +257,10 @@ All normalized sub-metrics live in `[0.0, 1.0]` where **`1.0` = best**.
 - [x] **Preference set**: 40 judgments across engine, TALA, ELK, and Dagre renders. Baseline agreement was 25/35 decided pairs (71.4%), with 5 human ties.
 - [x] **Audit baseline disagreements**: The preferred side was larger by canvas area in 9 of 10 disagreements and had fewer detected edge-node hits in only one (`0034`). For `0001`, ELK Layered had two detected edge-node hits against zero and larger effective text (25.8 px vs 12.6 px). For `0034`, the engine had fewer crossings (125 vs 466) and edge-node hits (2 vs 109).
 - [x] **Preserve ranking below the display floor**: Calibration compares unclamped analyzer scores (`analyze_svg_file_with_rank`). Shared-endpoint bus fork/merge exemptions (`ross_overview/tala.svg`: 5 false crossings / 5 false collinear overlaps -> `0`/`0`) and non-own leaf contour checks (`enters_contour`) in `score.rs` recover both contour and bus false positives without changing default score weights.
-- [x] **Validate scoring changes**: Added `diagram_group` and `CalibrationReport::{group_count, groups_fully_agreed}` in `preferences.rs` and `cli/calibrate.rs`. Default calibrated weights achieve **28/35 decided pairs (80.0%) across 26 diagram groups (19 fully agreed), 5 ties** on both the original voted SVGs and the refreshed `graphmason_engine` benchmark renders (strict 26-group LODO weight tweaks offered no improvement, so defaults are preserved). Also aligned `graphmason-engine`'s `layout/scorer.rs` and `defect_vector` (end-trimmed shared-bus collinear detection, enclosing-container border label hits, scale-free `bend_score` / `edge_length_score`, canvas-AR penalty, and `legibility_penalty`).
-- [x] **Legibility at viewing size**: effective text px when the canvas is scaled to a target width (`1200px`) and a penalty below a readable floor; `0040` (8000x9000) scores poorly regardless of crossings.
+- [x] **Validate scoring changes**: Added `diagram_group` and `CalibrationReport::{group_count, groups_fully_agreed}` in `preferences.rs` and `cli/calibrate.rs`. Default calibrated weights achieve **28/35 decided pairs (80.0%) across 26 diagram groups (19 fully agreed), 5 ties** (strict 26-group LODO weight tweaks offered no improvement, so defaults are preserved). Updated both analyzer (`score.rs::compute_legibility`) and engine (`scorer.rs::legibility_penalty`) legibility scaling to fit `max(canvas_width, canvas_height)` symmetrically inside `target_view_width` (`1200px`), restored a balanced linear crossing slope (`0.35`) in `scorer.rs`, and gated portfolio race variants against unraced baseline defects (`layout/mod.rs::passes_race_gate`) alongside end-trimmed shared-bus collinear detection, enclosing-container border label hits, scale-free `bend_score` / `edge_length_score`, and canvas-AR penalties.
+- [x] **Legibility at viewing size**: effective text px when the canvas fits symmetrically inside a `1200px` max-dimension viewport (`max(cw, ch)`) and a penalty below a readable floor; `0040` (8000x9000) and narrow vertical skyscrapers both score poorly regardless of crossings.
 - [x] **Missing aesthetics**: Completed dialect-fair diagnostics in `analyzer/patterns.rs`: scope/center-based `reflection_symmetry`, `translational_symmetry` (grid step regularity and normalized sibling container arrangements), tolerance-fair `shared_channels` (`5°`, `28px` corridor), box-boundary `label_proximity`, `order_preservation` (via `AnalyzeConfig::expected_node_order`), `whitespace_rhythm`, and `port_angle`.
-- [x] Re-baseline `IMPLEMENTATION.md` §6 benchmark tables after recalibration. Live release benchmark (`graphmason_engine`): corpus mean **`58.24`** (`tala` `41.69`), real-world **`76.68`** (`tala` `67.17`, `0.00` defects across all 7), positioning **`82.43`** (`tala` `80.66`).
+- [x] Re-baseline `IMPLEMENTATION.md` §6 benchmark tables after recalibration. Live release benchmark (`graphmason_engine`): corpus mean **`58.21`** (`cross=9.52`, `edgNd=0.02`, `ar=0.882` vs `tala` `41.69`), real-world **`75.26`** (`tala` `66.05`, `0.00` defects across all 7, `ar=0.936`), positioning **`82.53`** (`tala` `80.66`).
 
 > **Race order (large diagrams)**: the >40-leaf path now settles the unraced winner across all selected strategies before racing variants. Previously a variant was gated against an earlier, weaker strategy's baseline and could then outrank a later baseline with fewer collinear overlaps (0031: 6 -> 9). The race now never adds edge-node or collinear defects relative to the unraced result.
 
@@ -341,7 +341,7 @@ Recorded from `cargo run --release --locked -- benchmark --manifest examples/man
 ### Scorecard — `corpus (50 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graphmason_engine` | 50 | 58.24 | 10.92 | 0.96 | 0.08 | 0.00 | 1.50 | 0.779 | 0.638 | 0.612 | 0.423 | 0.855 | 0.402 | 0.627 | 2899.6 |
+| `graphmason_engine` | 50 | 58.21 | 9.52 | 0.98 | 0.02 | 0.00 | 1.68 | 0.777 | 0.639 | 0.617 | 0.435 | 0.882 | 0.404 | 0.632 | 1594.7 |
 | `tala` | 47 | 41.69 | 56.30 | 4.28 | 11.89 | 0.06 | 8.02 | 0.622 | 0.712 | 0.722 | 0.386 | 0.973 | 0.500 | 0.661 | 7304.2 |
 | `elk_layered` | 50 | 34.11 | 55.50 | 1.28 | 17.80 | 0.00 | 14.68 | 0.912 | 0.539 | 0.491 | 0.351 | 0.638 | 0.480 | 0.551 | 230.5 |
 | `dagre` | 50 | 30.48 | 55.60 | 9.18 | 24.32 | 0.06 | 25.30 | 0.914 | 0.923 | 0.555 | 0.435 | 0.696 | 0.443 | 0.578 | 246.0 |
@@ -350,30 +350,30 @@ Recorded from `cargo run --release --locked -- benchmark --manifest examples/man
 | `elk_radial` | 39 | 16.91 | 78.00 | 8.64 | 24.54 | 0.41 | 19.82 | 0.660 | 0.556 | 0.365 | 0.354 | 0.829 | 0.272 | 0.479 | 294.2 |
 | `elk_stress` | 50 | 14.93 | 93.18 | 9.36 | 24.36 | 0.44 | 24.40 | 0.640 | 0.558 | 0.534 | 0.343 | 0.792 | 0.482 | 0.590 | 309.5 |
 
-*Speed & quality*: `graphmason_engine` completes all 50 corpus diagrams (~2.5x faster than TALA's `7304.2 ms`), reducing mean crossings to **`10.92`** (vs TALA `56.30`), edge-node overlaps to **`0.08`** (vs TALA `11.89`), and label overlaps to **`1.50`** (vs TALA `8.02`).
+*Speed & quality*: `graphmason_engine` completes all 50 corpus diagrams (~4.6x faster than TALA's `7304.2 ms`), reducing mean crossings to **`9.52`** (vs TALA `56.30`), edge-node overlaps to **`0.02`** (vs TALA `11.89`), and label overlaps to **`1.68`** (vs TALA `8.02`).
 
 ### Scorecard — `tala-real-world (7 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graphmason_engine` | 7 | 76.68 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.826 | 0.675 | 0.679 | 0.482 | 0.886 | 0.386 | 0.676 | 190.3 |
-| `tala` | 7 | 67.17 | 0.14 | 0.00 | 0.57 | 0.00 | 2.71 | 0.860 | 0.619 | 0.773 | 0.438 | 0.984 | 0.289 | 0.693 | 0.0 |
-| `elk` | 7 | 65.32 | 0.57 | 0.00 | 0.43 | 0.00 | 2.71 | 0.956 | 0.608 | 0.675 | 0.535 | 0.884 | 0.300 | 0.649 | 0.0 |
-| `dagre` | 7 | 64.56 | 0.86 | 0.00 | 0.57 | 0.00 | 3.00 | 0.957 | 0.928 | 0.713 | 0.514 | 0.820 | 0.278 | 0.665 | 0.0 |
+| `graphmason_engine` | 7 | 75.26 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.826 | 0.663 | 0.681 | 0.471 | 0.936 | 0.366 | 0.698 | 115.2 |
+| `tala` | 7 | 66.05 | 0.14 | 0.00 | 0.57 | 0.00 | 2.71 | 0.860 | 0.619 | 0.773 | 0.438 | 0.984 | 0.289 | 0.693 | 0.0 |
+| `elk` | 7 | 63.97 | 0.57 | 0.00 | 0.43 | 0.00 | 2.71 | 0.956 | 0.608 | 0.675 | 0.535 | 0.884 | 0.300 | 0.649 | 0.0 |
+| `dagre` | 7 | 63.53 | 0.86 | 0.00 | 0.57 | 0.00 | 3.00 | 0.957 | 0.928 | 0.713 | 0.514 | 0.820 | 0.278 | 0.665 | 0.0 |
 
 ### Scorecard — `tala-positioning (11 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graphmason_engine` | 11 | 82.43 | 0.27 | 0.00 | 0.00 | 0.00 | 0.00 | 0.639 | 0.734 | 0.912 | 0.574 | 0.955 | 0.569 | 0.678 | 31.9 |
+| `graphmason_engine` | 11 | 82.53 | 0.18 | 0.00 | 0.00 | 0.00 | 0.00 | 0.664 | 0.741 | 0.897 | 0.578 | 0.968 | 0.562 | 0.677 | 20.4 |
 | `tala` | 11 | 80.66 | 0.36 | 0.00 | 0.00 | 0.00 | 0.73 | 0.633 | 0.710 | 0.928 | 0.579 | 0.993 | 0.433 | 0.687 | 0.0 |
 
 ### Key Spot-Check Comparison (`fulcro_rad`, `jupyter_aws_eks`, `lion_reader_frontend`, `mocha_soc`, `queue_workers`, `0012`, `0020`, `0010`, `0015`)
 | diagram / engine | cross | colin | edgNd | ndOv | lblOv | grid | bend | ar | score |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `fulcro_rad/tala.svg` | 0 | 0 | 0 | 0 | 0 | 0.35 | 0.76 | 1.00 | 77.8 |
-| `fulcro_rad_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.63 | 0.87 | 0.92 | 87.1 |
+| `fulcro_rad/tala.svg` | 0 | 0 | 0 | 0 | 0 | 0.34 | 0.76 | 1.00 | 77.8 |
+| `fulcro_rad_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.63 | 0.86 | 0.92 | 87.1 |
 | `jupyter_aws_eks/tala.svg` | 0 | 0 | 4 | 0 | 4 | 0.47 | 0.44 | 0.96 | 22.7 |
-| `jupyter_aws_eks_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.35 | 0.80 | 1.00 | 75.1 |
-| `lion_reader_frontend/tala.svg` | 0 | 0 | 0 | 0 | 11 | 0.33 | 0.67 | 1.00 | 52.8 |
+| `jupyter_aws_eks_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.35 | 0.80 | 1.00 | 72.9 |
+| `lion_reader_frontend/tala.svg` | 0 | 0 | 0 | 0 | 11 | 0.33 | 0.67 | 1.00 | 48.3 |
 | `lion_reader_frontend_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.38 | 0.49 | 1.00 | 58.2 |
 | `mocha_soc/tala.svg` | 0 | 0 | 0 | 0 | 2 | 0.39 | 0.82 | 1.00 | 85.3 |
 | `mocha_soc_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.66 | 0.53 | 1.00 | 72.7 |
@@ -381,8 +381,8 @@ Recorded from `cargo run --release --locked -- benchmark --manifest examples/man
 | `queue_workers_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.64 | 0.47 | 1.00 | 83.8 |
 | `0012_tala.svg` | 4 | 0 | 0 | 0 | 6 | 0.53 | 0.55 | 1.00 | 49.8 |
 | `0012_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 2 | 0.60 | 0.64 | 1.00 | 72.8 |
-| `0020_tala.svg` | 25 | 0 | 0 | 0 | 2 | 0.34 | 0.64 | 1.00 | 49.2 |
-| `0020_graphmason_engine.svg` | 8 | 0 | 0 | 0 | 1 | 0.32 | 0.54 | 0.83 | 47.0 |
+| `0020_tala.svg` | 25 | 0 | 0 | 0 | 2 | 0.34 | 0.64 | 1.00 | 48.8 |
+| `0020_graphmason_engine.svg` | 8 | 0 | 0 | 0 | 1 | 0.32 | 0.54 | 0.82 | 47.0 |
 | `0010_tala.svg` | 0 | 0 | 0 | 0 | 0 | 0.40 | 0.67 | 0.60 | 77.0 |
 | `0010_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.40 | 0.69 | 1.00 | 85.0 |
 | `0015_tala.svg` | 8 | 0 | 2 | 0 | 4 | 0.58 | 0.57 | 1.00 | 40.3 |

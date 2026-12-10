@@ -911,15 +911,21 @@ const LEGIBLE_TEXT_PX: f64 = 11.0;
 /// Label bbox height is roughly `1.2x` the font size.
 const LABEL_HEIGHT_PER_FONT_PX: f64 = 1.2;
 
-/// `(effective_text_px, legibility_score)` for a canvas viewed at `view_width` (scaled down only).
-fn compute_legibility(labels: &[ExtractedLabel], canvas_width: f64, view_width: f64) -> (f64, f64) {
+/// `(effective_text_px, legibility_score)` for a canvas fit inside `view_extent` along both width
+/// and height (scaled down only).
+fn compute_legibility(
+    labels: &[ExtractedLabel],
+    canvas_width: f64,
+    canvas_height: f64,
+    view_extent: f64,
+) -> (f64, f64) {
     let mut heights: Vec<f64> = labels.iter().map(|l| l.bbox.height()).collect();
     if heights.is_empty() {
         return (0.0, 1.0);
     }
     heights.sort_by(f64::total_cmp);
     let median = heights.get(heights.len() / 2).copied().unwrap_or(0.0);
-    let scale = (view_width / canvas_width.max(1.0)).min(1.0);
+    let scale = (view_extent / canvas_width.max(canvas_height).max(1.0)).min(1.0);
     let effective = median / LABEL_HEIGHT_PER_FONT_PX * scale;
     let score =
         ((effective - ILLEGIBLE_TEXT_PX) / (LEGIBLE_TEXT_PX - ILLEGIBLE_TEXT_PX)).clamp(0.0, 1.0);
@@ -1027,7 +1033,7 @@ pub(crate) fn score_scene_with_rank(
     let compactness_score = compute_compactness(node_area_ratio, edge_length_ratio, detected_edges);
 
     let (effective_text_px, legibility_score) =
-        compute_legibility(&scene.labels, cw, config.target_view_width);
+        compute_legibility(&scene.labels, cw, ch, config.target_view_width);
 
     let rank_score = compute_rank_score(&ScoreInputs {
         detected_nodes,
@@ -1450,5 +1456,40 @@ mod tests {
         };
         let rep_opp = score_scene(&opposite, &AnalyzeConfig::default());
         assert_eq!(rep_opp.collinear_edge_overlaps, 1, "{rep_opp:?}");
+    }
+
+    #[test]
+    fn tall_narrow_vertical_canvas_is_penalized_same_as_wide_canvas_for_legibility() {
+        let mk_svg = |w: f64, h: f64, by: f64, bx: f64| -> String {
+            let bxc = bx + 60.0;
+            let byc = by + 29.0;
+            format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphmason-engine" viewBox="0 0 {w} {h}" width="{w}" height="{h}">
+  <rect x="0" y="0" width="{w}" height="{h}" fill="#ffffff"/>
+  <g data-node-id="a"><rect x="40" y="40" width="120" height="50" fill="#dbeafe" stroke="#1d4ed8"/><text x="100" y="69" text-anchor="middle" font-size="13">Alpha</text></g>
+  <g data-node-id="b"><rect x="{bx}" y="{by}" width="120" height="50" fill="#dbeafe" stroke="#1d4ed8"/><text x="{bxc}" y="{byc}" text-anchor="middle" font-size="13">Beta</text></g>
+</svg>"##
+            )
+        };
+        let cfg = AnalyzeConfig::default();
+        let compact = analyze_svg_str(&mk_svg(460.0, 460.0, 140.0, 40.0), &cfg).unwrap();
+        let wide = analyze_svg_str(&mk_svg(9200.0, 460.0, 40.0, 9040.0), &cfg).unwrap();
+        let tall = analyze_svg_str(&mk_svg(460.0, 9200.0, 9040.0, 40.0), &cfg).unwrap();
+
+        assert!(compact.legibility_score >= 0.99, "{compact:?}");
+        assert!(wide.legibility_score <= 0.05, "{wide:?}");
+        assert!(
+            (tall.effective_text_px - wide.effective_text_px).abs() < 1e-6,
+            "tall ({}) should match wide ({})",
+            tall.effective_text_px,
+            wide.effective_text_px
+        );
+        assert!(
+            (tall.legibility_score - wide.legibility_score).abs() < 1e-6,
+            "tall ({}) should match wide ({})",
+            tall.legibility_score,
+            wide.legibility_score
+        );
+        assert!(tall.overall_score < compact.overall_score);
     }
 }
