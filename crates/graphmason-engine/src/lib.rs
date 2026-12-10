@@ -33,5 +33,6 @@ pub use crate::layout::{
 };
 pub use crate::svg::iso::{
     IconMember, IsoIcon, IsoRenderOptions, PlateSkin, render_isometric_svg, render_plan_svg,
+    render_view_switch_svg,
 };
 pub use crate::svg::{CLASS_DIVIDER, SvgRenderOptions, render_svg};

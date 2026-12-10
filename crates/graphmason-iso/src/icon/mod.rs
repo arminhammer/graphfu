@@ -26,6 +26,7 @@ pub use placement::{CELL, Placed, Placement, Slot, place_host, place_icon, place
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use roxmltree::Document;
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use thiserror::Error;
 
@@ -229,29 +230,206 @@ pub fn generate_stack<S: AsRef<str>>(
     if let [source] = sources {
         return generate(source.as_ref(), title, options);
     }
-    stack(sources, title, "", |i, source| {
-        compute_cell(i, source.as_ref(), *options, "")
+    stack(sources, title, "", |source, defs| {
+        compute_cell(source.as_ref(), *options, defs)
     })
 }
 
-fn compute_cell(
-    i: usize,
-    source: &str,
-    options: IconOptions,
-    prefix: &str,
-) -> Result<String, Error> {
-    validate(source, options)?;
-    let id = format!("{prefix}art-{i}");
-    Ok(format!(
-        r#"
-  <defs><image id="{id}" width="{w}" height="{h}" preserveAspectRatio="xMidYMid meet" xlink:href="data:image/svg+xml;base64,{art}"/></defs>
-  {faces}
-"#,
-        w = 62 - 2 * options.recess_depth,
-        h = 60 - 2 * options.recess_depth,
-        art = STANDARD.encode(source),
-        faces = faces(options, &id)
-    ))
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct ArtKey {
+    width: String,
+    height: String,
+    aspect: Option<String>,
+    data: String,
+}
+
+struct ArtDef {
+    id: String,
+    width: String,
+    height: String,
+    aspect: Option<String>,
+    data: String,
+}
+
+/// Shared `<defs>` table of base64 SVG artwork images referenced via `<use>` across a scene.
+pub(crate) struct ArtDefs {
+    prefix: String,
+    entries: Vec<ArtDef>,
+    by_key: HashMap<ArtKey, usize>,
+    raw_b64: HashMap<String, String>,
+}
+
+impl ArtDefs {
+    pub(crate) fn new(prefix: impl Into<String>) -> Self {
+        Self {
+            prefix: prefix.into(),
+            entries: Vec::new(),
+            by_key: HashMap::new(),
+            raw_b64: HashMap::new(),
+        }
+    }
+
+    pub(crate) fn intern_svg(
+        &mut self,
+        source: &str,
+        width: &str,
+        height: &str,
+        aspect: Option<&str>,
+    ) -> Result<String, Error> {
+        let data = if let Some(cached) = self.raw_b64.get(source) {
+            cached.clone()
+        } else {
+            validate_svg(source)?;
+            let encoded = STANDARD.encode(source);
+            self.raw_b64.insert(source.to_owned(), encoded.clone());
+            encoded
+        };
+        Ok(self.intern_b64(data, width, height, aspect))
+    }
+
+    pub(crate) fn intern_b64(
+        &mut self,
+        data: String,
+        width: &str,
+        height: &str,
+        aspect: Option<&str>,
+    ) -> String {
+        let key = ArtKey {
+            width: width.to_owned(),
+            height: height.to_owned(),
+            aspect: aspect.map(str::to_owned),
+            data,
+        };
+        if let Some(&idx) = self.by_key.get(&key)
+            && let Some(entry) = self.entries.get(idx)
+        {
+            return entry.id.clone();
+        }
+        let idx = self.entries.len();
+        let id = format!("{}art-{idx}", self.prefix);
+        self.by_key.insert(key.clone(), idx);
+        self.entries.push(ArtDef {
+            id: id.clone(),
+            width: key.width,
+            height: key.height,
+            aspect: key.aspect,
+            data: key.data,
+        });
+        id
+    }
+
+    /// Replace embedded SVG `<image .../>` elements with `<use>` links to shared `<defs>` entries.
+    pub(crate) fn intern_inline_images(&mut self, markup: &str) -> String {
+        let mut out = String::with_capacity(markup.len());
+        let mut rest = markup;
+        while let Some(start) = rest.find("<image") {
+            let (before, after_start) = rest.split_at(start);
+            out.push_str(before);
+            let after_name = after_start.get(6..).unwrap_or_default();
+            if !after_name
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_whitespace())
+            {
+                out.push_str("<image");
+                rest = after_name;
+                continue;
+            }
+            let Some(gt) = after_start.find('>') else {
+                out.push_str(after_start);
+                return out;
+            };
+            let Some(tag) = after_start.get(..=gt) else {
+                out.push_str(after_start);
+                return out;
+            };
+            rest = after_start.get(gt + 1..).unwrap_or_default();
+            if let Some(replacement) = self.try_intern_image_tag(tag) {
+                out.push_str(&replacement);
+            } else {
+                out.push_str(tag);
+            }
+        }
+        out.push_str(rest);
+        out
+    }
+
+    fn try_intern_image_tag(&mut self, tag: &str) -> Option<String> {
+        if !tag.ends_with("/>") {
+            return None;
+        }
+        let wrapped = format!(r#"<r xmlns:xlink="http://www.w3.org/1999/xlink">{tag}</r>"#);
+        let doc = Document::parse(&wrapped).ok()?;
+        let img = doc.root_element().first_element_child()?;
+        if !img.has_tag_name("image") || img.has_children() {
+            return None;
+        }
+        let known_only = img.attributes().all(|attr| {
+            matches!(
+                (attr.namespace(), attr.name()),
+                (
+                    None,
+                    "x" | "y" | "width" | "height" | "preserveAspectRatio" | "transform"
+                ) | (None | Some("http://www.w3.org/1999/xlink"), "href")
+            )
+        });
+        if !known_only {
+            return None;
+        }
+        let width = img.attribute("width")?;
+        let height = img.attribute("height")?;
+        let href = img
+            .attribute("href")
+            .or_else(|| img.attribute(("http://www.w3.org/1999/xlink", "href")))?;
+        let data = href.strip_prefix("data:image/svg+xml;base64,")?;
+        let id = self.intern_b64(
+            data.to_owned(),
+            width,
+            height,
+            img.attribute("preserveAspectRatio"),
+        );
+        let mut out = String::from("<use");
+        if let Some(transform) = img.attribute("transform") {
+            let _ = write!(out, r#" transform="{}""#, escape_attr(transform));
+        }
+        if let Some(x) = img.attribute("x") {
+            let _ = write!(out, r#" x="{}""#, escape_attr(x));
+        }
+        if let Some(y) = img.attribute("y") {
+            let _ = write!(out, r#" y="{}""#, escape_attr(y));
+        }
+        let _ = write!(out, r##" xlink:href="#{id}"/>"##);
+        Some(out)
+    }
+
+    pub(crate) fn write_defs(&self) -> String {
+        if self.entries.is_empty() {
+            return String::new();
+        }
+        let mut out = String::from("<defs>\n");
+        for entry in &self.entries {
+            let par = entry.aspect.as_deref().map_or_else(String::new, |a| {
+                format!(r#" preserveAspectRatio="{}""#, escape_attr(a))
+            });
+            let _ = writeln!(
+                out,
+                r#"  <image id="{}" width="{}" height="{}"{par} xlink:href="data:image/svg+xml;base64,{}"/>"#,
+                entry.id, entry.width, entry.height, entry.data
+            );
+        }
+        out.push_str("</defs>\n");
+        out
+    }
+}
+
+fn compute_cell(source: &str, options: IconOptions, defs: &mut ArtDefs) -> Result<String, Error> {
+    if options.recess_depth > 16 {
+        return Err(Error::Depth);
+    }
+    let w = (62 - 2 * options.recess_depth).to_string();
+    let h = (60 - 2 * options.recess_depth).to_string();
+    let id = defs.intern_svg(source, &w, &h, Some("xMidYMid meet"))?;
+    Ok(format!("\n  {}\n", faces(options, &id)))
 }
 
 /// A single entry in a heterogeneous icon stack.
@@ -288,7 +466,7 @@ pub(crate) fn mixed_stack(icons: &[StackIcon], title: &str, prefix: &str) -> Res
     if let [icon] = icons {
         return single(icon, title, prefix);
     }
-    stack(icons, title, prefix, |i, icon| mixed_cell(i, icon, prefix))
+    stack(icons, title, prefix, mixed_cell)
 }
 
 /// A standalone drawing of one icon.
@@ -304,15 +482,15 @@ pub(crate) fn single(icon: &StackIcon, title: &str, prefix: &str) -> Result<Stri
     }
 }
 
-fn mixed_cell(i: usize, icon: &StackIcon, prefix: &str) -> Result<String, Error> {
+fn mixed_cell(icon: &StackIcon, defs: &mut ArtDefs) -> Result<String, Error> {
     match icon {
-        StackIcon::Catalog(asset) => Ok(asset.body.clone()),
-        StackIcon::Compute { artwork, options } => compute_cell(i, artwork, *options, prefix),
+        StackIcon::Catalog(asset) => Ok(defs.intern_inline_images(&asset.body)),
+        StackIcon::Compute { artwork, options } => compute_cell(artwork, *options, defs),
         StackIcon::Container {
             shape,
             color,
             artwork,
-        } => container::contents(*shape, *color, artwork.as_deref()),
+        } => container::contents_dedup(*shape, *color, artwork.as_deref(), defs),
     }
 }
 
@@ -320,18 +498,27 @@ fn stack<S>(
     sources: &[S],
     title: &str,
     prefix: &str,
-    cell: impl Fn(usize, &S) -> Result<String, Error>,
+    mut cell: impl FnMut(&S, &mut ArtDefs) -> Result<String, Error>,
 ) -> Result<String, Error> {
     if sources.is_empty() {
         return Err(Error::Count);
     }
+    let mut defs = ArtDefs::new(prefix);
     let mut cells = String::new();
-    append_stacks(&mut cells, sources, false, cell)?;
+    append_stacks(&mut cells, sources, false, |source| cell(source, &mut defs))?;
     let last_group = (sources.len() - 1) / CAPACITY;
     let width = 786 + last_group * SHELF_EDGE_X;
     let top = stack_top(sources.len());
     let height = usize::from((565 - top).unsigned_abs()) + last_group * SHELF_EDGE_Y;
-    Ok(scene(&cells, title, top, width, height, prefix))
+    Ok(scene(
+        &defs.write_defs(),
+        &cells,
+        title,
+        top,
+        width,
+        height,
+        prefix,
+    ))
 }
 
 const CAPACITY: usize = 27;
@@ -352,7 +539,7 @@ fn append_stacks<S>(
     cells: &mut String,
     sources: &[S],
     on_chassis: bool,
-    cell: impl Fn(usize, &S) -> Result<String, Error>,
+    mut cell: impl FnMut(&S) -> Result<String, Error>,
 ) -> Result<(), Error> {
     for (group, members) in sources.chunks(CAPACITY).enumerate() {
         let x = group * SHELF_EDGE_X;
@@ -382,7 +569,7 @@ fn append_stacks<S>(
                     let _ = write!(cells, include_str!("shelf.svg"), offset = offset);
                 }
             }
-            let body = cell(group * CAPACITY + usize::from(i), source)?;
+            let body = cell(source)?;
             let _ = writeln!(cells, r#"<g transform="translate({x} {y})">{body}</g>"#);
         }
         cells.push_str("</g>\n");
@@ -390,12 +577,20 @@ fn append_stacks<S>(
     Ok(())
 }
 
-fn scene(cells: &str, title: &str, top: i16, width: usize, height: usize, prefix: &str) -> String {
+fn scene(
+    defs: &str,
+    cells: &str,
+    title: &str,
+    top: i16,
+    width: usize,
+    height: usize,
+    prefix: &str,
+) -> String {
     let title = escape_title(title);
     format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{width}" height="{height}" viewBox="-265 {top} {width} {height}" role="img" aria-labelledby="{prefix}title">
 <title id="{prefix}title">{title}</title>
-{cells}</svg>
+{defs}{cells}</svg>
 "#
     )
 }
@@ -405,6 +600,10 @@ fn escape_title(title: &str) -> String {
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
+}
+
+fn escape_attr(value: &str) -> String {
+    escape_title(value).replace('"', "&quot;")
 }
 
 #[cfg(test)]
@@ -450,9 +649,23 @@ mod tests {
 
     #[test]
     fn fills_side_by_side_groups_in_order() -> Result<(), Error> {
-        for count in [28, 54, 55, 256] {
-            let svg = generate_stack(&vec![MARK; count], "Pods", &IconOptions::default())?;
+        for count in [28_usize, 54, 55, 256] {
+            let marks: Vec<String> = (0..count)
+                .map(|i| {
+                    format!(r#"<svg xmlns="http://www.w3.org/2000/svg"><desc>{i}</desc></svg>"#)
+                })
+                .collect();
+            let svg = generate_stack(&marks, "Pods", &IconOptions::default())?;
             let doc = Document::parse(&svg)?;
+            let def_ids: Vec<_> = doc
+                .descendants()
+                .filter(|n| n.has_tag_name("image"))
+                .filter_map(|n| n.attribute("id"))
+                .collect();
+            assert_eq!(
+                def_ids,
+                (0..count).map(|i| format!("art-{i}")).collect::<Vec<_>>()
+            );
             let mut groups = doc
                 .descendants()
                 .filter(|n| n.attribute("class") == Some("stack"));
@@ -465,20 +678,177 @@ mod tests {
                     node.attribute("transform"),
                     Some(format!("translate({} {})", group * 385, group * 223).as_str())
                 );
-                let ids: Vec<_> = node
+                let uses: Vec<_> = node
                     .descendants()
-                    .filter(|n| n.has_tag_name("image"))
-                    .filter_map(|n| n.attribute("id"))
+                    .filter(|n| n.has_tag_name("use"))
+                    .filter_map(|n| {
+                        n.attribute(("http://www.w3.org/1999/xlink", "href"))
+                            .or_else(|| n.attribute("href"))
+                    })
                     .collect();
                 assert_eq!(
-                    ids,
+                    uses,
                     inputs
                         .iter()
-                        .map(|i| format!("art-{i}"))
+                        .flat_map(|i| [format!("#art-{i}"), format!("#art-{i}")])
                         .collect::<Vec<_>>()
                 );
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn deduplicates_identical_artwork_across_stacks_and_hosts() -> Result<(), Error> {
+        let svg = generate_stack(&vec![MARK; 27], "Stack", &IconOptions::default())?;
+        let doc = Document::parse(&svg)?;
+        assert_eq!(
+            doc.descendants()
+                .filter(|n| n.has_tag_name("image"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            doc.descendants().filter(|n| n.has_tag_name("use")).count(),
+            54
+        );
+        assert!(svg.contains(r#"<image id="art-0""#));
+
+        // Mixed stack sharing identical container artwork across containers stays deduplicated.
+        let icons = vec![
+            StackIcon::Compute {
+                artwork: MARK.to_owned(),
+                options: IconOptions::default(),
+            },
+            StackIcon::Compute {
+                artwork: MARK.to_owned(),
+                options: IconOptions::default(),
+            },
+            StackIcon::Container {
+                shape: Container::SoftwarePackage,
+                color: [249, 174, 38],
+                artwork: Some(MARK.to_owned()),
+            },
+            StackIcon::Container {
+                shape: Container::SoftwarePackage,
+                color: [8, 111, 189],
+                artwork: Some(MARK.to_owned()),
+            },
+        ];
+        let mixed = generate_mixed_stack(&icons, "Mixed")?;
+        let mdoc = Document::parse(&mixed)?;
+        assert_eq!(
+            mdoc.descendants()
+                .filter(|n| n.has_tag_name("image"))
+                .count(),
+            2
+        );
+        assert_eq!(
+            mdoc.descendants().filter(|n| n.has_tag_name("use")).count(),
+            6
+        );
+
+        // Multi-host scenes share artwork definitions across hosts.
+        let host = |name: &str| Host {
+            kind: "kubernetes".into(),
+            name: name.into(),
+            icons: (0..3)
+                .map(|_| StackIcon::Compute {
+                    artwork: MARK.to_owned(),
+                    options: IconOptions::default(),
+                })
+                .collect(),
+        };
+        let hosts_svg = generate_hosts(&[host("n1"), host("n2")], "Cluster")?;
+        let hdoc = Document::parse(&hosts_svg)?;
+        assert_eq!(
+            hdoc.descendants()
+                .filter(|n| n.has_tag_name("image"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            hdoc.descendants().filter(|n| n.has_tag_name("use")).count(),
+            12
+        );
+        Ok(())
+    }
+
+    #[cfg(feature = "artwork")]
+    #[test]
+    fn deduplicates_builtin_artwork_stacks_to_compact_svgs() -> Result<(), Error> {
+        let art = Artwork::builtin("aws/lambda").ok_or(Error::Count)?;
+        let single_mod = generate(&art.svg, "Lambdas", &IconOptions::default())?.len();
+        let stack = generate_mixed_stack(
+            &(0..27)
+                .map(|_| {
+                    Artwork::builtin("aws/lambda")
+                        .ok_or(Error::Count)?
+                        .into_icon(Mount::Compute, None, 8)
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+            "Lambdas",
+        )?;
+        assert!(stack.len() < 60_000, "bytes: {}", stack.len());
+        assert!(
+            stack.len() < (27 * single_mod) / 2,
+            "stack {} vs naive >= {}",
+            stack.len(),
+            27 * single_mod
+        );
+        let doc = Document::parse(&stack)?;
+        assert_eq!(
+            doc.descendants()
+                .filter(|n| n.has_tag_name("image"))
+                .count(),
+            1
+        );
+
+        // Catalog mount with embedded base64 artwork (S3 bucket).
+        let bucket_icon = Artwork::builtin("aws/simple-storage-service")
+            .ok_or(Error::Count)?
+            .into_icon(Mount::Bucket, None, 8)?;
+        let single_bucket = single(&bucket_icon, "Buckets", "")?.len();
+        let buckets = generate_mixed_stack(
+            &(0..9)
+                .map(|_| {
+                    Artwork::builtin("aws/simple-storage-service")
+                        .ok_or(Error::Count)?
+                        .into_icon(Mount::Bucket, None, 8)
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+            "Buckets",
+        )?;
+        assert!(
+            buckets.len() + 15_000 < 9 * single_bucket,
+            "buckets {} vs naive {}",
+            buckets.len(),
+            9 * single_bucket
+        );
+        let bdoc = Document::parse(&buckets)?;
+        assert_eq!(
+            bdoc.descendants()
+                .filter(|n| n.has_tag_name("image"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            bdoc.descendants().filter(|n| n.has_tag_name("use")).count(),
+            9
+        );
+        // Heavy embedded artwork stack achieves >5x size reduction vs repeating artwork per cell.
+        let heavy_mark = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><desc>{}</desc></svg>"#,
+            "x".repeat(8_000)
+        );
+        let single_heavy = generate(&heavy_mark, "Heavy", &IconOptions::default())?.len();
+        let heavy_stack = generate_stack(&vec![heavy_mark; 27], "Heavy", &IconOptions::default())?;
+        assert!(
+            heavy_stack.len() * 5 < 27 * single_heavy,
+            "heavy {} vs naive {}",
+            heavy_stack.len(),
+            27 * single_heavy
+        );
         Ok(())
     }
 }

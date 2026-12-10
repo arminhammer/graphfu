@@ -1,6 +1,6 @@
 //! Runtime hosts beneath shelves of workloads.
 use crate::icon::{
-    CAPACITY, Error, SHELF_EDGE_X, SHELF_EDGE_Y, StackIcon, append_stacks, escape_title,
+    ArtDefs, CAPACITY, Error, SHELF_EDGE_X, SHELF_EDGE_Y, StackIcon, append_stacks, escape_title,
     mixed_cell, scene, stack_top,
 };
 use std::fmt::Write as _;
@@ -27,8 +27,9 @@ pub(crate) fn hosts_svg(hosts: &[Host], title: &str, prefix: &str) -> Result<Str
     if hosts.is_empty() {
         return Err(Error::Count);
     }
+    let mut defs = ArtDefs::new(prefix);
     let mut cells = String::new();
-    let (mut x, mut y, mut first_icon) = (0, 0, 0);
+    let (mut x, mut y) = (0, 0);
     let (mut width, mut height_below_origin) = (0, 0);
     let mut top = 91;
     for host in hosts {
@@ -43,11 +44,10 @@ pub(crate) fn hosts_svg(hosts: &[Host], title: &str, prefix: &str) -> Result<Str
         top = top.min(host_top.saturating_add(i16::try_from(y).unwrap_or(i16::MAX)));
         let _ = writeln!(cells, r#"<g class="host" transform="translate({x} {y})">"#);
         write_chassis(&mut cells, host, run, rise);
-        append_stacks(&mut cells, &host.icons, true, |i, icon| {
-            mixed_cell(first_icon + i, icon, prefix)
+        append_stacks(&mut cells, &host.icons, true, |icon| {
+            mixed_cell(icon, &mut defs)
         })?;
         cells.push_str("</g>\n");
-        first_icon += host.icons.len();
         width = x + run + 401;
         height_below_origin = y + rise + 434;
         // Separate machines along the same 5 → 6 axis as their shelf sections.
@@ -55,6 +55,7 @@ pub(crate) fn hosts_svg(hosts: &[Host], title: &str, prefix: &str) -> Result<Str
         y += rise + 42;
     }
     Ok(scene(
+        &defs.write_defs(),
         &cells,
         title,
         top,

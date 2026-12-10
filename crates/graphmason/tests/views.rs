@@ -133,3 +133,48 @@ fn frames_draw_animations_still_at_their_moment() {
     assert_ne!(frames[1], frames[2]);
     assert_eq!(frames[1], frames[3]);
 }
+
+#[test]
+fn view_switch_frames_cover_isometric_mid_and_plan_for_examples() {
+    for path in EXAMPLES {
+        let scene = scene(path);
+        let opts = options(Projection::Switch);
+        let at = |t: f64| {
+            Some(graphmason::Clock {
+                at: t,
+                loop_secs: 4.8,
+            })
+        };
+        let mut frames = graphmason::render_scene_frames(
+            &scene,
+            &opts,
+            &|_| None,
+            &[None, at(0.0), at(1.65), at(2.8), at(4.8)],
+        );
+        assert_eq!(frames.len(), 5);
+        let wrap = frames.pop().unwrap();
+        let plan = frames.pop().unwrap();
+        let mid = frames.pop().unwrap();
+        let iso = frames.pop().unwrap();
+        let live = frames.pop().unwrap();
+        assert!(live.contains("<style>") && live.contains(r#"data-view="auto""#));
+        let doc = roxmltree::Document::parse(&live).unwrap();
+        let mut ids: Vec<_> = doc
+            .descendants()
+            .filter_map(|n| n.attribute("id"))
+            .collect();
+        let total = ids.len();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), total, "{path}: duplicate SVG IDs");
+        for frame in [&iso, &mid, &plan] {
+            assert!(!frame.contains("<style>"));
+            assert!(roxmltree::Document::parse(frame).is_ok(), "{path}");
+        }
+        assert_eq!(iso, wrap, "{path}");
+        assert_ne!(iso, mid, "{path}");
+        assert_ne!(mid, plan, "{path}");
+        assert!(iso.contains(r#"data-view-progress="0.000""#), "{path}");
+        assert!(plan.contains(r#"data-view-progress="1.000""#), "{path}");
+    }
+}

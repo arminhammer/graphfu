@@ -33,6 +33,7 @@ use graphmason_engine::{
     ContainerSpec, GraphDocument, IsoRenderOptions, LayoutConfig, LayoutEngine as _, LayoutError,
     LayoutResult, NodeShape, NodeSpec, PortfolioEngine, SourceFormat, StrategyKind,
     SvgRenderOptions, parse_graph, render_isometric_svg, render_plan_svg, render_svg,
+    render_view_switch_svg,
 };
 pub use graphmason_engine::{IsoIcon, PlateSkin};
 pub use graphmason_iso::KindSpec;
@@ -280,6 +281,9 @@ pub enum Projection {
     /// Top-down view of the same floor plan the isometric view stands on: blocks are drawn as
     /// their footprints, so switching between the two views moves nothing.
     Plan,
+    /// Animated dual-view SVG containing both the isometric and plan projections of the same
+    /// floor, tweening the floor matrix and cross-fading blocks into footprint tiles.
+    Switch,
 }
 
 /// Default footprint side, in px, of a node in isometric mode.
@@ -380,7 +384,7 @@ impl LayoutOptions {
     pub fn layout_profile(&self) -> LayoutProfile {
         self.profile.unwrap_or(match self.projection {
             Projection::Flat => LayoutProfile::Diagram,
-            Projection::Isometric | Projection::Plan => LayoutProfile::Spatial,
+            Projection::Isometric | Projection::Plan | Projection::Switch => LayoutProfile::Spatial,
         })
     }
 
@@ -609,6 +613,7 @@ pub fn render_scene_frames(
                 Projection::Flat => render_svg(layout, &iso.base),
                 Projection::Plan => render_plan_svg(layout, &iso),
                 Projection::Isometric => render_isometric_svg(layout, &iso),
+                Projection::Switch => render_view_switch_svg(layout, &iso),
             }
         })
         .collect()
@@ -1015,5 +1020,15 @@ mod tests {
     #[test]
     fn parse_errors_surface() {
         assert!(layout_svg("a -> {", &LayoutOptions::default()).is_err());
+    }
+
+    #[test]
+    fn switch_projection_implies_spatial_and_renders() {
+        let opts: LayoutOptions = serde_json::from_str(r#"{"projection":"switch"}"#).unwrap();
+        assert_eq!(opts.projection, Projection::Switch);
+        assert_eq!(opts.layout_profile(), LayoutProfile::Spatial);
+        let svg = layout_svg("a -> b\n", &opts).unwrap();
+        assert!(svg.contains(r#"data-projection="switch""#));
+        assert!(svg.contains(r#"data-view="auto""#));
     }
 }

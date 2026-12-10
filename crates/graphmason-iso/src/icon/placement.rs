@@ -16,8 +16,8 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use crate::icon::container::Container;
 use crate::icon::host::{Host, hosts_svg, platform};
 use crate::icon::{
-    CAPACITY, Error, LAYER_PITCH, SHELF_EDGE_X, SHELF_EDGE_Y, StackIcon, escape_title, mixed_stack,
-    panel, shade, single, stack_top,
+    ArtDefs, CAPACITY, Error, LAYER_PITCH, SHELF_EDGE_X, SHELF_EDGE_Y, StackIcon, escape_title,
+    mixed_stack, panel, shade, single, stack_top,
 };
 
 /// `cos 30°`.
@@ -179,7 +179,7 @@ pub fn place_icon(icon: &StackIcon, title: &str, id_prefix: &str) -> Result<Plac
     };
     let mut cells = String::new();
     write_plan_cell(&mut cells, icon, 0, id_prefix, 0.0, 0.0)?;
-    let plan = plan_document(&placement, title, id_prefix, &cells);
+    let plan = plan_document(&placement, title, id_prefix, "", &cells);
     Ok(Placed {
         svg,
         plan,
@@ -210,12 +210,8 @@ pub fn place_stack(icons: &[StackIcon], title: &str, id_prefix: &str) -> Result<
         height: stacked_height(icons.len(), SHELF_THICKNESS),
         slots: shelf_slots(icons, SHELF_THICKNESS),
     };
-    let plan = plan_document(
-        &placement,
-        title,
-        id_prefix,
-        &shelf_plan(icons, &placement, id_prefix, ShelfStyle::Stack)?,
-    );
+    let (defs, body) = shelf_plan(icons, &placement, id_prefix, ShelfStyle::Stack)?;
+    let plan = plan_document(&placement, title, id_prefix, &defs, &body);
     Ok(Placed {
         svg,
         plan,
@@ -255,22 +251,18 @@ pub fn place_host(host: &Host, title: &str, id_prefix: &str) -> Result<Placed, E
         slots: shelf_slots(&host.icons, CHASSIS_HEIGHT),
     };
     let (platform_name, accent, badge) = platform(&host.kind);
-    let plan = plan_document(
+    let (defs, body) = shelf_plan(
+        &host.icons,
         &placement,
-        title,
         id_prefix,
-        &shelf_plan(
-            &host.icons,
-            &placement,
-            id_prefix,
-            ShelfStyle::Chassis {
-                accent,
-                platform: platform_name,
-                badge,
-                name: &host.name,
-            },
-        )?,
-    );
+        ShelfStyle::Chassis {
+            accent,
+            platform: platform_name,
+            badge,
+            name: &host.name,
+        },
+    )?;
+    let plan = plan_document(&placement, title, id_prefix, &defs, &body);
     Ok(Placed {
         svg,
         plan,
@@ -328,13 +320,14 @@ enum ShelfStyle<'a> {
 }
 
 /// The surface under the icons, then the topmost icon in each cell, with a count badge where
-/// icons are stacked.
+/// icons are stacked. Returns `(defs, body)`.
 fn shelf_plan(
     icons: &[StackIcon],
     placement: &Placement,
     prefix: &str,
     style: ShelfStyle<'_>,
-) -> Result<String, Error> {
+) -> Result<(String, String), Error> {
+    let mut defs = ArtDefs::new(format!("{prefix}plan-"));
     let mut out = String::new();
     let [fx, fy] = placement.footprint;
     match style {
@@ -391,7 +384,7 @@ fn shelf_plan(
         let Some(icon) = icons.get(top) else {
             continue;
         };
-        write_plan_cell(&mut out, icon, top, prefix, slot.x, slot.y)?;
+        write_plan_cell_dedup(&mut out, icon, &mut defs, slot.x, slot.y)?;
         if stacked.len() > 1 {
             let _ = write!(
                 out,
@@ -402,7 +395,7 @@ fn shelf_plan(
             );
         }
     }
-    Ok(out)
+    Ok((defs.write_defs(), out))
 }
 
 /// One icon seen from above, in a [`CELL`]-sized frame at `(x, y)`.
@@ -449,13 +442,55 @@ fn write_plan_cell(
     Ok(())
 }
 
-fn plan_document(placement: &Placement, title: &str, prefix: &str, body: &str) -> String {
+fn write_plan_cell_dedup(
+    out: &mut String,
+    icon: &StackIcon,
+    defs: &mut ArtDefs,
+    x: f64,
+    y: f64,
+) -> Result<(), Error> {
+    let body = match icon {
+        StackIcon::Catalog(asset) => defs.intern_inline_images(&asset.plan),
+        StackIcon::Compute { artwork, options } => {
+            let depth = options.recess_depth;
+            if depth > 16 {
+                return Err(Error::Depth);
+            }
+            let w = (62 - 2 * depth).to_string();
+            let h = (60 - 2 * depth).to_string();
+            let id = defs.intern_svg(artwork, &w, &h, Some("xMidYMid meet"))?;
+            panel(
+                "1.625 0 0 1.625 0 0",
+                &shade(options.panel_color, 100),
+                "#929ea8",
+                "#717e89",
+                depth,
+                Some(&id),
+            )
+        }
+        StackIcon::Container {
+            shape,
+            color,
+            artwork,
+        } => crate::icon::container::plan_dedup(*shape, *color, artwork.as_deref(), defs)?,
+    };
+    let _ = write!(out, r#"<g transform="translate({x:.2} {y:.2})">{body}</g>"#);
+    Ok(())
+}
+
+fn plan_document(
+    placement: &Placement,
+    title: &str,
+    prefix: &str,
+    defs: &str,
+    body: &str,
+) -> String {
     let [fx, fy] = placement.footprint;
     let title = escape_title(title);
     format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{fx:.2}" height="{fy:.2}" viewBox="0 0 {fx:.2} {fy:.2}" role="img" aria-labelledby="{prefix}plan-title">
 <title id="{prefix}plan-title">{title}</title>
-{body}
+{defs}{body}
 </svg>
 "#
     )
@@ -668,6 +703,38 @@ mod tests {
                 .contains(r#"<g transform="translate(40.00 40.00)">"#)
         );
         assert_eq!(placed.clone().pad_back(0.0), placed);
+        Ok(())
+    }
+
+    #[test]
+    fn plan_deduplicates_identical_artwork() -> Result<(), Error> {
+        let icons: Vec<_> = (0..9).map(|_| module()).collect();
+        let placed = place_stack(&icons, "Stack", "p-")?;
+        let svg_doc = Document::parse(&placed.svg)?;
+        assert_eq!(
+            svg_doc
+                .descendants()
+                .filter(|n| n.has_tag_name("image"))
+                .count(),
+            1
+        );
+        assert!(placed.svg.contains(r#"<image id="p-art-0""#));
+        let plan_doc = Document::parse(&placed.plan)?;
+        assert_eq!(
+            plan_doc
+                .descendants()
+                .filter(|n| n.has_tag_name("image"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            plan_doc
+                .descendants()
+                .filter(|n| n.has_tag_name("use"))
+                .count(),
+            9
+        );
+        assert!(placed.plan.contains(r#"<image id="p-plan-art-0""#));
         Ok(())
     }
 }

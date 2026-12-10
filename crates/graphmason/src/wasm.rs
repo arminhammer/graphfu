@@ -19,9 +19,10 @@ export interface SvgOptions {
   renderPorts?: boolean;
   edgeCornerRadius?: number;
   edgeHops?: boolean;
+  animations?: boolean;
 }
 
-export type Projection = "flat" | "isometric" | "plan";
+export type Projection = "flat" | "isometric" | "plan" | "switch";
 
 export type LayoutProfile = "diagram" | "spatial";
 
