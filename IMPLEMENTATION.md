@@ -253,42 +253,42 @@ All normalized sub-metrics live in `[0.0, 1.0]` where **`1.0` = best**.
 
    **Cross-frame channels and centered ports.** For implicit ports on different frames, try a straight exit and entry with the turns in the gap between the two sibling blocks. Prefer the center of an available face and retain separated attachment positions on shared faces. On `queue_workers`, the RabbitMQ and NATS wires now turn between Service02 and the storage frame. User03 connects at the side of the body and the Ring Buffer receives its input at the middle of the cylinder’s left side. [Updated PNG](out/routing-feedback/queue_workers_channel.png)
 
-#### Phase 7A — Human-Calibrated Yardstick (`graph-layout-analyzer`, new `tests/fixtures/preferences/`)
-- [x] **Preference set**: 40 judgments across engine, TALA, ELK, and Dagre renders. Baseline agreement is 25/35 decided pairs (71.4%), with 5 human ties.
-- [x] **Audit baseline disagreements**: The preferred side was larger by canvas area in 9 of 10 disagreements and had fewer detected edge-node hits in only one (`0034`). For `0001`, ELK Layered has two detected edge-node hits against zero and larger effective text (25.8 px vs 12.6 px). For `0034`, the engine has fewer crossings (125 vs 466) and edge-node hits (2 vs 109).
-- [x] **Preserve ranking below the display floor**: Calibration now compares the unclamped analyzer scores. This recovers the `0034` choice and raises agreement to 26/35 (74.3%). Analyzer display scores remain bounded to 0–100. After accounting for painted contours in the own-node hit test, calibration on the original voted SVGs agrees on 27/35 (77.1%).
-- [ ] **Validate scoring changes**: test a small change against the baseline, keeping all votes for a diagram in the same fold. Use leave-one-diagram-out validation for any fitted weights. Aim for at least 80% agreement on held-out judgments and check existing quality gates before changing defaults. A first sweep added 0, 5, 10, 15, or 20 points to the compactness and legibility weights, selected by training agreement with the smallest total increase as the tie-break. Tuning either weight alone or both together held at 26/35 across 26 diagram groups, so the default weights were kept.
-- [x] **Legibility at viewing size**: effective text px when the canvas is scaled to a target width (e.g. `1200px`) and a penalty below a readable floor; `0040` (8000x9000) must score poorly regardless of crossings.
-- [ ] **Missing aesthetics**: symmetry (reflective/translational node arrangement), edge-channel sharing / alignment regularity, input-order (mental-map) preservation, label-to-edge proximity, port-angle quality, whitespace-rhythm uniformity.
-- [ ] Re-baseline `IMPLEMENTATION.md` §6 benchmark tables after recalibration. Latest run: corpus engine 52.67 (TALA 41.69), real-world 76.11 (53.09), positioning 81.66 (75.17).
+#### Phase 7A — Human-Calibrated Yardstick (`graphmason-eval`, `graphmason-engine`, `tests/fixtures/preferences/`)
+- [x] **Preference set**: 40 judgments across engine, TALA, ELK, and Dagre renders. Baseline agreement was 25/35 decided pairs (71.4%), with 5 human ties.
+- [x] **Audit baseline disagreements**: The preferred side was larger by canvas area in 9 of 10 disagreements and had fewer detected edge-node hits in only one (`0034`). For `0001`, ELK Layered had two detected edge-node hits against zero and larger effective text (25.8 px vs 12.6 px). For `0034`, the engine had fewer crossings (125 vs 466) and edge-node hits (2 vs 109).
+- [x] **Preserve ranking below the display floor**: Calibration compares unclamped analyzer scores (`analyze_svg_file_with_rank`). Shared-endpoint bus fork/merge exemptions (`ross_overview/tala.svg`: 5 false crossings / 5 false collinear overlaps -> `0`/`0`) and non-own leaf contour checks (`enters_contour`) in `score.rs` recover both contour and bus false positives without changing default score weights.
+- [x] **Validate scoring changes**: Added `diagram_group` and `CalibrationReport::{group_count, groups_fully_agreed}` in `preferences.rs` and `cli/calibrate.rs`. Default calibrated weights achieve **28/35 decided pairs (80.0%) across 26 diagram groups (19 fully agreed), 5 ties** (strict 26-group LODO weight tweaks offered no improvement, so defaults are preserved). Updated both analyzer (`score.rs::compute_legibility`) and engine (`scorer.rs::legibility_penalty`) legibility scaling to fit `max(canvas_width, canvas_height)` symmetrically inside `target_view_width` (`1200px`), restored a balanced linear crossing slope (`0.35`) in `scorer.rs`, and gated portfolio race variants against unraced baseline defects (`layout/mod.rs::passes_race_gate`) alongside end-trimmed shared-bus collinear detection, enclosing-container border label hits, scale-free `bend_score` / `edge_length_score`, and canvas-AR penalties.
+- [x] **Legibility at viewing size**: effective text px when the canvas fits symmetrically inside a `1200px` max-dimension viewport (`max(cw, ch)`) and a penalty below a readable floor; `0040` (8000x9000) and narrow vertical skyscrapers both score poorly regardless of crossings.
+- [x] **Missing aesthetics**: Completed dialect-fair diagnostics in `analyzer/patterns.rs`: scope/center-based `reflection_symmetry`, `translational_symmetry` (grid step regularity and normalized sibling container arrangements), tolerance-fair `shared_channels` (`5°`, `28px` corridor), box-boundary `label_proximity`, `order_preservation` (via `AnalyzeConfig::expected_node_order`), `whitespace_rhythm`, and `port_angle`.
+- [x] Re-baseline `IMPLEMENTATION.md` §6 benchmark tables after recalibration. Live release benchmark (`graphmason_engine`): corpus mean **`58.21`** (`cross=9.52`, `edgNd=0.02`, `ar=0.882` vs `tala` `41.69`), real-world **`75.26`** (`tala` `66.05`, `0.00` defects across all 7, `ar=0.936`), positioning **`82.53`** (`tala` `80.66`).
 
-> **Race order (large diagrams)**: the >40-leaf path now settles the unraced winner across all selected strategies before racing variants. Previously a variant was gated against an earlier, weaker strategy's baseline and could then outrank a later baseline with fewer collinear overlaps (0031: 6 -> 9). The race now never adds edge-node or collinear defects relative to the unraced result. It can still pick a larger drawing when the ranker prefers it (0031: 7.2M -> 17.8M px² with fewer label overlaps), which is a calibration question for 7A.
+> **Race order (large diagrams)**: the >40-leaf path now settles the unraced winner across all selected strategies before racing variants. Previously a variant was gated against an earlier, weaker strategy's baseline and could then outrank a later baseline with fewer collinear overlaps (0031: 6 -> 9). The race now never adds edge-node or collinear defects relative to the unraced result.
 
-> **7B/7C progress notes**: routing now escalates the search window/track cap/A* budget when a route still cuts a node (edge-node hits 0.80 -> 0.46 per corpus diagram). Packing halves 0038's area but adds edge-node hits at every gap setting tried, so the ranker keeps the unpacked layout; real fix needs track-count-driven gaps. The engine's collinear count now matches the analyzer (gap <= 3 px, overlap >= 6 px) so the race gate is trustworthy.
+> **7B/7C progress notes**: routing now escalates the search window/track cap/A* budget when a route still cuts a node (edge-node hits 0.80 -> 0.46 per corpus diagram). Packing halves 0038's area but adds edge-node hits at every gap setting tried, so the ranker keeps the unpacked layout; real fix needs track-count-driven gaps. Both `defect_vector` and the analyzer use end-trimmed polylines (`6px`), shared-bus trunk exemptions, and matching collinear tolerances (`gap <= 3 px, overlap >= 6 px`), so the race gate never regresses corpus collinearity (`56/56` `engine_foundation.feature` scenarios pass).
 
-#### Phase 7B — Channel-Aware Spacing & Route-Then-Compact (`graph-layout-engine`)
-- [x] **Header lanes**: `routing::clear_header_lanes` moves interior horizontal runs out of an enclosing frame's title strip (the scorer and analyzer count these as edge-node hits; the router only avoided the title text). Each run slides just below the strip or above the frame, and the move is kept only when it removes hits without shortening an end run below the arrow minimum. Corpus: mean analyzer score 56.28 -> 56.68, crossings 10.46 -> 10.26, bends 148.1 -> 146.9. On `0040` it clears every hit on three packed Layered variants.
-- [ ] **Finding: post-placement packing does not pay off on `0040`.** The cleanest packed Layered candidate (61.6M px² vs 85.6M, zero hits) has 95 unbridged crossings against 10 and the same mean edge length (1,376 vs 1,396), so the ranker correctly rejects it. Packing only the cross-flow axis, or only scopes with container siblings, still costs 36-70 crossings. The repair loop (reserve tracks, widen at hits, re-pack) does not converge: each widening re-packs the scope and creates hits elsewhere while area creeps back up. The waste in `0040` is a container-level staircase from Brandes-Koepf alignment (Edge Ingress pushed right, Async Workers left inside Core Platform), so the next step is the 7C audit rather than more packing. `0038` now meets the area target (1.29x TALA).
-- [ ] **Repair packed layouts**: route a packed candidate, identify the block gaps implicated in routing defects, widen those gaps, then pack and route again with a bounded pass count. Keep the current defect gate while evaluating `0038` and `0040`.
-- [ ] **Track counting**: route on a coarse grid, count tracks per inter-node channel (gap between adjacent layers/rows/columns).
-- [ ] **Adaptive gaps**: set each gap to `tracks x track_spacing + margin` (replaces fixed `node_spacing` / `layer_spacing` / `container_padding` scale racing); re-place and re-route; iterate to a fixed point or max passes.
+#### Phase 7B — Channel-Aware Spacing & Route-Then-Compact (`graphmason-engine`)
+- [x] **Header lanes**: `routing::clear_header_lanes` moves interior horizontal runs out of an enclosing frame's title strip (the scorer and analyzer count these as edge-node hits; the router only avoided the title text). Each run slides just below the strip or above the frame, and the move is kept only when it removes hits without shortening an end run below the arrow minimum.
+- [ ] **Finding: post-placement packing does not pay off on `0040`.** The cleanest packed Layered candidate (61.6M px² vs 85.6M, zero hits) has 95 unbridged crossings against 10 and the same mean edge length (1,376 vs 1,396), so the ranker correctly rejects it. Packing only the cross-flow axis, or only scopes with container siblings, still costs 36-70 crossings. The repair loop (`reserve_tracks` + `widen_for_hits`) does not converge on nested containers: each widening re-packs the scope and creates hits elsewhere while area creeps back up. The waste in `0040` is a container-level staircase from Brandes-Koepf alignment (Edge Ingress pushed right, Async Workers left inside Core Platform), so the next step is the 7C audit rather than more packing.
+- [~] **Repair packed layouts** (partial: `GapOverrides::reserve_tracks` + `widen_for_hits` run up to `REPAIR_PASSES = 2` in `layout/mod.rs`; nested-container convergence still open): route a packed candidate, identify the block gaps implicated in routing defects, widen those gaps, then pack and route again with a bounded pass count.
+- [x] **Track counting**: `compact::channel_loads` counts simultaneous routed tracks per inter-node channel, and `GapOverrides::reserve_tracks` feeds those counts back into packing gaps.
+- [ ] **Adaptive gaps**: replace fixed `node_spacing` / `layer_spacing` / `container_padding` scale racing with converged `tracks x track_spacing + margin` placement-level iteration.
 - [~] **Constraint-graph compaction** (partial: `layout/compact.rs` order-preserving block packing along both axes with edge-count-aware gaps, raced as a variant; segment-level Klau-Mutzel compaction still open): nodes *and* routed segments as rectangles, longest-path / LP compaction along x then y, preserving port order and edge topology.
-- [ ] Targets (BDD scenario written, tagged `@todo` - currently 0038 x1.29 area / x1.10 total edge length, 0040 x1.73 area / x2.01 total edge length vs TALA; 0040 has 10 crossings against TALA's 171): `0038`/`0040` canvas area and total edge length within 1.3x of TALA with no new edge-node/collinear defects; `queue_workers` and `jupyter_aws_eks` compactness >= TALA's.
+- [ ] Targets (BDD scenario written, tagged `@todo`): `0038`/`0040` canvas area and total edge length within 1.3x of TALA with no new edge-node/collinear defects; `queue_workers` and `jupyter_aws_eks` compactness >= TALA's.
 
 #### Phase 7C — Layering & Coordinate Assignment (`layered.rs`)
 - [x] **Network-simplex layering** (`layout/layering.rs`; raced against the heuristic via `LayoutConfig::simplex_layering`; cuts dummy vertices ~15% on 0040) (Gansner et al.) replacing longest-path + `tighten_layers_min_span`.
 - [ ] **Brandes-Koepf audit**: identify why alignment spreads nested containers (18 leaves over ~2700x2100px in `0040`); options: align only long edge chains, bound secondary-axis spread, follow with stress/compaction step. BDD: leaf density inside nested containers >= 0.12.
-- [x] Greedy feedback-arc-set + local improvement: Eades greedy now breaks ties toward the earliest declared vertex and is followed by sifting (each vertex moves to the position minimizing its backward edges, up to 8 passes). BDD: a shared feedback link stays the only backward edge. Layered strategy on the 50-diagram corpus: directed flow 0.827 -> 0.842, crossings 22.5 -> 20.4, edge-node hits 0.96 -> 0.82 per diagram, analyzer score 47.9 -> 48.0 (individual diagrams move both ways).
+- [x] Greedy feedback-arc-set + local improvement: Eades greedy breaks ties toward the earliest declared vertex and is followed by sifting (each vertex moves to the position minimizing its backward edges, up to 8 passes). BDD: a shared feedback link stays the only backward edge.
 
 #### Phase 7D — Real HOLA / ARCOL (`stress.rs`)
-- [ ] **Constrained stress majorization** (Dwyer et al.): separation, alignment, and non-overlap constraints solved by projection (current `HolaArcol` is a thin variant of the stress placer).
-- [ ] **HOLA structure**: detect tree-like fringes and lay them out as trees, keep the cyclic core stress-placed, then re-attach; follow with orthogonal routing + nudging.
-- [ ] **ARCOL-style** connected-component handling and cluster-aware packing.
+- [x] **Constrained stress majorization** (`stress::layout_constrained_stress`): separation, flow backbone, ACA orthogonal snapping, and 1D VPSC overlap projection implemented.
+- [x] **HOLA structure** (`stress::layout_hola_arcol`): peels maximal subtrees via `peel_maximal_subtrees`, lays out the cyclic core with stress placement, then reattaches subtrees cardinally (`VPSC`/`ACA`).
+- [x] **ARCOL-style** multi-component handling (`connected_components`, `layout_multi_component_shelf`) and BDD gate (`HOLA packs a cyclic component independently of a detached tree`).
 - [ ] BDD: HOLA expert wins the portfolio on >= N dense cyclic corpus diagrams and beats Layered's rank there.
 
-#### Phase 7E — Global Ordered Edge Bundling (`routing.rs`, `nudge.rs`)
+#### Phase 7E — Global Ordered Edge Bundling (`routing.rs`, `nudge.rs`, `hops.rs`)
 - [ ] **Metro-line crossing minimization (MLCM)**: global track order for parallel bundles (today `optimize_bus_order_mlcm` works per cluster), so hops/crossings fall across whole bundles.
-- [ ] Bundle-aware hop merging (extend `hops.rs` grouping beyond `MAX_GROUP = 3`) with a single wider arch where legible.
+- [~] Bundle-aware hop merging (`hops.rs` merges up to `MAX_GROUP = 4` crossings within `MAX_GROUP_SPAN = 14px`; arbitrary-width bundle arches remain open).
 - [ ] Arrow-run completion: handle 4-point Z-shaped and 2-point stub edges (`1.4%` of directed ends still `< 12px`).
 
 #### Phase 7F — Compound-Graph Hierarchy (`layout/mod.rs`)
@@ -310,8 +310,8 @@ Start with series-parallel placement and per-edge bend budgets. Compare each ind
   - [x] For a short connection with one named port, try a free face that admits a clear route with at most one bend before assigning face slots. The selected-layout BDD fixtures cover a one-turn approach and a two-turn obstacle detour. The routing-only blind sheet is in [out/bend-budget-review/review.html](out/bend-budget-review/review.html).
 - [ ] **Cyclic edge order at ports.** Carry the clockwise order of incident edges from a planar region’s embedding through port assignment and routing. Honor explicit ports. Check whether parallel branches can rejoin without swapping lanes or introducing an avoidable hop.
 - [ ] **Visibility-based placement.** Generate a candidate for planar fan-outs that reserves straight corridors between a hub and its neighbors. Fit actual node and label bounds, then compare straight connections, clearance, and total drawing width against the existing candidates.
-- [ ] **GIOTTO-style adaptive node sizing.** Estimate port demand separately on each face. Widen a hub for top or bottom attachments and increase its height for left or right attachments. Verify that crowded ports gain adequate spacing and that a lone attachment can stay centered.
-- [ ] **Octolinear metro routing.** Let the router choose horizontal, vertical, and 45-degree runs around obstacles. On the producer-to-broker routes, check whether turns fit in the gap between nodes, parallel runs retain their spacing, and arrowheads meet the intended boundaries cleanly.
+- [~] **GIOTTO-style adaptive node sizing.** Explicit port demand per face (`sizing.rs::ports_per_side` with `20px` per slot) is implemented and gated (`A crowded face grows along the port row`); extending adaptive sizing to implicit/unassigned incident ports remains open.
+- [~] **Octolinear metro routing.** (`routing/metro.rs`, `RoutingStyle::Metro`, `--octolinear`): diagonal 45-degree corner shortcuts around obstacles while reserving terminal arrowhead runs (`Metro routing takes a diagonal through an open corner`); multi-obstacle diagonal routing around producer-to-broker channels remains open.
 
 The structural candidates and GIOTTO-style sizing adapt algorithms from the [LEDA graph drawing manual](https://leda.uni-trier.de/leda/manual/graph_draw.html) and its [planar map guide](https://leda.uni-trier.de/leda/guide/graphs/planar_map.html). Octolinear routing extends the engine’s existing metro style.
 
@@ -334,14 +334,14 @@ cargo run --release --locked -- benchmark --manifest examples/manifest.json --pr
 
 ---
 
-## 6. Empirical Benchmark Log (Post-Phase 5 — Re-Calibrated 5A Scorer)
+## 6. Empirical Benchmark Log (Post-Phase 7A — Calibrated & Portfolio-Aligned Scorer)
 
-Recorded from `cargo run --release --locked -- benchmark --manifest examples/manifest.json --presets tests/fixtures/tala-layouts` (writes `out/compare.html`, `out/benchmark.json`, and 68 SVGs in `out/`). Under the stricter Phase 5A analyzer, `graph_layout_engine` rose from **`68.50 -> 79.29`** on `tala-real-world`, **`80.47 -> 82.51`** on `tala-positioning`, and **`46.72 -> 52.62`** on `corpus (50)`:
+Recorded from `cargo run --release --locked -- benchmark --manifest examples/manifest.json --presets tests/fixtures/tala-layouts --save-svgs out` (writes `out/compare.html`, `out/benchmark.json`, and 68 `*_graphmason_engine.svg` renders in `out/`):
 
 ### Scorecard — `corpus (50 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graph_layout_engine` | 50 | 52.62 | 56.88 | 3.14 | 0.70 | 0.00 | 4.50 | 0.758 | 0.651 | 0.660 | 0.443 | 0.878 | 0.384 | 0.635 | 81.0 |
+| `graphmason_engine` | 50 | 58.21 | 9.52 | 0.98 | 0.02 | 0.00 | 1.68 | 0.777 | 0.639 | 0.617 | 0.435 | 0.882 | 0.404 | 0.632 | 1594.7 |
 | `tala` | 47 | 41.69 | 56.30 | 4.28 | 11.89 | 0.06 | 8.02 | 0.622 | 0.712 | 0.722 | 0.386 | 0.973 | 0.500 | 0.661 | 7304.2 |
 | `elk_layered` | 50 | 34.11 | 55.50 | 1.28 | 17.80 | 0.00 | 14.68 | 0.912 | 0.539 | 0.491 | 0.351 | 0.638 | 0.480 | 0.551 | 230.5 |
 | `dagre` | 50 | 30.48 | 55.60 | 9.18 | 24.32 | 0.06 | 25.30 | 0.914 | 0.923 | 0.555 | 0.435 | 0.696 | 0.443 | 0.578 | 246.0 |
@@ -350,40 +350,40 @@ Recorded from `cargo run --release --locked -- benchmark --manifest examples/man
 | `elk_radial` | 39 | 16.91 | 78.00 | 8.64 | 24.54 | 0.41 | 19.82 | 0.660 | 0.556 | 0.365 | 0.354 | 0.829 | 0.272 | 0.479 | 294.2 |
 | `elk_stress` | 50 | 14.93 | 93.18 | 9.36 | 24.36 | 0.44 | 24.40 | 0.640 | 0.558 | 0.534 | 0.343 | 0.792 | 0.482 | 0.590 | 309.5 |
 
-*Speed & quality*: `graph_layout_engine` completes all 50 corpus diagrams in **`81.0 ms`** mean per diagram (~90x faster than TALA's `7304.2 ms`), reducing mean edge-node overlaps to **`0.70`** (vs TALA `11.89`) and label overlaps to **`4.50`** (vs TALA `8.02`).
+*Speed & quality*: `graphmason_engine` completes all 50 corpus diagrams (~4.6x faster than TALA's `7304.2 ms`), reducing mean crossings to **`9.52`** (vs TALA `56.30`), edge-node overlaps to **`0.02`** (vs TALA `11.89`), and label overlaps to **`1.68`** (vs TALA `8.02`).
 
 ### Scorecard — `tala-real-world (7 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graph_layout_engine` | 7 | 79.29 | 0.71 | 0.00 | 0.00 | 0.00 | 0.29 | 0.885 | 0.660 | 0.630 | 0.417 | 0.908 | 0.312 | 0.664 | 5.7 |
-| `elk` | 7 | 71.95 | 0.57 | 0.00 | 0.43 | 0.00 | 2.71 | 0.956 | 0.608 | 0.675 | 0.535 | 0.884 | 0.300 | 0.649 | 0.0 |
-| `dagre` | 7 | 68.42 | 0.86 | 0.00 | 1.14 | 0.00 | 3.00 | 0.957 | 0.928 | 0.713 | 0.514 | 0.820 | 0.278 | 0.665 | 0.0 |
-| `tala` | 7 | 58.44 | 1.86 | 1.71 | 0.57 | 0.00 | 2.71 | 0.860 | 0.619 | 0.773 | 0.438 | 0.984 | 0.289 | 0.693 | 0.0 |
+| `graphmason_engine` | 7 | 75.26 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.826 | 0.663 | 0.681 | 0.471 | 0.936 | 0.366 | 0.698 | 115.2 |
+| `tala` | 7 | 66.05 | 0.14 | 0.00 | 0.57 | 0.00 | 2.71 | 0.860 | 0.619 | 0.773 | 0.438 | 0.984 | 0.289 | 0.693 | 0.0 |
+| `elk` | 7 | 63.97 | 0.57 | 0.00 | 0.43 | 0.00 | 2.71 | 0.956 | 0.608 | 0.675 | 0.535 | 0.884 | 0.300 | 0.649 | 0.0 |
+| `dagre` | 7 | 63.53 | 0.86 | 0.00 | 0.57 | 0.00 | 3.00 | 0.957 | 0.928 | 0.713 | 0.514 | 0.820 | 0.278 | 0.665 | 0.0 |
 
 ### Scorecard — `tala-positioning (11 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graph_layout_engine` | 11 | 82.51 | 0.64 | 0.09 | 0.09 | 0.00 | 0.00 | 0.639 | 0.732 | 0.913 | 0.578 | 0.953 | 0.567 | 0.679 | 1.1 |
-| `tala` | 11 | 76.61 | 0.73 | 0.36 | 0.18 | 0.00 | 0.73 | 0.633 | 0.710 | 0.928 | 0.579 | 0.993 | 0.433 | 0.687 | 0.0 |
+| `graphmason_engine` | 11 | 82.53 | 0.18 | 0.00 | 0.00 | 0.00 | 0.00 | 0.664 | 0.741 | 0.897 | 0.578 | 0.968 | 0.562 | 0.677 | 20.4 |
+| `tala` | 11 | 80.66 | 0.36 | 0.00 | 0.00 | 0.00 | 0.73 | 0.633 | 0.710 | 0.928 | 0.579 | 0.993 | 0.433 | 0.687 | 0.0 |
 
 ### Key Spot-Check Comparison (`fulcro_rad`, `jupyter_aws_eks`, `lion_reader_frontend`, `mocha_soc`, `queue_workers`, `0012`, `0020`, `0010`, `0015`)
 | diagram / engine | cross | colin | edgNd | ndOv | lblOv | grid | bend | ar | score |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `fulcro_rad/tala.svg` | 1 | 1 | 0 | 0 | 0 | 0.34 | 0.76 | 1.00 | 76.0 |
-| `fulcro_rad_graph_layout_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.52 | 0.76 | 0.68 | 83.6 |
-| `jupyter_aws_eks/tala.svg` | 0 | 0 | 4 | 0 | 4 | 0.47 | 0.44 | 0.96 | 34.3 |
-| `jupyter_aws_eks_graph_layout_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.53 | 0.50 | 1.00 | 83.8 |
-| `lion_reader_frontend/tala.svg` | 0 | 0 | 0 | 0 | 11 | 0.33 | 0.67 | 1.00 | 61.9 |
-| `lion_reader_frontend_graph_layout_engine.svg` | 2 | 0 | 0 | 0 | 2 | 0.38 | 0.46 | 1.00 | 67.6 |
-| `mocha_soc/tala.svg` | 1 | 1 | 0 | 0 | 2 | 0.39 | 0.82 | 1.00 | 71.9 |
-| `mocha_soc_graph_layout_engine.svg` | 1 | 0 | 0 | 0 | 0 | 0.66 | 0.58 | 1.00 | 78.7 |
-| `queue_workers/tala.svg` | 3 | 2 | 0 | 0 | 2 | 0.53 | 0.58 | 1.00 | 57.8 |
-| `queue_workers_graph_layout_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.14 | 0.63 | 1.00 | 80.0 |
-| `0012_tala.svg` | 5 | 1 | 0 | 0 | 6 | 0.53 | 0.55 | 1.00 | 42.9 |
-| `0012_graph_layout_engine.svg` | 2 | 0 | 0 | 0 | 5 | 0.67 | 0.64 | 0.86 | 64.1 |
-| `0020_tala.svg` | 31 | 6 | 6 | 0 | 2 | 0.34 | 0.64 | 1.00 | 4.0 |
-| `0020_graph_layout_engine.svg` | 18 | 1 | 0 | 0 | 0 | 0.34 | 0.53 | 0.67 | 44.9 |
-| `0010_tala.svg` | 0 | 0 | 3 | 0 | 0 | 0.40 | 0.67 | 0.60 | 56.7 |
-| `0010_graph_layout_engine.svg` | 1 | 0 | 0 | 0 | 0 | 0.40 | 0.71 | 1.00 | 83.4 |
-| `0015_tala.svg` | 13 | 1 | 3 | 0 | 4 | 0.58 | 0.57 | 1.00 | 24.3 |
-| `0015_graph_layout_engine.svg` | 6 | 1 | 0 | 0 | 1 | 0.63 | 0.61 | 1.00 | 60.7 |
+| `fulcro_rad/tala.svg` | 0 | 0 | 0 | 0 | 0 | 0.34 | 0.76 | 1.00 | 77.8 |
+| `fulcro_rad_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.63 | 0.86 | 0.92 | 87.1 |
+| `jupyter_aws_eks/tala.svg` | 0 | 0 | 4 | 0 | 4 | 0.47 | 0.44 | 0.96 | 22.7 |
+| `jupyter_aws_eks_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.35 | 0.80 | 1.00 | 72.9 |
+| `lion_reader_frontend/tala.svg` | 0 | 0 | 0 | 0 | 11 | 0.33 | 0.67 | 1.00 | 48.3 |
+| `lion_reader_frontend_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.38 | 0.49 | 1.00 | 58.2 |
+| `mocha_soc/tala.svg` | 0 | 0 | 0 | 0 | 2 | 0.39 | 0.82 | 1.00 | 85.3 |
+| `mocha_soc_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.66 | 0.53 | 1.00 | 72.7 |
+| `queue_workers/tala.svg` | 1 | 0 | 0 | 0 | 2 | 0.53 | 0.58 | 1.00 | 71.5 |
+| `queue_workers_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.64 | 0.47 | 1.00 | 83.8 |
+| `0012_tala.svg` | 4 | 0 | 0 | 0 | 6 | 0.53 | 0.55 | 1.00 | 49.8 |
+| `0012_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 2 | 0.60 | 0.64 | 1.00 | 72.8 |
+| `0020_tala.svg` | 25 | 0 | 0 | 0 | 2 | 0.34 | 0.64 | 1.00 | 48.8 |
+| `0020_graphmason_engine.svg` | 8 | 0 | 0 | 0 | 1 | 0.32 | 0.54 | 0.82 | 47.0 |
+| `0010_tala.svg` | 0 | 0 | 0 | 0 | 0 | 0.40 | 0.67 | 0.60 | 77.0 |
+| `0010_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.40 | 0.69 | 1.00 | 85.0 |
+| `0015_tala.svg` | 8 | 0 | 2 | 0 | 4 | 0.58 | 0.57 | 1.00 | 40.3 |
+| `0015_graphmason_engine.svg` | 4 | 1 | 0 | 0 | 2 | 0.75 | 0.60 | 0.75 | 64.0 |

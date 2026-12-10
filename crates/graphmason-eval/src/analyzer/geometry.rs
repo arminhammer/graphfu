@@ -266,6 +266,54 @@ fn point_to_line_distance(p: Point, a: Point, b: Point) -> f64 {
     ab.cross(p.sub(a)).abs() / len
 }
 
+/// Minimum Euclidean distance from `p` to the closed line segment `[a, b]`.
+#[must_use]
+pub fn point_to_segment_distance(p: Point, a: Point, b: Point) -> f64 {
+    let ab = b.sub(a);
+    let len_sq = ab.dot(ab);
+    if len_sq <= 1e-12 {
+        return p.distance(a);
+    }
+    let t = (p.sub(a).dot(ab) / len_sq).clamp(0.0, 1.0);
+    p.distance(a.lerp(b, t))
+}
+
+/// Minimum Euclidean distance from `p` to any segment of `poly` (`f64::INFINITY` if empty).
+#[must_use]
+pub fn point_to_polyline_distance(p: Point, poly: &[Point]) -> f64 {
+    let Some(&first) = poly.first() else {
+        return f64::INFINITY;
+    };
+    if poly.len() == 1 {
+        return p.distance(first);
+    }
+    poly.windows(2)
+        .filter_map(|w| match *w {
+            [a, b] => Some(point_to_segment_distance(p, a, b)),
+            _ => None,
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// Minimum Euclidean distance between `rect` and closed segment `[a, b]` (`0.0` if intersecting).
+#[must_use]
+pub fn rect_to_segment_distance(rect: Rect, a: Point, b: Point) -> f64 {
+    if segment_intersects_rect(a, b, rect) {
+        return 0.0;
+    }
+    let endpoint_min = rect.distance_to_point(a).min(rect.distance_to_point(b));
+    let corners = [
+        Point::new(rect.min_x, rect.min_y),
+        Point::new(rect.max_x, rect.min_y),
+        Point::new(rect.max_x, rect.max_y),
+        Point::new(rect.min_x, rect.max_y),
+    ];
+    corners
+        .into_iter()
+        .map(|c| point_to_segment_distance(c, a, b))
+        .fold(endpoint_min, f64::min)
+}
+
 fn flatten_quad(p0: Point, p1: Point, p2: Point, depth: u8, out: &mut Vec<Point>) {
     if depth >= MAX_FLATTEN_DEPTH || point_to_line_distance(p1, p0, p2) <= FLATTEN_TOLERANCE {
         push_distinct(out, p2);

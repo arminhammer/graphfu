@@ -1154,6 +1154,34 @@ fn compare_legibility(world: &mut TestWorld) {
     world.comparison_report = Some(analyze_svg_str(&labelled_pair_svg(20.0), &cfg).unwrap());
 }
 
+fn vertical_labelled_pair_svg() -> String {
+    let w = 220.0_f64;
+    let h = 9200.0_f64;
+    let by = h - 140.0;
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphmason-engine" viewBox="0 0 {w} {h}" width="{w}" height="{h}">
+  <rect x="0" y="0" width="{w}" height="{h}" fill="#ffffff"/>
+  <g data-node-id="a"><rect x="50" y="40" width="120" height="50" fill="#dbeafe" stroke="#1d4ed8"/><text x="110" y="69" text-anchor="middle" font-size="13">Alpha</text></g>
+  <g data-node-id="b"><rect x="50" y="{by}" width="120" height="50" fill="#dbeafe" stroke="#1d4ed8"/><text x="110" y="{byc}" text-anchor="middle" font-size="13">Beta</text></g>
+  <g data-edge-id="e0" data-edge-src="a" data-edge-dst="b" data-edge-directed="true">
+    <path d="M 110 90 L 110 {by}" fill="none" stroke="#334155" stroke-width="2"/>
+    <g data-label-owner-edge="e0"><text x="122" y="{mid}" text-anchor="start" font-size="12">calls</text></g>
+  </g>
+</svg>"##,
+        byc = by + 29.0,
+        mid = f64::midpoint(90.0, by)
+    )
+}
+
+#[when(
+    "I compare a labelled 2-node diagram on a 460x220 canvas against the same diagram stretched vertically to 220x9200"
+)]
+fn compare_vertical_legibility(world: &mut TestWorld) {
+    let cfg = AnalyzeConfig::default();
+    world.analysis_report = Some(analyze_svg_str(&labelled_pair_svg(1.0), &cfg).unwrap());
+    world.comparison_report = Some(analyze_svg_str(&vertical_labelled_pair_svg(), &cfg).unwrap());
+}
+
 #[then("the small canvas has effective_text_px >= 11 and legibility_score >= 0.99")]
 fn assert_small_canvas_legible(world: &mut TestWorld) {
     let r = world.analysis_report.as_ref().unwrap();
@@ -1272,4 +1300,161 @@ fn assert_row_metrics(world: &mut TestWorld) {
         let b = uneven["patterns"][metric].as_f64().unwrap();
         assert!(a > 0.99 && b < a - 0.1, "{metric}: {a}, {b}");
     }
+}
+
+#[when(
+    expr = "I analyze a shared-bus fork-merge SVG, vendored {string}, and a true collinear overlap SVG"
+)]
+fn analyze_shared_bus_and_collinear(world: &mut TestWorld, rel_svg: String) {
+    let cfg = AnalyzeConfig::default();
+    let shared_bus_svg = r##"<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphmason-engine" viewBox="0 0 460 320" width="460" height="320">
+  <rect x="0" y="0" width="460" height="320" fill="#ffffff"/>
+  <g data-node-id="root"><rect x="190" y="20" width="80" height="40" fill="#fff" stroke="#334155"/></g>
+  <g data-node-id="left"><rect x="40" y="130" width="80" height="40" fill="#fff" stroke="#334155"/></g>
+  <g data-node-id="right"><rect x="140" y="130" width="80" height="40" fill="#fff" stroke="#334155"/></g>
+  <g data-node-id="far"><rect x="340" y="130" width="80" height="40" fill="#fff" stroke="#334155"/></g>
+  <g data-node-id="sink"><rect x="280" y="250" width="80" height="40" fill="#fff" stroke="#334155"/></g>
+  <g data-edge-id="e0" data-edge-src="root" data-edge-dst="left" data-edge-directed="true">
+    <path d="M 230 60 L 230 90 S 230 100 220 100 L 80 100 L 80 130" fill="none" stroke="#334155" stroke-width="1.5"/>
+  </g>
+  <g data-edge-id="e1" data-edge-src="root" data-edge-dst="far" data-edge-directed="true">
+    <path d="M 230 60 L 230 90 S 230 100 240 100 L 380 100 L 380 130" fill="none" stroke="#334155" stroke-width="1.5"/>
+  </g>
+  <g data-edge-id="e2" data-edge-src="left" data-edge-dst="sink" data-edge-directed="true">
+    <path d="M 80 170 L 80 260 S 80 270 90 270 L 280 270" fill="none" stroke="#334155" stroke-width="1.5"/>
+  </g>
+  <g data-edge-id="e3" data-edge-src="right" data-edge-dst="sink" data-edge-directed="true">
+    <path d="M 180 170 L 180 260 S 180 270 190 270 L 280 270" fill="none" stroke="#334155" stroke-width="1.5"/>
+  </g>
+</svg>"##;
+
+    let true_collinear_svg = r##"<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphmason-engine" viewBox="0 0 420 200" width="420" height="200">
+  <rect x="0" y="0" width="420" height="200" fill="#ffffff"/>
+  <g data-node-id="a"><rect x="20" y="40" width="60" height="40" fill="#fff" stroke="#334155"/></g>
+  <g data-node-id="b"><rect x="340" y="40" width="60" height="40" fill="#fff" stroke="#334155"/></g>
+  <g data-node-id="c"><rect x="20" y="120" width="60" height="40" fill="#fff" stroke="#334155"/></g>
+  <g data-node-id="d"><rect x="340" y="120" width="60" height="40" fill="#fff" stroke="#334155"/></g>
+  <g data-edge-id="e0" data-edge-src="a" data-edge-dst="b" data-edge-directed="true">
+    <path d="M 80 60 L 140 60 L 140 100 L 280 100 L 280 60 L 340 60" fill="none" stroke="#334155" stroke-width="1.5"/>
+  </g>
+  <g data-edge-id="e1" data-edge-src="c" data-edge-dst="d" data-edge-directed="true">
+    <path d="M 80 140 L 140 140 L 140 100 L 280 100 L 280 140 L 340 140" fill="none" stroke="#334155" stroke-width="1.5"/>
+  </g>
+</svg>"##;
+
+    let ross_path = tala_fixtures_dir().join(rel_svg);
+    world.analysis_report = Some(analyze_svg_str(shared_bus_svg, &cfg).unwrap());
+    world.comparison_report = Some(analyze_svg_file(&ross_path, &cfg).unwrap());
+    world.third_report = Some(analyze_svg_str(true_collinear_svg, &cfg).unwrap());
+}
+
+#[then(
+    expr = "the shared-bus SVG and vendored {string} report 0 edge crossings and 0 collinear edge overlaps"
+)]
+fn assert_shared_bus_clean(world: &mut TestWorld, _rel_svg: String) {
+    let bus = world.analysis_report.as_ref().unwrap();
+    let ross = world.comparison_report.as_ref().unwrap();
+    assert_eq!(
+        (bus.edge_crossings, bus.collinear_edge_overlaps),
+        (0, 0),
+        "shared-bus SVG: {bus:?}"
+    );
+    assert_eq!(
+        (ross.edge_crossings, ross.collinear_edge_overlaps),
+        (0, 0),
+        "ross_overview/tala.svg: {ross:?}"
+    );
+}
+
+#[then("the true collinear overlap SVG reports at least 1 collinear edge overlap")]
+fn assert_true_collinear_flagged(world: &mut TestWorld) {
+    let col = world.third_report.as_ref().unwrap();
+    assert!(col.collinear_edge_overlaps >= 1, "{col:?}");
+}
+
+#[when(
+    "I compare an edge skirting the empty AABB corner of a non-endpoint diamond against an edge cutting its fill"
+)]
+fn compare_non_own_diamond_contour(world: &mut TestWorld) {
+    let cfg = AnalyzeConfig::default();
+    let mk_svg = |edge_d: &str| {
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphmason-engine" viewBox="0 0 360 220" width="360" height="220">
+  <rect x="0" y="0" width="360" height="220" fill="#ffffff"/>
+  <g data-node-id="a"><rect x="20" y="45" width="60" height="30" fill="#fff" stroke="#334155"/></g>
+  <g data-node-id="b"><rect x="135" y="10" width="50" height="25" fill="#fff" stroke="#334155"/></g>
+  <g data-node-id="d"><polygon points="180,50 230,100 180,150 130,100" fill="#eef" stroke="#334155"/></g>
+  <g data-edge-id="e0" data-edge-src="a" data-edge-dst="b" data-edge-directed="true">
+    <path d="{edge_d}" fill="none" stroke="#334155" stroke-width="1.5"/>
+  </g>
+</svg>"##
+        )
+    };
+    let clean = mk_svg("M 80 60 L 145 60 L 145 35");
+    let cut = mk_svg("M 80 100 L 180 100 L 180 35");
+    world.analysis_report = Some(analyze_svg_str(&clean, &cfg).unwrap());
+    world.comparison_report = Some(analyze_svg_str(&cut, &cfg).unwrap());
+}
+
+#[then(
+    "the corner-skirting SVG reports 0 edge-node overlaps and the fill-cutting SVG reports at least 1 edge-node overlap"
+)]
+fn assert_non_own_diamond_contour(world: &mut TestWorld) {
+    let clean = world.analysis_report.as_ref().unwrap();
+    let cut = world.comparison_report.as_ref().unwrap();
+    assert_eq!(clean.edge_node_overlaps, 0, "clean: {clean:?}");
+    assert!(cut.edge_node_overlaps >= 1, "cut: {cut:?}");
+}
+
+#[when(
+    "I analyze an ordered symmetric diagram with tucked edge labels against a scrambled offset diagram"
+)]
+fn compare_extended_patterns(world: &mut TestWorld) {
+    let cfg = AnalyzeConfig {
+        expected_direction: Some(FlowDirection::Right),
+        expected_node_order: Some(vec![
+            "a".to_owned(),
+            "b".to_owned(),
+            "c".to_owned(),
+            "d".to_owned(),
+        ]),
+        ..AnalyzeConfig::default()
+    };
+    let mk_svg = |bx: f64, cx: f64, order_ids: [&str; 4], lbl_y: f64| {
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphmason-engine" viewBox="0 0 600 180" width="600" height="180">
+  <rect x="0" y="0" width="600" height="180" fill="#ffffff"/>
+  <g data-node-id="{id0}"><rect x="20" y="70" width="60" height="40" fill="#fff" stroke="#334155"/></g>
+  <g data-node-id="{id1}"><rect x="{bx}" y="70" width="60" height="40" fill="#fff" stroke="#334155"/></g>
+  <g data-node-id="{id2}"><rect x="{cx}" y="70" width="60" height="40" fill="#fff" stroke="#334155"/></g>
+  <g data-node-id="{id3}"><rect x="470" y="70" width="60" height="40" fill="#fff" stroke="#334155"/></g>
+  <g data-edge-id="e0" data-edge-src="{id0}" data-edge-dst="{id1}" data-edge-directed="true">
+    <path d="M 80 90 L {bx} 90" fill="none" stroke="#334155" stroke-width="1.5"/>
+    <g data-label-owner-edge="e0"><text x="{lx}" y="{lbl_y}" text-anchor="middle" font-size="12" paint-order="stroke" stroke="#fff" stroke-width="4">call</text></g>
+  </g>
+</svg>"##,
+            id0 = order_ids[0],
+            id1 = order_ids[1],
+            id2 = order_ids[2],
+            id3 = order_ids[3],
+            lx = f64::midpoint(80.0, bx),
+        )
+    };
+    let good = mk_svg(170.0, 320.0, ["a", "b", "c", "d"], 82.0);
+    let poor = mk_svg(100.0, 300.0, ["a", "c", "b", "d"], 28.0);
+    world.analysis_report = Some(analyze_svg_str(&good, &cfg).unwrap());
+    world.comparison_report = Some(analyze_svg_str(&poor, &cfg).unwrap());
+}
+
+#[then(
+    "the ordered symmetric diagram scores higher on reflection_symmetry, translational_symmetry, label_proximity, and order_preservation"
+)]
+fn assert_extended_patterns(world: &mut TestWorld) {
+    let good = &world.analysis_report.as_ref().unwrap().patterns;
+    let poor = &world.comparison_report.as_ref().unwrap().patterns;
+    assert!(good.reflection_symmetry.unwrap() > poor.reflection_symmetry.unwrap());
+    assert!(good.translational_symmetry.unwrap() > poor.translational_symmetry.unwrap());
+    assert!(good.label_proximity.unwrap() > poor.label_proximity.unwrap() + 0.3);
+    assert!((good.order_preservation.unwrap() - 1.0).abs() < 1e-9);
+    assert!(poor.order_preservation.unwrap() < good.order_preservation.unwrap());
 }
