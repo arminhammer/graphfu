@@ -1355,24 +1355,26 @@ fn emit_text_lines(
     let weight = if node.style.bold { "700" } else { "500" };
     let line_h = size * 1.25;
     let (x, mut y) = (first.x, first.y);
-    let _ = writeln!(
+    // No whitespace between the children: it would render as a trailing space on each line and
+    // push a centred or end-anchored line off its anchor.
+    let _ = write!(
         out,
         r#"    <text data-label-for="{}" x="{x:.2}" font-size="{size:.1}" font-weight="{weight}" fill="{}" text-anchor="{anchor}">"#,
         escape_xml(&node.id),
         escape_xml(color)
     );
     if let Some(title) = title {
-        let _ = writeln!(out, "      <title>{}</title>", escape_xml(title));
+        let _ = write!(out, "<title>{}</title>", escape_xml(title));
     }
     for line in text.lines() {
-        let _ = writeln!(
+        let _ = write!(
             out,
-            r#"      <tspan x="{x:.2}" y="{y:.2}">{}</tspan>"#,
+            r#"<tspan x="{x:.2}" y="{y:.2}">{}</tspan>"#,
             escape_xml(line)
         );
         y += line_h;
     }
-    out.push_str("    </text>\n");
+    out.push_str("</text>\n");
 }
 
 fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {

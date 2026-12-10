@@ -295,9 +295,13 @@ All normalized sub-metrics live in `[0.0, 1.0]` where **`1.0` = best**.
 - [~] Bundle-aware hop merging (`hops.rs` merges up to `MAX_GROUP = 4` crossings within `MAX_GROUP_SPAN = 14px`; arbitrary-width bundle arches remain open).
 - [ ] Arrow-run completion: handle 4-point Z-shaped and 2-point stub edges (`1.4%` of directed ends still `< 12px`).
 
-#### Phase 7F — Compound-Graph Hierarchy (`layout/mod.rs`)
-- [ ] **Cross-hierarchy crossing minimization** (Sander / ELK hierarchy handling): treat containers as opaque blocks for inter-container routing, reorder children to reduce crossings at the container border.
-- [ ] **Container border ports** chosen by the placer (not only the router) so inter-container edges leave on the facing side.
+#### Phase 7F — Compound-Graph Hierarchy (`layout/hierarchy.rs`, `layout/mod.rs`, `layout/routing.rs`)
+- [x] **Cross-hierarchy crossing minimization** (`hierarchy::refine_hierarchy_ordering`, `layout/mod.rs`): Virtual Pass 1 boundary anchors keyed by divergent LCA peer (`external_peer_key`, top 6 by degree), followed by 2-sweep top-down refinement minimizing `(straight_crossings, container_border_inversions, manhattan_length)` via mirror sweeps, whole-track external-barycenter sorting (`try_barycenter_sort_tracks`), and full-track swaps. BDD: `Cross-hierarchy refinement reorders container children to untangle inter-container crossings`.
+- [x] **Container border ports** (`hierarchy::assign_container_border_ports`, `routing::route_edges_with_border_ports`): Placer-assigned monotonic facing border ports avoiding container header strips, adopted for direct container endpoints, facing leaf-to-leaf exits, and 2/3-leg opaque-container fallback routing (with `border_pass_stub_len` track staggering and `rip_up_and_reroute` compliance guard), reducing non-facing exits from `123/568` to `77/568` (`-37.4%`). BDD: `Placer assigns facing container border ports for inter-container edges`.
+- [x] **Raced against the stage 2 hierarchy** (`LayoutConfig::classic_hierarchy`, `layout/hierarchy_classic.rs`): on their own the new ordering, anchors and border ports drew 17 corpus diagrams worse than stage 2, and reverting any one piece still left 13–16 worse. Every container diagram therefore also races stage 2's container handling (top-down refinement, unkeyed anchors, no border ports), on both the small and the large path; the winner under each handling gets its own detour repair and branch-row race before they are compared (`queue_workers` wins with the classic branch rows). Without the large-path copies 13 diagrams regress.
+- [x] **Ranker fidelity fixes found on the way**: label boxes use Arial/Liberation Sans advance widths (the font the analyzer resolves) and the renderer's line pitch instead of a flat per-character estimate, which undersized `webhook` by an eighth (`0038`); edge pairs are scored on the edges as painted, ends on the shape outline (`0045`, a diamond face). The renderer no longer leaves whitespace between `<tspan>` lines, which rendered as a trailing space and pulled multi-line captions half a space off centre (`shop.mmd`).
+- [x] **Roomier spacing race** (`race_roomier`, replaces `relieve_labels`): every strategy's best raced variant is redrawn at `1.25–2.6x` the requested spacing and the best-ranked drawing that outranks the winner with no worse severe defects wins. Relief used to run only for the winner's strategy when its labels collided and kept the fewest collisions regardless of rank (`0019`), and never reached roomier runners-up (`0018`).
+- [x] Result against stage 2 on the 50-diagram corpus: **0 worse, 23 better** by more than 0.5, mean `57.69 → 58.96`; `corpus-scores.tsv` raised for the 24 improved diagrams. Cost: corpus wall time `35 s → 65 s` on 12 jobs (`0048` `17 s → 38 s`), about half of it from stage 3's hierarchy itself (`0048` `21 s` without the classic race).
 - [ ] Container-level compaction after 7B (nested paddings and headers sized from actual content and incident channels).
 
 ---
@@ -338,14 +342,14 @@ cargo run --release --locked -- benchmark --manifest examples/manifest.json --pr
 
 ---
 
-## 6. Empirical Benchmark Log (Post-Phase 7C — Brandes-Köpf Spread, Zero-Hit Routing & Re-synced Ranker)
+## 6. Empirical Benchmark Log (Post-Phase 7F — Cross-Hierarchy Ordering, Border Ports & Raced Stage 2 Hierarchy)
 
 Recorded from `cargo run --release --locked -- benchmark --manifest examples/manifest.json --presets tests/fixtures/tala-layouts --save-svgs out` (writes `out/compare.html`, `out/benchmark.json`, and 68 `*_graphmason_engine.svg` renders in `out/`):
 
 ### Scorecard — `corpus (50 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graphmason_engine` | 50 | 57.67 | 9.94 | 1.08 | 0.00 | 0.00 | 1.16 | 0.783 | 0.642 | 0.638 | 0.437 | 0.909 | 0.410 | 0.641 | 3367.1 |
+| `graphmason_engine` | 50 | 58.92 | 9.36 | 0.80 | 0.00 | 0.00 | 1.28 | 0.769 | 0.647 | 0.653 | 0.447 | 0.915 | 0.412 | 0.644 | 8870.2 |
 | `tala` | 47 | 41.69 | 56.30 | 4.28 | 11.89 | 0.06 | 8.02 | 0.622 | 0.712 | 0.722 | 0.386 | 0.973 | 0.500 | 0.661 | 7304.2 |
 | `elk_layered` | 50 | 34.11 | 55.50 | 1.28 | 17.80 | 0.00 | 14.68 | 0.912 | 0.539 | 0.491 | 0.351 | 0.638 | 0.480 | 0.551 | 230.5 |
 | `dagre` | 50 | 30.48 | 55.60 | 9.18 | 24.32 | 0.06 | 25.30 | 0.914 | 0.923 | 0.555 | 0.435 | 0.696 | 0.443 | 0.578 | 246.0 |
@@ -354,12 +358,12 @@ Recorded from `cargo run --release --locked -- benchmark --manifest examples/man
 | `elk_radial` | 39 | 16.91 | 78.00 | 8.64 | 24.54 | 0.41 | 19.82 | 0.660 | 0.556 | 0.365 | 0.354 | 0.829 | 0.272 | 0.479 | 294.2 |
 | `elk_stress` | 50 | 14.93 | 93.18 | 9.36 | 24.36 | 0.44 | 24.40 | 0.640 | 0.558 | 0.534 | 0.343 | 0.792 | 0.482 | 0.590 | 309.5 |
 
-*Speed & quality*: `graphmason_engine` completes all 50 corpus diagrams in `3367.1 ms` on average (~2.2x faster than TALA's `7304.2 ms`, but up from `1380.8 ms` in the previous log; the ranker re-sync itself adds about 2%, the rest arrived with the classic-placement race, which doubles the Layered candidates), with mean crossings **`9.94`** (vs TALA `56.30`), edge-node overlaps **`0.00`** on all 50 diagrams (vs TALA `11.89`), and label overlaps **`1.16`** (vs TALA `8.02`). Scores are on the log-scaled legibility, so large diagrams score lower than in earlier logs. The other engines' corpus rows are cached in the manifest and have not been rescored.
+*Speed & quality*: corpus score **`58.92`** (up from `57.67`), with mean crossings **`9.36`** (vs TALA `56.30`), collinear overlaps **`0.80`** (from `1.08`), edge-node overlaps **`0.00`** on all 50 diagrams (vs TALA `11.89`), and label overlaps `1.28` (from `1.16`: roomier spacing is now kept only when the ranker prefers it, and it weighs collisions against the rest). No corpus diagram scores lower than in the Phase 7C log. The cost is time: `8870.2 ms` per corpus diagram on average, up from `3367.1 ms` and now slower than TALA's `7304.2 ms`. About half comes from the new hierarchy passes themselves and half from racing the Phase 7C hierarchy alongside them on every container diagram. The other engines' corpus rows are cached in the manifest and have not been rescored.
 
 ### Scorecard — `tala-real-world (7 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graphmason_engine` | 7 | 77.58 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.855 | 0.609 | 0.702 | 0.510 | 0.934 | 0.382 | 0.696 | 198.2 |
+| `graphmason_engine` | 7 | 78.76 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.873 | 0.606 | 0.731 | 0.480 | 0.942 | 0.389 | 0.718 | 473.0 |
 | `tala` | 7 | 66.87 | 0.14 | 0.00 | 0.57 | 0.00 | 2.71 | 0.860 | 0.619 | 0.773 | 0.438 | 0.984 | 0.289 | 0.693 | 0.0 |
 | `elk` | 7 | 64.93 | 0.57 | 0.00 | 0.43 | 0.00 | 2.71 | 0.956 | 0.608 | 0.675 | 0.535 | 0.884 | 0.300 | 0.649 | 0.0 |
 | `dagre` | 7 | 64.77 | 0.86 | 0.00 | 0.57 | 0.00 | 3.00 | 0.957 | 0.928 | 0.713 | 0.514 | 0.820 | 0.278 | 0.665 | 0.0 |
@@ -367,27 +371,27 @@ Recorded from `cargo run --release --locked -- benchmark --manifest examples/man
 ### Scorecard — `tala-positioning (11 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graphmason_engine` | 11 | 83.09 | 0.09 | 0.00 | 0.00 | 0.00 | 0.00 | 0.632 | 0.739 | 0.903 | 0.557 | 0.997 | 0.546 | 0.685 | 39.6 |
+| `graphmason_engine` | 11 | 83.45 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.632 | 0.741 | 0.904 | 0.557 | 0.997 | 0.547 | 0.685 | 78.4 |
 | `tala` | 11 | 80.66 | 0.36 | 0.00 | 0.00 | 0.00 | 0.73 | 0.633 | 0.710 | 0.928 | 0.579 | 0.993 | 0.433 | 0.687 | 0.0 |
 
 ### Key Spot-Check Comparison (recorded before the legibility recalibration and ranker re-sync) (`fulcro_rad`, `jupyter_aws_eks`, `lion_reader_frontend`, `mocha_soc`, `queue_workers`, `0012`, `0020`, `0010`, `0015`)
 | diagram / engine | cross | colin | edgNd | ndOv | lblOv | grid | bend | ar | score |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `fulcro_rad/tala.svg` | 0 | 0 | 0 | 0 | 0 | 0.34 | 0.76 | 1.00 | 77.8 |
-| `fulcro_rad_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.63 | 0.86 | 0.92 | 87.1 |
+| `fulcro_rad/tala.svg` | 0 | 0 | 0 | 0 | 0 | 0.35 | 0.76 | 1.00 | 77.8 |
+| `fulcro_rad_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.33 | 0.74 | 1.00 | 82.8 |
 | `jupyter_aws_eks/tala.svg` | 0 | 0 | 4 | 0 | 4 | 0.47 | 0.44 | 0.96 | 22.7 |
-| `jupyter_aws_eks_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.35 | 0.80 | 1.00 | 72.9 |
-| `lion_reader_frontend/tala.svg` | 0 | 0 | 0 | 0 | 11 | 0.33 | 0.67 | 1.00 | 48.3 |
-| `lion_reader_frontend_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.38 | 0.49 | 1.00 | 58.2 |
+| `jupyter_aws_eks_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.35 | 0.80 | 1.00 | 75.1 |
+| `lion_reader_frontend/tala.svg` | 0 | 0 | 0 | 0 | 11 | 0.33 | 0.67 | 1.00 | 52.8 |
+| `lion_reader_frontend_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.33 | 0.53 | 0.81 | 62.4 |
 | `mocha_soc/tala.svg` | 0 | 0 | 0 | 0 | 2 | 0.39 | 0.82 | 1.00 | 85.3 |
-| `mocha_soc_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.66 | 0.53 | 1.00 | 72.7 |
+| `mocha_soc_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.64 | 0.58 | 1.00 | 77.5 |
 | `queue_workers/tala.svg` | 1 | 0 | 0 | 0 | 2 | 0.53 | 0.58 | 1.00 | 71.5 |
 | `queue_workers_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.64 | 0.48 | 1.00 | 84.9 |
 | `0012_tala.svg` | 4 | 0 | 0 | 0 | 6 | 0.53 | 0.55 | 1.00 | 49.8 |
 | `0012_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 2 | 0.73 | 0.55 | 1.00 | 73.1 |
-| `0020_tala.svg` | 25 | 0 | 0 | 0 | 2 | 0.34 | 0.64 | 1.00 | 48.8 |
-| `0020_graphmason_engine.svg` | 3 | 0 | 0 | 0 | 0 | 0.32 | 0.53 | 1.00 | 59.1 |
+| `0020_tala.svg` | 25 | 0 | 0 | 0 | 2 | 0.34 | 0.64 | 1.00 | 49.2 |
+| `0020_graphmason_engine.svg` | 6 | 0 | 0 | 0 | 0 | 0.34 | 0.57 | 0.83 | 50.1 |
 | `0010_tala.svg` | 0 | 0 | 0 | 0 | 0 | 0.40 | 0.67 | 0.60 | 77.0 |
 | `0010_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.40 | 0.69 | 1.00 | 85.0 |
 | `0015_tala.svg` | 8 | 0 | 2 | 0 | 4 | 0.58 | 0.57 | 1.00 | 40.3 |
-| `0015_graphmason_engine.svg` | 4 | 1 | 0 | 0 | 0 | 0.50 | 0.57 | 1.00 | 69.1 |
+| `0015_graphmason_engine.svg` | 3 | 1 | 0 | 0 | 0 | 0.50 | 0.61 | 1.00 | 70.8 |

@@ -1,6 +1,6 @@
 //! Pure-Rust standalone SVG emitter for [`LayoutResult`].
 
-mod attachments;
+pub(crate) mod attachments;
 pub mod iso;
 pub mod motion;
 
@@ -285,7 +285,7 @@ fn emit_container(out: &mut String, container: &NodeLayout) {
                 escape_xml(text_line)
             );
         } else {
-            let _ = writeln!(
+            let _ = write!(
                 out,
                 r#"    <text x="{:.2}" y="{:.2}" font-size="13" font-weight="600" fill="{}">"#,
                 b.x + 12.0,
@@ -294,14 +294,14 @@ fn emit_container(out: &mut String, container: &NodeLayout) {
             );
             for (idx, line) in lines.into_iter().enumerate() {
                 let dy = if idx == 0 { 0.0 } else { 15.5 };
-                let _ = writeln!(
+                let _ = write!(
                     out,
-                    r#"      <tspan x="{:.2}" dy="{dy:.1}">{}</tspan>"#,
+                    r#"<tspan x="{:.2}" dy="{dy:.1}">{}</tspan>"#,
                     b.x + 12.0,
                     escape_xml(line)
                 );
             }
-            out.push_str("    </text>\n");
+            out.push_str("</text>\n");
         }
     }
     out.push_str("  </g>\n");
@@ -798,7 +798,7 @@ fn emit_centered_label(
         );
     } else {
         let start_y = b.center().y - total_h * 0.5 + line_h * 0.72;
-        let _ = writeln!(
+        let _ = write!(
             out,
             r#"    <text x="{:.2}" y="{start_y:.2}" text-anchor="middle" font-size="{font_size:.1}" font-weight="{weight}" fill="{}">"#,
             b.center().x,
@@ -806,14 +806,14 @@ fn emit_centered_label(
         );
         for (idx, line) in lines.into_iter().enumerate() {
             let dy = if idx == 0 { 0.0 } else { line_h };
-            let _ = writeln!(
+            let _ = write!(
                 out,
-                r#"      <tspan x="{:.2}" dy="{dy:.1}">{}</tspan>"#,
+                r#"<tspan x="{:.2}" dy="{dy:.1}">{}</tspan>"#,
                 b.center().x,
                 escape_xml(line)
             );
         }
-        out.push_str("    </text>\n");
+        out.push_str("</text>\n");
     }
 }
 
@@ -914,7 +914,9 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
             escape_xml(line)
         );
     } else {
-        let _ = writeln!(
+        // No whitespace between the lines: it renders as a trailing space on every line but the
+        // last, widening the caption and pulling it half a space off its anchor.
+        let _ = write!(
             out,
             r##"    <text x="{:.2}" y="{first_y:.2}" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="{}">"##,
             pos.x,
@@ -922,14 +924,14 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
         );
         for (idx, line) in lines.into_iter().enumerate() {
             let dy = if idx == 0 { 0.0 } else { line_h };
-            let _ = writeln!(
+            let _ = write!(
                 out,
-                r#"      <tspan x="{:.2}" dy="{dy:.1}">{}</tspan>"#,
+                r#"<tspan x="{:.2}" dy="{dy:.1}">{}</tspan>"#,
                 pos.x,
                 escape_xml(line)
             );
         }
-        out.push_str("    </text>\n");
+        out.push_str("</text>\n");
     }
     out.push_str("  </g>\n");
 }
