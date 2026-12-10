@@ -23,7 +23,8 @@ use graphmason_engine::{
     VisualStyle, parse_graph, render_svg,
 };
 use graphmason_eval::analyzer::{
-    AnalysisMode, AnalyzeConfig, LayoutQualityReport, SvgDialect, analyze_svg_file, analyze_svg_str,
+    AnalysisMode, AnalyzeConfig, LayoutQualityReport, SvgDialect, analyze_svg_file,
+    analyze_svg_str, analyze_svg_str_with_terms,
 };
 use graphmason_eval::corpus::{
     Archetype, FeatureInclusion, GenerateConfig, Tier, emit_d2, generate_diagram,
@@ -59,6 +60,10 @@ pub struct TestWorld {
         LayoutQualityReport,
     )>,
     routed_presets: Vec<(String, LayoutResult)>,
+    layered_runs: Vec<(String, LayoutResult)>,
+    corpus_scores: Vec<(String, f64)>,
+    /// Per corpus diagram, `(engine rank, analyzer rank score)` of every distinct race candidate.
+    corpus_candidate_ranks: Vec<(String, Vec<(f64, f64)>)>,
 }
 
 fn tala_fixtures_dir() -> PathBuf {
@@ -1226,6 +1231,174 @@ fn lay_out_corpus_with_and_without_race(world: &mut TestWorld) {
     }
 }
 
+#[when("I lay out and score every examples/diagrams corpus diagram")]
+fn lay_out_and_score_corpus(world: &mut TestWorld) {
+    let paths = corpus_diagram_paths();
+    let acfg = AnalyzeConfig::default();
+    world.corpus_scores = paths
+        .iter()
+        .map(|path| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let doc =
+                parse_graph(SourceFormat::D2, &std::fs::read_to_string(path).unwrap()).unwrap();
+            let layout = PortfolioEngine
+                .layout(&doc, &LayoutConfig::default())
+                .unwrap();
+            let report =
+                analyze_svg_str(&render_svg(&layout, &SvgRenderOptions::default()), &acfg).unwrap();
+            (name, report.overall_score)
+        })
+        .collect();
+}
+
+fn corpus_diagram_paths() -> Vec<PathBuf> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/diagrams");
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "d2"))
+        .collect();
+    paths.sort();
+    assert_eq!(paths.len(), 50, "expected the 50-diagram corpus");
+    paths
+}
+
+#[when(
+    "I rank every race candidate of every examples/diagrams corpus diagram with the engine and the analyzer"
+)]
+fn rank_corpus_candidates_both_ways(world: &mut TestWorld) {
+    let paths = corpus_diagram_paths();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let results = std::sync::Mutex::new(Vec::new());
+    let workers = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                let acfg = AnalyzeConfig::default();
+                while let Some(path) =
+                    paths.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                {
+                    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                    let doc =
+                        parse_graph(SourceFormat::D2, &std::fs::read_to_string(path).unwrap())
+                            .unwrap();
+                    let mut ranks: Vec<(f64, f64)> = Vec::new();
+                    PortfolioEngine
+                        .layout_with_candidates(
+                            &doc,
+                            &LayoutConfig::default(),
+                            |_, rank, candidate: &LayoutResult| {
+                                let svg = render_svg(candidate, &SvgRenderOptions::default());
+                                let (_, terms) = analyze_svg_str_with_terms(&svg, &acfg).unwrap();
+                                let pair = (rank, terms.score());
+                                let seen = ranks.iter().any(|&(r, a)| {
+                                    (r - pair.0).abs() < 1e-9 && (a - pair.1).abs() < 1e-9
+                                });
+                                if !seen {
+                                    ranks.push(pair);
+                                }
+                            },
+                        )
+                        .unwrap();
+                    results.lock().unwrap().push((name, ranks));
+                }
+            });
+        }
+    });
+    let mut results = results.into_inner().unwrap();
+    results.sort_by(|a, b| a.0.cmp(&b.0));
+    world.corpus_candidate_ranks = results;
+}
+
+#[then(
+    expr = "the engine orders at least {float}% of the candidate pairs the analyzer separates by more than {float} points the same way"
+)]
+fn assert_ranker_agrees_with_analyzer(world: &mut TestWorld, min_pct: f64, margin: f64) {
+    let (mut agree, mut total) = (0_usize, 0_usize);
+    let mut worst: Vec<(f64, String)> = Vec::new();
+    for (name, ranks) in &world.corpus_candidate_ranks {
+        for (i, &(ra, aa)) in ranks.iter().enumerate() {
+            for &(rb, ab) in ranks.iter().skip(i + 1) {
+                if (aa - ab).abs() <= margin {
+                    continue;
+                }
+                total += 1;
+                if (aa > ab) == (ra > rb) {
+                    agree += 1;
+                } else {
+                    worst.push((
+                        (aa - ab).abs(),
+                        format!("{name}: analyzer {aa:.1} vs {ab:.1}, engine {ra:.1} vs {rb:.1}"),
+                    ));
+                }
+            }
+        }
+    }
+    assert!(total > 1000, "too few separated candidate pairs ({total})");
+    #[expect(clippy::cast_precision_loss, reason = "pair counts fit in f64")]
+    let pct = 100.0 * agree as f64 / total as f64;
+    worst.sort_by(|a, b| b.0.total_cmp(&a.0));
+    worst.truncate(10);
+    assert!(
+        pct >= min_pct,
+        "the engine ranker orders only {pct:.1}% of {total} candidate pairs like the analyzer; \
+         largest disagreements: {worst:#?}"
+    );
+}
+
+/// Per-diagram analyzer scores the corpus must keep. Regenerate with
+/// `UPDATE_CORPUS_BASELINE=1 cargo test -p graphmason-engine --test features` after a deliberate,
+/// reviewed change in scores.
+fn corpus_baseline_path() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/corpus-scores.tsv")
+}
+
+#[then(expr = "no corpus diagram scores more than {float} points below its checked-in baseline")]
+fn assert_corpus_scores_hold(world: &mut TestWorld, tolerance: f64) {
+    let path = corpus_baseline_path();
+    if std::env::var_os("UPDATE_CORPUS_BASELINE").is_some() {
+        let mut out = String::from(
+            "# Analyzer overall_score per corpus diagram (examples/diagrams), default config.\n\
+             # Guarded by the engine_foundation corpus baseline scenario; regenerate with\n\
+             # UPDATE_CORPUS_BASELINE=1 only for a reviewed change.\n",
+        );
+        for (name, score) in &world.corpus_scores {
+            writeln!(out, "{name}\t{score:.2}").unwrap();
+        }
+        std::fs::write(&path, out).unwrap();
+        return;
+    }
+    let baseline: BTreeMap<String, f64> = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        .map(|l| {
+            let (name, score) = l.split_once('\t').unwrap();
+            (name.to_owned(), score.trim().parse().unwrap())
+        })
+        .collect();
+    assert_eq!(
+        baseline.len(),
+        world.corpus_scores.len(),
+        "baseline and corpus differ in size"
+    );
+    let dropped: Vec<String> = world
+        .corpus_scores
+        .iter()
+        .filter_map(|(name, score)| {
+            let base = *baseline
+                .get(name)
+                .unwrap_or_else(|| panic!("{name} missing from the baseline"));
+            (*score < base - tolerance).then(|| format!("{name}: {base:.2} -> {score:.2}"))
+        })
+        .collect();
+    assert!(
+        dropped.is_empty(),
+        "corpus diagrams scored below their baseline: {dropped:#?}"
+    );
+}
+
 #[then(
     "no corpus diagram has more edge-node overlaps or collinear edge overlaps with the race than without"
 )]
@@ -1293,6 +1466,69 @@ fn assert_compact_vs_tala(world: &mut TestWorld) {
         }
     }
     assert!(bad.is_empty(), "not compact enough: {bad:?}");
+}
+
+#[when(expr = "I lay out corpus diagrams {string} and {string} with the layered strategy")]
+fn lay_out_corpus_with_layered(world: &mut TestWorld, a: String, b: String) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let cfg = LayoutConfig {
+        strategy: StrategyKind::Layered,
+        ..LayoutConfig::default()
+    };
+    world.layered_runs.clear();
+    for id in [a, b] {
+        let source = std::fs::read_dir(root.join("diagrams"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| {
+                p.extension().is_some_and(|x| x == "d2")
+                    && p.file_name().unwrap().to_string_lossy().starts_with(&id)
+            })
+            .unwrap_or_else(|| panic!("no corpus diagram {id}"));
+        let doc = parse_graph(SourceFormat::D2, &std::fs::read_to_string(source).unwrap()).unwrap();
+        let layout = PortfolioEngine.layout(&doc, &cfg).unwrap();
+        world.layered_runs.push((id, layout));
+    }
+}
+
+#[then(
+    expr = "each layered layout has no edge-node overlaps and is narrower than its pre-audit width: {string} {float} px, {string} {float} px"
+)]
+fn assert_layered_narrower_than_baseline(
+    world: &mut TestWorld,
+    id_a: String,
+    max_a: f64,
+    id_b: String,
+    max_b: f64,
+) {
+    assert_eq!(world.layered_runs.len(), 2, "expected two layered runs");
+    let acfg = AnalyzeConfig::default();
+    let mut bad = Vec::new();
+    for (id, layout) in &world.layered_runs {
+        let limit = if *id == id_a {
+            max_a
+        } else if *id == id_b {
+            max_b
+        } else {
+            panic!("no baseline for corpus diagram {id}");
+        };
+        let report =
+            analyze_svg_str(&render_svg(layout, &SvgRenderOptions::default()), &acfg).unwrap();
+        if report.edge_node_overlaps > 0 {
+            bad.push(format!(
+                "{id}: {} edge-node overlaps",
+                report.edge_node_overlaps
+            ));
+        }
+        if report.canvas_width >= limit {
+            bad.push(format!(
+                "{id}: width {:.0} >= {limit:.0}",
+                report.canvas_width
+            ));
+        }
+    }
+    assert!(bad.is_empty(), "layered placement regressed: {bad:?}");
 }
 
 #[when("I lay out a chain a-b-c-d-e plus a lone source x feeding e with network-simplex layering")]

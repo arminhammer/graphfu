@@ -133,14 +133,14 @@ Feature: Universal SVG graph layout quality analysis
     Given an empty temporary workspace
     When I compare a labelled 2-node diagram on a 460px canvas against the same diagram spread over a 9200px canvas
     Then the small canvas has effective_text_px >= 11 and legibility_score >= 0.99
-    And the huge canvas has effective_text_px <= 2 and legibility_score <= 0.05 and a strictly lower overall_score
+    And the huge canvas has effective_text_px <= 2 and legibility_score <= 0.3 and a strictly lower overall_score
 
   @implemented
   Scenario: Tall narrow vertical canvases suffer the same legibility penalty as wide canvases
     Given an empty temporary workspace
     When I compare a labelled 2-node diagram on a 460x220 canvas against the same diagram stretched vertically to 220x9200
     Then the small canvas has effective_text_px >= 11 and legibility_score >= 0.99
-    And the huge canvas has effective_text_px <= 2 and legibility_score <= 0.05 and a strictly lower overall_score
+    And the huge canvas has effective_text_px <= 2 and legibility_score <= 0.3 and a strictly lower overall_score
 
   @implemented
   Scenario: Scorer calibration reports agreement with human pairwise preferences

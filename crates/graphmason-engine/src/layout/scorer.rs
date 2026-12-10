@@ -1,9 +1,9 @@
 //! Multi-objective portfolio candidate scorer aligned with analyzer aesthetics.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
-use crate::ir::{FlowDirection, GraphDocument, Point, Rect};
+use crate::ir::{FlowDirection, GraphDocument, NodeShape, Point, Rect};
 use crate::layout::{EdgeLayout, NodeLayout};
 
 /// Fast placement-only heuristic score used when pruning large graphs (`> 40` leaf nodes).
@@ -74,7 +74,8 @@ pub fn score_placement_only(
         score -= (mean_len / 48.0).min(18.0);
     }
 
-    score -= aspect_and_whitespace_penalty(nodes, &[], &leaves, target_ar);
+    let (cw, ch) = canvas_extent(nodes, &[]);
+    score -= aspect_penalty(cw, ch, target_ar) + whitespace_penalty(nodes, &[], &leaves);
     score -= grid_track_penalty(&leaves);
     score
 }
@@ -115,6 +116,76 @@ fn segments_cross_strict(a1: Point, a2: Point, b1: Point, b2: Point) -> bool {
         && ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6))
 }
 
+/// The rank penalties the engine subtracts from `100`, one per readability criterion. Field for
+/// field the same criteria as the analyzer's `graphmason_eval::analyzer::score::RankTerms`, computed
+/// from the engine's own geometry instead of a rendered SVG.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct RankTerms {
+    /// Edge crossings (hop-bridged ones at a fraction).
+    pub crossings: f64,
+    /// Collinear edge overlaps.
+    pub collinear: f64,
+    /// Edges cutting through nodes.
+    pub edge_node: f64,
+    /// Overlapping leaf nodes.
+    pub node_overlap: f64,
+    /// Label collisions.
+    pub labels: f64,
+    /// Sharp crossing angles (orthogonal routes cross at right angles).
+    pub crossing_angle: f64,
+    /// Near-parallel crowded edge pairs.
+    pub crowding: f64,
+    /// Edges against the flow direction.
+    pub flow: f64,
+    /// Bends per edge.
+    pub bends: f64,
+    /// Long or detouring edges.
+    pub edge_length: f64,
+    /// Nodes off shared tracks.
+    pub grid: f64,
+    /// Canvas aspect ratio off target.
+    pub aspect: f64,
+    /// Wasted whitespace, including sparse containers.
+    pub whitespace: f64,
+    /// Sparse canvas and long edges relative to it.
+    pub compactness: f64,
+    /// Text too small at viewing size.
+    pub legibility: f64,
+    /// Stress, neighbourhood preservation and edge-length deviation.
+    pub geg: f64,
+}
+
+impl RankTerms {
+    /// Each term with its name, in the analyzer's order.
+    #[must_use]
+    pub fn named(&self) -> [(&'static str, f64); 16] {
+        [
+            ("crossings", self.crossings),
+            ("collinear", self.collinear),
+            ("edge_node", self.edge_node),
+            ("node_overlap", self.node_overlap),
+            ("labels", self.labels),
+            ("crossing_angle", self.crossing_angle),
+            ("crowding", self.crowding),
+            ("flow", self.flow),
+            ("bends", self.bends),
+            ("edge_length", self.edge_length),
+            ("grid", self.grid),
+            ("aspect", self.aspect),
+            ("whitespace", self.whitespace),
+            ("compactness", self.compactness),
+            ("legibility", self.legibility),
+            ("geg", self.geg),
+        ]
+    }
+
+    /// The unclamped rank score: `100` minus every term.
+    #[must_use]
+    pub fn score(&self) -> f64 {
+        100.0 - self.named().iter().map(|(_, v)| v).sum::<f64>()
+    }
+}
+
 /// Unclamped multi-objective ranking score used by `PortfolioEngine` to avoid saturation on large graphs.
 #[must_use]
 pub fn rank_routed_candidate(
@@ -123,33 +194,44 @@ pub fn rank_routed_candidate(
     direction: FlowDirection,
     target_ar: Option<f64>,
 ) -> f64 {
-    let leaves: Vec<&NodeLayout> = nodes.iter().filter(|n| !n.is_container).collect();
-    let mut score = 100.0_f64;
+    rank_terms(nodes, edges, direction, target_ar).score()
+}
+
+/// The per-criterion penalties behind [`rank_routed_candidate`].
+#[must_use]
+pub fn rank_terms(
+    nodes: &[NodeLayout],
+    edges: &[EdgeLayout],
+    direction: FlowDirection,
+    target_ar: Option<f64>,
+) -> RankTerms {
+    // A `shape: text` node renders as bare text: the analyzer sees a label, not a node.
+    let leaves: Vec<&NodeLayout> = nodes
+        .iter()
+        .filter(|n| !n.is_container && n.shape != NodeShape::Text)
+        .collect();
+    let mut terms = RankTerms::default();
 
     #[expect(clippy::cast_precision_loss, reason = "defect counts fit in f64")]
     {
-        score -= (count_leaf_overlaps(&leaves) as f64) * 30.0;
+        terms.node_overlap = (count_leaf_overlaps(&leaves) as f64) * 30.0;
     }
 
     let pair_metrics = count_edge_crossings_and_collinear(edges);
     // Crossings that the renderer will bridge with a line hop cost a fraction of a real crossing.
-    let bridged: usize = crate::hops::plan_hops_for(nodes, edges, HOP_RADIUS, 0.0)
-        .iter()
-        .flatten()
-        .flatten()
-        .map(|h| h.members)
-        .sum::<usize>()
-        .min(pair_metrics.crossings);
+    let (real_crossings, bridged) = measure_crossings(nodes, edges);
     let edge_node_hits = count_edge_node_hits(nodes, edges);
-    let label_hits = count_label_overlaps_estimate(nodes, edges);
+    let label_hits = count_label_defects(nodes, edges);
+    // Every text element the renderer emits, as the analyzer counts them: edge labels, node and
+    // container titles, and detail rows.
     let label_count = edges
         .iter()
         .filter(|e| e.label.is_some() && e.label_pos.is_some())
         .count()
         + nodes
             .iter()
-            .filter(|n| n.is_container && !n.label.is_empty())
-            .count();
+            .map(|n| usize::from(!n.label.is_empty()) + n.detail_lines.len())
+            .sum::<usize>();
 
     #[expect(
         clippy::cast_precision_loss,
@@ -159,27 +241,26 @@ pub fn rank_routed_candidate(
         let denom_edges = edges.len().max(1) as f64;
         let denom_labels = label_count.max(1) as f64;
         let effective_crossings =
-            (pair_metrics.crossings - bridged) as f64 + BRIDGED_CROSSING_WEIGHT * (bridged as f64);
-        let cross_ratio = effective_crossings / denom_edges;
-        let cross_pen = 35.0 * cross_ratio.min(1.0)
-            + 12.0 * (cross_ratio - 1.0).max(0.0)
-            + effective_crossings * 0.35;
+            real_crossings as f64 + BRIDGED_CROSSING_WEIGHT * (bridged as f64);
+        // The analyzer's formulas and caps (`graphmason_eval::analyzer::score::compute_rank_terms`).
+        let cross_pen = (35.0 * (effective_crossings / denom_edges)).min(35.0);
         let col_pen = (18.0 * (pair_metrics.col_pairs as f64 / denom_edges)
-            + 3.5 * (pair_metrics.col_pairs.min(3) as f64)
-            + pair_metrics.collinear_px * 0.025)
-            .min(24.0);
+            + 3.5 * (pair_metrics.col_pairs.min(3) as f64))
+            .min(20.0);
         let crowd_pen = (4.0 * (pair_metrics.crowded_pairs as f64 / denom_edges)
-            + 1.25 * (pair_metrics.crowded_pairs.min(4) as f64))
-            .min(6.0);
+            + 1.0 * (pair_metrics.crowded_pairs.min(4) as f64))
+            .min(5.0);
         let edge_node_pen = (22.0 * (edge_node_hits as f64 / denom_edges)
-            + 6.0 * (edge_node_hits.min(4) as f64)
-            + (edge_node_hits as f64) * 1.5)
-            .min(40.0);
+            + 6.0 * (edge_node_hits.min(4) as f64))
+            .min(34.0);
         let label_pen = (14.0 * (label_hits as f64 / denom_labels)
-            + 2.5 * (label_hits.min(6) as f64)
-            + (label_hits as f64) * 0.5)
-            .min(25.0);
-        score -= cross_pen + col_pen + crowd_pen + edge_node_pen + label_pen;
+            + 2.5 * (label_hits.min(6) as f64))
+            .min(22.0);
+        terms.crossings = cross_pen;
+        terms.collinear = col_pen;
+        terms.crowding = crowd_pen;
+        terms.edge_node = edge_node_pen;
+        terms.labels = label_pen;
     }
 
     let mut total_bends = 0_usize;
@@ -188,7 +269,7 @@ pub fn rank_routed_candidate(
     let mut detour_count = 0_usize;
 
     for edge in edges {
-        total_bends += edge.polyline.len().saturating_sub(2);
+        total_bends += count_bends(&edge.polyline);
         let mut edge_len = 0.0_f64;
         for win in edge.polyline.windows(2) {
             if let (Some(&a), Some(&b)) = (win.first(), win.get(1)) {
@@ -206,7 +287,7 @@ pub fn rank_routed_candidate(
     }
 
     if let Some(consistency) = scope_aware_flow_consistency(nodes, edges, direction) {
-        score -= (1.0 - consistency) * 14.0;
+        terms.flow = (1.0 - consistency) * 12.0;
     }
 
     if !edges.is_empty() {
@@ -216,7 +297,7 @@ pub fn rank_routed_candidate(
         let mean_bends = (total_bends as f64) / denom;
         let mean_len = total_len / denom;
         let bend_score = 1.0 / (1.0 + mean_bends / 2.0);
-        score -= 6.0 * (1.0 - bend_score);
+        terms.bends = 6.0 * (1.0 - bend_score);
 
         let char_size = leaf_characteristic_size(&leaves);
         #[expect(clippy::cast_precision_loss, reason = "detour count fits in f64")]
@@ -227,15 +308,16 @@ pub fn rank_routed_candidate(
         };
         let relative_span = (mean_len / (2.0 * char_size) - 1.0).max(0.0);
         let edge_length_score = 1.0 / (1.0 + 0.5 * mean_detour_excess + 0.5 * relative_span);
-        score -= 8.0 * (1.0 - edge_length_score);
+        terms.edge_length = 8.0 * (1.0 - edge_length_score);
     }
 
     let (cw, ch) = canvas_extent(nodes, edges);
-    score -= aspect_and_whitespace_penalty(nodes, edges, &leaves, target_ar);
-    score -= grid_track_penalty(&leaves);
-    score -= compactness_penalty(nodes, edges, &leaves);
-    score -= legibility_penalty(nodes, cw, ch);
-    score
+    terms.aspect = aspect_penalty(cw, ch, target_ar);
+    terms.whitespace = whitespace_penalty(nodes, edges, &leaves);
+    terms.grid = grid_track_penalty(&leaves);
+    terms.compactness = compactness_penalty(nodes, edges, &leaves);
+    terms.legibility = legibility_penalty(nodes, edges, cw, ch);
+    terms
 }
 
 /// Base line-hop radius assumed when ranking (matches `SvgRenderOptions::edge_hop_radius`).
@@ -251,6 +333,28 @@ const ECONOMY_SPAN: f64 = 0.28;
 /// Assumed viewport extent (in px) applied symmetrically to both width and height when checking
 /// text legibility (matches the analyzer).
 const LEGIBILITY_VIEW_EXTENT_PX: f64 = 1200.0;
+/// Effective text size (`px`) at which legibility reaches zero (matches the analyzer).
+const ILLEGIBLE_TEXT_PX: f64 = 1.0;
+/// Effective text size (`px`) at which legibility saturates (matches the analyzer).
+const LEGIBLE_TEXT_PX: f64 = 11.0;
+/// Rank points lost for illegible text (matches the analyzer).
+const LEGIBILITY_WEIGHT: f64 = 25.0;
+/// Cells per side of the whitespace occupancy grid (matches the analyzer).
+const OCCUPANCY_GRID_DIM: usize = 32;
+
+/// Edge label boxes as the renderer pads them (11.5px text, 6px around).
+fn edge_label_boxes(edges: &[EdgeLayout]) -> impl Iterator<Item = Rect> + '_ {
+    edges.iter().filter_map(|e| {
+        let (lp, lbl) = (e.label_pos?, e.label.as_deref()?);
+        let (lw, lh) = super::sizing::estimate_text_box(lbl, 11.5);
+        Some(Rect::new(
+            lp.x - lw * 0.5 - 6.0,
+            lp.y - lh * 0.5 - 6.0,
+            lw + 12.0,
+            lh + 12.0,
+        ))
+    })
+}
 
 fn canvas_extent(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> (f64, f64) {
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
@@ -268,10 +372,17 @@ fn canvas_extent(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> (f64, f64) {
             y1 = y1.max(p.y);
         }
     }
-    if x0 > x1 || y0 > y1 {
-        return (48.0, 48.0);
+    for r in edge_label_boxes(edges) {
+        x0 = x0.min(r.x);
+        y0 = y0.min(r.y);
+        x1 = x1.max(r.right());
+        y1 = y1.max(r.bottom());
     }
-    (((x1 - x0) + 48.0).max(1.0), ((y1 - y0) + 48.0).max(1.0))
+    if x0 > x1 || y0 > y1 {
+        return (160.0, 120.0);
+    }
+    // The renderer's canvas: content plus a 24px margin each side, at least 160x120.
+    (((x1 - x0) + 48.0).max(160.0), ((y1 - y0) + 48.0).max(120.0))
 }
 
 fn leaf_characteristic_size(leaves: &[&NodeLayout]) -> f64 {
@@ -293,24 +404,33 @@ fn leaf_characteristic_size(leaves: &[&NodeLayout]) -> f64 {
         .max(16.0)
 }
 
-fn legibility_penalty(nodes: &[NodeLayout], cw: f64, ch: f64) -> f64 {
-    let mut font_sizes: Vec<f64> = nodes
-        .iter()
-        .filter(|n| !n.label.is_empty())
-        .map(|n| n.style.font_size.unwrap_or(14.0))
-        .collect();
-    if font_sizes.is_empty() {
+/// Mirrors the analyzer's legibility: the median rendered text size, scaled to fit a
+/// [`LEGIBILITY_VIEW_EXTENT_PX`] view, log-scaled from 1px (illegible) to 11px.
+fn legibility_penalty(nodes: &[NodeLayout], edges: &[EdgeLayout], cw: f64, ch: f64) -> f64 {
+    let lines = |text: &str| text.replace("\\n", "\n").lines().count().max(1);
+    let mut sizes: Vec<f64> = Vec::new();
+    for n in nodes.iter().filter(|n| !n.label.is_empty()) {
+        if n.is_container {
+            sizes.push(13.0);
+        } else {
+            let font = n.style.font_size.unwrap_or(13.5);
+            sizes.extend(std::iter::repeat_n(font, lines(&n.label)));
+        }
+        sizes.extend(std::iter::repeat_n(11.5, n.detail_lines.len()));
+    }
+    for label in edges.iter().filter_map(|e| e.label.as_deref()) {
+        sizes.extend(std::iter::repeat_n(11.5, lines(label)));
+    }
+    if sizes.is_empty() {
         return 0.0;
     }
-    font_sizes.sort_by(f64::total_cmp);
-    let median_font = font_sizes
-        .get(font_sizes.len() / 2)
-        .copied()
-        .unwrap_or(14.0);
+    sizes.sort_by(f64::total_cmp);
+    let median = sizes.get(sizes.len() / 2).copied().unwrap_or(13.5);
     let scale = (LEGIBILITY_VIEW_EXTENT_PX / cw.max(ch).max(1.0)).min(1.0);
-    let effective = median_font * scale;
-    let leg = ((effective - 5.0) / 6.0).clamp(0.0, 1.0);
-    10.0 * (1.0 - leg)
+    let effective = (median * scale).max(1e-6);
+    let leg = ((effective / ILLEGIBLE_TEXT_PX).ln() / (LEGIBLE_TEXT_PX / ILLEGIBLE_TEXT_PX).ln())
+        .clamp(0.0, 1.0);
+    LEGIBILITY_WEIGHT * (1.0 - leg)
 }
 
 /// Mirror of the analyzer's `compactness_score` penalty (`14 * (1 - compactness)`), computed from
@@ -356,7 +476,7 @@ pub fn defect_vector(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> [usize; 4] {
         count_leaf_overlaps(&leaves),
         count_edge_node_hits(nodes, edges),
         count_edge_crossings_and_collinear(edges).col_pairs,
-        count_label_overlaps_estimate(nodes, edges),
+        count_label_defects(nodes, edges),
     ]
 }
 
@@ -395,7 +515,6 @@ fn moves_along_direction(a: Point, b: Point, dir: FlowDirection) -> bool {
 struct EdgePairMetrics {
     crossings: usize,
     col_pairs: usize,
-    collinear_px: f64,
     crowded_pairs: usize,
 }
 
@@ -427,6 +546,11 @@ fn lca_container_str<'a>(
     None
 }
 
+/// The analyzer's directed-flow consistency (`compute_flow_consistency`): the share of directed
+/// edges whose node-center vector points along the flow direction, judged per container scope
+/// (a container with two or more internal edges may pick its own orientation), then scaled by how
+/// DAG-like the graph is, so a cyclic graph is not charged for back edges it cannot avoid. The
+/// root scope uses the document's declared direction.
 fn scope_aware_flow_consistency(
     nodes: &[NodeLayout],
     edges: &[EdgeLayout],
@@ -436,32 +560,53 @@ fn scope_aware_flow_consistency(
         .iter()
         .map(|n| (n.id.as_str(), n.parent_id.as_deref()))
         .collect();
+    let centers: BTreeMap<&str, Point> = nodes
+        .iter()
+        .map(|n| (n.id.as_str(), n.bbox.center()))
+        .collect();
     let mut by_scope: BTreeMap<Option<&str>, Vec<(Point, Point)>> = BTreeMap::new();
-    let mut total = 0_usize;
+    let mut directed_pairs: Vec<(&str, &str)> = Vec::new();
+    let mut non_self = 0_usize;
 
     for edge in edges {
+        let (src, dst) = (edge.source.node_id.as_str(), edge.target.node_id.as_str());
+        if src == dst {
+            continue;
+        }
+        non_self += 1;
         if !edge.directed || edge.bidirectional {
             continue;
         }
         let (Some(&first), Some(&last)) = (edge.polyline.first(), edge.polyline.last()) else {
             continue;
         };
-        let scope = lca_container_str(
-            &parent_of,
-            edge.source.node_id.as_str(),
-            edge.target.node_id.as_str(),
-        );
-        by_scope.entry(scope).or_default().push((first, last));
-        total += 1;
+        let a = centers.get(src).copied().unwrap_or(first);
+        let b = centers.get(dst).copied().unwrap_or(last);
+        by_scope
+            .entry(lca_container_str(&parent_of, src, dst))
+            .or_default()
+            .push((a, b));
+        directed_pairs.push((src, dst));
     }
 
-    if total == 0 {
+    if directed_pairs.is_empty() {
         return None;
     }
 
+    let aligned = |pairs: &[(Point, Point)], dir: FlowDirection| {
+        pairs
+            .iter()
+            .filter(|&&(a, b)| match dir {
+                FlowDirection::Down => b.y - a.y > 1.0,
+                FlowDirection::Up => a.y - b.y > 1.0,
+                FlowDirection::Right => b.x - a.x > 1.0,
+                FlowDirection::Left => a.x - b.x > 1.0,
+            })
+            .count()
+    };
     let mut consistent = 0_usize;
-    for (scope, pairs) in by_scope {
-        let best = if scope.is_some() && pairs.len() >= 2 {
+    for (scope, pairs) in &by_scope {
+        consistent += if scope.is_some() && pairs.len() >= 2 {
             [
                 FlowDirection::Down,
                 FlowDirection::Right,
@@ -469,25 +614,102 @@ fn scope_aware_flow_consistency(
                 FlowDirection::Left,
             ]
             .into_iter()
-            .map(|dir| {
-                pairs
-                    .iter()
-                    .filter(|&&(a, b)| moves_along_direction(a, b, dir))
-                    .count()
-            })
+            .map(|dir| aligned(pairs, dir))
             .max()
             .unwrap_or(0)
         } else {
-            pairs
-                .iter()
-                .filter(|&&(a, b)| moves_along_direction(a, b, direction))
-                .count()
+            aligned(pairs, direction)
         };
-        consistent += best;
     }
 
     #[expect(clippy::cast_precision_loss, reason = "edge counts fit in f64")]
-    Some((consistent as f64) / (total as f64))
+    {
+        let dir_count = directed_pairs.len() as f64;
+        let raw = consistent as f64 / dir_count;
+        let acyclic_ratio = greedy_forward_edges(&directed_pairs) as f64 / dir_count;
+        let dir_share = dir_count / non_self.max(1) as f64;
+        let dag_likeness = (dir_share * (2.0 * acyclic_ratio - 1.0).max(0.0)).clamp(0.0, 1.0);
+        Some((1.0 - dag_likeness * (1.0 - raw)).clamp(0.0, 1.0))
+    }
+}
+
+/// Edges that point forward in an Eades-Lin-Smyth greedy vertex order (the complement of a
+/// small feedback arc set).
+fn greedy_forward_edges(pairs: &[(&str, &str)]) -> usize {
+    let mut ids: BTreeMap<&str, usize> = BTreeMap::new();
+    for &(a, b) in pairs {
+        let next = ids.len();
+        ids.entry(a).or_insert(next);
+        let next = ids.len();
+        ids.entry(b).or_insert(next);
+    }
+    let n = ids.len();
+    let edges: Vec<(usize, usize)> = pairs
+        .iter()
+        .filter_map(|&(a, b)| Some((*ids.get(a)?, *ids.get(b)?)))
+        .filter(|(u, v)| u != v)
+        .collect();
+    let mut active = vec![true; n];
+    let degree = |active: &[bool], v: usize| {
+        let live = |&&(u, w): &&(usize, usize)| {
+            active.get(u).copied().unwrap_or(false) && active.get(w).copied().unwrap_or(false)
+        };
+        let out = edges.iter().filter(live).filter(|e| e.0 == v).count();
+        let inn = edges.iter().filter(live).filter(|e| e.1 == v).count();
+        (inn, out)
+    };
+    let (mut left, mut right) = (Vec::with_capacity(n), Vec::with_capacity(n));
+    let mut remaining = n;
+    while remaining > 0 {
+        let mut removed = true;
+        while removed {
+            removed = false;
+            for v in 0..n {
+                if !active.get(v).copied().unwrap_or(false) {
+                    continue;
+                }
+                let (inn, out) = degree(&active, v);
+                if out == 0 {
+                    right.push(v);
+                } else if inn == 0 {
+                    left.push(v);
+                } else {
+                    continue;
+                }
+                if let Some(slot) = active.get_mut(v) {
+                    *slot = false;
+                }
+                remaining -= 1;
+                removed = true;
+            }
+        }
+        if remaining == 0 {
+            break;
+        }
+        let pick = (0..n)
+            .filter(|&v| active.get(v).copied().unwrap_or(false))
+            .max_by_key(|&v| {
+                let (inn, out) = degree(&active, v);
+                (out.cast_signed() - inn.cast_signed(), std::cmp::Reverse(v))
+            });
+        if let Some(v) = pick {
+            left.push(v);
+            if let Some(slot) = active.get_mut(v) {
+                *slot = false;
+            }
+            remaining -= 1;
+        }
+    }
+    let mut pos = vec![0_usize; n];
+    for (i, &v) in left.iter().chain(right.iter().rev()).enumerate() {
+        if let Some(slot) = pos.get_mut(v) {
+            *slot = i;
+        }
+    }
+    edges
+        .iter()
+        .filter(|&&(u, v)| pos.get(u) < pos.get(v))
+        .count()
 }
 
 pub(super) fn crossings(edges: &[EdgeLayout]) -> usize {
@@ -773,6 +995,212 @@ fn shared_bus_trunk_ranges(
     (trunk_len >= 4.0 && min_a <= max_a && min_b <= max_b).then_some((min_a..=max_a, min_b..=max_b))
 }
 
+/// Interior turns of at least 25 degrees after a 2px Douglas-Peucker simplification, as the
+/// analyzer counts bends (`graphmason_eval::analyzer::geometry::count_bends`), so collinear
+/// waypoints and sub-pixel jogs are not bends.
+fn count_bends(points: &[Point]) -> usize {
+    let mut simplified = Vec::with_capacity(points.len());
+    simplify_rdp(points, 2.0, &mut simplified);
+    simplified
+        .windows(3)
+        .filter(|w| {
+            let [a, b, c] = **w else {
+                return false;
+            };
+            let (v1x, v1y, v2x, v2y) = (b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y);
+            let (l1, l2) = (v1x.hypot(v1y), v2x.hypot(v2y));
+            l1 > 1e-6
+                && l2 > 1e-6
+                && ((v1x * v2x + v1y * v2y) / (l1 * l2))
+                    .clamp(-1.0, 1.0)
+                    .acos()
+                    .to_degrees()
+                    >= 25.0
+        })
+        .count()
+}
+
+/// Douglas-Peucker simplification of `points` (perpendicular distance to the chord), appended
+/// to `out`.
+fn simplify_rdp(points: &[Point], epsilon: f64, out: &mut Vec<Point>) {
+    let (Some(&first), Some(&last)) = (points.first(), points.last()) else {
+        return;
+    };
+    let (dx, dy) = (last.x - first.x, last.y - first.y);
+    let len = dx.hypot(dy);
+    let mut split = None;
+    let mut max_dist = epsilon;
+    for (idx, p) in points
+        .iter()
+        .enumerate()
+        .skip(1)
+        .take(points.len().saturating_sub(2))
+    {
+        let dist = if len <= 1e-9 {
+            p.distance(first)
+        } else {
+            (dx * (p.y - first.y) - dy * (p.x - first.x)).abs() / len
+        };
+        if dist > max_dist {
+            max_dist = dist;
+            split = Some(idx);
+        }
+    }
+    if let Some(idx) = split {
+        simplify_rdp(points.get(..=idx).unwrap_or_default(), epsilon, out);
+        out.pop();
+        simplify_rdp(points.get(idx..).unwrap_or_default(), epsilon, out);
+    } else {
+        out.push(first);
+        if points.len() > 1 {
+            out.push(last);
+        }
+    }
+}
+
+/// Hop centers within this distance of a crossing bridge it (matches the analyzer).
+const HOP_MATCH_RADIUS_PX: f64 = 4.0;
+/// Intersections shallower than this are grazes, not crossings (matches the analyzer).
+const MIN_CROSSING_ANGLE_DEG: f64 = 2.5;
+/// Shallow intersections this close to a shared bus trunk are fillet grazes (matches the analyzer).
+const BUS_CURVE_EXEMPT_RADIUS_PX: f64 = 18.0;
+/// Maximum angle of a bus fillet graze (matches the analyzer).
+const BUS_CURVE_EXEMPT_MAX_ANGLE_DEG: f64 = 35.0;
+
+/// Proper intersection of two segments: the hit point and the acute angle between them (degrees).
+fn segment_hit(a1: Point, a2: Point, b1: Point, b2: Point) -> Option<(Point, f64)> {
+    let (vax, vay) = (a2.x - a1.x, a2.y - a1.y);
+    let (vbx, vby) = (b2.x - b1.x, b2.y - b1.y);
+    let len_a = vax.hypot(vay);
+    let len_b = vbx.hypot(vby);
+    if len_a <= 1e-6 || len_b <= 1e-6 {
+        return None;
+    }
+    let denom = vax * vby - vay * vbx;
+    if denom.abs() <= 1e-6 * len_a * len_b {
+        return None;
+    }
+    let (dx, dy) = (b1.x - a1.x, b1.y - a1.y);
+    let t = (dx * vby - dy * vbx) / denom;
+    let u = (dx * vay - dy * vax) / denom;
+    let unit = -1e-6..=1.0 + 1e-6;
+    if !unit.contains(&t) || !unit.contains(&u) {
+        return None;
+    }
+    let t = t.clamp(0.0, 1.0);
+    let hit = Point::new(a1.x + vax * t, a1.y + vay * t);
+    let cos = ((vax * vbx + vay * vby) / (len_a * len_b))
+        .abs()
+        .clamp(0.0, 1.0);
+    Some((hit, cos.acos().to_degrees()))
+}
+
+fn near_polyline_end(points: &[Point], pt: Point, tol: f64) -> bool {
+    points.first().is_some_and(|p| p.distance(pt) <= tol)
+        || points.last().is_some_and(|p| p.distance(pt) <= tol)
+}
+
+fn distance_to_polyline(pt: Point, points: &[Point]) -> f64 {
+    points
+        .windows(2)
+        .filter_map(|w| Some(point_segment_distance(pt, *w.first()?, *w.get(1)?)))
+        .fold(f64::INFINITY, f64::min)
+}
+
+fn point_segment_distance(p: Point, a: Point, b: Point) -> f64 {
+    let (vx, vy) = (b.x - a.x, b.y - a.y);
+    let len_sq = vx * vx + vy * vy;
+    let t = if len_sq <= 1e-12 {
+        0.0
+    } else {
+        (((p.x - a.x) * vx + (p.y - a.y) * vy) / len_sq).clamp(0.0, 1.0)
+    };
+    p.distance(Point::new(a.x + vx * t, a.y + vy * t))
+}
+
+/// `(real, hop_bridged)` edge crossings by the analyzer's rules
+/// (`graphmason_eval::analyzer::score::measure_edge_crossings`): every proper intersection of any
+/// angle counts once per pair location, except contact at a shared endpoint, touching tips and
+/// shallow grazes against a shared bus trunk. A crossing within [`HOP_MATCH_RADIUS_PX`] of a hop
+/// the renderer will draw is bridged.
+fn measure_crossings(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> (usize, usize) {
+    let hop_centers: Vec<Vec<Point>> = crate::hops::plan_hops_for(nodes, edges, HOP_RADIUS, 0.0)
+        .iter()
+        .map(|segs| segs.iter().flatten().map(|h| h.center).collect())
+        .collect();
+    let boxes: Vec<Option<Rect>> = edges.iter().map(|e| polyline_bbox(&e.polyline)).collect();
+    let mut real = 0_usize;
+    let mut bridged = 0_usize;
+    for (i, ea) in edges.iter().enumerate() {
+        let Some(box_a) = boxes.get(i).and_then(|b| *b) else {
+            continue;
+        };
+        for (j, eb) in edges.iter().enumerate().skip(i + 1) {
+            let Some(box_b) = boxes.get(j).and_then(|b| *b) else {
+                continue;
+            };
+            if !box_a.overlaps_with_margin(box_b, 8.0) {
+                continue;
+            }
+            let (pa, pb) = (ea.polyline.as_slice(), eb.polyline.as_slice());
+            let shared_node = [&ea.source.node_id, &ea.target.node_id]
+                .iter()
+                .any(|id| **id == eb.source.node_id || **id == eb.target.node_id);
+            let trunk: Option<Vec<Point>> = shared_bus_end(ea, eb).and_then(|(a_s, b_s)| {
+                let (ra, _) = shared_bus_trunk_ranges(pa, pb, a_s, b_s)?;
+                Some(
+                    pa.get(*ra.start()..=(*ra.end() + 1).min(pa.len() - 1))?
+                        .to_vec(),
+                )
+            });
+            let mut hits: Vec<Point> = Vec::new();
+            for wa in pa.windows(2) {
+                let (Some(&a1), Some(&a2)) = (wa.first(), wa.get(1)) else {
+                    continue;
+                };
+                for wb in pb.windows(2) {
+                    let (Some(&b1), Some(&b2)) = (wb.first(), wb.get(1)) else {
+                        continue;
+                    };
+                    let Some((hit, angle)) = segment_hit(a1, a2, b1, b2) else {
+                        continue;
+                    };
+                    if angle < MIN_CROSSING_ANGLE_DEG {
+                        continue;
+                    }
+                    let endpoint_contact = shared_node
+                        && (near_polyline_end(pa, hit, 4.0) || near_polyline_end(pb, hit, 4.0));
+                    let touching_tip =
+                        near_polyline_end(pa, hit, 2.5) && near_polyline_end(pb, hit, 2.5);
+                    let bus_graze = trunk.as_ref().is_some_and(|t| {
+                        angle < BUS_CURVE_EXEMPT_MAX_ANGLE_DEG
+                            && distance_to_polyline(hit, t) <= BUS_CURVE_EXEMPT_RADIUS_PX
+                    });
+                    if endpoint_contact || touching_tip || bus_graze {
+                        continue;
+                    }
+                    if !hits.iter().any(|p| p.distance(hit) <= 3.0) {
+                        hits.push(hit);
+                    }
+                }
+            }
+            for hit in hits {
+                let is_bridged = [i, j].iter().any(|&k| {
+                    hop_centers
+                        .get(k)
+                        .is_some_and(|hs| hs.iter().any(|h| h.distance(hit) <= HOP_MATCH_RADIUS_PX))
+                });
+                if is_bridged {
+                    bridged += 1;
+                } else {
+                    real += 1;
+                }
+            }
+        }
+    }
+    (real, bridged)
+}
+
 fn raw_pair_crossings(ea: &EdgeLayout, eb: &EdgeLayout) -> usize {
     let mut hits = 0_usize;
     for wa in ea.polyline.windows(2) {
@@ -829,7 +1257,6 @@ fn count_edge_crossings_and_collinear(edges: &[EdgeLayout]) -> EdgePairMetrics {
 
     let mut crossings = 0_usize;
     let mut col_pairs = 0_usize;
-    let mut collinear = 0.0_f64;
     let mut crowded_pairs = 0_usize;
 
     for (i, ea) in edges.iter().enumerate() {
@@ -878,7 +1305,6 @@ fn count_edge_crossings_and_collinear(edges: &[EdgeLayout]) -> EdgePairMetrics {
             }
             if pair_collinear_px > 0.0 {
                 col_pairs += 1;
-                collinear += pair_collinear_px;
             } else if pair_crowded_px >= NEAR_PARALLEL_MIN_LEN_PX {
                 crowded_pairs += 1;
             }
@@ -888,116 +1314,154 @@ fn count_edge_crossings_and_collinear(edges: &[EdgeLayout]) -> EdgePairMetrics {
     EdgePairMetrics {
         crossings,
         col_pairs,
-        collinear_px: collinear,
         crowded_pairs,
     }
 }
 
-struct LabelHitBox {
-    edge_idx: usize,
-    padded: Rect,
-    raw: Rect,
+/// Label collisions counted the analyzer's way (`count_label_pair_overlaps`,
+/// `count_label_edge_overlaps`, `count_label_node_overlaps`) on the unpadded text boxes: label
+/// pairs overlapping by more than 5% of the smaller one, labels crossed by an edge other than
+/// their own, edge labels on a leaf or on a container the edge does not belong to, and container
+/// titles that overflow their frame or sit on a node.
+/// Glyph-tight text box as the analyzer measures rendered text: the layout estimate
+/// ([`super::sizing::estimate_text_box`]) reserves breathing room, while real glyph bounds average
+/// 0.84x its width and 1.11x the font size per line (measured over the corpus edge labels).
+fn rendered_text_box(text: &str, font_size: f64) -> (f64, f64) {
+    let (w, _) = super::sizing::estimate_text_box(text, font_size);
+    #[expect(clippy::cast_precision_loss, reason = "line count fits in f64")]
+    let lines = text.lines().count().max(1) as f64;
+    (w * 0.84, lines * font_size * 1.11)
 }
 
-fn count_label_overlaps_estimate(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
-    let label_boxes: Vec<LabelHitBox> = edges
-        .iter()
-        .enumerate()
-        .filter_map(|(idx, edge)| {
-            let text = edge.label.as_deref()?;
-            let pos = edge.label_pos?;
-            let (w, h) = crate::layout::sizing::estimate_text_box(text, 11.5);
-            Some(LabelHitBox {
-                edge_idx: idx,
-                padded: Rect::new(
-                    pos.x - w * 0.5 - 3.0,
-                    pos.y - h * 0.5 - 2.0,
-                    w + 6.0,
-                    h + 4.0,
-                ),
-                raw: Rect::new(pos.x - w * 0.5, pos.y - h * 0.5, w, h),
-            })
-        })
-        .collect();
+fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
+    let shrink = |r: Rect, m: f64| {
+        (r.width > 2.0 * m && r.height > 2.0 * m)
+            .then(|| Rect::new(r.x + m, r.y + m, r.width - 2.0 * m, r.height - 2.0 * m))
+    };
+    let intersection = |a: Rect, b: Rect| {
+        let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));
+        let (x1, y1) = (a.right().min(b.right()), a.bottom().min(b.bottom()));
+        (x1 > x0 && y1 > y0).then(|| Rect::new(x0, y0, x1 - x0, y1 - y0))
+    };
     let parent_of: BTreeMap<&str, Option<&str>> = nodes
         .iter()
         .map(|n| (n.id.as_str(), n.parent_id.as_deref()))
         .collect();
-    let mut hits = 0_usize;
+    // (box, owning edge, owning container)
+    let mut labels: Vec<(Rect, Option<usize>, Option<&NodeLayout>)> = Vec::new();
+    for (idx, edge) in edges.iter().enumerate() {
+        if let (Some(text), Some(pos)) = (edge.label.as_deref(), edge.label_pos) {
+            let (w, h) = rendered_text_box(text, 11.5);
+            labels.push((
+                Rect::new(pos.x - w * 0.5, pos.y - h * 0.5, w, h),
+                Some(idx),
+                None,
+            ));
+        }
+    }
+    for c in nodes
+        .iter()
+        .filter(|n| n.is_container && !n.label.is_empty())
+    {
+        let text = super::sizing::clean_display_text(NodeShape::Text, &c.label);
+        let (tw, th) = rendered_text_box(&text, 13.0);
+        labels.push((
+            Rect::new(c.bbox.x + 12.0, c.bbox.y + 7.0, tw, th),
+            None,
+            Some(c),
+        ));
+    }
 
-    for (pos_idx, label) in label_boxes.iter().enumerate() {
-        for other in label_boxes.iter().skip(pos_idx + 1) {
-            if label.padded.overlaps_with_margin(other.padded, -1.0) {
+    // The analyzer tests labels against edges trimmed 6px at both ends (arrowheads and ports).
+    let trimmed: Vec<Vec<Point>> = edges
+        .iter()
+        .map(|e| trim_polyline_ends(&e.polyline, 6.0))
+        .collect();
+    let mut hits = 0_usize;
+    for (i, &(a, _, _)) in labels.iter().enumerate() {
+        for &(b, _, _) in labels.iter().skip(i + 1) {
+            if let Some(inter) = intersection(a, b)
+                && inter.width > 2.0
+                && inter.height > 2.0
+                && inter.area() > 0.05 * a.area().min(b.area())
+            {
                 hits += 1;
             }
         }
-        let Some(owner) = edges.get(label.edge_idx) else {
+    }
+    for &(bbox, owner_edge, owner_node) in &labels {
+        if let Some(inner) = shrink(bbox, 1.5) {
+            // The renderer haloes edge labels, so only other edges count against them.
+            hits += trimmed
+                .iter()
+                .enumerate()
+                .filter(|&(e_idx, pts)| {
+                    Some(e_idx) != owner_edge
+                        && pts
+                            .windows(2)
+                            .any(|w| matches!(*w, [a, b] if segment_hits_rect(a, b, inner)))
+                })
+                .count();
+        }
+        if let Some(container) = owner_node {
+            let allowed = container.bbox.expand(4.0);
+            if bbox.x < allowed.x
+                || bbox.right() > allowed.right()
+                || bbox.y < allowed.y
+                || bbox.bottom() > allowed.bottom()
+            {
+                hits += 1;
+            }
+            let Some(inner) = shrink(bbox, 1.5) else {
+                continue;
+            };
+            for node in nodes.iter().filter(|n| n.id != container.id) {
+                let related = node.is_container
+                    && (crate::layout::routing::is_ancestor_or_same(
+                        &parent_of,
+                        container.id.as_str(),
+                        node.id.as_str(),
+                    ) || crate::layout::routing::is_ancestor_or_same(
+                        &parent_of,
+                        node.id.as_str(),
+                        container.id.as_str(),
+                    ));
+                if !related
+                    && shrink(node.bbox, 1.0)
+                        .and_then(|n| intersection(inner, n))
+                        .is_some()
+                {
+                    hits += 1;
+                }
+            }
+            continue;
+        }
+        let (Some(inner), Some(edge)) = (shrink(bbox, 1.0), owner_edge.and_then(|i| edges.get(i)))
+        else {
             continue;
         };
-        let src = owner.source.node_id.as_str();
-        let dst = owner.target.node_id.as_str();
+        let (src, dst) = (edge.source.node_id.as_str(), edge.target.node_id.as_str());
         for node in nodes {
             if node.is_container {
-                let encloses_endpoint =
+                let related =
                     crate::layout::routing::is_ancestor_or_same(&parent_of, src, node.id.as_str())
                         || crate::layout::routing::is_ancestor_or_same(
                             &parent_of,
                             dst,
                             node.id.as_str(),
                         );
-                if encloses_endpoint {
-                    let header_hit = super::routing::container_header_obstacle(node)
-                        .is_some_and(|header| label.padded.overlaps_with_margin(header, -0.5));
-                    let inside_frame = label.raw.x > node.bbox.x
-                        && label.raw.right() < node.bbox.right()
-                        && label.raw.y > node.bbox.y
-                        && label.raw.bottom() < node.bbox.bottom();
-                    let border_hit =
-                        !inside_frame && label.raw.overlaps_with_margin(node.bbox, 0.0);
-                    if header_hit || border_hit {
-                        hits += 1;
-                    }
-                } else if label.padded.overlaps_with_margin(node.bbox, -0.5) {
-                    hits += 1;
+                if related {
+                    continue;
                 }
-            } else if label.padded.overlaps_with_margin(node.bbox, -0.5) {
-                hits += 1;
             }
-        }
-        for (other_idx, other_edge) in edges.iter().enumerate() {
-            if other_idx == label.edge_idx {
-                continue;
-            }
-            if other_edge
-                .polyline
-                .windows(2)
-                .any(|win| match (win.first(), win.get(1)) {
-                    (Some(&a), Some(&b)) => segment_hits_rect(a, b, label.padded),
-                    _ => false,
-                })
+            if shrink(node.bbox, 1.0)
+                .and_then(|n| intersection(inner, n))
+                .is_some()
             {
                 hits += 1;
             }
         }
     }
-
-    for container in nodes
-        .iter()
-        .filter(|n| n.is_container && !n.label.is_empty())
-    {
-        let text = super::sizing::clean_display_text(crate::ir::NodeShape::Text, &container.label);
-        let (tw, th) = super::sizing::estimate_text_box(&text, 13.0);
-        let hdr_rect = Rect::new(container.bbox.x + 12.0, container.bbox.y + 7.0, tw, th);
-        if hdr_rect.right() > container.bbox.right() - 2.0 {
-            hits += 1;
-        }
-        for other in nodes {
-            if !other.is_container && hdr_rect.overlaps_with_margin(other.bbox, -1.0) {
-                hits += 1;
-            }
-        }
-    }
-
     hits
 }
 
@@ -1069,9 +1533,10 @@ pub(super) fn visit_edge_node_hits<'a>(
 }
 
 fn container_header_cut(container: &NodeLayout, edge: &EdgeLayout) -> bool {
-    let (tw, _) = crate::layout::sizing::estimate_text_box(&container.label, 13.0);
+    let text = crate::layout::sizing::clean_display_text(NodeShape::Text, &container.label);
+    let (tw, _) = crate::layout::sizing::estimate_text_box(&text, 13.0);
     // Matches the analyzer's `min_y + 1 ..= min_y + 28` strip; `segment_hits_rect` insets by 1px,
-    // so the rect is one pixel taller.
+    // so `title_zone` is expanded by >1px on all sides to strictly cover `dx >= container.x + 10`.
     let h_strip = 28.0_f64.min((container.bbox.height - 2.0).max(1.0));
     let header_strip = Rect::new(
         container.bbox.x + 2.0,
@@ -1079,12 +1544,12 @@ fn container_header_cut(container: &NodeLayout, edge: &EdgeLayout) -> bool {
         (container.bbox.width - 4.0).max(1.0),
         h_strip,
     );
-    let max_title_w = (container.bbox.width - 12.0).max(1.0);
+    let max_title_w = (container.bbox.width - 9.5).max(1.0);
     let title_zone = Rect::new(
-        container.bbox.x + 10.0,
-        container.bbox.y + 1.0,
-        (tw + 4.0).min(max_title_w),
-        h_strip,
+        container.bbox.x + 8.5,
+        container.bbox.y,
+        (tw + 9.0).min(max_title_w),
+        (h_strip + 2.0).min(container.bbox.height),
     );
     edge.polyline.windows(2).any(|win| {
         let (Some(&a), Some(&b)) = (win.first(), win.get(1)) else {
@@ -1114,90 +1579,163 @@ pub(crate) fn segment_hits_rect(a: Point, b: Point, r: Rect) -> bool {
     }
 }
 
-fn aspect_and_whitespace_penalty(
-    nodes: &[NodeLayout],
-    edges: &[EdgeLayout],
-    leaves: &[&NodeLayout],
-    target_ar: Option<f64>,
-) -> f64 {
-    if leaves.is_empty() {
-        return 0.0;
-    }
-    let mut bbox = Rect::default();
-    let mut first = true;
-    let mut leaf_area = 0.0_f64;
-    for node in leaves {
-        leaf_area += node.bbox.area();
-        if first {
-            bbox = node.bbox;
-            first = false;
-        } else {
-            let nx = bbox.x.min(node.bbox.x);
-            let ny = bbox.y.min(node.bbox.y);
-            let nr = bbox.right().max(node.bbox.right());
-            let nb = bbox.bottom().max(node.bbox.bottom());
-            bbox = Rect::new(nx, ny, nr - nx, nb - ny);
-        }
-    }
-    let (cw, ch) = canvas_extent(nodes, edges);
-    let ar = (cw / ch.max(1.0)).clamp(0.1, 10.0);
-    let ar_err = target_ar.map_or_else(
+/// The analyzer's aspect term: `12 * (1 - 1 / (1 + error))`.
+fn aspect_penalty(cw: f64, ch: f64, target_ar: Option<f64>) -> f64 {
+    let ar_err = target_ar.filter(|t| t.is_finite() && *t > 0.0).map_or_else(
         || ((cw.max(ch) / cw.min(ch).max(1.0)) / 1.45).ln().max(0.0),
-        |target| (ar / target.clamp(0.2, 5.0)).ln().abs(),
+        |target| ((cw / ch.max(1.0)) / target).ln().abs(),
     );
-    let ar_pen = 12.0 * (1.0 - 1.0 / (1.0 + ar_err));
-    let occ = (leaf_area / bbox.area().max(1.0)).clamp(0.0, 1.0);
-    let ws_pen = ((1.0 - occ) * 6.0).min(6.0);
-
-    let parent_of: BTreeMap<&str, Option<&str>> = nodes
-        .iter()
-        .map(|n| (n.id.as_str(), n.parent_id.as_deref()))
-        .collect();
-    let mut container_sparsity_pen = 0.0_f64;
-    for container in nodes.iter().filter(|n| n.is_container) {
-        let mut child_count = 0_usize;
-        let mut child_area = 0.0_f64;
-        for leaf in leaves {
-            if crate::layout::routing::is_ancestor_or_same(
-                &parent_of,
-                leaf.id.as_str(),
-                container.id.as_str(),
-            ) {
-                child_count += 1;
-                child_area += leaf.bbox.area();
-            }
-        }
-        if child_count >= 2 {
-            let c_occ = (child_area / container.bbox.area().max(1.0)).clamp(0.0, 1.0);
-            if c_occ < 0.14 {
-                container_sparsity_pen += (0.14 - c_occ) * 24.0;
-            }
-        }
-    }
-
-    ar_pen + ws_pen + container_sparsity_pen.min(6.0)
+    12.0 * (1.0 - 1.0 / (1.0 + ar_err))
 }
 
-fn grid_track_penalty(leaves: &[&NodeLayout]) -> f64 {
-    if leaves.len() <= 2 {
+/// The analyzer's whitespace term over a 32x32 occupancy grid of the canvas: a cell counts fully
+/// when a padded leaf or label touches it and a quarter when only an edge passes through it;
+/// `4 * max(0, wasted - 0.4) / 0.6`.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "fixed 32x32 occupancy grid indices and cell counts fit in f64"
+)]
+fn whitespace_penalty(nodes: &[NodeLayout], edges: &[EdgeLayout], leaves: &[&NodeLayout]) -> f64 {
+    if leaves.is_empty() && edges.is_empty() {
         return 0.0;
     }
-    let mut xs: BTreeSet<i64> = BTreeSet::new();
-    let mut ys: BTreeSet<i64> = BTreeSet::new();
-    for node in leaves {
-        let c = node.bbox.center();
-        #[expect(clippy::cast_possible_truncation, reason = "track bucketing by 10px")]
-        {
-            xs.insert((c.x / 10.0).round() as i64);
-            ys.insert((c.y / 10.0).round() as i64);
+    let (cw, ch) = canvas_extent(nodes, edges);
+    let (mut x0, mut y0) = (f64::MAX, f64::MAX);
+    for n in nodes {
+        x0 = x0.min(n.bbox.x);
+        y0 = y0.min(n.bbox.y);
+    }
+    for p in edges.iter().flat_map(|e| &e.polyline) {
+        x0 = x0.min(p.x);
+        y0 = y0.min(p.y);
+    }
+    for r in edge_label_boxes(edges) {
+        x0 = x0.min(r.x);
+        y0 = y0.min(r.y);
+    }
+    let origin = Point::new(x0 - 24.0, y0 - 24.0);
+    let char_size = leaf_characteristic_size(leaves);
+    let node_pad = (0.14 * char_size).clamp(6.0, 16.0);
+    let solid: Vec<Rect> = leaves
+        .iter()
+        .map(|n| n.bbox.expand(node_pad))
+        .chain(edge_label_boxes(edges).map(|r| r.expand(-2.0)))
+        .chain(
+            nodes
+                .iter()
+                .filter(|n| !n.is_container && n.shape == NodeShape::Text)
+                .map(|n| n.bbox),
+        )
+        .chain(
+            nodes
+                .iter()
+                .filter(|n| n.is_container && !n.label.is_empty())
+                .map(|c| {
+                    let (tw, th) = super::sizing::estimate_text_box(&c.label, 13.0);
+                    Rect::new(c.bbox.x + 12.0, c.bbox.y + 7.0, tw, th).expand(4.0)
+                }),
+        )
+        .collect();
+    let edge_boxes: Vec<Option<Rect>> = edges
+        .iter()
+        .map(|e| polyline_bbox(&e.polyline).map(|r| r.expand(6.0)))
+        .collect();
+    let cell_w = cw / OCCUPANCY_GRID_DIM as f64;
+    let cell_h = ch / OCCUPANCY_GRID_DIM as f64;
+    let mut occupied = 0.0_f64;
+    for row in 0..OCCUPANCY_GRID_DIM {
+        for col in 0..OCCUPANCY_GRID_DIM {
+            let cell = Rect::new(
+                origin.x + col as f64 * cell_w,
+                origin.y + row as f64 * cell_h,
+                cell_w,
+                cell_h,
+            );
+            if solid.iter().any(|r| cell.overlaps_with_margin(*r, 0.0)) {
+                occupied += 1.0;
+                continue;
+            }
+            let probe = cell.expand(6.0);
+            let edge_hit = edges.iter().zip(&edge_boxes).any(|(e, b)| {
+                b.is_some_and(|b| cell.overlaps_with_margin(b, 0.0))
+                    && e.polyline
+                        .windows(2)
+                        .any(|w| matches!(*w, [a, b] if segment_touches_rect(a, b, probe)))
+            });
+            if edge_hit {
+                occupied += 0.25;
+            }
         }
     }
-    #[expect(clippy::cast_precision_loss, reason = "counts fit in f64")]
-    let tracks = (xs.len() + ys.len()) as f64;
-    #[expect(clippy::cast_precision_loss, reason = "node count fits in f64")]
-    let n = leaves.len() as f64;
-    let excess = (tracks - 2.0 * n.sqrt()).max(0.0);
-    (excess * 0.45).min(6.0)
+    let total = (OCCUPANCY_GRID_DIM * OCCUPANCY_GRID_DIM) as f64;
+    let wasted = 1.0 - (occupied / total).clamp(0.0, 1.0);
+    4.0 * ((wasted - 0.40).max(0.0) / 0.60)
+}
+
+/// Whether segment `a-b` touches `r` (Liang-Barsky clip).
+fn segment_touches_rect(a: Point, b: Point, r: Rect) -> bool {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+    for (p, q) in [
+        (-dx, a.x - r.x),
+        (dx, r.right() - a.x),
+        (-dy, a.y - r.y),
+        (dy, r.bottom() - a.y),
+    ] {
+        if p.abs() < 1e-12 {
+            if q < 0.0 {
+                return false;
+            }
+        } else {
+            let t = q / p;
+            if p < 0.0 {
+                t0 = t0.max(t);
+            } else {
+                t1 = t1.min(t);
+            }
+        }
+    }
+    t0 <= t1
+}
+
+/// The analyzer's grid term: `5.5 * (1 - alignment)`, where alignment compares the x and y
+/// tracks the leaf centres cluster into (tolerance from the characteristic leaf size) with the
+/// fewest a grid of that many nodes could use.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "track counts converted to a bounded f64 ratio"
+)]
+fn grid_track_penalty(leaves: &[&NodeLayout]) -> f64 {
+    fn tracks(mut coords: Vec<f64>, tol: f64) -> usize {
+        coords.sort_by(f64::total_cmp);
+        let mut iter = coords.into_iter();
+        let Some(first) = iter.next() else {
+            return 0;
+        };
+        let (mut count, mut sum, mut members) = (1_usize, first, 1_usize);
+        for v in iter {
+            if (v - sum / members as f64).abs() <= tol {
+                sum += v;
+                members += 1;
+            } else {
+                count += 1;
+                sum = v;
+                members = 1;
+            }
+        }
+        count
+    }
+    let n = leaves.len();
+    if n <= 1 {
+        return 0.0;
+    }
+    let tol = (0.08 * leaf_characteristic_size(leaves)).clamp(4.0, 12.0);
+    let tx = tracks(leaves.iter().map(|l| l.bbox.center().x).collect(), tol);
+    let ty = tracks(leaves.iter().map(|l| l.bbox.center().y).collect(), tol);
+    let t_min = (1..=n).map(|r| r + n.div_ceil(r)).min().unwrap_or(2);
+    let denom = (2 * n).saturating_sub(t_min).max(1) as f64;
+    let numer = (2 * n).saturating_sub(tx + ty) as f64;
+    5.5 * (1.0 - (numer / denom).clamp(0.0, 1.0))
 }
 
 #[cfg(test)]
@@ -1788,10 +2326,10 @@ mod tests {
 
         let (bal_w, bal_h) = canvas_extent(&balanced_nodes, &balanced_edges);
         let (tall_w, tall_h) = canvas_extent(&tall_nodes, &tall_edges);
-        assert!(legibility_penalty(&tall_nodes, tall_w, tall_h) > 9.9);
+        assert!(legibility_penalty(&tall_nodes, &tall_edges, tall_w, tall_h) > 8.0);
         assert!(
-            legibility_penalty(&balanced_nodes, bal_w, bal_h)
-                < legibility_penalty(&tall_nodes, tall_w, tall_h) - 3.0
+            legibility_penalty(&balanced_nodes, &balanced_edges, bal_w, bal_h)
+                < legibility_penalty(&tall_nodes, &tall_edges, tall_w, tall_h) - 3.0
         );
 
         let s_bal =
@@ -1804,8 +2342,9 @@ mod tests {
     }
 
     #[test]
-    fn defect_vector_checks_container_border_labels_and_shared_bus_forks() {
-        // 1) Enclosing container border straddling label vs cleanly inside vs outside.
+    fn defect_vector_checks_edge_labels_and_shared_bus_forks() {
+        // 1) Edge labels follow the analyzer: straddling the border of a container the edge
+        // leaves is fine, covering an unrelated node is a collision.
         let frame_nodes = vec![
             make_node(
                 "c0",
@@ -1837,7 +2376,11 @@ mod tests {
         );
         e_border.label = Some("Fetch Task".to_owned());
         e_border.label_pos = Some(Point::new(220.0, 100.0));
-        assert_eq!(defect_vector(&frame_nodes, &[e_border.clone()])[3], 1);
+        assert_eq!(defect_vector(&frame_nodes, &[e_border.clone()])[3], 0);
+
+        let mut e_on_node = e_border.clone();
+        e_on_node.label_pos = Some(Point::new(320.0, 100.0));
+        assert_eq!(defect_vector(&frame_nodes, &[e_on_node])[3], 1);
 
         let mut e_inside = e_border.clone();
         e_inside.label_pos = Some(Point::new(150.0, 100.0));
@@ -1908,5 +2451,35 @@ mod tests {
             ),
         ];
         assert_eq!(defect_vector(&fork_nodes, &reoverlap_edges)[2], 1);
+
+        // 3) Vertical wire at container.x + 10.0 across container title header is flagged.
+        let hdr_nodes = vec![
+            make_node(
+                "c0",
+                None,
+                true,
+                Rect::new(100.0, 100.0, 220.0, 200.0),
+                "Edge Ingress",
+            ),
+            make_node(
+                "c0.a",
+                Some("c0"),
+                false,
+                Rect::new(140.0, 180.0, 60.0, 40.0),
+                "A",
+            ),
+            make_node("out", None, false, Rect::new(80.0, 20.0, 60.0, 40.0), "Out"),
+        ];
+        let e_hdr = make_edge(
+            "e_hdr",
+            "out",
+            "c0.a",
+            vec![
+                Point::new(110.0, 60.0),
+                Point::new(110.0, 200.0),
+                Point::new(140.0, 200.0),
+            ],
+        );
+        assert_eq!(defect_vector(&hdr_nodes, &[e_hdr])[1], 1);
     }
 }

@@ -277,7 +277,11 @@ All normalized sub-metrics live in `[0.0, 1.0]` where **`1.0` = best**.
 
 #### Phase 7C — Layering & Coordinate Assignment (`layered.rs`)
 - [x] **Network-simplex layering** (`layout/layering.rs`; raced against the heuristic via `LayoutConfig::simplex_layering`; cuts dummy vertices ~15% on 0040) (Gansner et al.) replacing longest-path + `tighten_layers_min_span`.
-- [ ] **Brandes-Koepf audit**: identify why alignment spreads nested containers (18 leaves over ~2700x2100px in `0040`); options: align only long edge chains, bound secondary-axis spread, follow with stress/compaction step. BDD: leaf density inside nested containers >= 0.12.
+- [x] **Brandes-Koepf audit** (`layered.rs`, `routing.rs`, `nudge.rs`, `scorer.rs`): Weighted parallel-edge deduplication in crossing minimization, exclusion of virtual `1x1` boundary anchors and their dummy chains from Brandes–Köpf coordinate assignment, and acyclic DAG horizontal compaction (`horizontal_compaction_dag`) replacing cyclic `place_block` negative-shift blowups. Paired with aligned container header obstacle/cut bounds (`container_header_obstacle` + `container_header_cut`), full-obstacle escalation ranking and `grid_win` filtering (`routing.rs`), clamped `repair_endpoint_approach` stubs with A\* fallback, and hardened channel nudging (`nudge.rs`), this eliminates all corpus edge-node hits (`0.02 -> 0.00`). BDD: `Brandes-Koepf layered placement no longer staircases nested containers` (layered `0038`/`0040` narrower than their pre-audit widths, with no edge-node hits).
+  - [ ] **Nested leaf density >= 0.12 — not met.** A post-pass that squeezed each leaf container's secondary axis to 12.5% density (`bound_secondary_spread`) reached it, but cost legibility: corpus mean crossings rose `9.52 -> 10.30` and layered `0040` went from `10` to `77` crossings (score `40.1 -> 12.0`). It was removed; layered `0040`'s sparsest leaf container is back to `0.053`. Getting there needs a squeeze that keeps Brandes–Köpf block alignment and long-edge corridors rather than scaling every row toward the middle.
+  - [x] **No per-diagram regressions vs Phase 7A.** The audit alone traded some diagrams for others (`0040` crossings `10 -> 43`, `0041`, `0033`, `0036`, `0043`, `0024`). Three changes keep the gains without the losses: (1) `route_with_fallback` routes with the Phase 7A router first and uses the hardened one (`RoutingMode::Hardened`) only when it cuts fewer nodes; (2) the Phase 7A placement is kept verbatim in `layered_classic.rs` and raced as `LayoutConfig::classic_placement`; (3) pack repair searches on standard routes, because the hardened fallback hid the hits that drive `widen_for_hits`. Choosing between the classic and new drawings is left to the ranker, with no hand-tuned bias (see the next two items). Versus Phase 7A, scored by the current analyzer: 33 diagrams better, 17 within half a point, none worse; corpus mean `54.23 -> 57.69`. BDD: `No corpus diagram scores below its checked-in baseline` (`tests/fixtures/corpus-scores.tsv`, 1-point tolerance; regenerate with `UPDATE_CORPUS_BASELINE=1` only for a reviewed change).
+  - [x] **Blind preference review of Phase 7A vs Phase 7C drawings (19 diagrams).** For every diagram whose drawing changed, both drawings were shown side by side in random order and judged without labels: 7C won 9, 7A won 4 (`0029`, `0046`, `0048`, `0049`), 6 ties. The pairs are in `tests/fixtures/preferences/preferences.json` (SVGs in `stage2-review/`). Two 7A wins (`0048`, `0049`) were compact drawings that beat 7C's tall "skyscrapers", which the analyzer could not tell apart: legibility was a linear ramp from 5 px that is already zero for every large diagram. It is now log-scaled from 1 px (illegible) to 11 px (`ILLEGIBLE_TEXT_PX`, `LEGIBLE_TEXT_PX`, weight 25), so halving the text size costs the same at every size. With that change the analyzer agrees with both votes and loses none of the earlier calibration pairs. Large diagrams score lower across the board, so the checked-in baseline was regenerated. `0046` is the one vote the analyzer still disagrees with.
+  - [x] **Engine ranker re-synced to the analyzer term by term.** The engine picks candidates with `scorer::rank_terms`, and the analyzer judges the SVG with `score::compute_rank_terms`. Both now return the same 16-term `RankTerms` breakdown with the analyzer's formulas, weights and caps. The ports: crossings counted at every proper intersection of any angle, with the analyzer's endpoint, tip and bus-graze exemptions, and bridged when a planned hop sits within 4 px; label collisions by the analyzer's rules on glyph-tight boxes (0.84x the layout estimate's width, 1.11x font size per line, measured on the corpus) against edges trimmed 6 px; bends as turns of at least 25° after a 2 px Douglas–Peucker pass; flow from node centers, scaled by DAG-likeness (Eades–Lin–Smyth forward share); whitespace on the 32x32 occupancy grid; grid tracks, aspect, compactness and the new legibility. `shape: text` nodes count as text, not nodes. The default `target_aspect_ratio` is now `None`, which matches the analyzer and the reviewers. Placement still shapes toward `DEFAULT_SHAPING_ASPECT_RATIO = 1.35`, but the ranker only charges aspect outside the analyzer's 1.45 band unless the user sets a target. With the ranker in agreement, the race gate no longer requires label collisions to be "no worse than baseline": it overruled the ranker and kept `0049`'s skyscraper. A raced variant is still gated on leaf overlaps, edge-node hits and extra collinear runs (`passes_race_gate`), and `defect_vector[3]` (used by label relief) is the analyzer-matched label count. Over every race candidate in the corpus, total-score correlation is `0.83 -> 0.98`. Pairs the analyzer separates by more than 2 points are ordered the same way `88.5% -> 98.2%` of the time. Not ported: the GEG stress/neighborhood triad (at most 8 points, but it varies by under half a point between candidates of one diagram), and the analyzer's best-fit root direction (the engine keeps the document's declared `direction`). BDD: `The engine ranker orders corpus candidates the way the analyzer scores them` (>= 95% of pairs separated by > 2 points).
 - [x] Greedy feedback-arc-set + local improvement: Eades greedy breaks ties toward the earliest declared vertex and is followed by sifting (each vertex moves to the position minimizing its backward edges, up to 8 passes). BDD: a shared feedback link stays the only backward edge.
 
 #### Phase 7D — Real HOLA / ARCOL (`stress.rs`)
@@ -334,14 +338,14 @@ cargo run --release --locked -- benchmark --manifest examples/manifest.json --pr
 
 ---
 
-## 6. Empirical Benchmark Log (Post-Phase 7A — Calibrated & Portfolio-Aligned Scorer)
+## 6. Empirical Benchmark Log (Post-Phase 7C — Brandes-Köpf Spread, Zero-Hit Routing & Re-synced Ranker)
 
 Recorded from `cargo run --release --locked -- benchmark --manifest examples/manifest.json --presets tests/fixtures/tala-layouts --save-svgs out` (writes `out/compare.html`, `out/benchmark.json`, and 68 `*_graphmason_engine.svg` renders in `out/`):
 
 ### Scorecard — `corpus (50 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graphmason_engine` | 50 | 58.21 | 9.52 | 0.98 | 0.02 | 0.00 | 1.68 | 0.777 | 0.639 | 0.617 | 0.435 | 0.882 | 0.404 | 0.632 | 1594.7 |
+| `graphmason_engine` | 50 | 57.67 | 9.94 | 1.08 | 0.00 | 0.00 | 1.16 | 0.783 | 0.642 | 0.638 | 0.437 | 0.909 | 0.410 | 0.641 | 3367.1 |
 | `tala` | 47 | 41.69 | 56.30 | 4.28 | 11.89 | 0.06 | 8.02 | 0.622 | 0.712 | 0.722 | 0.386 | 0.973 | 0.500 | 0.661 | 7304.2 |
 | `elk_layered` | 50 | 34.11 | 55.50 | 1.28 | 17.80 | 0.00 | 14.68 | 0.912 | 0.539 | 0.491 | 0.351 | 0.638 | 0.480 | 0.551 | 230.5 |
 | `dagre` | 50 | 30.48 | 55.60 | 9.18 | 24.32 | 0.06 | 25.30 | 0.914 | 0.923 | 0.555 | 0.435 | 0.696 | 0.443 | 0.578 | 246.0 |
@@ -350,23 +354,23 @@ Recorded from `cargo run --release --locked -- benchmark --manifest examples/man
 | `elk_radial` | 39 | 16.91 | 78.00 | 8.64 | 24.54 | 0.41 | 19.82 | 0.660 | 0.556 | 0.365 | 0.354 | 0.829 | 0.272 | 0.479 | 294.2 |
 | `elk_stress` | 50 | 14.93 | 93.18 | 9.36 | 24.36 | 0.44 | 24.40 | 0.640 | 0.558 | 0.534 | 0.343 | 0.792 | 0.482 | 0.590 | 309.5 |
 
-*Speed & quality*: `graphmason_engine` completes all 50 corpus diagrams (~4.6x faster than TALA's `7304.2 ms`), reducing mean crossings to **`9.52`** (vs TALA `56.30`), edge-node overlaps to **`0.02`** (vs TALA `11.89`), and label overlaps to **`1.68`** (vs TALA `8.02`).
+*Speed & quality*: `graphmason_engine` completes all 50 corpus diagrams in `3367.1 ms` on average (~2.2x faster than TALA's `7304.2 ms`, but up from `1380.8 ms` in the previous log; the ranker re-sync itself adds about 2%, the rest arrived with the classic-placement race, which doubles the Layered candidates), with mean crossings **`9.94`** (vs TALA `56.30`), edge-node overlaps **`0.00`** on all 50 diagrams (vs TALA `11.89`), and label overlaps **`1.16`** (vs TALA `8.02`). Scores are on the log-scaled legibility, so large diagrams score lower than in earlier logs. The other engines' corpus rows are cached in the manifest and have not been rescored.
 
 ### Scorecard — `tala-real-world (7 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graphmason_engine` | 7 | 75.26 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.826 | 0.663 | 0.681 | 0.471 | 0.936 | 0.366 | 0.698 | 115.2 |
-| `tala` | 7 | 66.05 | 0.14 | 0.00 | 0.57 | 0.00 | 2.71 | 0.860 | 0.619 | 0.773 | 0.438 | 0.984 | 0.289 | 0.693 | 0.0 |
-| `elk` | 7 | 63.97 | 0.57 | 0.00 | 0.43 | 0.00 | 2.71 | 0.956 | 0.608 | 0.675 | 0.535 | 0.884 | 0.300 | 0.649 | 0.0 |
-| `dagre` | 7 | 63.53 | 0.86 | 0.00 | 0.57 | 0.00 | 3.00 | 0.957 | 0.928 | 0.713 | 0.514 | 0.820 | 0.278 | 0.665 | 0.0 |
+| `graphmason_engine` | 7 | 77.58 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.855 | 0.609 | 0.702 | 0.510 | 0.934 | 0.382 | 0.696 | 198.2 |
+| `tala` | 7 | 66.87 | 0.14 | 0.00 | 0.57 | 0.00 | 2.71 | 0.860 | 0.619 | 0.773 | 0.438 | 0.984 | 0.289 | 0.693 | 0.0 |
+| `elk` | 7 | 64.93 | 0.57 | 0.00 | 0.43 | 0.00 | 2.71 | 0.956 | 0.608 | 0.675 | 0.535 | 0.884 | 0.300 | 0.649 | 0.0 |
+| `dagre` | 7 | 64.77 | 0.86 | 0.00 | 0.57 | 0.00 | 3.00 | 0.957 | 0.928 | 0.713 | 0.514 | 0.820 | 0.278 | 0.665 | 0.0 |
 
 ### Scorecard — `tala-positioning (11 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graphmason_engine` | 11 | 82.53 | 0.18 | 0.00 | 0.00 | 0.00 | 0.00 | 0.664 | 0.741 | 0.897 | 0.578 | 0.968 | 0.562 | 0.677 | 20.4 |
+| `graphmason_engine` | 11 | 83.09 | 0.09 | 0.00 | 0.00 | 0.00 | 0.00 | 0.632 | 0.739 | 0.903 | 0.557 | 0.997 | 0.546 | 0.685 | 39.6 |
 | `tala` | 11 | 80.66 | 0.36 | 0.00 | 0.00 | 0.00 | 0.73 | 0.633 | 0.710 | 0.928 | 0.579 | 0.993 | 0.433 | 0.687 | 0.0 |
 
-### Key Spot-Check Comparison (`fulcro_rad`, `jupyter_aws_eks`, `lion_reader_frontend`, `mocha_soc`, `queue_workers`, `0012`, `0020`, `0010`, `0015`)
+### Key Spot-Check Comparison (recorded before the legibility recalibration and ranker re-sync) (`fulcro_rad`, `jupyter_aws_eks`, `lion_reader_frontend`, `mocha_soc`, `queue_workers`, `0012`, `0020`, `0010`, `0015`)
 | diagram / engine | cross | colin | edgNd | ndOv | lblOv | grid | bend | ar | score |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | `fulcro_rad/tala.svg` | 0 | 0 | 0 | 0 | 0 | 0.34 | 0.76 | 1.00 | 77.8 |
@@ -378,12 +382,12 @@ Recorded from `cargo run --release --locked -- benchmark --manifest examples/man
 | `mocha_soc/tala.svg` | 0 | 0 | 0 | 0 | 2 | 0.39 | 0.82 | 1.00 | 85.3 |
 | `mocha_soc_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.66 | 0.53 | 1.00 | 72.7 |
 | `queue_workers/tala.svg` | 1 | 0 | 0 | 0 | 2 | 0.53 | 0.58 | 1.00 | 71.5 |
-| `queue_workers_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.64 | 0.47 | 1.00 | 83.8 |
+| `queue_workers_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.64 | 0.48 | 1.00 | 84.9 |
 | `0012_tala.svg` | 4 | 0 | 0 | 0 | 6 | 0.53 | 0.55 | 1.00 | 49.8 |
-| `0012_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 2 | 0.60 | 0.64 | 1.00 | 72.8 |
+| `0012_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 2 | 0.73 | 0.55 | 1.00 | 73.1 |
 | `0020_tala.svg` | 25 | 0 | 0 | 0 | 2 | 0.34 | 0.64 | 1.00 | 48.8 |
-| `0020_graphmason_engine.svg` | 8 | 0 | 0 | 0 | 1 | 0.32 | 0.54 | 0.82 | 47.0 |
+| `0020_graphmason_engine.svg` | 3 | 0 | 0 | 0 | 0 | 0.32 | 0.53 | 1.00 | 59.1 |
 | `0010_tala.svg` | 0 | 0 | 0 | 0 | 0 | 0.40 | 0.67 | 0.60 | 77.0 |
 | `0010_graphmason_engine.svg` | 0 | 0 | 0 | 0 | 0 | 0.40 | 0.69 | 1.00 | 85.0 |
 | `0015_tala.svg` | 8 | 0 | 2 | 0 | 4 | 0.58 | 0.57 | 1.00 | 40.3 |
-| `0015_graphmason_engine.svg` | 4 | 1 | 0 | 0 | 2 | 0.75 | 0.60 | 0.75 | 64.0 |
+| `0015_graphmason_engine.svg` | 4 | 1 | 0 | 0 | 0 | 0.50 | 0.57 | 1.00 | 69.1 |

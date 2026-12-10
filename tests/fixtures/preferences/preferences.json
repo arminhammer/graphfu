@@ -239,6 +239,120 @@
       "b": "../../../examples/svgs/0032_dagre.svg",
       "winner": "a",
       "note": ""
+    },
+    {
+      "a": "stage2-review/0004_main.svg",
+      "b": "stage2-review/0004_stage2.svg",
+      "winner": "tie",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0012_main.svg",
+      "b": "stage2-review/0012_stage2.svg",
+      "winner": "b",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0013_main.svg",
+      "b": "stage2-review/0013_stage2.svg",
+      "winner": "tie",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0014_main.svg",
+      "b": "stage2-review/0014_stage2.svg",
+      "winner": "b",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0017_stage2.svg",
+      "b": "stage2-review/0017_main.svg",
+      "winner": "a",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0023_main.svg",
+      "b": "stage2-review/0023_stage2.svg",
+      "winner": "tie",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0028_stage2.svg",
+      "b": "stage2-review/0028_main.svg",
+      "winner": "a",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0029_stage2.svg",
+      "b": "stage2-review/0029_main.svg",
+      "winner": "b",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0030_stage2.svg",
+      "b": "stage2-review/0030_main.svg",
+      "winner": "a",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0031_main.svg",
+      "b": "stage2-review/0031_stage2.svg",
+      "winner": "b",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0033_stage2.svg",
+      "b": "stage2-review/0033_main.svg",
+      "winner": "a",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0034_main.svg",
+      "b": "stage2-review/0034_stage2.svg",
+      "winner": "b",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0036_stage2.svg",
+      "b": "stage2-review/0036_main.svg",
+      "winner": "a",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0039_stage2.svg",
+      "b": "stage2-review/0039_main.svg",
+      "winner": "tie",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0043_main.svg",
+      "b": "stage2-review/0043_stage2.svg",
+      "winner": "tie",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0046_stage2.svg",
+      "b": "stage2-review/0046_main.svg",
+      "winner": "b",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0047_stage2.svg",
+      "b": "stage2-review/0047_main.svg",
+      "winner": "tie",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0048_stage2.svg",
+      "b": "stage2-review/0048_main.svg",
+      "winner": "b",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
+    },
+    {
+      "a": "stage2-review/0049_main.svg",
+      "b": "stage2-review/0049_stage2.svg",
+      "winner": "a",
+      "note": "Stage 2 blind review (2026-12-10): main vs stage-2 selection, sides shuffled"
     }
   ]
 }

@@ -800,13 +800,82 @@ struct ScoreInputs<'a> {
     legibility_score: f64,
 }
 
+/// The rank penalties the analyzer subtracts from `100`, one per readability criterion. The
+/// engine's ranker (`graphmason_engine::layout::scorer::RankTerms`) mirrors these field by field.
+#[derive(Debug, Clone, Copy, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+pub struct RankTerms {
+    /// Edge crossings (hop-bridged ones at [`crate::analyzer::BRIDGED_CROSSING_WEIGHT`]).
+    pub crossings: f64,
+    /// Collinear edge overlaps.
+    pub collinear: f64,
+    /// Edges cutting through nodes.
+    pub edge_node: f64,
+    /// Overlapping leaf nodes.
+    pub node_overlap: f64,
+    /// Label collisions with labels, edges and nodes.
+    pub labels: f64,
+    /// Sharp crossing angles.
+    pub crossing_angle: f64,
+    /// Near-parallel crowded edge pairs.
+    pub crowding: f64,
+    /// Edges against the flow direction.
+    pub flow: f64,
+    /// Bends per edge.
+    pub bends: f64,
+    /// Long or detouring edges.
+    pub edge_length: f64,
+    /// Nodes off shared tracks.
+    pub grid: f64,
+    /// Canvas aspect ratio off target.
+    pub aspect: f64,
+    /// Wasted whitespace.
+    pub whitespace: f64,
+    /// Sparse canvas and long edges relative to it.
+    pub compactness: f64,
+    /// Text too small at viewing size.
+    pub legibility: f64,
+    /// Stress, neighbourhood preservation and edge-length deviation.
+    pub geg: f64,
+}
+
+impl RankTerms {
+    /// Each term with its name, in a stable order.
+    #[must_use]
+    pub fn named(&self) -> [(&'static str, f64); 16] {
+        [
+            ("crossings", self.crossings),
+            ("collinear", self.collinear),
+            ("edge_node", self.edge_node),
+            ("node_overlap", self.node_overlap),
+            ("labels", self.labels),
+            ("crossing_angle", self.crossing_angle),
+            ("crowding", self.crowding),
+            ("flow", self.flow),
+            ("bends", self.bends),
+            ("edge_length", self.edge_length),
+            ("grid", self.grid),
+            ("aspect", self.aspect),
+            ("whitespace", self.whitespace),
+            ("compactness", self.compactness),
+            ("legibility", self.legibility),
+            ("geg", self.geg),
+        ]
+    }
+
+    /// The unclamped rank score: `100` minus every term.
+    #[must_use]
+    pub fn score(&self) -> f64 {
+        100.0 - self.named().iter().map(|(_, v)| v).sum::<f64>()
+    }
+}
+
 #[expect(
     clippy::cast_precision_loss,
     reason = "count-to-f64 normalization for ranking penalties"
 )]
-fn compute_rank_score(inputs: &ScoreInputs<'_>) -> f64 {
+fn compute_rank_terms(inputs: &ScoreInputs<'_>) -> RankTerms {
     if inputs.detected_nodes == 0 && inputs.detected_edges == 0 {
-        return 100.0;
+        return RankTerms::default();
     }
 
     let denom_edges = inputs.detected_edges.max(1) as f64;
@@ -845,7 +914,7 @@ fn compute_rank_score(inputs: &ScoreInputs<'_>) -> f64 {
     let aspect_pen = 12.0 * (1.0 - inputs.aesthetics.aspect_ratio_score);
     let whitespace_pen = 4.0 * ((inputs.aesthetics.wasted_whitespace_ratio - 0.40).max(0.0) / 0.60);
     let compactness_pen = 14.0 * (1.0 - inputs.compactness_score);
-    let legibility_pen = 10.0 * (1.0 - inputs.legibility_score);
+    let legibility_pen = LEGIBILITY_WEIGHT * (1.0 - inputs.legibility_score);
     let geg_pen = if inputs.detected_nodes >= 4 && inputs.detected_edges >= 2 {
         let triad = (inputs.geg.kruskal_stress
             + inputs.geg.neighborhood_preservation
@@ -856,23 +925,24 @@ fn compute_rank_score(inputs: &ScoreInputs<'_>) -> f64 {
         0.0
     };
 
-    100.0
-        - crossing_pen
-        - collinear_pen
-        - edge_node_pen
-        - node_pen
-        - label_pen
-        - angle_pen
-        - crowding_pen
-        - flow_pen
-        - bend_pen
-        - length_pen
-        - grid_pen
-        - aspect_pen
-        - whitespace_pen
-        - compactness_pen
-        - legibility_pen
-        - geg_pen
+    RankTerms {
+        crossings: crossing_pen,
+        collinear: collinear_pen,
+        edge_node: edge_node_pen,
+        node_overlap: node_pen,
+        labels: label_pen,
+        crossing_angle: angle_pen,
+        crowding: crowding_pen,
+        flow: flow_pen,
+        bends: bend_pen,
+        edge_length: length_pen,
+        grid: grid_pen,
+        aspect: aspect_pen,
+        whitespace: whitespace_pen,
+        compactness: compactness_pen,
+        legibility: legibility_pen,
+        geg: geg_pen,
+    }
 }
 
 /// Node-area density at which the density term saturates at `1.0`.
@@ -904,10 +974,12 @@ fn leaf_area_ratio(scene: &ExtractedScene, canvas_area: f64) -> f64 {
     (leaf_area / canvas_area).clamp(0.0, 1.0)
 }
 
-/// Effective text size at viewing size (`px`) below which text is unreadable.
-const ILLEGIBLE_TEXT_PX: f64 = 5.0;
+/// Effective text size at viewing size (`px`) where legibility reaches zero.
+const ILLEGIBLE_TEXT_PX: f64 = 1.0;
 /// Effective text size (`px`) at which legibility saturates.
 const LEGIBLE_TEXT_PX: f64 = 11.0;
+/// Rank points a drawing loses when its text is illegible at viewing size.
+const LEGIBILITY_WEIGHT: f64 = 25.0;
 /// Label bbox height is roughly `1.2x` the font size.
 const LABEL_HEIGHT_PER_FONT_PX: f64 = 1.2;
 
@@ -927,9 +999,16 @@ fn compute_legibility(
     let median = heights.get(heights.len() / 2).copied().unwrap_or(0.0);
     let scale = (view_extent / canvas_width.max(canvas_height).max(1.0)).min(1.0);
     let effective = median / LABEL_HEIGHT_PER_FONT_PX * scale;
-    let score =
-        ((effective - ILLEGIBLE_TEXT_PX) / (LEGIBLE_TEXT_PX - ILLEGIBLE_TEXT_PX)).clamp(0.0, 1.0);
-    (effective, score)
+    (effective, legibility_from_effective_px(effective))
+}
+
+/// Legibility in `[0, 1]` from the effective text size: log-scaled between
+/// [`ILLEGIBLE_TEXT_PX`] and [`LEGIBLE_TEXT_PX`], so halving the text size costs the same at every
+/// size. A linear ramp from 5 px saturated at zero for every large diagram and could not tell a
+/// compact drawing from a skyscraper twice its height (blind review, `0048` and `0049`).
+fn legibility_from_effective_px(effective: f64) -> f64 {
+    ((effective.max(1e-6) / ILLEGIBLE_TEXT_PX).ln() / (LEGIBLE_TEXT_PX / ILLEGIBLE_TEXT_PX).ln())
+        .clamp(0.0, 1.0)
 }
 
 /// Compute a full [`LayoutQualityReport`] from an [`ExtractedScene`].
@@ -938,14 +1017,22 @@ pub fn score_scene(scene: &ExtractedScene, config: &AnalyzeConfig) -> LayoutQual
     score_scene_with_rank(scene, config).0
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "graph count ratios computed as IEEE-754 f64 averages"
-)]
 pub(crate) fn score_scene_with_rank(
     scene: &ExtractedScene,
     config: &AnalyzeConfig,
 ) -> (LayoutQualityReport, f64) {
+    let (report, terms) = score_scene_with_terms(scene, config);
+    (report, terms.score())
+}
+
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "graph count ratios computed as IEEE-754 f64 averages"
+)]
+pub(crate) fn score_scene_with_terms(
+    scene: &ExtractedScene,
+    config: &AnalyzeConfig,
+) -> (LayoutQualityReport, RankTerms) {
     let cw = scene.canvas_width.max(1.0);
     let ch = scene.canvas_height.max(1.0);
     let aspect_ratio = cw.max(ch) / cw.min(ch);
@@ -1035,7 +1122,7 @@ pub(crate) fn score_scene_with_rank(
     let (effective_text_px, legibility_score) =
         compute_legibility(&scene.labels, cw, ch, config.target_view_width);
 
-    let rank_score = compute_rank_score(&ScoreInputs {
+    let rank_terms = compute_rank_terms(&ScoreInputs {
         detected_nodes,
         detected_edges,
         detected_labels,
@@ -1103,9 +1190,9 @@ pub(crate) fn score_scene_with_rank(
         compactness_score,
         effective_text_px,
         legibility_score,
-        overall_score: rank_score.clamp(0.0, 100.0),
+        overall_score: rank_terms.score().clamp(0.0, 100.0),
     };
-    (report, rank_score)
+    (report, rank_terms)
 }
 
 #[cfg(test)]
@@ -1477,7 +1564,15 @@ mod tests {
         let tall = analyze_svg_str(&mk_svg(460.0, 9200.0, 9040.0, 40.0), &cfg).unwrap();
 
         assert!(compact.legibility_score >= 0.99, "{compact:?}");
-        assert!(wide.legibility_score <= 0.05, "{wide:?}");
+        assert!(wide.legibility_score <= 0.3, "{wide:?}");
+        // Below the readable range, a drawing half as long is still more legible.
+        let half = analyze_svg_str(&mk_svg(4600.0, 460.0, 40.0, 4440.0), &cfg).unwrap();
+        assert!(
+            half.legibility_score > wide.legibility_score + 0.2,
+            "half ({}) vs wide ({})",
+            half.legibility_score,
+            wide.legibility_score
+        );
         assert!(
             (tall.effective_text_px - wide.effective_text_px).abs() < 1e-6,
             "tall ({}) should match wide ({})",

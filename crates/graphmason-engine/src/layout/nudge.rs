@@ -202,18 +202,66 @@ fn apply_cluster_spacing(
         let Some(edge) = routed.get_mut(seg_ref.edge_idx) else {
             continue;
         };
-        if let Some(p1) = edge.polyline.get_mut(seg_ref.seg_idx) {
+        let (Some(p0), Some(p1), Some(p2), Some(p3)) = (
+            seg_ref
+                .seg_idx
+                .checked_sub(1)
+                .and_then(|i| edge.polyline.get(i).copied()),
+            edge.polyline.get(seg_ref.seg_idx).copied(),
+            edge.polyline.get(seg_ref.seg_idx + 1).copied(),
+            edge.polyline.get(seg_ref.seg_idx + 2).copied(),
+        ) else {
+            continue;
+        };
+        // Hardened routing refuses a nudge that would push the segment into more obstacles.
+        if crate::layout::routing::hardened()
+            && let (Some(src_n), Some(dst_n)) = (
+                by_id.get(edge.source.node_id.as_str()),
+                by_id.get(edge.target.node_id.as_str()),
+            )
+        {
+            let obstacles = collect_edge_obstacles(
+                nodes,
+                parent_of,
+                &edge.source.node_id,
+                &edge.target.node_id,
+                src_n.bbox,
+                dst_n.bbox,
+            );
+            let seg_hits = |a: Point, b: Point| -> usize {
+                obstacles
+                    .iter()
+                    .filter(|obs| {
+                        segment_obstacle_penalty(Segment { a, b }, std::slice::from_ref(obs)) > 0.0
+                    })
+                    .count()
+            };
+            let before_hits = seg_hits(p0, p1) + seg_hits(p1, p2) + seg_hits(p2, p3);
+            let (mut q1, mut q2) = (p1, p2);
             if horizontal {
-                p1.y = new_coord;
+                q1.y = new_coord;
+                q2.y = new_coord;
             } else {
-                p1.x = new_coord;
+                q1.x = new_coord;
+                q2.x = new_coord;
+            }
+            let after_hits = seg_hits(p0, q1) + seg_hits(q1, q2) + seg_hits(q2, p3);
+            if after_hits > before_hits {
+                continue;
             }
         }
-        if let Some(p2) = edge.polyline.get_mut(seg_ref.seg_idx + 1) {
+        if let Some(p1_mut) = edge.polyline.get_mut(seg_ref.seg_idx) {
             if horizontal {
-                p2.y = new_coord;
+                p1_mut.y = new_coord;
             } else {
-                p2.x = new_coord;
+                p1_mut.x = new_coord;
+            }
+        }
+        if let Some(p2_mut) = edge.polyline.get_mut(seg_ref.seg_idx + 1) {
+            if horizontal {
+                p2_mut.y = new_coord;
+            } else {
+                p2_mut.x = new_coord;
             }
         }
     }
@@ -359,11 +407,18 @@ fn compute_clearance_band(
                 bbox_opt = crate::layout::routing::container_header_obstacle(node);
             }
         } else {
-            let endpoint_of_all = group.iter().any(|sr| {
+            let hard = crate::layout::routing::hardened();
+            let endpoint_of = |sr: &SegRef| {
                 routed
                     .get(sr.edge_idx)
                     .is_some_and(|e| node.id == e.source.node_id || node.id == e.target.node_id)
-            });
+            };
+            // Hardened routing still clears a node the group only partly ends at.
+            let endpoint_of_all = if hard {
+                group.iter().all(endpoint_of)
+            } else {
+                group.iter().any(endpoint_of)
+            };
             if endpoint_of_all {
                 bbox_opt = None;
             }
@@ -384,7 +439,16 @@ fn compute_clearance_band(
         } else {
             (b.x, b.right())
         };
-        if obs_max <= mean_coord {
+        if crate::layout::routing::hardened() {
+            // Clamp away from an obstacle straddling the mean on whichever side it mostly lies.
+            if obs_max <= mean_coord
+                || (obs_min < mean_coord && obs_max - mean_coord < mean_coord - obs_min)
+            {
+                lo = lo.max(obs_max + 4.0);
+            } else {
+                hi = hi.min(obs_min - 4.0);
+            }
+        } else if obs_max <= mean_coord {
             lo = lo.max(obs_max + 4.0);
         } else if obs_min >= mean_coord {
             hi = hi.min(obs_min - 4.0);
@@ -576,7 +640,14 @@ pub(crate) fn rip_up_and_reroute(
     });
 
     let max_reroutes = if routed.len() > 140 { 16 } else { 24 };
-    for (_, _, _, idx) in defect_rank.into_iter().take(max_reroutes) {
+    // Hardened routing keeps rerouting past the cap while edges still cut nodes.
+    let hard = crate::layout::routing::hardened();
+    for (_, _, _, idx) in defect_rank
+        .into_iter()
+        .enumerate()
+        .take_while(|&(i, (obs, _, _, _))| (hard && obs > 0) || i < max_reroutes)
+        .map(|(_, item)| item)
+    {
         let Some(plan) = plans.get(idx) else {
             continue;
         };
@@ -893,5 +964,93 @@ fn face_point_at_frac(bbox: Rect, side: PortSide, frac: f64) -> Point {
         PortSide::Bottom => Point::new(bbox.x + bbox.width * frac, bbox.bottom()),
         PortSide::Left => Point::new(bbox.x, bbox.y + bbox.height * frac),
         PortSide::Right => Point::new(bbox.right(), bbox.y + bbox.height * frac),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::*;
+    use crate::ir::{EdgeVisualStyle, EndpointRef, NodeShape, Point, Rect, VisualStyle};
+    use crate::layout::routing::{Segment, collect_edge_obstacles, segment_obstacle_penalty};
+    use crate::layout::{EdgeLayout, NodeLayout};
+
+    fn leaf(id: &str, bbox: Rect) -> NodeLayout {
+        NodeLayout {
+            id: id.to_owned(),
+            parent_id: None,
+            is_container: false,
+            label: id.to_owned(),
+            shape: NodeShape::Rectangle,
+            bbox,
+            detail_lines: Vec::new(),
+            style: VisualStyle::default(),
+        }
+    }
+
+    #[test]
+    fn separate_parallel_channels_never_pushes_passing_edge_into_sibling_endpoint() {
+        let nodes = vec![
+            leaf("a", Rect::new(0.0, 0.0, 40.0, 10.0)),
+            leaf("b", Rect::new(300.0, 0.0, 40.0, 10.0)),
+            leaf("c", Rect::new(0.0, 80.0, 40.0, 40.0)),
+            leaf("x", Rect::new(120.0, 31.0, 80.0, 28.0)),
+        ];
+        let parent_of: BTreeMap<&str, Option<&str>> =
+            nodes.iter().map(|n| (n.id.as_str(), None)).collect();
+
+        let mut routed = vec![
+            EdgeLayout {
+                id: "c_to_x".to_owned(),
+                source: EndpointRef::node("c"),
+                target: EndpointRef::node("x"),
+                label: None,
+                label_pos: None,
+                directed: true,
+                bidirectional: false,
+                polyline: vec![
+                    Point::new(40.0, 100.0),
+                    Point::new(60.0, 100.0),
+                    Point::new(60.0, 29.0),
+                    Point::new(220.0, 29.0),
+                    Point::new(220.0, 45.0),
+                    Point::new(200.0, 45.0),
+                ],
+                style: EdgeVisualStyle::default(),
+            },
+            EdgeLayout {
+                id: "a_to_b".to_owned(),
+                source: EndpointRef::node("a"),
+                target: EndpointRef::node("b"),
+                label: None,
+                label_pos: None,
+                directed: true,
+                bidirectional: false,
+                polyline: vec![
+                    Point::new(20.0, 10.0),
+                    Point::new(20.0, 29.0),
+                    Point::new(320.0, 29.0),
+                    Point::new(320.0, 10.0),
+                ],
+                style: EdgeVisualStyle::default(),
+            },
+        ];
+
+        separate_parallel_channels(&nodes, &parent_of, &mut routed);
+
+        let a_to_b = &routed[1];
+        let obstacles =
+            collect_edge_obstacles(&nodes, &parent_of, "a", "b", nodes[0].bbox, nodes[1].bbox);
+        let hits: usize = a_to_b
+            .polyline
+            .windows(2)
+            .filter(|w| segment_obstacle_penalty(Segment { a: w[0], b: w[1] }, &obstacles) > 0.0)
+            .count();
+        assert_eq!(
+            hits, 0,
+            "passing edge a->b was pushed into sibling box x: {:?}",
+            a_to_b.polyline
+        );
     }
 }

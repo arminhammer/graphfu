@@ -7,12 +7,10 @@
 //! 4. Virtual dummy chains + dual-seed barycenter/adjacent-swap/2-opt crossing minimization.
 //! 5. 4-bias Brandes-Kopf coordinate assignment with Type-1 conflict awareness.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use crate::ir::{FlowDirection, Point};
 use crate::layout::layering;
-
-const DUMMY_WIDTH_PX: f64 = 18.0;
 
 /// Lightweight local item placed by layout experts.
 #[derive(Debug, Clone)]
@@ -58,6 +56,7 @@ struct LayeredEdge {
     v: usize,
     u_order: Option<i32>,
     v_order: Option<i32>,
+    weight: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -65,6 +64,7 @@ struct SegRef {
     other: usize,
     self_order: Option<i32>,
     other_order: Option<i32>,
+    weight: usize,
 }
 
 /// Lay out `items` orthogonally along `direction`, returning top-left `(x, y)` origins.
@@ -365,9 +365,13 @@ fn layout_single_component(
         }
     }
 
+    let has_real_box = items.iter().any(|it| it.width > 1.5 || it.height > 1.5);
+    let is_virtual_real: Vec<bool> = (0..n)
+        .map(|v| is_virtual_item(items, v, has_real_box))
+        .collect();
     let horizontal_flow = matches!(direction, FlowDirection::Right | FlowDirection::Left);
-    let (layer_lists, expanded_edges, total_verts) =
-        minimize_crossings_with_dummies(n, &layers, &dag_edges);
+    let (layer_lists, expanded_edges, total_verts, is_virtual_vert) =
+        minimize_crossings_with_dummies(n, &layers, &dag_edges, &is_virtual_real);
 
     let sec_coords = brandes_kopf_coordinates(
         items,
@@ -375,6 +379,7 @@ fn layout_single_component(
         total_verts,
         &layer_lists,
         &expanded_edges,
+        &is_virtual_vert,
         horizontal_flow,
         node_gap,
     );
@@ -488,6 +493,7 @@ fn break_cycles_eades(n: usize, edges: &[PlaceEdge]) -> Vec<LayeredEdge> {
                 v: edge.dst,
                 u_order: edge.src_order,
                 v_order: edge.dst_order,
+                weight: 1,
             });
         } else {
             out.push(LayeredEdge {
@@ -495,6 +501,7 @@ fn break_cycles_eades(n: usize, edges: &[PlaceEdge]) -> Vec<LayeredEdge> {
                 v: edge.src,
                 u_order: edge.dst_order,
                 v_order: edge.src_order,
+                weight: 1,
             });
         }
     }
@@ -697,7 +704,8 @@ fn minimize_crossings_with_dummies(
     n: usize,
     layers: &[usize],
     edges: &[LayeredEdge],
-) -> (Vec<Vec<usize>>, Vec<LayeredEdge>, usize) {
+    is_virtual_real: &[bool],
+) -> (Vec<Vec<usize>>, Vec<LayeredEdge>, usize, Vec<bool>) {
     let max_layer = layers.iter().copied().max().unwrap_or(0);
     let num_layers = max_layer + 1;
 
@@ -708,20 +716,42 @@ fn minimize_crossings_with_dummies(
         }
     }
 
-    let mut total_verts = n;
-    let mut expanded_edges: Vec<LayeredEdge> = Vec::with_capacity(edges.len() * 2);
+    let mut deduped: Vec<LayeredEdge> = Vec::with_capacity(edges.len());
+    let mut seen_edge_idx: BTreeMap<(usize, usize, Option<i32>, Option<i32>), usize> =
+        BTreeMap::new();
     for &e in edges {
+        let w = e.weight.max(1);
+        let key = (e.u, e.v, e.u_order, e.v_order);
+        if let Some(&pos) = seen_edge_idx.get(&key) {
+            if let Some(existing) = deduped.get_mut(pos) {
+                existing.weight = existing.weight.saturating_add(w);
+            }
+        } else {
+            seen_edge_idx.insert(key, deduped.len());
+            deduped.push(LayeredEdge { weight: w, ..e });
+        }
+    }
+
+    let mut total_verts = n;
+    let mut is_virtual_vert: Vec<bool> = (0..n)
+        .map(|v| is_virtual_real.get(v).copied().unwrap_or(false))
+        .collect();
+    let mut expanded_edges: Vec<LayeredEdge> = Vec::with_capacity(deduped.len() * 2);
+    for &e in &deduped {
         let lu = layers.get(e.u).copied().unwrap_or(0);
         let lv = layers.get(e.v).copied().unwrap_or(0);
         if lv <= lu + 1 {
             expanded_edges.push(e);
             continue;
         }
+        let edge_is_virtual = is_virtual_real.get(e.u).copied().unwrap_or(false)
+            || is_virtual_real.get(e.v).copied().unwrap_or(false);
         let mut prev = e.u;
         let mut prev_order = e.u_order;
         for l in (lu + 1)..lv {
             let dummy = total_verts;
             total_verts += 1;
+            is_virtual_vert.push(edge_is_virtual);
             if let Some(list) = base_lists.get_mut(l) {
                 list.push(dummy);
             }
@@ -730,6 +760,7 @@ fn minimize_crossings_with_dummies(
                 v: dummy,
                 u_order: prev_order,
                 v_order: None,
+                weight: e.weight,
             });
             prev = dummy;
             prev_order = None;
@@ -739,6 +770,7 @@ fn minimize_crossings_with_dummies(
             v: e.v,
             u_order: None,
             v_order: e.v_order,
+            weight: e.weight,
         });
     }
 
@@ -750,6 +782,7 @@ fn minimize_crossings_with_dummies(
                 other: e.v,
                 self_order: e.u_order,
                 other_order: e.v_order,
+                weight: e.weight,
             });
         }
         if let Some(p) = preds.get_mut(e.v) {
@@ -757,6 +790,7 @@ fn minimize_crossings_with_dummies(
                 other: e.u,
                 self_order: e.v_order,
                 other_order: e.u_order,
+                weight: e.weight,
             });
         }
     }
@@ -775,7 +809,7 @@ fn minimize_crossings_with_dummies(
     }
     let _ = best_cross;
 
-    (best_lists, expanded_edges, total_verts)
+    (best_lists, expanded_edges, total_verts, is_virtual_vert)
 }
 
 fn build_bfs_layer_seed(
@@ -996,27 +1030,34 @@ fn weighted_barycenter(
         #[expect(clippy::cast_precision_loss, reason = "index fits in f64")]
         return fallback as f64;
     }
-    let mut vals: Vec<f64> = Vec::with_capacity(nbrs.len());
+    let mut vals: Vec<(f64, usize)> = Vec::with_capacity(nbrs.len());
     let mut sum = 0.0_f64;
+    let mut total_w = 0_usize;
     for seg in nbrs {
+        let w = seg.weight.max(1);
         #[expect(clippy::cast_precision_loss, reason = "position fits in f64")]
         let base = (ref_pos.get(seg.other).copied().unwrap_or(0) as f64)
             + seg.other_order.map_or(0.0, |o| f64::from(o) * 0.025)
             - seg.self_order.map_or(0.0, |o| f64::from(o) * 0.005);
-        sum += base;
-        vals.push(base);
+        #[expect(clippy::cast_precision_loss, reason = "edge weight fits in f64")]
+        let wf = w as f64;
+        sum += base * wf;
+        total_w += w;
+        vals.push((base, w));
     }
-    vals.sort_by(f64::total_cmp);
-    #[expect(clippy::cast_precision_loss, reason = "degree fits in f64")]
-    let mean = sum / (nbrs.len() as f64);
-    let mid = vals.len() / 2;
-    let median = if vals.len() % 2 == 1 {
-        vals.get(mid).copied().unwrap_or(mean)
-    } else {
-        let a = vals.get(mid.saturating_sub(1)).copied().unwrap_or(mean);
-        let b = vals.get(mid).copied().unwrap_or(mean);
-        f64::midpoint(a, b)
-    };
+    vals.sort_by(|a, b| a.0.total_cmp(&b.0));
+    #[expect(clippy::cast_precision_loss, reason = "weight sum fits in f64")]
+    let mean = sum / (total_w.max(1) as f64);
+    let half = total_w / 2;
+    let mut acc = 0_usize;
+    let mut median = mean;
+    for &(val, w) in &vals {
+        acc += w;
+        if acc > half {
+            median = val;
+            break;
+        }
+    }
     0.85 * mean + 0.15 * median
 }
 
@@ -1194,30 +1235,66 @@ fn count_pair_crossings(
         for pb in rb {
             let rb_pos = ref_pos.get(pb.other).copied().unwrap_or(0);
             if ra > rb_pos {
-                count += 1;
+                count = count.saturating_add(pa.weight.saturating_mul(pb.weight));
             } else if pa.other == pb.other
                 && let (Some(oa), Some(ob)) = (pa.other_order, pb.other_order)
                 && oa > ob
             {
-                count += 1;
+                count = count.saturating_add(pa.weight.saturating_mul(pb.weight));
             }
         }
     }
     count
 }
 
+const DUMMY_WIDTH_PX: f64 = 18.0;
+
+fn is_virtual_item(items: &[PlaceItem], v: usize, has_real_box: bool) -> bool {
+    has_real_box
+        && items
+            .get(v)
+            .is_some_and(|it| it.width <= 1.5 && it.height <= 1.5)
+}
+
+fn push_weighted_adj(list: &mut Vec<(usize, usize)>, nbr: usize, weight: usize) {
+    if let Some(entry) = list.iter_mut().find(|(id, _)| *id == nbr) {
+        entry.1 = entry.1.saturating_add(weight);
+    } else {
+        list.push((nbr, weight));
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Brandes-Kopf coordinate assignment passes graph items, layers, virtual vertex mask, and geometry"
+)]
 fn brandes_kopf_coordinates(
     items: &[PlaceItem],
     n_real: usize,
     total_verts: usize,
     layer_lists: &[Vec<usize>],
     expanded_edges: &[LayeredEdge],
+    is_virtual_vert: &[bool],
     horizontal_flow: bool,
     node_gap: f64,
 ) -> Vec<f64> {
+    let is_active: Vec<bool> = (0..total_verts)
+        .map(|v| !is_virtual_vert.get(v).copied().unwrap_or(false))
+        .collect();
+
+    let active_layers: Vec<Vec<usize>> = layer_lists
+        .iter()
+        .map(|row| {
+            row.iter()
+                .copied()
+                .filter(|&v| is_active.get(v).copied().unwrap_or(false))
+                .collect()
+        })
+        .collect();
+
     let mut pos_in_layer = vec![0_usize; total_verts];
     let mut layer_of = vec![0_usize; total_verts];
-    for (l_idx, row) in layer_lists.iter().enumerate() {
+    for (l_idx, row) in active_layers.iter().enumerate() {
         for (p_idx, &v) in row.iter().enumerate() {
             if let Some(s) = pos_in_layer.get_mut(v) {
                 *s = p_idx;
@@ -1228,43 +1305,56 @@ fn brandes_kopf_coordinates(
         }
     }
 
+    let mut preds: Vec<Vec<(usize, usize)>> = vec![Vec::new(); total_verts];
+    let mut succs: Vec<Vec<(usize, usize)>> = vec![Vec::new(); total_verts];
+    for &e in expanded_edges {
+        if is_active.get(e.u).copied().unwrap_or(false)
+            && is_active.get(e.v).copied().unwrap_or(false)
+            && layer_of.get(e.v).copied().unwrap_or(0)
+                == layer_of.get(e.u).copied().unwrap_or(0) + 1
+        {
+            let w = if e.u < n_real && e.v < n_real {
+                e.weight.max(1)
+            } else {
+                1
+            };
+            if let Some(s) = succs.get_mut(e.u) {
+                push_weighted_adj(s, e.v, w);
+            }
+            if let Some(p) = preds.get_mut(e.v) {
+                push_weighted_adj(p, e.u, w);
+            }
+        }
+    }
+    for row_preds in &mut preds {
+        row_preds.sort_by_key(|&(u, _)| pos_in_layer.get(u).copied().unwrap_or(0));
+    }
+    for row_succs in &mut succs {
+        row_succs.sort_by_key(|&(v, _)| pos_in_layer.get(v).copied().unwrap_or(0));
+    }
+
     let conflicts = find_type1_conflicts(
         n_real,
-        layer_lists,
+        &active_layers,
         expanded_edges,
         &pos_in_layer,
         &layer_of,
     );
-
-    let mut preds: Vec<Vec<usize>> = vec![Vec::new(); total_verts];
-    let mut succs: Vec<Vec<usize>> = vec![Vec::new(); total_verts];
-    for &e in expanded_edges {
-        if let Some(s) = succs.get_mut(e.u) {
-            s.push(e.v);
-        }
-        if let Some(p) = preds.get_mut(e.v) {
-            p.push(e.u);
-        }
-    }
-    for row_preds in &mut preds {
-        row_preds.sort_by_key(|&u| pos_in_layer.get(u).copied().unwrap_or(0));
-    }
-    for row_succs in &mut succs {
-        row_succs.sort_by_key(|&v| pos_in_layer.get(v).copied().unwrap_or(0));
-    }
 
     let sec_size = |v: usize| -> f64 {
         items.get(v).map_or(DUMMY_WIDTH_PX, |it| {
             if horizontal_flow { it.height } else { it.width }
         })
     };
+    let pair_sep =
+        |u: usize, w: usize| -> f64 { f64::midpoint(sec_size(u), sec_size(w)) + node_gap };
 
     let mut all_biases: Vec<(Vec<f64>, f64)> = Vec::with_capacity(4);
     for down in [true, false] {
         for left_to_right in [true, false] {
-            let (root, align) = vertical_alignment(
+            let root = vertical_alignment(
                 total_verts,
-                layer_lists,
+                &active_layers,
                 &preds,
                 &succs,
                 &pos_in_layer,
@@ -1272,24 +1362,37 @@ fn brandes_kopf_coordinates(
                 down,
                 left_to_right,
             );
-            let coords = horizontal_compaction(
+            let mut coords = horizontal_compaction_dag(
                 total_verts,
-                layer_lists,
+                &active_layers,
                 &root,
-                &align,
                 &sec_size,
-                node_gap,
+                &pair_sep,
+                &is_active,
                 left_to_right,
             );
+            normalize_min_left(&mut coords, &is_active, &sec_size);
             let span = coords
                 .iter()
                 .enumerate()
+                .filter(|&(v, _)| is_active.get(v).copied().unwrap_or(false))
                 .map(|(v, &c)| c + sec_size(v) * 0.5)
                 .fold(0.0_f64, f64::max);
             all_biases.push((coords, span));
         }
     }
 
+    let mut merged = merge_four_biases(total_verts, &is_active, &mut all_biases);
+    enforce_layer_separations(&active_layers, &mut merged, &pair_sep);
+    normalize_min_left(&mut merged, &is_active, &sec_size);
+    merged
+}
+
+fn merge_four_biases(
+    total_verts: usize,
+    is_active: &[bool],
+    all_biases: &mut [(Vec<f64>, f64)],
+) -> Vec<f64> {
     // Align all 4 biases relative to the narrowest bias width, then average median pair.
     let min_span = all_biases
         .iter()
@@ -1299,14 +1402,19 @@ fn brandes_kopf_coordinates(
         let right_aligned = idx % 2 == 1;
         if right_aligned {
             let shift = min_span - *span;
-            for c in coords.iter_mut() {
-                *c += shift;
+            for (v, c) in coords.iter_mut().enumerate() {
+                if is_active.get(v).copied().unwrap_or(false) {
+                    *c += shift;
+                }
             }
         }
     }
 
     let mut merged = vec![0.0_f64; total_verts];
     for v in 0..total_verts {
+        if !is_active.get(v).copied().unwrap_or(false) {
+            continue;
+        }
         let mut vals = [0.0_f64; 4];
         for (b, slot) in vals.iter_mut().enumerate() {
             *slot = all_biases
@@ -1318,16 +1426,6 @@ fn brandes_kopf_coordinates(
         let mid = f64::midpoint(vals[1], vals[2]);
         if let Some(slot) = merged.get_mut(v) {
             *slot = mid;
-        }
-    }
-
-    enforce_layer_separations(layer_lists, &mut merged, &sec_size, node_gap);
-    let min_left = (0..total_verts)
-        .map(|v| merged.get(v).copied().unwrap_or(0.0) - sec_size(v) * 0.5)
-        .fold(f64::INFINITY, f64::min);
-    if min_left.is_finite() {
-        for c in &mut merged {
-            *c -= min_left;
         }
     }
     merged
@@ -1375,31 +1473,58 @@ fn find_type1_conflicts(
     conflicts
 }
 
+fn normalize_min_left<F: Fn(usize) -> f64>(coords: &mut [f64], is_active: &[bool], sec_size: &F) {
+    let min_left = coords
+        .iter()
+        .enumerate()
+        .filter(|&(v, _)| is_active.get(v).copied().unwrap_or(false))
+        .map(|(v, &c)| c - sec_size(v) * 0.5)
+        .fold(f64::INFINITY, f64::min);
+    if min_left.is_finite() {
+        for (v, c) in coords.iter_mut().enumerate() {
+            if is_active.get(v).copied().unwrap_or(false) {
+                *c -= min_left;
+            }
+        }
+    }
+}
+
+fn weighted_index(nbrs: &[(usize, usize)], target: usize) -> usize {
+    let mut acc = 0_usize;
+    for (idx, &(_, w)) in nbrs.iter().enumerate() {
+        acc = acc.saturating_add(w);
+        if acc > target {
+            return idx;
+        }
+    }
+    nbrs.len().saturating_sub(1)
+}
+
 #[expect(
     clippy::too_many_arguments,
-    reason = "Brandes-Kopf vertical alignment pass uses directional state slices"
+    reason = "Brandes-Kopf vertical alignment pass tracks layer ordering and conflict state"
 )]
 fn vertical_alignment(
     total_verts: usize,
-    layer_lists: &[Vec<usize>],
-    preds: &[Vec<usize>],
-    succs: &[Vec<usize>],
+    active_layers: &[Vec<usize>],
+    preds: &[Vec<(usize, usize)>],
+    succs: &[Vec<(usize, usize)>],
     pos_in_layer: &[usize],
     conflicts: &[(usize, usize)],
     down: bool,
     left_to_right: bool,
-) -> (Vec<usize>, Vec<usize>) {
+) -> Vec<usize> {
     let mut root: Vec<usize> = (0..total_verts).collect();
     let mut align: Vec<usize> = (0..total_verts).collect();
 
     let layer_indices: Vec<usize> = if down {
-        (0..layer_lists.len()).collect()
+        (0..active_layers.len()).collect()
     } else {
-        (0..layer_lists.len()).rev().collect()
+        (0..active_layers.len()).rev().collect()
     };
 
     for l_idx in layer_indices {
-        let Some(row) = layer_lists.get(l_idx) else {
+        let Some(row) = active_layers.get(l_idx) else {
             continue;
         };
         let mut r_bound: isize = if left_to_right { -1 } else { isize::MAX };
@@ -1415,12 +1540,12 @@ fn vertical_alignment(
             } else {
                 succs.get(v).map_or(&[][..], Vec::as_slice)
             };
-            if nbrs.is_empty() {
+            let total_w: usize = nbrs.iter().map(|&(_, w)| w).sum();
+            if total_w == 0 {
                 continue;
             }
-            let d = nbrs.len();
-            let mid_lo = (d - 1) / 2;
-            let mid_hi = d / 2;
+            let mid_lo = weighted_index(nbrs, (total_w - 1) / 2);
+            let mid_hi = weighted_index(nbrs, total_w / 2);
             let medians: Vec<usize> = if mid_lo == mid_hi {
                 vec![mid_lo]
             } else if left_to_right {
@@ -1430,14 +1555,14 @@ fn vertical_alignment(
             };
 
             for m in medians {
-                let Some(&u) = nbrs.get(m) else {
+                let Some(&(u, _)) = nbrs.get(m) else {
                     continue;
                 };
                 if align.get(v).copied().unwrap_or(v) != v {
                     continue;
                 }
                 let edge_pair = if down { (u, v) } else { (v, u) };
-                if conflicts.binary_search(&edge_pair).is_ok() {
+                if !conflicts.is_empty() && conflicts.binary_search(&edge_pair).is_ok() {
                     continue;
                 }
                 let u_pos = pos_in_layer.get(u).copied().unwrap_or(0).cast_signed();
@@ -1463,174 +1588,154 @@ fn vertical_alignment(
         }
     }
 
-    (root, align)
+    root
 }
 
-fn horizontal_compaction<F: Fn(usize) -> f64>(
+fn horizontal_compaction_dag<FSize, FSep>(
     total_verts: usize,
-    layer_lists: &[Vec<usize>],
+    active_layers: &[Vec<usize>],
     root: &[usize],
-    align: &[usize],
-    sec_size: &F,
-    node_gap: f64,
+    sec_size: &FSize,
+    pair_sep: &FSep,
+    is_active: &[bool],
     left_to_right: bool,
-) -> Vec<f64> {
-    // Build predecessor-on-same-layer map according to sweep orientation.
-    let mut layer_pred: Vec<Option<usize>> = vec![None; total_verts];
-    for row in layer_lists {
-        if left_to_right {
-            for win in row.windows(2) {
-                if let [p, cur] = *win
-                    && let Some(slot) = layer_pred.get_mut(cur)
-                {
-                    *slot = Some(p);
-                }
+) -> Vec<f64>
+where
+    FSize: Fn(usize) -> f64,
+    FSep: Fn(usize, usize) -> f64,
+{
+    let mut half_max = vec![0.0_f64; total_verts];
+    let mut is_block_root = vec![false; total_verts];
+    for v in 0..total_verts {
+        if !is_active.get(v).copied().unwrap_or(false) {
+            continue;
+        }
+        let rv = root.get(v).copied().unwrap_or(v);
+        if let Some(slot) = is_block_root.get_mut(rv) {
+            *slot = true;
+        }
+        if let Some(hm) = half_max.get_mut(rv) {
+            *hm = hm.max(sec_size(v) * 0.5);
+        }
+    }
+
+    let mut edge_weights: BTreeMap<(usize, usize), f64> = BTreeMap::new();
+    for row in active_layers {
+        for win in row.windows(2) {
+            let [a, b] = *win else { continue };
+            let (u, w) = if left_to_right { (a, b) } else { (b, a) };
+            let ru = root.get(u).copied().unwrap_or(u);
+            let rw = root.get(w).copied().unwrap_or(w);
+            if ru == rw {
+                continue;
             }
-        } else {
-            for win in row.windows(2) {
-                if let [cur, p] = *win
-                    && let Some(slot) = layer_pred.get_mut(cur)
-                {
-                    *slot = Some(p);
+            let sep = pair_sep(u, w);
+            edge_weights
+                .entry((ru, rw))
+                .and_modify(|cur| *cur = cur.max(sep))
+                .or_insert(sep);
+        }
+    }
+
+    let mut out_edges: Vec<Vec<(usize, f64)>> = vec![Vec::new(); total_verts];
+    let mut in_deg = vec![0_usize; total_verts];
+    for (&(ru, rw), &sep) in &edge_weights {
+        if let Some(lst) = out_edges.get_mut(ru) {
+            lst.push((rw, sep));
+        }
+        if let Some(deg) = in_deg.get_mut(rw) {
+            *deg += 1;
+        }
+    }
+
+    let mut queue = VecDeque::new();
+    for (r, (&active_r, &deg)) in is_block_root.iter().zip(in_deg.iter()).enumerate() {
+        if active_r && deg == 0 {
+            queue.push_back(r);
+        }
+    }
+    let mut visited = vec![false; total_verts];
+    let mut topo = Vec::with_capacity(total_verts);
+    while let Some(ru) = queue.pop_front() {
+        if let Some(v_flag) = visited.get_mut(ru) {
+            *v_flag = true;
+        }
+        topo.push(ru);
+        if let Some(targets) = out_edges.get(ru) {
+            for &(rw, _) in targets {
+                if let Some(deg) = in_deg.get_mut(rw) {
+                    *deg = deg.saturating_sub(1);
+                    if *deg == 0 {
+                        queue.push_back(rw);
+                    }
                 }
             }
         }
     }
+    for (r, (&active_r, &vis)) in is_block_root.iter().zip(visited.iter()).enumerate() {
+        if active_r && !vis {
+            topo.push(r);
+        }
+    }
 
-    let mut sink: Vec<usize> = (0..total_verts).collect();
-    let mut shift = vec![f64::INFINITY; total_verts];
-    let mut x = vec![None; total_verts];
-
-    for v in 0..total_verts {
-        if root.get(v).copied().unwrap_or(v) == v {
-            place_block(
-                v,
-                root,
-                align,
-                &layer_pred,
-                sec_size,
-                node_gap,
-                left_to_right,
-                &mut sink,
-                &mut shift,
-                &mut x,
-            );
+    let mut block_x = half_max;
+    for &ru in &topo {
+        let x_u = block_x.get(ru).copied().unwrap_or(0.0);
+        if let Some(targets) = out_edges.get(ru) {
+            for &(rw, sep) in targets {
+                if let Some(slot) = block_x.get_mut(rw) {
+                    *slot = slot.max(x_u + sep);
+                }
+            }
         }
     }
 
     let mut coords = vec![0.0_f64; total_verts];
-    for v in 0..total_verts {
-        let rv = root.get(v).copied().unwrap_or(v);
-        let mut val = x.get(rv).copied().flatten().unwrap_or(0.0);
-        let sr = sink.get(rv).copied().unwrap_or(rv);
-        let sh = shift.get(sr).copied().unwrap_or(f64::INFINITY);
-        if sh.is_finite() {
-            val += sh;
+    for (v, &act) in is_active.iter().enumerate() {
+        if !act {
+            continue;
         }
+        let rv = root.get(v).copied().unwrap_or(v);
         if let Some(slot) = coords.get_mut(v) {
-            *slot = val;
+            *slot = block_x.get(rv).copied().unwrap_or(0.0);
         }
     }
 
     if !left_to_right {
-        let max_c = coords.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        if max_c.is_finite() {
-            for c in &mut coords {
-                *c = max_c - *c;
+        let max_right = (0..total_verts)
+            .filter(|&v| is_active.get(v).copied().unwrap_or(false))
+            .map(|v| coords.get(v).copied().unwrap_or(0.0) + sec_size(v) * 0.5)
+            .fold(f64::NEG_INFINITY, f64::max);
+        if max_right.is_finite() {
+            for (v, c) in coords.iter_mut().enumerate() {
+                if is_active.get(v).copied().unwrap_or(false) {
+                    *c = max_right - *c;
+                }
             }
         }
     }
     coords
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "Brandes-Kopf recursive block compactor carries sink, shift, and x arrays"
-)]
-fn place_block<F: Fn(usize) -> f64>(
-    v: usize,
-    root: &[usize],
-    align: &[usize],
-    layer_pred: &[Option<usize>],
-    sec_size: &F,
-    node_gap: f64,
-    left_to_right: bool,
-    sink: &mut [usize],
-    shift: &mut [f64],
-    x: &mut [Option<f64>],
-) {
-    if x.get(v).copied().flatten().is_some() {
-        return;
-    }
-    let _ = left_to_right;
-    if let Some(slot) = x.get_mut(v) {
-        *slot = Some(0.0);
-    }
-    let mut w = v;
-    let total = root.len();
-    for _guard in 0..=total {
-        if let Some(u) = layer_pred.get(w).copied().flatten() {
-            let ru = root.get(u).copied().unwrap_or(u);
-            place_block(
-                ru,
-                root,
-                align,
-                layer_pred,
-                sec_size,
-                node_gap,
-                left_to_right,
-                sink,
-                shift,
-                x,
-            );
-            let sv = sink.get(v).copied().unwrap_or(v);
-            if sv == v {
-                let sru = sink.get(ru).copied().unwrap_or(ru);
-                if let Some(slot) = sink.get_mut(v) {
-                    *slot = sru;
-                }
-            }
-            let delta = f64::midpoint(sec_size(u), sec_size(w)) + node_gap;
-            let x_ru = x.get(ru).copied().flatten().unwrap_or(0.0);
-            let x_v = x.get(v).copied().flatten().unwrap_or(0.0);
-            if sink.get(v).copied().unwrap_or(v) == sink.get(ru).copied().unwrap_or(ru) {
-                if let Some(slot) = x.get_mut(v) {
-                    *slot = Some(x_v.max(x_ru + delta));
-                }
-            } else {
-                let sru = sink.get(ru).copied().unwrap_or(ru);
-                if let Some(slot) = shift.get_mut(sru) {
-                    *slot = (*slot).min(x_v - x_ru - delta);
-                }
-            }
-        }
-        w = align.get(w).copied().unwrap_or(v);
-        if w == v {
-            break;
-        }
-    }
-}
-
-fn enforce_layer_separations<F: Fn(usize) -> f64>(
-    layer_lists: &[Vec<usize>],
+fn enforce_layer_separations<F: Fn(usize, usize) -> f64>(
+    active_layers: &[Vec<usize>],
     coords: &mut [f64],
-    sec_size: &F,
-    node_gap: f64,
+    pair_sep: &F,
 ) {
-    for row in layer_lists {
-        let mut min_right = f64::NEG_INFINITY;
+    for row in active_layers {
+        let mut prev_v: Option<usize> = None;
         for &v in row {
-            let half = sec_size(v) * 0.5;
             let cur = coords.get(v).copied().unwrap_or(0.0);
-            let placed = if min_right.is_finite() {
-                cur.max(min_right + half)
+            let placed = if let Some(u) = prev_v {
+                let u_coord = coords.get(u).copied().unwrap_or(0.0);
+                cur.max(u_coord + pair_sep(u, v))
             } else {
                 cur
             };
-            min_right = placed + half + node_gap;
             if let Some(slot) = coords.get_mut(v) {
                 *slot = placed;
             }
+            prev_v = Some(v);
         }
     }
 }
@@ -1643,24 +1748,32 @@ fn assemble_origins(
     horizontal_flow: bool,
     layer_gap: f64,
 ) -> Vec<Point> {
+    let has_real_box = items.iter().any(|it| it.width > 1.5 || it.height > 1.5);
     let mut origins = vec![Point::new(0.0, 0.0); n_real];
     let mut primary_cursor = 0.0_f64;
 
     for row in layer_lists {
-        let has_real = row.iter().any(|&v| v < n_real);
+        let has_real = row
+            .iter()
+            .any(|&v| v < n_real && !is_virtual_item(items, v, has_real_box));
         if !has_real {
-            primary_cursor += 14.0;
             continue;
         }
         let mut depth = 0.0_f64;
         for &v in row {
-            if let Some(it) = items.get(v) {
+            if v < n_real
+                && !is_virtual_item(items, v, has_real_box)
+                && let Some(it) = items.get(v)
+            {
                 depth = depth.max(if horizontal_flow { it.width } else { it.height });
             }
         }
         let layer_center = primary_cursor + depth * 0.5;
         for &v in row {
-            if let Some(it) = items.get(v) {
+            if v < n_real
+                && !is_virtual_item(items, v, has_real_box)
+                && let Some(it) = items.get(v)
+            {
                 let sec_c = sec_coords.get(v).copied().unwrap_or(0.0);
                 let pt = if horizontal_flow {
                     Point::new(layer_center - it.width * 0.5, sec_c - it.height * 0.5)
@@ -1685,19 +1798,28 @@ fn orient_for_direction(
     if origins.is_empty() {
         return Vec::new();
     }
+    let has_real_box = items.iter().any(|it| it.width > 1.5 || it.height > 1.5);
     let max_x = items
         .iter()
         .zip(origins.iter())
-        .map(|(it, p)| p.x + it.width)
+        .enumerate()
+        .filter(|&(i, _)| !is_virtual_item(items, i, has_real_box))
+        .map(|(_, (it, p))| p.x + it.width)
         .fold(f64::NEG_INFINITY, f64::max);
     let max_y = items
         .iter()
         .zip(origins.iter())
-        .map(|(it, p)| p.y + it.height)
+        .enumerate()
+        .filter(|&(i, _)| !is_virtual_item(items, i, has_real_box))
+        .map(|(_, (it, p))| p.y + it.height)
         .fold(f64::NEG_INFINITY, f64::max);
 
     let mut adjusted = Vec::with_capacity(origins.len());
-    for (it, &pt) in items.iter().zip(origins.iter()) {
+    for (i, (it, &pt)) in items.iter().zip(origins.iter()).enumerate() {
+        if is_virtual_item(items, i, has_real_box) {
+            adjusted.push(Point::new(0.0, 0.0));
+            continue;
+        }
         let flipped = match direction {
             FlowDirection::Down | FlowDirection::Right => pt,
             FlowDirection::Up => Point::new(pt.x, max_y - (pt.y + it.height)),
@@ -1706,10 +1828,202 @@ fn orient_for_direction(
         adjusted.push(flipped);
     }
 
-    let min_x = adjusted.iter().map(|p| p.x).fold(f64::INFINITY, f64::min);
-    let min_y = adjusted.iter().map(|p| p.y).fold(f64::INFINITY, f64::min);
+    let min_x = adjusted
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| !is_virtual_item(items, i, has_real_box))
+        .map(|(_, p)| p.x)
+        .fold(f64::INFINITY, f64::min);
+    let min_y = adjusted
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| !is_virtual_item(items, i, has_real_box))
+        .map(|(_, p)| p.y)
+        .fold(f64::INFINITY, f64::min);
+    let sx = if min_x.is_finite() { min_x } else { 0.0 };
+    let sy = if min_y.is_finite() { min_y } else { 0.0 };
     adjusted
         .into_iter()
-        .map(|p| Point::new(p.x - min_x, p.y - min_y))
+        .enumerate()
+        .map(|(i, p)| {
+            if is_virtual_item(items, i, has_real_box) {
+                Point::new(0.0, 0.0)
+            } else {
+                Point::new(p.x - sx, p.y - sy)
+            }
+        })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn box_item(w: f64, h: f64) -> PlaceItem {
+        PlaceItem {
+            width: w,
+            height: h,
+        }
+    }
+
+    fn bounding_size(items: &[PlaceItem], origins: &[Point]) -> (f64, f64) {
+        let max_x = items
+            .iter()
+            .zip(origins.iter())
+            .map(|(it, p)| p.x + it.width)
+            .fold(0.0_f64, f64::max);
+        let max_y = items
+            .iter()
+            .zip(origins.iter())
+            .map(|(it, p)| p.y + it.height)
+            .fold(0.0_f64, f64::max);
+        (max_x, max_y)
+    }
+
+    #[test]
+    fn duplicate_parallel_long_edges_do_not_inflate_width_or_staircase() {
+        // Two vertically connected containers plus a long-span neighbor & a 1x1 virtual anchor.
+        let items = vec![
+            box_item(180.0, 80.0),
+            box_item(180.0, 80.0),
+            box_item(180.0, 80.0),
+            box_item(180.0, 80.0),
+            box_item(1.0, 1.0),
+        ];
+        let mut edges = vec![
+            PlaceEdge::new(0, 1, true),
+            PlaceEdge::new(1, 2, true),
+            PlaceEdge::new(2, 3, true),
+            PlaceEdge::new(4, 3, true),
+        ];
+        // Push 20 duplicate lifted edges between root 0 and deep leaf 3.
+        for _ in 0..20 {
+            edges.push(PlaceEdge::new(0, 3, true));
+        }
+
+        let origins = layout_layered(&items, &edges, FlowDirection::Down, 44.0, 64.0, None, true);
+        let (w, _) = bounding_size(&items, &origins);
+        assert!(
+            w < 320.0,
+            "deduplicated parallel edges should stay narrow without staircase inflation, got width {w}"
+        );
+    }
+
+    #[test]
+    fn brandes_kopf_multi_class_compaction_has_no_negative_shift_blowup_or_overlaps() {
+        // Construct intersecting skip/cross classes that force multiple BK sinks.
+        let items = vec![box_item(100.0, 40.0); 10];
+        let edges = vec![
+            PlaceEdge::new(0, 2, true),
+            PlaceEdge::new(0, 3, true),
+            PlaceEdge::new(1, 3, true),
+            PlaceEdge::new(1, 4, true),
+            PlaceEdge::new(2, 5, true),
+            PlaceEdge::new(3, 6, true),
+            PlaceEdge::new(4, 7, true),
+            PlaceEdge::new(0, 8, true),
+            PlaceEdge::new(1, 9, true),
+            PlaceEdge::new(5, 8, true),
+            PlaceEdge::new(6, 8, true),
+            PlaceEdge::new(7, 9, true),
+        ];
+
+        let origins = layout_layered(&items, &edges, FlowDirection::Down, 36.0, 56.0, None, false);
+        assert_eq!(origins.len(), items.len());
+        for pt in &origins {
+            assert!(
+                pt.x.is_finite() && pt.y.is_finite() && pt.x >= -1e-6 && pt.y >= -1e-6,
+                "invalid non-normalized coordinate {pt:?}"
+            );
+        }
+        // Strictly non-overlapping across every pair.
+        for i in 0..items.len() {
+            for j in (i + 1)..items.len() {
+                let overlap_x = origins[i].x < origins[j].x + items[j].width - 1e-3
+                    && origins[j].x < origins[i].x + items[i].width - 1e-3;
+                let overlap_y = origins[i].y < origins[j].y + items[j].height - 1e-3
+                    && origins[j].y < origins[i].y + items[i].height - 1e-3;
+                assert!(
+                    !(overlap_x && overlap_y),
+                    "overlapping pair ({i}, {j}) at {:?} and {:?}",
+                    origins[i],
+                    origins[j]
+                );
+            }
+        }
+        let (w, _) = bounding_size(&items, &origins);
+        assert!(w < 600.0, "multi-class layout too wide: {w}");
+    }
+
+    #[test]
+    fn deep_chain_with_many_skip_edges_stays_compact_and_non_overlapping() {
+        let mut items = Vec::new();
+        for idx in 0..30_u32 {
+            items.push(box_item(120.0 + f64::from(idx % 3) * 15.0, 44.0));
+        }
+        let mut edges = Vec::new();
+        for idx in 0..29_usize {
+            edges.push(PlaceEdge::new(idx, idx + 1, true));
+        }
+        for idx in 0..20_usize {
+            edges.push(PlaceEdge::new(idx, (idx + 6).min(29), true));
+        }
+
+        let origins = layout_layered(&items, &edges, FlowDirection::Down, 44.0, 64.0, None, true);
+        let (w, _) = bounding_size(&items, &origins);
+        // Before the Brandes-Koepf audit this spread to 1111 px.
+        assert!(
+            w < 1050.0,
+            "30-node chain with 20 skip edges spread too wide: {w}"
+        );
+        for i in 0..items.len() {
+            for j in (i + 1)..items.len() {
+                let overlap_x = origins[i].x < origins[j].x + items[j].width - 1e-3
+                    && origins[j].x < origins[i].x + items[i].width - 1e-3;
+                let overlap_y = origins[i].y < origins[j].y + items[j].height - 1e-3
+                    && origins[j].y < origins[i].y + items[i].height - 1e-3;
+                assert!(
+                    !(overlap_x && overlap_y),
+                    "pair ({i}, {j}) overlapped in deep skip chain"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn virtual_boundary_anchors_do_not_create_container_staircase() {
+        let items = vec![
+            box_item(2000.0, 3000.0),
+            box_item(2000.0, 2000.0),
+            box_item(1.0, 1.0),
+            box_item(1.0, 1.0),
+            box_item(1.0, 1.0),
+            box_item(1.0, 1.0),
+        ];
+        let edges = vec![
+            PlaceEdge::new(0, 1, true),
+            PlaceEdge::new(2, 0, true),
+            PlaceEdge::new(0, 3, true),
+            PlaceEdge::new(4, 1, true),
+            PlaceEdge::new(1, 5, true),
+        ];
+
+        let down = layout_layered(&items, &edges, FlowDirection::Down, 44.0, 64.0, None, true);
+        let down_cx0 = down[0].x + items[0].width * 0.5;
+        let down_cx1 = down[1].x + items[1].width * 0.5;
+        assert!(
+            (down_cx0 - down_cx1).abs() < 1.0,
+            "containers drifted horizontally in Down flow: {:?}",
+            &down[..2]
+        );
+
+        let right = layout_layered(&items, &edges, FlowDirection::Right, 44.0, 64.0, None, true);
+        let right_cy0 = right[0].y + items[0].height * 0.5;
+        let right_cy1 = right[1].y + items[1].height * 0.5;
+        assert!(
+            (right_cy0 - right_cy1).abs() < 1.0,
+            "containers drifted vertically in Right flow: {:?}",
+            &right[..2]
+        );
+    }
 }

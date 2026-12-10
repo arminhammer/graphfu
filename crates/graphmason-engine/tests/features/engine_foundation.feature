@@ -109,6 +109,16 @@ Feature: Graph layout engine foundation
     When I lay out every examples/diagrams corpus diagram with and without the spacing race
     Then no corpus diagram has more edge-node overlaps or collinear edge overlaps with the race than without
 
+  @implemented
+  Scenario: No corpus diagram scores below its checked-in baseline
+    When I lay out and score every examples/diagrams corpus diagram
+    Then no corpus diagram scores more than 1.0 points below its checked-in baseline
+
+  @implemented
+  Scenario: The engine ranker orders corpus candidates the way the analyzer scores them
+    When I rank every race candidate of every examples/diagrams corpus diagram with the engine and the analyzer
+    Then the engine orders at least 95.0% of the candidate pairs the analyzer separates by more than 2.0 points the same way
+
   @todo
   Scenario: Large nested corpus diagrams are about as compact as TALA
     When I lay out corpus diagrams "0038" and "0040" and analyze them next to the vendored TALA renders
@@ -118,6 +128,11 @@ Feature: Graph layout engine foundation
   Scenario: Network-simplex layering keeps a late-joining source next to its sink
     When I lay out a chain a-b-c-d-e plus a lone source x feeding e with network-simplex layering
     Then x sits in the layer directly above e and the total vertical edge span is minimal
+
+  @implemented
+  Scenario: Brandes-Koepf layered placement no longer staircases nested containers
+    When I lay out corpus diagrams "0038" and "0040" with the layered strategy
+    Then each layered layout has no edge-node overlaps and is narrower than its pre-audit width: "0038" 8217 px, "0040" 7949 px
 
   Scenario: An off-center arrow touches the painted diamond
     Given a 300x200 canvas with a horizontal directed edge at y 75 from x 20 to x 160

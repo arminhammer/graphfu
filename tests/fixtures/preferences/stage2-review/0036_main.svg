@@ -1,0 +1,1486 @@
+<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphmason-engine" viewBox="0 0 6224.15 5007.34" width="6224.15" height="5007.34" font-family="Inter, ui-sans-serif, system-ui, sans-serif">
+  <defs>
+    <marker id="gl-arrow-0" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="10.00" markerHeight="10.00" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="#475569" />
+    </marker>
+    <marker id="gl-arrow-1" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="8.00" markerHeight="8.00" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="#475569" />
+    </marker>
+    <marker id="gl-arrow-2" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="5.81" markerHeight="5.81" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="#475569" />
+    </marker>
+  </defs>
+  <style>@keyframes gl-flow-600{to{stroke-dashoffset:-6.00}}.gl-flow-600{animation:gl-flow-600 0.15s linear infinite}@keyframes gl-flow-1000{to{stroke-dashoffset:-10.00}}.gl-flow-1000{animation:gl-flow-1000 0.25s linear infinite}@media (prefers-reduced-motion:reduce){.gl-flow-600,.gl-flow-1000{animation:none!important}}</style>
+  <rect width="6224.15" height="5007.34" fill="#ffffff" />
+  <g data-container-id="c0">
+    <rect x="1535.30" y="284.00" width="2534.73" height="3433.34" rx="8.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="1547.30" y="304.00" font-size="13" font-weight="600" fill="#0f172a">Core Platform 0</text>
+  </g>
+  <g data-container-id="c7">
+    <rect x="2182.55" y="3805.34" width="2082.60" height="750.25" rx="8.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="2194.55" y="3825.34" font-size="13" font-weight="600" fill="#0f172a">Storage Tier 7</text>
+  </g>
+  <g data-container-id="c8">
+    <rect x="24.00" y="3805.34" width="705.35" height="748.00" rx="12.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="36.00" y="3825.34" font-size="13" font-weight="600" fill="#0f172a">Control Plane 8</text>
+  </g>
+  <g data-container-id="c10">
+    <rect x="769.35" y="3805.34" width="1349.20" height="1114.00" rx="12.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="781.35" y="3825.34" font-size="13" font-weight="600" fill="#0f172a">Gateway Zone 10</text>
+  </g>
+  <g data-container-id="c12">
+    <rect x="4329.15" y="3805.34" width="1871.00" height="1056.00" rx="8.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="4341.15" y="3825.34" font-size="13" font-weight="600" fill="#0f172a">Core Platform 12</text>
+  </g>
+  <g data-container-id="c0.c1">
+    <rect x="1563.30" y="334.00" width="2333.60" height="1680.21" rx="12.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="1575.30" y="354.00" font-size="13" font-weight="600" fill="#0f172a">Edge Ingress 1</text>
+  </g>
+  <g data-container-id="c0.c5">
+    <rect x="2322.45" y="2054.21" width="1719.58" height="1621.12" rx="8.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="2334.45" y="2074.21" font-size="13" font-weight="600" fill="#0f172a">
+      <tspan x="2334.45" dy="0.0">Identity Mesh 5</tspan>
+      <tspan x="2334.45" dy="15.5">(zone)</tspan>
+    </text>
+  </g>
+  <g data-container-id="c0.c1.c2">
+    <rect x="1846.30" y="722.71" width="1357.00" height="706.00" rx="4.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="1858.30" y="742.71" font-size="13" font-weight="600" fill="#0f172a">
+      <tspan x="1858.30" dy="0.0">Data Plane 2</tspan>
+      <tspan x="1858.30" dy="15.5">(zone)</tspan>
+    </text>
+  </g>
+  <g data-container-id="c0.c1.c3">
+    <rect x="3267.30" y="384.00" width="601.60" height="338.71" rx="4.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="3279.30" y="404.00" font-size="13" font-weight="600" fill="#0f172a">
+      <tspan x="3279.30" dy="0.0">Async Workers 3</tspan>
+      <tspan x="3279.30" dy="15.5">(zone)</tspan>
+    </text>
+  </g>
+  <g data-container-id="c0.c1.c4">
+    <rect x="2149.90" y="1480.71" width="1719.00" height="491.50" rx="12.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="2161.90" y="1500.71" font-size="13" font-weight="600" fill="#0f172a">
+      <tspan x="2161.90" dy="0.0">Billing Domain 4</tspan>
+      <tspan x="2161.90" dy="15.5">(zone)</tspan>
+    </text>
+  </g>
+  <g data-container-id="c0.c5.c6">
+    <rect x="2350.45" y="2822.21" width="1094.90" height="547.12" rx="12.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="2362.45" y="2842.21" font-size="13" font-weight="600" fill="#0f172a">Analytics Hub 6</text>
+  </g>
+  <g data-container-id="c0.c5.c9">
+    <rect x="2608.90" y="3421.34" width="578.00" height="212.00" rx="8.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="2620.90" y="3441.34" font-size="13" font-weight="600" fill="#0f172a">
+      <tspan x="2620.90" dy="0.0">Event Bus 9</tspan>
+      <tspan x="2620.90" dy="15.5">(zone)</tspan>
+    </text>
+  </g>
+  <g data-container-id="c0.c5.c11">
+    <rect x="2418.73" y="2120.21" width="1595.30" height="662.00" rx="8.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="2430.73" y="2140.21" font-size="13" font-weight="600" fill="#0f172a">Audit Enclave 11</text>
+  </g>
+  <g data-edge-id="e0" data-edge-src="c0.c1.c2.n5" data-edge-dst="c0.c1.n3" data-edge-directed="true" data-edge-hops="1" data-src-port="parent_id" data-dst-port="id" color="#475569">
+    <path d="M 2838.85 931.71 L 2822.85 931.71 L 2822.85 856.71 L 2966.60 856.71 L 2966.60 684.05 L 1835.30 684.05 A 5.00 5.00 0 0 0 1825.30 684.05 L 1806.30 684.05" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e1" data-edge-src="c7.n50" data-edge-dst="c0.c1.c2.n5" data-edge-directed="true" data-edge-hops="2" data-src-port="parent_id" data-dst-port="id" color="#475569">
+    <path d="M 4237.15 4473.59 L 4253.15 4473.59 L 4253.15 911.71 L 3568.90 911.71 A 5.00 5.00 0 0 0 3558.90 911.71 L 3240.30 911.71 A 5.00 5.00 0 0 0 3230.30 911.71 L 3106.35 911.71" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e2" data-edge-src="c10.n70" data-edge-dst="c7.n50" data-edge-directed="true" data-edge-hops="2" data-src-port="parent_id" data-dst-port="id" color="#475569">
+    <path d="M 1422.40 4489.67 L 1562.05 4489.67 A 5.00 5.00 0 0 1 1572.05 4489.67 L 1794.05 4489.67 A 5.00 5.00 0 0 1 1804.05 4489.67 L 3953.65 4489.67 L 3953.65 4453.59 L 3969.65 4453.59" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e3" data-edge-src="c0.c5.c11.n82" data-edge-dst="c8.n59" data-edge-directed="true" data-edge-hops="2" data-src-port="parent_id" data-dst-port="id" color="#475569">
+    <path d="M 2621.18 2631.21 L 2138.90 2631.21 A 5.00 5.00 0 0 0 2128.90 2631.21 L 1835.30 2631.21 A 5.00 5.00 0 0 0 1825.30 2631.21 L 729.35 2631.21 L 729.35 4014.34 L 715.35 4014.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e4" data-edge-src="c12.n87" data-edge-dst="c10.n70" data-edge-directed="true" data-edge-hops="3" data-src-port="parent_id" data-dst-port="id" color="#475569">
+    <path d="M 4624.65 4311.17 L 4628.25 4311.17 L 4628.25 4809.34 L 2149.55 4809.34 A 5.00 5.00 0 0 0 2139.55 4809.34 L 1696.65 4809.34 A 5.00 5.00 0 0 0 1686.65 4809.34 L 1489.45 4809.34 A 5.00 5.00 0 0 0 1479.45 4809.34 L 1138.90 4809.34 L 1138.90 4469.00 L 1154.90 4469.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e5" data-edge-src="c12.n101" data-edge-dst="c12.n87" data-edge-directed="true" data-edge-hops="0" data-src-port="parent_id" data-dst-port="id" color="#475569">
+    <path d="M 4688.65 4636.14 L 4640.65 4636.14 L 4640.65 4290.50 L 4624.65 4290.50" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e6" data-edge-src="n0" data-edge-dst="n1" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 387.60 111.00 L 99.80 111.00 L 99.80 198.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e7" data-edge-src="n0" data-edge-dst="n2" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 530.80 111.00 L 2802.66 111.00 L 2802.66 198.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e8" data-edge-src="c0.c1.c2.n4" data-edge-dst="c0.c1.c2.n5" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 2017.50 806.71 L 2531.40 806.71 L 2531.40 892.19 L 2783.80 892.19 A 5.00 5.00 0 0 1 2793.80 892.19 L 2838.85 892.19" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" class="gl-flow-1000" />
+  </g>
+  <g data-edge-id="e9" data-edge-src="c0.c1.c2.n4" data-edge-dst="c0.c1.c2.n6" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2017.50 816.71 L 2425.20 816.71 L 2425.20 888.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e10" data-edge-src="c0.c1.c2.n5" data-edge-dst="c0.c1.c2.n7" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2953.40 971.71 L 2953.40 1181.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e11" data-edge-src="c0.c1.c2.n5" data-edge-dst="c0.c1.c2.n8" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2897.70 971.71 L 2897.70 977.21 L 2687.35 977.21 L 2687.35 1077.71 L 2275.25 1077.71 L 2275.25 1253.91 L 2259.25 1253.91" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e12" data-edge-src="c0.c1.c2.n6" data-edge-dst="c0.c1.c2.n9" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2509.40 906.71 L 2788.80 906.71 L 2788.80 848.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e13" data-edge-src="c0.c1.c2.n6" data-edge-dst="c0.c1.c2.n10" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2509.40 916.71 L 2593.00 916.71 L 2593.00 1009.71" fill="none" stroke="#475569" stroke-width="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e14" data-edge-src="c0.c1.c2.n7" data-edge-dst="c0.c1.c2.n11" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3038.97 1181.71 L 3038.97 1117.21" fill="none" stroke="#475569" stroke-width="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e15" data-edge-src="c0.c1.c2.n7" data-edge-dst="c0.c1.c2.n12" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2844.15 1237.71 L 2830.15 1237.71 L 2830.15 1180.71 L 2858.15 1180.71 L 2858.15 1123.71 L 2842.54 1123.71" fill="none" stroke="#475569" stroke-width="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e16" data-edge-src="c0.c1.c2.n8" data-edge-dst="c0.c1.c2.n13" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2259.25 1278.05 L 2385.00 1278.05 L 2385.00 1326.71" fill="none" stroke="#475569" stroke-width="2.0" stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e17" data-edge-src="c0.c1.c3.n14" data-edge-dst="c0.c1.c3.n15" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3374.00 511.00 L 3374.00 542.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e18" data-edge-src="c0.c1.c3.n14" data-edge-dst="c0.c1.c3.n16" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3463.70 495.50 L 3479.90 495.50 L 3479.90 557.00 L 3493.90 557.00" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e19" data-edge-src="c0.c1.c3.n15" data-edge-dst="c0.c1.c3.n17" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3385.00 602.00 L 3385.00 626.36" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e20" data-edge-src="c0.c1.c3.n15" data-edge-dst="c0.c1.c3.n18" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3426.65 602.00 L 3426.65 616.00 L 3860.50 616.00 L 3860.50 535.00 L 3707.70 535.00 L 3707.70 549.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e21" data-edge-src="c0.c1.c3.n16" data-edge-dst="c0.c1.c3.n19" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3563.90 534.00 L 3563.90 511.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e22" data-edge-src="c0.c1.c3.n16" data-edge-dst="c0.c1.c3.n20" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3633.90 572.00 L 3650.10 572.00 L 3650.10 496.69 L 3664.10 496.69" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e23" data-edge-src="c0.c1.c3.n17" data-edge-dst="c0.c1.c3.n21" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3459.50 654.86 L 3485.14 654.86" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="3.0" marker-end="url(#gl-arrow-0)" class="gl-flow-600" />
+  </g>
+  <g data-edge-id="e24" data-edge-src="c0.c1.c4.n22" data-edge-dst="c0.c1.c4.n23" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3680.90 1796.59 L 3143.00 1796.59 L 3143.00 1877.21" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e25" data-edge-src="c0.c1.c4.n22" data-edge-dst="c0.c1.c4.n24" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3680.90 1789.09 L 3316.27 1789.09 L 3316.27 1679.79" fill="none" stroke="#475569" stroke-width="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e26" data-edge-src="c0.c1.c4.n23" data-edge-dst="c0.c1.c4.n25" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3015.00 1914.55 L 2646.70 1914.55 L 2646.70 1692.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e27" data-edge-src="c0.c1.c4.n23" data-edge-dst="c0.c1.c4.n26" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3015.00 1899.88 L 2806.70 1899.88 L 2806.70 1592.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e28" data-edge-src="c0.c1.c4.n24" data-edge-dst="c0.c1.c4.n27" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3376.90 1657.71 L 3490.72 1657.71 L 3490.72 1598.79" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e29" data-edge-src="c0.c1.c4.n24" data-edge-dst="c0.c1.c4.n28" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3208.50 1657.71 L 2972.97 1657.71 L 2972.97 1795.13" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e30" data-edge-src="c0.c1.c4.n25" data-edge-dst="c0.c1.c4.n29" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2566.70 1664.71 L 2552.70 1664.71 L 2552.70 1619.71 L 2580.70 1619.71 L 2580.70 1574.71 L 2564.69 1574.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e31" data-edge-src="c0.c1.c4.n25" data-edge-dst="c0.c1.c4.n30" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2566.70 1670.21 L 2337.01 1670.21" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e32" data-edge-src="c0.c5.c11.n78" data-edge-dst="c0.c5.c11.n79" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2615.13 2443.21 L 2739.75 2443.21 L 2739.75 2229.02" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e33" data-edge-src="c0.c5.c11.n78" data-edge-dst="c0.c5.c11.n80" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 2615.13 2453.21 L 2763.83 2453.21 A 5.00 5.00 0 0 1 2773.83 2453.21 L 2940.90 2453.21 L 2940.90 2351.29" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e34" data-edge-src="c0.c5.c11.n79" data-edge-dst="c0.c5.c11.n81" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2847.53 2200.21 L 2863.53 2200.21 L 2863.53 2185.71 L 3562.90 2185.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e35" data-edge-src="c0.c5.c11.n79" data-edge-dst="c0.c5.c11.n82" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2768.83 2230.15 L 2768.83 2559.21" fill="none" stroke="#475569" stroke-width="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e36" data-edge-src="c0.c5.c11.n80" data-edge-dst="c0.c5.c11.n83" data-edge-directed="true" data-edge-hops="2" color="#475569">
+    <path d="M 3037.93 2329.21 L 3140.33 2329.21 A 5.00 5.00 0 0 1 3150.33 2329.21 L 3276.67 2329.21 A 5.00 5.00 0 0 1 3286.67 2329.21 L 3492.90 2329.21 L 3492.90 2694.21" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e37" data-edge-src="c0.c5.c11.n80" data-edge-dst="c0.c5.c11.n84" data-edge-directed="true" data-edge-hops="2" color="#475569">
+    <path d="M 3033.79 2321.71 L 3140.33 2321.71 A 5.00 5.00 0 0 1 3150.33 2321.71 L 3276.67 2321.71 A 5.00 5.00 0 0 1 3286.67 2321.71 L 3762.48 2321.71 L 3762.48 2342.71 L 3780.62 2342.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e38" data-edge-src="c0.c5.c11.n81" data-edge-dst="c0.c5.c11.n85" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3558.53 2193.21 L 3145.33 2193.21 L 3145.33 2506.21" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e39" data-edge-src="c0.c5.c11.n81" data-edge-dst="c0.c5.c11.n86" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3562.90 2200.71 L 3281.67 2200.71 L 3281.67 2597.13" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e40" data-edge-src="c0.c5.c6.n31" data-edge-dst="c0.c5.c6.n32" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 3257.35 3010.21 L 3250.55 3010.21 L 3250.55 3041.21 L 3057.75 3041.21 A 5.00 5.00 0 0 0 3047.75 3041.21 L 3019.15 3041.21 L 3019.15 3005.21 L 2782.35 3005.21" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e41" data-edge-src="c0.c5.c6.n31" data-edge-dst="c0.c5.c6.n33" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3257.35 2999.71 L 3235.30 2999.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e42" data-edge-src="c0.c5.c6.n32" data-edge-dst="c0.c5.c6.n34" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2746.00 3024.14 L 2746.00 3066.21" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e43" data-edge-src="c0.c5.c6.n32" data-edge-dst="c0.c5.c6.n35" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 2613.95 3005.21 L 2479.16 3005.21 A 5.00 5.00 0 0 0 2469.16 3005.21 L 2445.85 3005.21 L 2445.85 3118.21" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e44" data-edge-src="c0.c5.c6.n33" data-edge-dst="c0.c5.c6.n36" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3070.77 3010.21 L 3052.75 3010.21 L 3052.75 3062.71 L 3092.75 3062.71 L 3092.75 3115.21 L 3076.75 3115.21" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e45" data-edge-src="c0.c5.c6.n33" data-edge-dst="c0.c5.c6.n37" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3070.77 3000.21 L 2913.10 3000.21 L 2913.10 2917.29" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e46" data-edge-src="c0.c5.c6.n34" data-edge-dst="c0.c5.c6.n38" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2813.40 3178.21 L 2813.40 3297.34 L 2562.20 3297.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e47" data-edge-src="c0.c5.c9.n60" data-edge-dst="c0.c5.c9.n61" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2707.20 3545.40 L 2707.20 3533.28" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e48" data-edge-src="c0.c5.c9.n60" data-edge-dst="c0.c5.c9.n62" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2786.31 3573.84 L 2800.50 3573.84" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e49" data-edge-src="c0.c5.c9.n61" data-edge-dst="c0.c5.c9.n63" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2786.69 3515.34 L 2803.70 3515.34 L 2803.70 3464.34 L 2976.50 3464.34 L 2976.50 3515.34 L 2992.51 3515.34" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e50" data-edge-src="c0.c5.c9.n61" data-edge-dst="c0.c5.c9.n64" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2786.69 3505.34 L 2799.70 3505.34 L 2799.70 3502.84 L 2813.70 3502.84" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="3.0" marker-end="url(#gl-arrow-0)" class="gl-flow-600" />
+  </g>
+  <g data-edge-id="e51" data-edge-src="c10.n65" data-edge-dst="c10.n66" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 1603.25 3950.34 L 1291.35 3950.34 A 5.00 5.00 0 0 0 1281.35 3950.34 L 930.09 3950.34 L 930.09 3901.34" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e52" data-edge-src="c10.n65" data-edge-dst="c10.n67" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 1607.62 3957.84 L 1492.50 3957.84 L 1492.50 4059.34" fill="none" stroke="#475569" stroke-width="3.0" stroke-dasharray="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e53" data-edge-src="c10.n66" data-edge-dst="c10.n68" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 872.01 3901.34 L 872.01 4849.34 L 1023.75 4849.34 A 5.00 5.00 0 0 1 1033.75 4849.34 L 1186.46 4849.34" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e54" data-edge-src="c10.n66" data-edge-dst="c10.n69" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 1004.75 3878.34 L 1084.75 3878.34 L 1084.75 3960.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e55" data-edge-src="c10.n67" data-edge-dst="c10.n70" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 1492.50 4171.34 L 1492.50 4187.09 L 1288.65 4187.09 L 1288.65 4416.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e56" data-edge-src="c10.n67" data-edge-dst="c10.n71" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 1596.25 4115.34 L 1678.25 4115.34 A 5.00 5.00 0 0 1 1688.25 4115.34 L 1956.80 4115.34 L 1956.80 4254.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e57" data-edge-src="c10.n68" data-edge-dst="c10.n72" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 1334.44 4859.34 L 1691.65 4859.34 L 1691.65 4791.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e58" data-edge-src="c10.n68" data-edge-dst="c10.n73" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 1334.44 4849.34 L 1484.45 4849.34 L 1484.45 4727.34" fill="none" stroke="#475569" stroke-width="2.0" stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e59" data-edge-src="c10.n69" data-edge-dst="c10.n74" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 1160.55 3988.34 L 1308.75 3988.34 L 1308.75 4013.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e60" data-edge-src="c10.n69" data-edge-dst="c10.n75" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 1160.55 3978.34 L 1286.35 3978.34 L 1286.35 3919.14" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e61" data-edge-src="c10.n70" data-edge-dst="c10.n76" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 1154.90 4555.84 L 1143.90 4555.84 A 5.00 5.00 0 0 0 1133.90 4555.84 L 1093.41 4555.84" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e62" data-edge-src="c10.n70" data-edge-dst="c10.n77" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 1422.40 4494.34 L 1567.05 4494.34 L 1567.05 4393.34 L 1583.05 4393.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e63" data-edge-src="c12.n87" data-edge-dst="c12.n88" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 4490.90 4237.84 L 4490.90 3911.34 L 4649.32 3911.34 A 5.00 5.00 0 0 1 4659.32 3911.34 L 4688.65 3911.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e64" data-edge-src="c12.n87" data-edge-dst="c12.n89" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 4490.90 4393.84 L 4490.90 4713.84 L 4623.25 4713.84 A 5.00 5.00 0 0 1 4633.25 4713.84 L 5048.85 4713.84 L 5048.85 4493.34 L 5064.85 4493.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e65" data-edge-src="c12.n88" data-edge-dst="c12.n90" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 4896.15 3887.82 L 5356.25 3887.82 L 5356.25 4007.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e66" data-edge-src="c12.n88" data-edge-dst="c12.n91" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 4821.45 3967.34 L 4821.45 4248.34 L 4889.05 4248.34 L 4889.05 4467.34 L 4854.30 4467.34 L 4854.30 4414.34 L 4810.65 4414.34 L 4810.65 4428.34" fill="none" stroke="#475569" stroke-width="3.0" stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e67" data-edge-src="c12.n89" data-edge-dst="c12.n92" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 5224.85 4488.34 L 5825.78 4488.34 L 5825.78 4231.34" fill="none" stroke="#475569" stroke-width="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e68" data-edge-src="c12.n89" data-edge-dst="c12.n93" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 5064.85 4483.34 L 5048.85 4483.34 L 5048.85 4442.84 L 5089.25 4442.84 L 5089.25 4402.34 L 5073.25 4402.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e69" data-edge-src="c12.n90" data-edge-dst="c12.n94" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 5276.25 4030.34 L 5172.25 4030.34 A 5.00 5.00 0 0 0 5162.25 4030.34 L 4980.05 4030.34 L 4980.05 4125.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e70" data-edge-src="c12.n90" data-edge-dst="c12.n95" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 5436.25 4030.34 L 5651.87 4030.34 A 5.00 5.00 0 0 1 5661.87 4030.34 L 5704.03 4030.34 L 5704.03 4140.26" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e71" data-edge-src="c12.n91" data-edge-dst="c12.n96" data-edge-directed="true" data-edge-hops="2" color="#475569">
+    <path d="M 4777.05 4474.34 L 4777.05 4530.84 L 4933.90 4530.84 A 5.00 5.00 0 0 1 4943.90 4530.84 L 5043.85 4530.84 A 5.00 5.00 0 0 1 5053.85 4530.84 L 5714.50 4530.84 L 5714.50 4773.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e72" data-edge-src="c12.n91" data-edge-dst="c12.n97" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 4743.45 4428.34 L 4743.45 4418.34 L 4768.65 4418.34 L 4768.65 4305.34" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e73" data-edge-src="c12.n92" data-edge-dst="c12.n98" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 5912.05 4208.34 L 6068.40 4208.34 L 6068.40 3934.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e74" data-edge-src="c12.n92" data-edge-dst="c12.n99" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 5777.25 4208.34 L 5516.25 4208.34 L 5516.25 4099.34" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e75" data-edge-src="c12.n93" data-edge-dst="c12.n100" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 4995.05 4379.34 L 4995.05 4351.26" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e76" data-edge-src="c12.n93" data-edge-dst="c12.n101" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 4938.90 4425.34 L 4938.90 4563.34" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e77" data-edge-src="c7.n39" data-edge-dst="c7.n40" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 4079.06 3959.34 L 4066.15 3959.34 A 5.00 5.00 0 0 0 4056.15 3959.34 L 3955.98 3959.34 L 3955.98 3901.34" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="3.0" marker-end="url(#gl-arrow-0)" class="gl-flow-600" />
+  </g>
+  <g data-edge-id="e78" data-edge-src="c7.n39" data-edge-dst="c7.n41" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 4079.06 3969.34 L 4061.15 3969.34 L 4061.15 3842.34 L 2870.35 3842.34 L 2870.35 3915.34 L 2730.95 3915.34 L 2730.95 3901.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e79" data-edge-src="c7.n40" data-edge-dst="c7.n42" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3854.35 3875.34 L 3290.55 3875.34 L 3290.55 4146.34" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="3.0" marker-end="url(#gl-arrow-0)" class="gl-flow-600" />
+  </g>
+  <g data-edge-id="e80" data-edge-src="c7.n40" data-edge-dst="c7.n43" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3854.35 3881.34 L 3510.35 3881.34 L 3510.35 4091.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e81" data-edge-src="c7.n41" data-edge-dst="c7.n44" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2663.75 3901.34 L 2663.75 4417.34 L 2825.28 4417.34 L 2825.28 4432.26" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e82" data-edge-src="c7.n41" data-edge-dst="c7.n45" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2617.35 3878.34 L 2603.35 3878.34 L 2603.35 3926.84 L 2631.95 3926.84 L 2631.95 3975.34 L 2617.95 3975.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e83" data-edge-src="c7.n42" data-edge-dst="c7.n46" data-edge-directed="true" data-edge-hops="3" color="#475569">
+    <path d="M 3370.55 4174.34 L 3527.75 4174.34 A 5.00 5.00 0 0 1 3537.75 4174.34 L 3729.35 4174.34 A 5.00 5.00 0 0 1 3739.35 4174.34 L 3906.52 4174.34 A 5.00 5.00 0 0 1 3916.52 4174.34 L 4129.37 4174.34 L 4129.37 4252.26" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e84" data-edge-src="c7.n42" data-edge-dst="c7.n47" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3210.55 4174.34 L 3194.55 4174.34 L 3194.55 4216.59 L 3228.15 4216.59 L 3228.15 4258.84 L 3214.15 4258.84" fill="none" stroke="#475569" stroke-width="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e85" data-edge-src="c7.n43" data-edge-dst="c7.n48" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3588.44 4119.34 L 3642.55 4119.34 L 3642.55 4068.34 L 3658.55 4068.34" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e86" data-edge-src="c7.n43" data-edge-dst="c7.n49" data-edge-directed="true" data-edge-hops="3" color="#475569">
+    <path d="M 3432.26 4119.34 L 3295.55 4119.34 A 5.00 5.00 0 0 0 3285.55 4119.34 L 2668.75 4119.34 A 5.00 5.00 0 0 0 2658.75 4119.34 L 2522.95 4119.34 A 5.00 5.00 0 0 0 2512.95 4119.34 L 2433.95 4119.34 L 2433.95 4080.34 L 2417.95 4080.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e87" data-edge-src="c7.n44" data-edge-dst="c7.n50" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2909.60 4459.84 L 3969.65 4459.84" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e88" data-edge-src="c7.n44" data-edge-dst="c7.n51" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2909.94 4449.34 L 2963.10 4449.34 L 2963.10 4379.34" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e89" data-edge-src="c7.n45" data-edge-dst="c7.n52" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2517.95 4005.34 L 2517.95 4355.34 L 2376.14 4355.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e90" data-edge-src="c8.n53" data-edge-dst="c8.n54" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 199.46 4173.84 L 464.48 4173.84 L 464.48 4251.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e91" data-edge-src="c8.n53" data-edge-dst="c8.n55" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 199.46 4158.84 L 217.60 4158.84 L 217.60 4125.59 L 189.60 4125.59 L 189.60 4092.34 L 203.60 4092.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e92" data-edge-src="c8.n54" data-edge-dst="c8.n56" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 397.15 4363.34 L 397.15 4465.34" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e93" data-edge-src="c8.n54" data-edge-dst="c8.n57" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 558.19 4363.34 L 558.19 4391.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e94" data-edge-src="c8.n55" data-edge-dst="c8.n58" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 283.60 4069.34 L 283.60 3911.34 L 405.60 3911.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e95" data-edge-src="c8.n55" data-edge-dst="c8.n59" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 363.60 4092.34 L 484.35 4092.34 L 484.35 4018.34 L 500.35 4018.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e96" data-edge-src="n2" data-edge-dst="c0.c1.n3" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2802.66 244.00 L 2802.66 264.00 L 1698.80 264.00 L 1698.80 632.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e97" data-edge-src="c0.c1.n3" data-edge-dst="c0.c1.c2.n4" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 1698.80 722.71 L 1698.80 811.71 L 1825.30 811.71 A 5.00 5.00 0 0 1 1835.30 811.71 L 1874.30 811.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e98" data-edge-src="c0.c1.c2.n13" data-edge-dst="c0.c1.c3.n14" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2513.00 1356.71 L 3235.30 1356.71 L 3235.30 488.00 L 3295.30 488.00" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e99" data-edge-src="c0.c1.c3.n21" data-edge-dst="c0.c1.c4.n22" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3563.90 680.71 L 3563.90 1101.71 L 3760.90 1101.71 L 3760.90 1766.09" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e100" data-edge-src="c0.c1.c4.n30" data-edge-dst="c0.c5.c11.n78" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2262.10 1682.71 L 2262.10 2443.21 L 2446.73 2443.21" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e101" data-edge-src="c0.c5.c11.n86" data-edge-dst="c0.c5.c6.n31" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3305.33 2642.21 L 3305.33 2802.21 L 3323.59 2802.21 L 3323.59 2982.21" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e102" data-edge-src="c0.c5.c6.n38" data-edge-dst="c0.c5.c9.n60" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2482.20 3327.34 L 2482.20 3568.34 L 2636.90 3568.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e103" data-edge-src="c0.c5.c9.n64" data-edge-dst="c10.n65" data-edge-directed="true" data-edge-hops="2" color="#475569">
+    <path d="M 2847.06 3533.34 L 2847.06 3537.34 L 2798.70 3537.34 L 2798.70 3407.34 L 2487.20 3407.34 A 5.00 5.00 0 0 0 2477.20 3407.34 L 1835.30 3407.34 A 5.00 5.00 0 0 0 1825.30 3407.34 L 1779.25 3407.34 L 1779.25 3950.34 L 1763.25 3950.34" fill="none" stroke="#475569" stroke-width="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e104" data-edge-src="c10.n77" data-edge-dst="c12.n87" data-edge-directed="true" data-edge-hops="2" color="#475569">
+    <path d="M 1783.05 4403.34 L 1799.05 4403.34 L 1799.05 4565.59 L 4098.40 4565.59 A 5.00 5.00 0 0 1 4108.40 4565.59 L 4292.15 4565.59 A 5.00 5.00 0 0 1 4302.15 4565.59 L 4341.15 4565.59 L 4341.15 4315.84 L 4357.15 4315.84" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e105" data-edge-src="c12.n101" data-edge-dst="c7.n39" data-edge-directed="true" data-edge-hops="2" color="#475569">
+    <path d="M 4688.65 4592.82 L 4645.65 4592.82 A 11.20 8.00 0 0 0 4623.25 4592.82 L 4495.90 4592.82 A 5.00 5.00 0 0 0 4485.90 4592.82 L 4297.15 4592.82 L 4297.15 3964.34 L 4237.15 3964.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e106" data-edge-src="c7.n52" data-edge-dst="c8.n53" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 2226.35 4360.34 L 2135.68 4360.34 L 2135.68 3779.34 L 1784.25 3779.34 A 5.00 5.00 0 0 0 1774.25 3779.34 L 739.30 3779.34 L 739.30 4166.34 L 203.60 4166.34" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="3.0" marker-end="url(#gl-arrow-0)" class="gl-flow-600" />
+  </g>
+  <g data-edge-id="e107" data-edge-src="c0.c5.c6.n37" data-edge-dst="c0.c5.c6.n31" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2967.68 2895.21 L 3317.98 2895.21 L 3317.98 2982.21" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e108" data-edge-src="c10.n69" data-edge-dst="c10.n70" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 1084.75 4006.34 L 1084.75 4402.34 L 1232.48 4402.34 L 1232.48 4416.34" fill="none" stroke="#475569" stroke-width="2.0" stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" class="gl-flow-1000" />
+  </g>
+  <g data-edge-id="e109" data-edge-src="c0.c5.c9.n63" data-edge-dst="c0.c5.c9.n62" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3074.70 3533.34 L 3074.70 3568.34 L 2978.50 3568.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e110" data-edge-src="c10.n76" data-edge-dst="c10.n68" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 1028.75 4585.34 L 1028.75 4859.34 L 1186.46 4859.34" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e111" data-edge-src="c10.n67" data-edge-dst="c10.n76" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 1388.75 4115.34 L 1089.75 4115.34 A 5.00 5.00 0 0 0 1079.75 4115.34 L 1028.75 4115.34 L 1028.75 4539.33" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e112" data-edge-src="c0.c1.c3.n20" data-edge-dst="c0.c1.c3.n14" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3664.10 479.31 L 3656.10 479.31 L 3656.10 453.00 L 3477.70 453.00 L 3477.70 480.50 L 3463.70 480.50" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e113" data-edge-src="c10.n77" data-edge-dst="c10.n71" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 1783.05 4383.34 L 1956.80 4383.34 L 1956.80 4300.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e114" data-edge-src="c0.c5.c6.n36" data-edge-dst="c0.c5.c6.n32" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3000.95 3092.21 L 3000.95 3012.71 L 2777.75 3012.71" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e115" data-edge-src="c7.n42" data-edge-dst="c7.n43" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3370.55 4164.34 L 3487.95 4164.34 L 3487.95 4136.42" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e116" data-edge-src="c0.c1.c2.n12" data-edge-dst="c0.c1.c2.n13" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2709.35 1118.71 L 2441.00 1118.71 L 2441.00 1326.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e117" data-edge-src="c0.c1.c4.n22" data-edge-dst="c0.c1.c4.n27" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3680.90 1781.59 L 3543.08 1781.59 L 3543.08 1598.79" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e118" data-edge-src="c12.n96" data-edge-dst="c8.n56" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 5596.25 4801.34 L 4633.25 4801.34 A 5.00 5.00 0 0 0 4623.25 4801.34 L 2144.55 4801.34 L 2144.55 4935.34 L 460.58 4935.34 L 460.58 4488.34 L 444.58 4488.34" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" class="gl-flow-1000" />
+  </g>
+  <g data-edge-id="e119" data-edge-src="c0.c5.c9.n64" data-edge-dst="c0.c5.c9.n62" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2889.50 3533.34 L 2889.50 3545.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e120" data-edge-src="c0.c5.c6.n34" data-edge-dst="c0.c5.c6.n36" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2917.15 3115.21 L 2925.15 3115.21" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="3.0" marker-end="url(#gl-arrow-1)" />
+  </g>
+  <g data-edge-id="e121" data-edge-src="c0.c5.c11.n78" data-edge-dst="c7.n49" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2446.73 2453.21 L 2314.25 2453.21 L 2314.25 4057.34" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e122" data-edge-src="c10.n65" data-edge-dst="c10.n70" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 1683.25 3973.34 L 1683.25 4198.09 L 1344.83 4198.09 L 1344.83 4416.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e123" data-edge-src="c0.c5.c11.n82" data-edge-dst="c0.c5.c11.n86" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2888.68 2624.71 L 3223.28 2624.71" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e124" data-edge-src="c7.n40" data-edge-dst="c7.n41" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 3854.35 3869.34 L 2875.35 3869.34 A 5.00 5.00 0 0 0 2865.35 3869.34 L 2793.35 3869.34 L 2793.35 3878.34 L 2777.35 3878.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e125" data-edge-src="c0.c5.c11.n86" data-edge-dst="c0.c5.c11.n80" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3222.85 2614.21 L 2983.35 2614.21 L 2983.35 2351.29" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e126" data-edge-src="c12.n101" data-edge-dst="c12.n96" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 4956.15 4649.10 L 5043.85 4649.10 A 5.00 5.00 0 0 1 5053.85 4649.10 L 5650.83 4649.10 L 5650.83 4773.34" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e127" data-edge-src="c8.n59" data-edge-dst="c8.n58" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 546.48 3962.34 L 546.48 3931.16" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e128" data-edge-src="c12.n97" data-edge-dst="c0.c5.c11.n84" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 4731.52 4259.34 L 4731.52 4249.34 L 4654.32 4249.34 L 4654.32 2389.21 L 4258.15 2389.21 A 5.00 5.00 0 0 0 4248.15 2389.21 L 3873.50 2389.21 L 3873.50 2372.29" fill="none" stroke="#475569" stroke-width="3.0" stroke-dasharray="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e129" data-edge-src="c12.n94" data-edge-dst="c7.n46" data-edge-directed="true" data-edge-hops="4" color="#475569">
+    <path d="M 4876.30 4181.34 L 4773.65 4181.34 A 5.00 5.00 0 0 0 4763.65 4181.34 L 4659.32 4181.34 A 5.00 5.00 0 0 0 4649.32 4181.34 L 4495.90 4181.34 A 5.00 5.00 0 0 0 4485.90 4181.34 L 4302.15 4181.34 A 5.00 5.00 0 0 0 4292.15 4181.34 L 4286.27 4181.34 L 4286.27 4274.34 L 4237.15 4274.34" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e130" data-edge-src="c0.c5.c11.n80" data-edge-dst="c0.c5.c11.n85" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3033.79 2336.71 L 3109.96 2336.71 L 3109.96 2508.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e131" data-edge-src="c12.n96" data-edge-dst="c7.n50" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 5596.25 4791.34 L 4633.25 4791.34 A 5.00 5.00 0 0 0 4623.25 4791.34 L 4103.40 4791.34 L 4103.40 4513.59" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e132" data-edge-src="c7.n40" data-edge-dst="c7.n48" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3854.35 3887.34 L 3734.35 3887.34 L 3734.35 4038.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e133" data-edge-src="c12.n88" data-edge-dst="c12.n89" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 4896.15 3934.86 L 5167.25 3934.86 L 5167.25 4465.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e134" data-edge-src="c0.c5.c6.n32" data-edge-dst="c0.c5.c6.n37" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2777.75 2997.71 L 2870.65 2997.71 L 2870.65 2917.29" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e135" data-edge-src="c12.n88" data-edge-dst="c12.n97" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 4763.35 3967.34 L 4763.35 3983.34 L 4768.65 3983.34 L 4768.65 4259.34" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e136" data-edge-src="c0.c1.c2.n5" data-edge-dst="c0.c1.c2.n12" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2935.15 971.71 L 2935.15 988.21 L 2776.75 988.21 L 2776.75 1095.71" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e137" data-edge-src="c7.n51" data-edge-dst="c7.n52" data-edge-directed="true" data-edge-hops="2" color="#475569">
+    <path d="M 2911.55 4358.34 L 2868.02 4358.34 A 5.00 5.00 0 0 0 2858.02 4358.34 L 2668.75 4358.34 A 5.00 5.00 0 0 0 2658.75 4358.34 L 2377.66 4358.34" fill="none" stroke="#475569" stroke-width="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e138" data-edge-src="c0.c5.c9.n64" data-edge-dst="c0.c5.c9.n60" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2813.70 3510.34 L 2793.70 3510.34 L 2793.70 3482.23 L 2623.90 3482.23 L 2623.90 3546.34 L 2792.50 3546.34 L 2792.50 3563.34 L 2786.69 3563.34" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="5.0" marker-end="url(#gl-arrow-2)" />
+  </g>
+  <g data-edge-id="e139" data-edge-src="c0.c1.c4.n25" data-edge-dst="c0.c1.c4.n26" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2726.70 1664.71 L 2740.70 1664.71 L 2740.70 1619.71 L 2712.70 1619.71 L 2712.70 1574.71 L 2728.61 1574.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e140" data-edge-src="c10.n65" data-edge-dst="c10.n75" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 1607.62 3942.84 L 1331.15 3942.84 L 1331.15 3919.14" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e141" data-edge-src="c0.c1.c3.n16" data-edge-dst="c0.c1.c3.n15" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3493.90 572.00 L 3477.70 572.00 L 3477.70 564.67 L 3463.70 564.67" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e142" data-edge-src="c12.n98" data-edge-dst="c0.c1.c4.n26" data-edge-directed="true" data-edge-hops="2" color="#475569">
+    <path d="M 5988.40 3911.34 L 5972.40 3911.34 L 5972.40 1531.71 L 4258.15 1531.71 A 5.00 5.00 0 0 0 4248.15 1531.71 L 3765.90 1531.71 A 5.00 5.00 0 0 0 3755.90 1531.71 L 2902.70 1531.71 L 2902.70 1569.71 L 2886.70 1569.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e143" data-edge-src="c12.n92" data-edge-dst="c12.n101" data-edge-directed="true" data-edge-hops="2" color="#475569">
+    <path d="M 5863.52 4231.34 L 5863.52 4611.58 L 5719.50 4611.58 A 5.00 5.00 0 0 0 5709.50 4611.58 L 5053.85 4611.58 A 5.00 5.00 0 0 0 5043.85 4611.58 L 4956.15 4611.58" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e144" data-edge-src="c7.n47" data-edge-dst="c7.n44" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 3055.35 4266.34 L 2988.15 4266.34 A 5.00 5.00 0 0 0 2978.15 4266.34 L 2863.02 4266.34 L 2863.02 4432.26" fill="none" stroke="#475569" stroke-width="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e145" data-edge-src="c12.n95" data-edge-dst="c12.n88" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 5656.87 4140.26 L 5656.87 3911.34 L 5361.25 3911.34 A 5.00 5.00 0 0 0 5351.25 3911.34 L 4896.15 3911.34" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e146" data-edge-src="c0.c5.c9.n63" data-edge-dst="c0.c5.c9.n64" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2992.94 3504.84 L 2965.30 3504.84" fill="none" stroke="#475569" stroke-width="2.0" stroke-dasharray="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e147" data-edge-src="c12.n98" data-edge-dst="c0.c1.c3.n18" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 6068.40 3888.34 L 6068.40 572.00 L 3832.50 572.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e148" data-edge-src="c8.n57" data-edge-dst="c8.n56" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 537.15 4414.34 L 402.15 4414.34 A 5.00 5.00 0 0 0 392.15 4414.34 L 383.95 4414.34 L 383.95 4465.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e149" data-edge-src="c0.c5.c11.n82" data-edge-dst="c0.c5.c11.n85" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 2888.68 2599.53 L 2978.35 2599.53 A 5.00 5.00 0 0 1 2988.35 2599.53 L 3145.33 2599.53 L 3145.33 2552.21" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e150" data-edge-src="c12.n99" data-edge-dst="c12.n97" data-edge-directed="true" data-edge-hops="3" color="#475569">
+    <path d="M 5448.85 4076.34 L 5172.25 4076.34 A 5.00 5.00 0 0 0 5162.25 4076.34 L 4985.05 4076.34 A 5.00 5.00 0 0 0 4975.05 4076.34 L 4826.45 4076.34 A 5.00 5.00 0 0 0 4816.45 4076.34 L 4805.78 4076.34 L 4805.78 4259.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e151" data-edge-src="c0.c1.c3.n19" data-edge-dst="c0.c1.c3.n14" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3485.70 488.00 L 3463.70 488.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e152" data-edge-src="c12.n87" data-edge-dst="c12.n97" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 4624.65 4282.34 L 4680.25 4282.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e153" data-edge-src="c7.n47" data-edge-dst="c7.n43" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3214.15 4273.84 L 3532.75 4273.84 L 3532.75 4136.42" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e154" data-edge-src="c12.n95" data-edge-dst="c12.n94" data-edge-directed="true" data-edge-hops="2" color="#475569">
+    <path d="M 5596.25 4162.34 L 5521.25 4162.34 A 5.00 5.00 0 0 0 5511.25 4162.34 L 5172.25 4162.34 A 5.00 5.00 0 0 0 5162.25 4162.34 L 5083.80 4162.34" fill="none" stroke="#475569" stroke-width="3.0" stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" class="gl-flow-1000" />
+  </g>
+  <g data-edge-id="e155" data-edge-src="c7.n47" data-edge-dst="c7.n40" data-edge-directed="true" data-edge-hops="2" color="#475569">
+    <path d="M 3214.15 4266.34 L 3527.75 4266.34 A 5.00 5.00 0 0 1 3537.75 4266.34 L 3729.35 4266.34 A 5.00 5.00 0 0 1 3739.35 4266.34 L 3911.52 4266.34 L 3911.52 3901.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e156" data-edge-src="c0.c1.c3.n16" data-edge-dst="c0.c1.c3.n17" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3493.90 587.00 L 3473.50 587.00 L 3473.50 644.36 L 3459.50 644.36" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e157" data-edge-src="c0.c1.c3.n17" data-edge-dst="c0.c1.c2.n5" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 3299.50 649.36 L 3240.30 649.36 A 5.00 5.00 0 0 0 3230.30 649.36 L 2972.60 649.36 L 2972.60 859.71" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e158" data-edge-src="c0.c5.c11.n83" data-edge-dst="c0.c5.c11.n84" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3541.43 2717.21 L 3831.05 2717.21 L 3831.05 2372.29" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e159" data-edge-src="c0.c5.c6.n34" data-edge-dst="c0.c5.c6.n35" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2709.65 3148.21 L 2513.25 3148.21" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e160" data-edge-src="c12.n89" data-edge-dst="c12.n100" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 5122.45 4465.34 L 5122.45 4367.34 L 5010.85 4367.34 L 5010.85 4350.42" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e161" data-edge-src="c0.c1.c2.n10" data-edge-dst="c0.c1.c2.n8" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2513.00 1032.71 L 2179.25 1032.71 L 2179.25 1240.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e162" data-edge-src="c0.c1.c4.n24" data-edge-dst="c0.c1.c4.n23" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3269.12 1679.79 L 3269.12 1696.71 L 3087.00 1696.71 L 3087.00 1877.21" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e163" data-edge-src="c7.n43" data-edge-dst="c7.n41" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 3432.26 4109.34 L 3295.55 4109.34 A 5.00 5.00 0 0 0 3285.55 4109.34 L 2697.35 4109.34 L 2697.35 3901.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e164" data-edge-src="c0.c5.c11.n84" data-edge-dst="c0.c5.c11.n85" data-edge-directed="true" data-edge-hops="2" color="#475569">
+    <path d="M 3776.48 2350.21 L 3497.90 2350.21 A 5.00 5.00 0 0 0 3487.90 2350.21 L 3286.67 2350.21 A 5.00 5.00 0 0 0 3276.67 2350.21 L 3180.69 2350.21 L 3180.69 2508.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e165" data-edge-src="c0.c1.c4.n25" data-edge-dst="c0.c1.c4.n28" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 2726.70 1674.71 L 2801.70 1674.71 A 5.00 5.00 0 0 1 2811.70 1674.71 L 2935.22 1674.71 L 2935.22 1795.13" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" class="gl-flow-1000" />
+  </g>
+  <g data-edge-id="e166" data-edge-src="c0.c5.c11.n86" data-edge-dst="c0.c5.c11.n83" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3389.83 2619.21 L 3455.16 2619.21 L 3455.16 2694.21" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e167" data-edge-src="c0.c5.c9.n61" data-edge-dst="c0.c5.c9.n60" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2718.20 3533.28 L 2718.20 3545.40" fill="none" stroke="#475569" stroke-width="3.0" stroke-dasharray="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e168" data-edge-src="c0.c1.c3.n14" data-edge-dst="c0.c1.c3.n17" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 3403.07 511.00 L 3403.07 527.00 L 3478.70 527.00 L 3478.70 612.36 L 3431.65 612.36 A 5.00 5.00 0 0 0 3421.65 612.36 L 3401.90 612.36 L 3401.90 626.36" fill="none" stroke="#475569" stroke-width="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e169" data-edge-src="c7.n43" data-edge-dst="c7.n39" data-edge-directed="true" data-edge-hops="2" color="#475569">
+    <path d="M 3588.44 4109.34 L 3606.35 4109.34 L 3606.35 4003.34 L 3729.35 4003.34 A 5.00 5.00 0 0 1 3739.35 4003.34 L 3906.52 4003.34 A 5.00 5.00 0 0 1 3916.52 4003.34 L 4134.75 4003.34 L 4134.75 3986.42" fill="none" stroke="#475569" stroke-width="2.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e170" data-edge-src="c0.c1.c4.n26" data-edge-dst="c0.c1.c4.n29" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2729.02 1564.21 L 2564.26 1564.21" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e171" data-edge-src="c7.n42" data-edge-dst="c7.n51" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3210.55 4164.34 L 2983.15 4164.34 L 2983.15 4333.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e172" data-edge-src="c0.c1.c2.n8" data-edge-dst="c0.c1.c2.n4" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2099.25 1270.71 L 1945.90 1270.71 L 1945.90 834.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e173" data-edge-src="c0.c1.c2.n11" data-edge-dst="c0.c1.c2.n12" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 3015.30 1106.46 L 2958.40 1106.46 A 5.00 5.00 0 0 0 2948.40 1106.46 L 2833.79 1106.46" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e174" data-edge-src="c0.c1.c2.n13" data-edge-dst="c0.c1.c2.n5" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 2413.00 1326.71 L 2413.00 1310.71 L 2436.00 1310.71 A 5.00 5.00 0 0 1 2446.00 1310.71 L 3185.30 1310.71 L 3185.30 987.71 L 3047.50 987.71 L 3047.50 971.71" fill="none" stroke="#475569" stroke-width="3.0" stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" class="gl-flow-1000" />
+  </g>
+  <g data-edge-id="e175" data-edge-src="n1" data-edge-dst="n2" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 175.60 221.00 L 2718.46 221.00" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e176" data-edge-src="c7.n50" data-edge-dst="c7.n46" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 4152.95 4401.59 L 4152.95 4297.34" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e177" data-edge-src="c0.c5.c11.n84" data-edge-dst="c0.c5.c11.n86" data-edge-directed="true" data-edge-hops="1" color="#475569">
+    <path d="M 3780.62 2357.71 L 3497.90 2357.71 A 5.00 5.00 0 0 0 3487.90 2357.71 L 3328.99 2357.71 L 3328.99 2597.13" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" class="gl-flow-1000" />
+  </g>
+  <g data-edge-id="e178" data-edge-src="c0.c1.c3.n18" data-edge-dst="c0.c1.c3.n20" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3752.50 549.00 L 3752.50 522.07" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e179" data-edge-src="c7.n46" data-edge-dst="c7.n48" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 4068.75 4274.34 L 3734.35 4274.34 L 3734.35 4098.34" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e180" data-edge-src="c0.c5.c9.n61" data-edge-dst="c0.c1.c3.n15" data-edge-directed="true" data-edge-hops="2" color="#475569">
+    <path d="M 2712.70 3487.34 L 2712.70 3475.87 L 2487.20 3475.87 A 5.00 5.00 0 0 0 2477.20 3475.87 L 1830.30 3475.87 L 1830.30 616.00 L 3230.30 616.00 A 5.00 5.00 0 0 1 3240.30 616.00 L 3355.92 616.00 L 3355.92 602.00" fill="none" stroke="#475569" stroke-width="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e181" data-edge-src="c0.c5.c6.n35" data-edge-dst="c0.c1.c2.n13" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2417.55 3118.21 L 2417.55 3108.21 L 2133.90 3108.21 L 2133.90 1402.71 L 2413.00 1402.71 L 2413.00 1386.71" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e182" data-edge-src="c0.c5.c6.n35" data-edge-dst="c0.c5.c6.n37" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 2474.16 3118.21 L 2474.16 2895.21 L 2816.08 2895.21" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e183" data-edge-src="c7.n50" data-edge-dst="c7.n51" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 3969.65 4441.91 L 3003.20 4441.91 L 3003.20 4379.34" fill="none" stroke="#475569" stroke-width="3.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e184" data-edge-src="c12.n91" data-edge-dst="c12.n91" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 4777.05 4428.34 L 4777.05 4407.84 L 4878.05 4407.84 L 4878.05 4451.34 L 4857.05 4451.34" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="3.0" marker-end="url(#gl-arrow-0)" class="gl-flow-600" />
+  </g>
+  <g data-node-id="n0">
+    <ellipse cx="459.20" cy="111.00" rx="71.60" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="2.0" />
+    <ellipse cx="459.20" cy="111.00" rx="67.60" ry="19.00" fill="none" stroke="#334155" stroke-width="2.0" />
+    <text x="459.20" y="115.72" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">API Gateway 0</text>
+  </g>
+  <g data-node-id="n1">
+    <rect x="24.00" y="198.00" width="151.60" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="99.80" y="225.72" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Auth Service 1</text>
+  </g>
+  <g data-node-id="n2">
+    <rect x="2718.46" y="198.00" width="168.40" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2802.66" y="225.72" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">n2: Order Engine</text>
+  </g>
+  <g data-node-id="c0.c1.n3">
+    <rect x="1591.30" y="632.71" width="215.00" height="90.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="1698.80" y="654.71" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">invoices_3</text>
+    <line x1="1591.30" y1="664.71" x2="1806.30" y2="664.71" stroke="#334155" stroke-width="1.0" />
+    <text x="1601.30" y="682.71" font-size="11.5" fill="#0f172a">id: uuid [primary-key]</text>
+    <text x="1601.30" y="704.71" font-size="11.5" fill="#0f172a">code: text [unique]</text>
+  </g>
+  <g data-node-id="c0.c1.c2.n4">
+    <rect x="1874.30" y="788.71" width="143.20" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="1945.90" y="816.44" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Event Queue 4</text>
+  </g>
+  <g data-node-id="c0.c1.c2.n5">
+    <rect x="2838.85" y="859.71" width="267.50" height="112.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2972.60" y="881.71" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">sessions_5</text>
+    <line x1="2838.85" y1="891.71" x2="3106.35" y2="891.71" stroke="#334155" stroke-width="1.0" />
+    <text x="2848.85" y="909.71" font-size="11.5" fill="#0f172a">id: uuid [primary-key]</text>
+    <text x="2848.85" y="931.71" font-size="11.5" fill="#0f172a">parent_id: uuid [foreign-key]</text>
+    <text x="2848.85" y="953.71" font-size="11.5" fill="#0f172a">code: text [unique]</text>
+  </g>
+  <g data-node-id="c0.c1.c2.n6">
+    <rect x="2341.00" y="888.71" width="168.40" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2425.20" y="916.44" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">n6: Batch Worker</text>
+  </g>
+  <g data-node-id="c0.c1.c2.n7">
+    <rect x="2844.15" y="1181.71" width="207.50" height="112.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2947.90" y="1203.71" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">MetricsCollector7</text>
+    <line x1="2844.15" y1="1213.71" x2="3051.65" y2="1213.71" stroke="#334155" stroke-width="1.0" />
+    <text x="2854.15" y="1231.71" font-size="11.5" fill="#0f172a">-repo: Store</text>
+    <text x="2854.15" y="1253.71" font-size="11.5" fill="#0f172a">+execute(ctx): Result</text>
+    <text x="2854.15" y="1275.71" font-size="11.5" fill="#0f172a">+health(): bool</text>
+  </g>
+  <g data-node-id="c0.c1.c2.n8">
+    <rect x="2099.25" y="1240.71" width="160.00" height="60.00" rx="12.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2179.25" y="1265.85" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">
+      <tspan x="2179.25" dy="0.0">Webhook Relay 8</tspan>
+      <tspan x="2179.25" dy="17.4">(v2)</tspan>
+    </text>
+  </g>
+  <g data-node-id="c0.c1.c2.n9">
+    <ellipse cx="2788.80" cy="818.71" rx="75.80" ry="30.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2788.80" y="813.85" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">
+      <tspan x="2788.80" dy="0.0">Policy Guard 9</tspan>
+      <tspan x="2788.80" dy="17.4">(v2)</tspan>
+    </text>
+  </g>
+  <g data-node-id="c0.c1.c2.n10">
+    <ellipse cx="2593.00" cy="1032.71" rx="80.00" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2593.00" y="1037.44" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Metrics Sink 10</text>
+  </g>
+  <g data-node-id="c0.c1.c2.n11">
+    <rect x="3015.30" y="1071.21" width="160.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3095.30" y="1098.94" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Blob Archive 11</text>
+  </g>
+  <g data-node-id="c0.c1.c2.n12">
+    <ellipse cx="2776.75" cy="1118.71" rx="67.40" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="3.0" />
+    <text x="2776.75" y="1123.44" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Scheduler 12</text>
+  </g>
+  <g data-node-id="c0.c1.c2.n13">
+    <rect x="2313.00" y="1326.71" width="200.00" height="60.00" rx="8.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2413.00" y="1351.85" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">
+      <tspan x="2413.00" dy="0.0">Billing API 13</tspan>
+      <tspan x="2413.00" dy="17.4">(v2)</tspan>
+    </text>
+  </g>
+  <g data-node-id="c0.c1.c3.n14">
+    <rect x="3295.30" y="465.00" width="168.40" height="46.00" rx="8.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3379.50" y="492.73" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Stream Router 14</text>
+  </g>
+  <g data-node-id="c0.c1.c3.n15">
+    <rect x="3295.30" y="542.00" width="168.40" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3379.50" y="567.14" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">
+      <tspan x="3379.50" dy="0.0">Client Portal 15</tspan>
+      <tspan x="3379.50" dy="17.4">(v2)</tspan>
+    </text>
+  </g>
+  <g data-node-id="c0.c1.c3.n16">
+    <rect x="3493.90" y="534.00" width="140.00" height="76.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3563.90" y="576.73" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">API Gateway 16</text>
+  </g>
+  <g data-node-id="c0.c1.c3.n17">
+    <rect x="3299.50" y="626.36" width="160.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="3.0" />
+    <text x="3379.50" y="654.08" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Auth Service 17</text>
+  </g>
+  <g data-node-id="c0.c1.c3.n18">
+    <rect x="3672.50" y="549.00" width="160.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3752.50" y="576.73" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Order Engine 18</text>
+  </g>
+  <g data-node-id="c0.c1.c3.n19">
+    <rect x="3485.70" y="465.00" width="156.40" height="46.00" rx="8.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3563.90" y="493.95" text-anchor="middle" font-size="17.0" font-weight="500" fill="#0f172a">Ledger DB 19</text>
+  </g>
+  <g data-node-id="c0.c1.c3.n20">
+    <rect x="3664.10" y="453.93" width="176.80" height="68.14" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3752.50" y="481.88" text-anchor="middle" font-size="17.0" font-weight="500" fill="#0f172a">
+      <tspan x="3752.50" dy="0.0">Event Queue 20</tspan>
+      <tspan x="3752.50" dy="21.9">(v2)</tspan>
+    </text>
+  </g>
+  <g data-node-id="c0.c1.c3.n21">
+    <ellipse cx="3563.90" cy="649.36" rx="80.00" ry="31.36" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3563.90" y="643.96" text-anchor="middle" font-size="15.0" font-weight="500" fill="#0f172a">
+      <tspan x="3563.90" dy="0.0">Cache Store 21</tspan>
+      <tspan x="3563.90" dy="19.3">(v2)</tspan>
+    </text>
+  </g>
+  <g data-node-id="c0.c1.c4.n22">
+    <rect x="3680.90" y="1766.09" width="160.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3760.90" y="1793.81" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Batch Worker 22</text>
+  </g>
+  <g data-node-id="c0.c1.c4.n23">
+    <rect x="3015.00" y="1877.21" width="200.00" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3115.00" y="1911.94" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Search Index 23</text>
+  </g>
+  <g data-node-id="c0.c1.c4.n24">
+    <ellipse cx="3292.70" cy="1657.71" rx="84.20" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3292.70" y="1662.44" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Webhook Relay 24</text>
+  </g>
+  <g data-node-id="c0.c1.c4.n25">
+    <rect x="2566.70" y="1646.71" width="160.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="3.0" />
+    <text x="2646.70" y="1674.44" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Policy Guard 25</text>
+  </g>
+  <g data-node-id="c0.c1.c4.n26">
+    <ellipse cx="2806.70" cy="1569.71" rx="80.00" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="3.0" />
+    <text x="2806.70" y="1574.44" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Metrics Sink 26</text>
+  </g>
+  <g data-node-id="c0.c1.c4.n27">
+    <ellipse cx="3516.90" cy="1576.71" rx="93.50" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3516.90" y="1582.66" text-anchor="middle" font-size="17.0" font-weight="500" fill="#0f172a">Blob Archive 27</text>
+  </g>
+  <g data-node-id="c0.c1.c4.n28">
+    <ellipse cx="2954.10" cy="1817.21" rx="67.40" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2954.10" y="1821.94" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Scheduler 28</text>
+  </g>
+  <g data-node-id="c0.c1.c4.n29">
+    <ellipse cx="2482.50" cy="1569.71" rx="84.20" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2482.50" y="1574.44" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">n29: Billing API</text>
+  </g>
+  <g data-node-id="c0.c1.c4.n30">
+    <ellipse cx="2262.10" cy="1659.71" rx="84.20" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2262.10" y="1664.44" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Stream Router 30</text>
+  </g>
+  <g data-node-id="c0.c5.c6.n31">
+    <rect x="3257.35" y="2982.21" width="168.40" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5.0" />
+    <text x="3341.55" y="3009.94" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Client Portal 31</text>
+  </g>
+  <g data-node-id="c0.c5.c6.n32">
+    <ellipse cx="2698.15" cy="3005.21" rx="84.20" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2698.15" y="3009.94" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">n32: API Gateway</text>
+  </g>
+  <g data-node-id="c0.c5.c6.n33">
+    <ellipse cx="3153.25" cy="3005.21" rx="84.50" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3153.25" y="3010.46" text-anchor="middle" font-size="15.0" font-weight="500" fill="#0f172a">Auth Service 33</text>
+  </g>
+  <g data-node-id="c0.c5.c6.n34">
+    <rect x="2709.65" y="3066.21" width="207.50" height="112.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2813.40" y="3088.21" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">EventDispatcher34</text>
+    <line x1="2709.65" y1="3098.21" x2="2917.15" y2="3098.21" stroke="#334155" stroke-width="1.0" />
+    <text x="2719.65" y="3116.21" font-size="11.5" fill="#0f172a">-repo: Store</text>
+    <text x="2719.65" y="3138.21" font-size="11.5" fill="#0f172a">+execute(ctx): Result</text>
+    <text x="2719.65" y="3160.21" font-size="11.5" fill="#0f172a">+health(): bool</text>
+  </g>
+  <g data-node-id="c0.c5.c6.n35">
+    <rect x="2378.45" y="3118.21" width="134.80" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2445.85" y="3143.35" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">
+      <tspan x="2445.85" dy="0.0">Ledger DB 35</tspan>
+      <tspan x="2445.85" dy="17.4">(v2)</tspan>
+    </text>
+  </g>
+  <g data-node-id="c0.c5.c6.n36">
+    <rect x="2925.15" y="3092.21" width="151.60" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3000.95" y="3119.94" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Event Queue 36</text>
+  </g>
+  <g data-node-id="c0.c5.c6.n37">
+    <ellipse cx="2891.88" cy="2895.21" rx="75.80" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5.0" />
+    <text x="2891.88" y="2899.94" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Cache Store 37</text>
+  </g>
+  <g data-node-id="c0.c5.c6.n38">
+    <rect x="2402.20" y="3267.34" width="160.00" height="60.00" rx="8.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2482.20" y="3292.48" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">
+      <tspan x="2482.20" dy="0.0">Batch Worker 38</tspan>
+      <tspan x="2482.20" dy="17.4">(v2)</tspan>
+    </text>
+  </g>
+  <g data-node-id="c0.c5.c9.n60">
+    <ellipse cx="2712.70" cy="3568.34" rx="75.80" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2712.70" y="3573.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">n60: Scheduler</text>
+  </g>
+  <g data-node-id="c0.c5.c9.n61">
+    <ellipse cx="2712.70" cy="3510.34" rx="75.80" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2712.70" y="3515.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Billing API 61</text>
+  </g>
+  <g data-node-id="c0.c5.c9.n62">
+    <rect x="2800.50" y="3545.34" width="178.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="3.0" />
+    <text x="2889.50" y="3573.59" text-anchor="middle" font-size="15.0" font-weight="500" fill="#0f172a">Stream Router 62</text>
+  </g>
+  <g data-node-id="c0.c5.c9.n63">
+    <ellipse cx="3074.70" cy="3510.34" rx="84.20" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3074.70" y="3515.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Client Portal 63</text>
+  </g>
+  <g data-node-id="c0.c5.c9.n64">
+    <rect x="2813.70" y="3487.34" width="151.60" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2889.50" y="3515.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">API Gateway 64</text>
+  </g>
+  <g data-node-id="c0.c5.c11.n78">
+    <rect x="2446.73" y="2425.21" width="168.40" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5.0" />
+    <text x="2530.93" y="2452.94" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Stream Router 78</text>
+  </g>
+  <g data-node-id="c0.c5.c11.n79">
+    <ellipse cx="2763.33" cy="2200.21" rx="84.20" ry="30.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2763.33" y="2195.35" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">
+      <tspan x="2763.33" dy="0.0">Client Portal 79</tspan>
+      <tspan x="2763.33" dy="17.4">(v2)</tspan>
+    </text>
+  </g>
+  <g data-node-id="c0.c5.c11.n80">
+    <ellipse cx="2962.13" cy="2329.21" rx="75.80" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2962.13" y="2333.94" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">API Gateway 80</text>
+  </g>
+  <g data-node-id="c0.c5.c11.n81">
+    <ellipse cx="3638.53" cy="2193.21" rx="80.00" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3638.53" y="2197.94" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Auth Service 81</text>
+  </g>
+  <g data-node-id="c0.c5.c11.n82">
+    <rect x="2621.18" y="2559.21" width="267.50" height="112.00" rx="12.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2754.93" y="2581.21" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">api_keys_82</text>
+    <line x1="2621.18" y1="2591.21" x2="2888.68" y2="2591.21" stroke="#334155" stroke-width="1.0" />
+    <text x="2631.18" y="2609.21" font-size="11.5" fill="#0f172a">id: uuid [primary-key]</text>
+    <text x="2631.18" y="2631.21" font-size="11.5" fill="#0f172a">parent_id: uuid [foreign-key]</text>
+    <text x="2631.18" y="2653.21" font-size="11.5" fill="#0f172a">code: text [unique]</text>
+  </g>
+  <g data-node-id="c0.c5.c11.n83">
+    <rect x="3406.63" y="2694.21" width="134.80" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="2.0" />
+    <text x="3474.03" y="2721.94" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Ledger DB 83</text>
+  </g>
+  <g data-node-id="c0.c5.c11.n84">
+    <ellipse cx="3852.28" cy="2350.21" rx="75.80" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3852.28" y="2354.94" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Event Queue 84</text>
+  </g>
+  <g data-node-id="c0.c5.c11.n85">
+    <ellipse cx="3145.33" cy="2529.21" rx="84.20" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3145.33" y="2533.94" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">n85: Cache Store</text>
+  </g>
+  <g data-node-id="c0.c5.c11.n86">
+    <ellipse cx="3305.33" cy="2619.21" rx="84.50" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3305.33" y="2624.46" text-anchor="middle" font-size="15.0" font-weight="500" fill="#0f172a">Batch Worker 86</text>
+  </g>
+  <g data-node-id="c7.n39">
+    <ellipse cx="4157.15" cy="3964.34" rx="80.00" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="4157.15" y="3969.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Search Index 39</text>
+  </g>
+  <g data-node-id="c7.n40">
+    <rect x="3854.35" y="3855.34" width="158.80" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3933.75" y="3882.89" text-anchor="middle" font-size="13.0" font-weight="500" fill="#0f172a">Webhook Relay 40</text>
+  </g>
+  <g data-node-id="c7.n41">
+    <rect x="2617.35" y="3855.34" width="160.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="3.0" />
+    <text x="2697.35" y="3883.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Policy Guard 41</text>
+  </g>
+  <g data-node-id="c7.n42">
+    <rect x="3210.55" y="4146.34" width="160.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3290.55" y="4174.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Metrics Sink 42</text>
+  </g>
+  <g data-node-id="c7.n43">
+    <ellipse cx="3510.35" cy="4114.34" rx="80.00" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3510.35" y="4119.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Blob Archive 43</text>
+  </g>
+  <g data-node-id="c7.n44">
+    <ellipse cx="2844.15" cy="4454.34" rx="67.40" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2844.15" y="4459.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Scheduler 44</text>
+  </g>
+  <g data-node-id="c7.n45">
+    <rect x="2417.95" y="3945.34" width="200.00" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2517.95" y="3980.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Billing API 45</text>
+  </g>
+  <g data-node-id="c7.n46">
+    <ellipse cx="4152.95" cy="4274.34" rx="84.20" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="4152.95" y="4279.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Stream Router 46</text>
+  </g>
+  <g data-node-id="c7.n47">
+    <rect x="3055.35" y="4243.34" width="158.80" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3134.75" y="4270.89" text-anchor="middle" font-size="13.0" font-weight="500" fill="#0f172a">Client Portal 47</text>
+  </g>
+  <g data-node-id="c7.n48">
+    <rect x="3658.55" y="4038.34" width="151.60" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="3734.35" y="4063.48" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">
+      <tspan x="3734.35" dy="0.0">API Gateway 48</tspan>
+      <tspan x="3734.35" dy="17.4">(v2)</tspan>
+    </text>
+  </g>
+  <g data-node-id="c7.n49">
+    <rect x="2210.55" y="4057.34" width="207.40" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2314.25" y="4086.29" text-anchor="middle" font-size="17.0" font-weight="500" fill="#0f172a">n49: Auth Service</text>
+  </g>
+  <g data-node-id="c7.n50">
+    <rect x="3969.65" y="4401.59" width="267.50" height="112.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="2.0" />
+    <text x="4103.40" y="4423.59" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">orders_50</text>
+    <line x1="3969.65" y1="4433.59" x2="4237.15" y2="4433.59" stroke="#334155" stroke-width="1.0" />
+    <text x="3979.65" y="4451.59" font-size="11.5" fill="#0f172a">id: uuid [primary-key]</text>
+    <text x="3979.65" y="4473.59" font-size="11.5" fill="#0f172a">parent_id: uuid [foreign-key]</text>
+    <text x="3979.65" y="4495.59" font-size="11.5" fill="#0f172a">code: text [unique]</text>
+  </g>
+  <g data-node-id="c7.n51">
+    <rect x="2911.55" y="4333.34" width="143.20" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="2.0" />
+    <rect x="2915.55" y="4337.34" width="135.20" height="38.00" rx="0.0" fill="none" stroke="#334155" stroke-width="2.0" />
+    <text x="2983.15" y="4360.89" text-anchor="middle" font-size="13.0" font-weight="500" fill="#0f172a">n51: Ledger DB</text>
+  </g>
+  <g data-node-id="c7.n52">
+    <ellipse cx="2302.15" cy="4360.34" rx="75.80" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="2302.15" y="4365.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Event Queue 52</text>
+  </g>
+  <g data-node-id="c8.n53">
+    <ellipse cx="127.80" cy="4166.34" rx="75.80" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="127.80" y="4171.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Cache Store 53</text>
+  </g>
+  <g data-node-id="c8.n54">
+    <rect x="360.73" y="4251.34" width="207.50" height="112.00" rx="8.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="464.48" y="4273.34" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">CacheClient54</text>
+    <line x1="360.73" y1="4283.34" x2="568.23" y2="4283.34" stroke="#334155" stroke-width="1.0" />
+    <text x="370.73" y="4301.34" font-size="11.5" fill="#0f172a">-repo: Store</text>
+    <text x="370.73" y="4323.34" font-size="11.5" fill="#0f172a">+execute(ctx): Result</text>
+    <text x="370.73" y="4345.34" font-size="11.5" fill="#0f172a">+health(): bool</text>
+  </g>
+  <g data-node-id="c8.n55">
+    <rect x="203.60" y="4069.34" width="160.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5.0" />
+    <text x="283.60" y="4097.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Search Index 55</text>
+  </g>
+  <g data-node-id="c8.n56">
+    <rect x="276.18" y="4465.34" width="168.40" height="46.00" rx="8.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <rect x="280.18" y="4469.34" width="160.40" height="38.00" rx="4.0" fill="none" stroke="#334155" stroke-width="1.5" />
+    <text x="360.38" y="4493.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Webhook Relay 56</text>
+  </g>
+  <g data-node-id="c8.n57">
+    <rect x="537.15" y="4391.34" width="160.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="617.15" y="4419.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Policy Guard 57</text>
+  </g>
+  <g data-node-id="c8.n58">
+    <ellipse cx="499.10" cy="3911.34" rx="93.50" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="499.10" y="3917.29" text-anchor="middle" font-size="17.0" font-weight="500" fill="#0f172a">Metrics Sink 58</text>
+  </g>
+  <g data-node-id="c8.n59">
+    <rect x="500.35" y="3962.34" width="215.00" height="112.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="607.85" y="3984.34" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">events_59</text>
+    <line x1="500.35" y1="3994.34" x2="715.35" y2="3994.34" stroke="#334155" stroke-width="1.0" />
+    <text x="510.35" y="4012.34" font-size="11.5" fill="#0f172a">id: uuid [primary-key]</text>
+    <text x="510.35" y="4034.34" font-size="11.5" fill="#0f172a">code: text [unique]</text>
+    <text x="510.35" y="4056.34" font-size="11.5" fill="#0f172a">status: text</text>
+  </g>
+  <g data-node-id="c10.n65">
+    <ellipse cx="1683.25" cy="3950.34" rx="80.00" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="1683.25" y="3955.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Auth Service 65</text>
+  </g>
+  <g data-node-id="c10.n66">
+    <rect x="797.35" y="3855.34" width="207.40" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="2.0" />
+    <text x="901.05" y="3884.29" text-anchor="middle" font-size="17.0" font-weight="500" fill="#0f172a">n66: Order Engine</text>
+  </g>
+  <g data-node-id="c10.n67">
+    <rect x="1388.75" y="4059.34" width="207.50" height="112.00" rx="8.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="1492.50" y="4081.34" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">LedgerRepo67</text>
+    <line x1="1388.75" y1="4091.34" x2="1596.25" y2="4091.34" stroke="#334155" stroke-width="1.0" />
+    <text x="1398.75" y="4109.34" font-size="11.5" fill="#0f172a">-repo: Store</text>
+    <text x="1398.75" y="4131.34" font-size="11.5" fill="#0f172a">+execute(ctx): Result</text>
+    <text x="1398.75" y="4153.34" font-size="11.5" fill="#0f172a">+health(): bool</text>
+  </g>
+  <g data-node-id="c10.n68">
+    <ellipse cx="1260.45" cy="4854.34" rx="75.80" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5.0" />
+    <text x="1260.45" y="4859.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Event Queue 68</text>
+  </g>
+  <g data-node-id="c10.n69">
+    <rect x="1008.95" y="3960.34" width="151.60" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="1084.75" y="3988.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Cache Store 69</text>
+  </g>
+  <g data-node-id="c10.n70">
+    <rect x="1154.90" y="4416.34" width="267.50" height="156.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="1288.65" y="4438.34" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">api_keys_70</text>
+    <line x1="1154.90" y1="4448.34" x2="1422.40" y2="4448.34" stroke="#334155" stroke-width="1.0" />
+    <text x="1164.90" y="4466.34" font-size="11.5" fill="#0f172a">id: uuid [primary-key]</text>
+    <text x="1164.90" y="4488.34" font-size="11.5" fill="#0f172a">parent_id: uuid [foreign-key]</text>
+    <text x="1164.90" y="4510.34" font-size="11.5" fill="#0f172a">code: text [unique]</text>
+    <text x="1164.90" y="4532.34" font-size="11.5" fill="#0f172a">status: text</text>
+    <text x="1164.90" y="4554.34" font-size="11.5" fill="#0f172a">amount: numeric</text>
+  </g>
+  <g data-node-id="c10.n71">
+    <ellipse cx="1956.80" cy="4277.34" rx="80.00" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="1956.80" y="4282.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Search Index 71</text>
+  </g>
+  <g data-node-id="c10.n72">
+    <rect x="1607.45" y="4745.34" width="168.40" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="1691.65" y="4773.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Webhook Relay 72</text>
+  </g>
+  <g data-node-id="c10.n73">
+    <rect x="1376.95" y="4637.34" width="215.00" height="90.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="1484.45" y="4659.34" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">accounts_73</text>
+    <line x1="1376.95" y1="4669.34" x2="1591.95" y2="4669.34" stroke="#334155" stroke-width="1.0" />
+    <text x="1386.95" y="4687.34" font-size="11.5" fill="#0f172a">id: uuid [primary-key]</text>
+    <text x="1386.95" y="4709.34" font-size="11.5" fill="#0f172a">code: text [unique]</text>
+  </g>
+  <g data-node-id="c10.n74">
+    <rect x="1228.75" y="4013.34" width="160.00" height="46.00" rx="12.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="1308.75" y="4041.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Metrics Sink 74</text>
+  </g>
+  <g data-node-id="c10.n75">
+    <ellipse cx="1308.75" cy="3890.34" rx="80.00" ry="30.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="1308.75" y="3885.48" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">
+      <tspan x="1308.75" dy="0.0">Blob Archive 75</tspan>
+      <tspan x="1308.75" dy="17.4">(v2)</tspan>
+    </text>
+  </g>
+  <g data-node-id="c10.n76">
+    <ellipse cx="1028.75" cy="4562.34" rx="67.40" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="3.0" />
+    <text x="1028.75" y="4567.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Scheduler 76</text>
+  </g>
+  <g data-node-id="c10.n77">
+    <rect x="1583.05" y="4355.34" width="200.00" height="76.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5.0" />
+    <text x="1683.05" y="4398.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Billing API 77</text>
+  </g>
+  <g data-node-id="c12.n87">
+    <rect x="4357.15" y="4237.84" width="267.50" height="156.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="4490.90" y="4259.84" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">invoices_87</text>
+    <line x1="4357.15" y1="4269.84" x2="4624.65" y2="4269.84" stroke="#334155" stroke-width="1.0" />
+    <text x="4367.15" y="4287.84" font-size="11.5" fill="#0f172a">id: uuid [primary-key]</text>
+    <text x="4367.15" y="4309.84" font-size="11.5" fill="#0f172a">parent_id: uuid [foreign-key]</text>
+    <text x="4367.15" y="4331.84" font-size="11.5" fill="#0f172a">code: text [unique]</text>
+    <text x="4367.15" y="4353.84" font-size="11.5" fill="#0f172a">status: text</text>
+    <text x="4367.15" y="4375.84" font-size="11.5" fill="#0f172a">amount: numeric</text>
+  </g>
+  <g data-node-id="c12.n88">
+    <rect x="4688.65" y="3855.34" width="207.50" height="112.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="4792.40" y="3877.34" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">OrderService88</text>
+    <line x1="4688.65" y1="3887.34" x2="4896.15" y2="3887.34" stroke="#334155" stroke-width="1.0" />
+    <text x="4698.65" y="3905.34" font-size="11.5" fill="#0f172a">-repo: Store</text>
+    <text x="4698.65" y="3927.34" font-size="11.5" fill="#0f172a">+execute(ctx): Result</text>
+    <text x="4698.65" y="3949.34" font-size="11.5" fill="#0f172a">+health(): bool</text>
+  </g>
+  <g data-node-id="c12.n89">
+    <rect x="5064.85" y="4465.34" width="160.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="5144.85" y="4493.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Policy Guard 89</text>
+  </g>
+  <g data-node-id="c12.n90">
+    <ellipse cx="5356.25" cy="4030.34" rx="80.00" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="5356.25" y="4035.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Metrics Sink 90</text>
+  </g>
+  <g data-node-id="c12.n91">
+    <rect x="4697.05" y="4428.34" width="160.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="4777.05" y="4456.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Blob Archive 91</text>
+  </g>
+  <g data-node-id="c12.n92">
+    <rect x="5777.25" y="4185.34" width="134.80" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="5844.65" y="4213.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Scheduler 92</text>
+  </g>
+  <g data-node-id="c12.n93">
+    <rect x="4921.65" y="4379.34" width="151.60" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="4997.45" y="4407.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Billing API 93</text>
+  </g>
+  <g data-node-id="c12.n94">
+    <rect x="4876.30" y="4125.34" width="207.50" height="112.00" rx="8.0" fill="#ffffff" stroke="#334155" stroke-width="1.0" stroke-dasharray="3.0" />
+    <text x="4980.05" y="4147.34" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">CacheClient94</text>
+    <line x1="4876.30" y1="4157.34" x2="5083.80" y2="4157.34" stroke="#334155" stroke-width="1.0" />
+    <text x="4886.30" y="4175.34" font-size="11.5" fill="#0f172a">-repo: Store</text>
+    <text x="4886.30" y="4197.34" font-size="11.5" fill="#0f172a">+execute(ctx): Result</text>
+    <text x="4886.30" y="4219.34" font-size="11.5" fill="#0f172a">+health(): bool</text>
+  </g>
+  <g data-node-id="c12.n95">
+    <ellipse cx="5680.45" cy="4162.34" rx="84.20" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="3.0" />
+    <text x="5680.45" y="4167.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Client Portal 95</text>
+  </g>
+  <g data-node-id="c12.n96">
+    <rect x="5596.25" y="4773.34" width="151.60" height="46.00" rx="8.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="5672.05" y="4801.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">API Gateway 96</text>
+  </g>
+  <g data-node-id="c12.n97">
+    <rect x="4680.25" y="4259.34" width="176.80" height="46.00" rx="12.0" fill="#ffffff" stroke="#334155" stroke-width="1.0" />
+    <text x="4768.65" y="4287.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">n97: Auth Service</text>
+  </g>
+  <g data-node-id="c12.n98">
+    <ellipse cx="6068.40" cy="3911.34" rx="80.00" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="6068.40" y="3916.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Order Engine 98</text>
+  </g>
+  <g data-node-id="c12.n99">
+    <ellipse cx="5516.25" cy="4076.34" rx="67.40" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="5516.25" y="4081.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Ledger DB 99</text>
+  </g>
+  <g data-node-id="c12.n100">
+    <ellipse cx="4988.45" cy="4328.34" rx="80.00" ry="23.00" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="3.0" />
+    <text x="4988.45" y="4333.06" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Event Queue 100</text>
+  </g>
+  <g data-node-id="c12.n101">
+    <rect x="4688.65" y="4563.34" width="267.50" height="134.00" rx="12.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="4822.40" y="4585.34" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">sessions_101</text>
+    <line x1="4688.65" y1="4595.34" x2="4956.15" y2="4595.34" stroke="#334155" stroke-width="1.0" />
+    <text x="4698.65" y="4613.34" font-size="11.5" fill="#0f172a">id: uuid [primary-key]</text>
+    <text x="4698.65" y="4635.34" font-size="11.5" fill="#0f172a">parent_id: uuid [foreign-key]</text>
+    <text x="4698.65" y="4657.34" font-size="11.5" fill="#0f172a">code: text [unique]</text>
+    <text x="4698.65" y="4679.34" font-size="11.5" fill="#0f172a">status: text</text>
+  </g>
+  <g data-node-id="title_note">
+    <text x="3112.07" y="53.30" text-anchor="middle" font-size="18.0" font-weight="700" fill="#0f172a">Diagram 0036 (large / tree_hierarchy)</text>
+  </g>
+  <g data-node-id="legend_note">
+    <text x="3112.07" y="4964.89" text-anchor="middle" font-size="13.0" font-weight="500" fill="#0f172a">Auto-generated representative layout</text>
+  </g>
+  <circle cx="1591.30" cy="703.38" r="2.5" fill="#0ea5e9" data-port-node="c0.c1.n3" data-port-id="code" />
+  <circle cx="1806.30" cy="684.05" r="2.5" fill="#0ea5e9" data-port-node="c0.c1.n3" data-port-id="id" />
+  <circle cx="2838.85" cy="931.71" r="2.5" fill="#0ea5e9" data-port-node="c0.c1.c2.n5" data-port-id="parent_id" />
+  <circle cx="3106.35" cy="911.71" r="2.5" fill="#0ea5e9" data-port-node="c0.c1.c2.n5" data-port-id="id" />
+  <circle cx="3106.35" cy="951.71" r="2.5" fill="#0ea5e9" data-port-node="c0.c1.c2.n5" data-port-id="code" />
+  <circle cx="2621.18" cy="2631.21" r="2.5" fill="#0ea5e9" data-port-node="c0.c5.c11.n82" data-port-id="parent_id" />
+  <circle cx="2888.68" cy="2611.21" r="2.5" fill="#0ea5e9" data-port-node="c0.c5.c11.n82" data-port-id="id" />
+  <circle cx="2888.68" cy="2651.21" r="2.5" fill="#0ea5e9" data-port-node="c0.c5.c11.n82" data-port-id="code" />
+  <circle cx="4237.15" cy="4473.59" r="2.5" fill="#0ea5e9" data-port-node="c7.n50" data-port-id="parent_id" />
+  <circle cx="3969.65" cy="4453.59" r="2.5" fill="#0ea5e9" data-port-node="c7.n50" data-port-id="id" />
+  <circle cx="4237.15" cy="4493.59" r="2.5" fill="#0ea5e9" data-port-node="c7.n50" data-port-id="code" />
+  <circle cx="500.35" cy="4034.34" r="2.5" fill="#0ea5e9" data-port-node="c8.n59" data-port-id="code" />
+  <circle cx="715.35" cy="4014.34" r="2.5" fill="#0ea5e9" data-port-node="c8.n59" data-port-id="id" />
+  <circle cx="715.35" cy="4054.34" r="2.5" fill="#0ea5e9" data-port-node="c8.n59" data-port-id="status" />
+  <circle cx="1422.40" cy="4489.67" r="2.5" fill="#0ea5e9" data-port-node="c10.n70" data-port-id="parent_id" />
+  <circle cx="1154.90" cy="4531.00" r="2.5" fill="#0ea5e9" data-port-node="c10.n70" data-port-id="status" />
+  <circle cx="1154.90" cy="4469.00" r="2.5" fill="#0ea5e9" data-port-node="c10.n70" data-port-id="id" />
+  <circle cx="1422.40" cy="4510.34" r="2.5" fill="#0ea5e9" data-port-node="c10.n70" data-port-id="code" />
+  <circle cx="1422.40" cy="4551.67" r="2.5" fill="#0ea5e9" data-port-node="c10.n70" data-port-id="amount" />
+  <circle cx="1376.95" cy="4708.00" r="2.5" fill="#0ea5e9" data-port-node="c10.n73" data-port-id="code" />
+  <circle cx="1591.95" cy="4688.67" r="2.5" fill="#0ea5e9" data-port-node="c10.n73" data-port-id="id" />
+  <circle cx="4624.65" cy="4311.17" r="2.5" fill="#0ea5e9" data-port-node="c12.n87" data-port-id="parent_id" />
+  <circle cx="4357.15" cy="4352.50" r="2.5" fill="#0ea5e9" data-port-node="c12.n87" data-port-id="status" />
+  <circle cx="4624.65" cy="4290.50" r="2.5" fill="#0ea5e9" data-port-node="c12.n87" data-port-id="id" />
+  <circle cx="4624.65" cy="4331.84" r="2.5" fill="#0ea5e9" data-port-node="c12.n87" data-port-id="code" />
+  <circle cx="4624.65" cy="4373.17" r="2.5" fill="#0ea5e9" data-port-node="c12.n87" data-port-id="amount" />
+  <circle cx="4688.65" cy="4636.14" r="2.5" fill="#0ea5e9" data-port-node="c12.n101" data-port-id="parent_id" />
+  <circle cx="4688.65" cy="4676.94" r="2.5" fill="#0ea5e9" data-port-node="c12.n101" data-port-id="status" />
+  <circle cx="4956.15" cy="4615.74" r="2.5" fill="#0ea5e9" data-port-node="c12.n101" data-port-id="id" />
+  <circle cx="4956.15" cy="4656.54" r="2.5" fill="#0ea5e9" data-port-node="c12.n101" data-port-id="code" />
+  <g data-label-owner-edge="e0">
+    <text x="2386.45" y="669.24" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">references</text>
+  </g>
+  <g data-label-owner-edge="e1">
+    <text x="4301.65" y="2696.65" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">references</text>
+  </g>
+  <g data-label-owner-edge="e2">
+    <text x="2688.02" y="4474.87" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">references</text>
+  </g>
+  <g data-label-owner-edge="e3">
+    <text x="1674.74" y="2616.41" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">references</text>
+  </g>
+  <g data-label-owner-edge="e4">
+    <text x="2883.57" y="4832.14" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">references</text>
+  </g>
+  <g data-label-owner-edge="e5">
+    <text x="4689.15" y="4515.71" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">references</text>
+  </g>
+  <g data-label-owner-edge="e6">
+    <text x="243.70" y="96.20" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">consume</text>
+  </g>
+  <g data-label-owner-edge="e8">
+    <text x="2274.45" y="791.91" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">replicate</text>
+  </g>
+  <g data-label-owner-edge="e9">
+    <text x="2221.35" y="839.52" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">SQL query</text>
+  </g>
+  <g data-label-owner-edge="e14">
+    <text x="3077.12" y="1153.46" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">webhook</text>
+  </g>
+  <g data-label-owner-edge="e15">
+    <text x="2899.75" y="1156.21" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">dispatch</text>
+  </g>
+  <g data-label-owner-edge="e16">
+    <text x="2322.12" y="1300.85" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">read replica</text>
+  </g>
+  <g data-label-owner-edge="e17">
+    <text x="3346.20" y="530.50" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">gRPC</text>
+  </g>
+  <g data-label-owner-edge="e18">
+    <text x="3424.50" y="530.25" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">verify token</text>
+  </g>
+  <g data-label-owner-edge="e19">
+    <text x="3339.95" y="614.77" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">SQL query</text>
+  </g>
+  <g data-label-owner-edge="e20">
+    <text x="3704.31" y="639.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">
+      <tspan x="3704.31" dy="0.0">batch sync</tspan>
+      <tspan x="3704.31" dy="14.0">(async)</tspan>
+    </text>
+  </g>
+  <g data-label-owner-edge="e22">
+    <text x="3607.60" y="531.27" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">
+      <tspan x="3607.60" dy="0.0">batch sync</tspan>
+      <tspan x="3607.60" dy="14.0">(async)</tspan>
+    </text>
+  </g>
+  <g data-label-owner-edge="e31">
+    <text x="2456.50" y="1655.41" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">read replica</text>
+  </g>
+  <g data-label-owner-edge="e32">
+    <text x="2694.70" y="2340.71" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">replicate</text>
+  </g>
+  <g data-label-owner-edge="e35">
+    <text x="2806.98" y="2398.71" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">publish</text>
+  </g>
+  <g data-label-owner-edge="e38">
+    <text x="3176.58" y="2309.89" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">retry</text>
+  </g>
+  <g data-label-owner-edge="e44">
+    <text x="3141.25" y="3092.96" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">emit event</text>
+  </g>
+  <g data-label-owner-edge="e45">
+    <text x="2990.93" y="2985.41" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">publish</text>
+  </g>
+  <g data-label-owner-edge="e46">
+    <text x="2687.80" y="3282.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">HTTPS</text>
+  </g>
+  <g data-label-owner-edge="e53">
+    <text x="903.26" y="4379.34" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">HTTPS</text>
+  </g>
+  <g data-label-owner-edge="e54">
+    <text x="1122.90" y="3923.34" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">publish</text>
+  </g>
+  <g data-label-owner-edge="e55">
+    <text x="1250.50" y="4305.71" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">webhook</text>
+  </g>
+  <g data-label-owner-edge="e57">
+    <text x="1513.95" y="4844.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">HTTPS</text>
+  </g>
+  <g data-label-owner-edge="e58">
+    <text x="1410.35" y="4834.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">replicate</text>
+  </g>
+  <g data-label-owner-edge="e60">
+    <text x="1223.45" y="3948.65" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">
+      <tspan x="1223.45" dy="0.0">batch sync</tspan>
+      <tspan x="1223.45" dy="14.0">(async)</tspan>
+    </text>
+  </g>
+  <g data-label-owner-edge="e64">
+    <text x="4769.88" y="4736.64" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">publish</text>
+  </g>
+  <g data-label-owner-edge="e65">
+    <text x="5126.20" y="3873.01" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">verify token</text>
+  </g>
+  <g data-label-owner-edge="e67">
+    <text x="5525.31" y="4473.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">dispatch</text>
+  </g>
+  <g data-label-owner-edge="e68">
+    <text x="5000.35" y="4467.09" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">emit event</text>
+  </g>
+  <g data-label-owner-edge="e72">
+    <text x="4806.80" y="4365.84" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">consume</text>
+  </g>
+  <g data-label-owner-edge="e74">
+    <text x="5646.75" y="4231.14" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">emit event</text>
+  </g>
+  <g data-label-owner-edge="e77">
+    <text x="4016.57" y="3944.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">webhook</text>
+  </g>
+  <g data-label-owner-edge="e79">
+    <text x="3572.45" y="3860.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">verify token</text>
+  </g>
+  <g data-label-owner-edge="e82">
+    <text x="2572.10" y="3906.59" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">HTTPS</text>
+  </g>
+  <g data-label-owner-edge="e89">
+    <text x="2556.10" y="4184.34" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">webhook</text>
+  </g>
+  <g data-label-owner-edge="e90">
+    <text x="334.04" y="4196.64" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">read replica</text>
+  </g>
+  <g data-label-owner-edge="e91">
+    <text x="266.10" y="4146.21" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">emit event</text>
+  </g>
+  <g data-label-owner-edge="e92">
+    <text x="442.20" y="4404.06" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">replicate</text>
+  </g>
+  <g data-label-owner-edge="e93">
+    <text x="613.59" y="4381.34" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">cache lookup</text>
+  </g>
+  <g data-label-owner-edge="e94">
+    <text x="321.75" y="3994.34" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">publish</text>
+  </g>
+  <g data-label-owner-edge="e95">
+    <text x="423.98" y="4077.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">SQL query</text>
+  </g>
+  <g data-label-owner-edge="e97">
+    <text x="1761.98" y="796.91" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">read replica</text>
+  </g>
+  <g data-label-owner-edge="e98">
+    <text x="3273.45" y="1047.98" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">consume</text>
+  </g>
+  <g data-label-owner-edge="e99">
+    <text x="3799.05" y="1437.90" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">consume</text>
+  </g>
+  <g data-label-owner-edge="e100">
+    <text x="2206.70" y="2066.96" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">verify token</text>
+  </g>
+  <g data-label-owner-edge="e102">
+    <text x="2537.60" y="3451.84" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">verify token</text>
+  </g>
+  <g data-label-owner-edge="e103">
+    <text x="2288.98" y="3392.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">retry</text>
+  </g>
+  <g data-label-owner-edge="e106">
+    <text x="1437.49" y="3764.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">replicate</text>
+  </g>
+  <g data-label-owner-edge="e107">
+    <text x="3142.83" y="2880.41" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">retry</text>
+  </g>
+  <g data-label-owner-edge="e109">
+    <text x="3040.07" y="3591.14" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">verify token</text>
+  </g>
+  <g data-label-owner-edge="e110">
+    <text x="1066.90" y="4726.34" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">webhook</text>
+  </g>
+  <g data-label-owner-edge="e111">
+    <text x="1208.75" y="4100.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">dispatch</text>
+  </g>
+  <g data-label-owner-edge="e112">
+    <text x="3562.70" y="438.20" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">SQL query</text>
+  </g>
+  <g data-label-owner-edge="e114">
+    <text x="2891.65" y="3035.52" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">consume</text>
+  </g>
+  <g data-label-owner-edge="e116">
+    <text x="2575.17" y="1142.24" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">
+      <tspan x="2575.17" dy="0.0">batch sync</tspan>
+      <tspan x="2575.17" dy="14.0">(async)</tspan>
+    </text>
+  </g>
+  <g data-label-owner-edge="e123">
+    <text x="3054.75" y="2647.52" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">emit event</text>
+  </g>
+  <g data-label-owner-edge="e125">
+    <text x="3024.95" y="2487.21" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">dispatch</text>
+  </g>
+  <g data-label-owner-edge="e126">
+    <text x="5303.49" y="4634.29" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">webhook</text>
+  </g>
+  <g data-label-owner-edge="e127">
+    <text x="577.73" y="3952.34" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">retry</text>
+  </g>
+  <g data-label-owner-edge="e131">
+    <text x="4849.82" y="4776.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">consume</text>
+  </g>
+  <g data-label-owner-edge="e134">
+    <text x="2815.25" y="2961.96" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">read replica</text>
+  </g>
+  <g data-label-owner-edge="e136">
+    <text x="2855.95" y="1011.02" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">publish</text>
+  </g>
+  <g data-label-owner-edge="e137">
+    <text x="2719.45" y="4343.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">retry</text>
+  </g>
+  <g data-label-owner-edge="e138">
+    <text x="2752.95" y="3467.43" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">publish</text>
+  </g>
+  <g data-label-owner-edge="e139">
+    <text x="2671.10" y="1601.21" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">dispatch</text>
+  </g>
+  <g data-label-owner-edge="e140">
+    <text x="1467.20" y="3928.03" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">webhook</text>
+  </g>
+  <g data-label-owner-edge="e142">
+    <text x="4437.55" y="1516.91" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">read replica</text>
+  </g>
+  <g data-label-owner-edge="e149">
+    <text x="3017.00" y="2584.73" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">gRPC</text>
+  </g>
+  <g data-label-owner-edge="e150">
+    <text x="5127.31" y="4061.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">webhook</text>
+  </g>
+  <g data-label-owner-edge="e153">
+    <text x="3373.45" y="4296.64" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">retry</text>
+  </g>
+  <g data-label-owner-edge="e154">
+    <text x="5340.02" y="4147.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">retry</text>
+  </g>
+  <g data-label-owner-edge="e156">
+    <text x="3513.75" y="634.59" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">replicate</text>
+  </g>
+  <g data-label-owner-edge="e158">
+    <text x="3879.55" y="2542.13" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">
+      <tspan x="3879.55" dy="0.0">batch sync</tspan>
+      <tspan x="3879.55" dy="14.0">(async)</tspan>
+    </text>
+  </g>
+  <g data-label-owner-edge="e159">
+    <text x="2611.45" y="3133.41" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">SQL query</text>
+  </g>
+  <g data-label-owner-edge="e160">
+    <text x="5095.67" y="4352.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">retry</text>
+  </g>
+  <g data-label-owner-edge="e161">
+    <text x="2346.12" y="1017.91" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">replicate</text>
+  </g>
+  <g data-label-owner-edge="e162">
+    <text x="3178.06" y="1681.91" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">retry</text>
+  </g>
+  <g data-label-owner-edge="e166">
+    <text x="3410.11" y="2660.71" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">SQL query</text>
+  </g>
+  <g data-label-owner-edge="e167">
+    <text x="2662.80" y="3543.34" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">cache lookup</text>
+  </g>
+  <g data-label-owner-edge="e168">
+    <text x="3430.87" y="528.44" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">gRPC</text>
+  </g>
+  <g data-label-owner-edge="e169">
+    <text x="3870.55" y="3988.53" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">consume</text>
+  </g>
+  <g data-label-owner-edge="e170">
+    <text x="2646.70" y="1549.41" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">retry</text>
+  </g>
+  <g data-label-owner-edge="e173">
+    <text x="2929.72" y="1091.66" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">gRPC</text>
+  </g>
+  <g data-label-owner-edge="e174">
+    <text x="2799.15" y="1281.03" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">
+      <tspan x="2799.15" dy="0.0">batch sync</tspan>
+      <tspan x="2799.15" dy="14.0">(async)</tspan>
+    </text>
+  </g>
+  <g data-label-owner-edge="e178">
+    <text x="3783.75" y="539.54" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">retry</text>
+  </g>
+  <g data-label-owner-edge="e180">
+    <text x="1878.80" y="2040.45" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">
+      <tspan x="1878.80" dy="0.0">batch sync</tspan>
+      <tspan x="1878.80" dy="14.0">(async)</tspan>
+    </text>
+  </g>
+  <g data-label-owner-edge="e181">
+    <text x="2189.30" y="2259.46" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">cache lookup</text>
+  </g>
+  <g data-label-owner-edge="e182">
+    <text x="2645.12" y="2880.41" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">consume</text>
+  </g>
+  <g data-label-owner-edge="e183">
+    <text x="3486.42" y="4427.10" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">dispatch</text>
+  </g>
+  <g data-label-owner-edge="e184">
+    <text x="4827.55" y="4393.03" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">retry</text>
+  </g>
+</svg>

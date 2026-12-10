@@ -350,6 +350,20 @@ pub fn analyze_svg_str(
     Ok(score::score_scene(&scene, config))
 }
 
+/// Analyze an in-memory SVG document and also return the per-criterion rank penalties behind its
+/// score (see [`score::RankTerms`]).
+///
+/// # Errors
+///
+/// Returns [`AnalyzeError::SvgParse`] if the XML/SVG cannot be parsed.
+pub fn analyze_svg_str_with_terms(
+    svg: &str,
+    config: &AnalyzeConfig,
+) -> Result<(LayoutQualityReport, score::RankTerms), AnalyzeError> {
+    let scene = extract::extract_scene(svg, config.mode)?;
+    Ok(score::score_scene_with_terms(&scene, config))
+}
+
 /// Load an SVG file from `path` and compute graph layout quality metrics.
 ///
 /// # Errors
