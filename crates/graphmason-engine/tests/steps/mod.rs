@@ -1321,48 +1321,42 @@ fn lay_out_corpus_with_layered(world: &mut TestWorld, a: String, b: String) {
 }
 
 #[then(
-    expr = "every nested leaf container in those layered layouts has leaf area density at least {float}"
+    expr = "each layered layout has no edge-node overlaps and is narrower than its pre-audit width: {string} {float} px, {string} {float} px"
 )]
-fn assert_nested_leaf_density_at_least(world: &mut TestWorld, min_density: f64) {
-    assert!(!world.layered_runs.is_empty(), "no layered runs recorded");
-    let mut checked = 0_usize;
+fn assert_layered_narrower_than_baseline(
+    world: &mut TestWorld,
+    id_a: String,
+    max_a: f64,
+    id_b: String,
+    max_b: f64,
+) {
+    assert_eq!(world.layered_runs.len(), 2, "expected two layered runs");
+    let acfg = AnalyzeConfig::default();
     let mut bad = Vec::new();
     for (id, layout) in &world.layered_runs {
-        for cont in layout
-            .nodes
-            .iter()
-            .filter(|n| n.is_container && n.parent_id.is_some())
-        {
-            let mut leaf_count = 0_usize;
-            let mut subcontainer_count = 0_usize;
-            let mut leaf_area = 0.0_f64;
-            for child in layout
-                .nodes
-                .iter()
-                .filter(|n| n.parent_id.as_deref() == Some(cont.id.as_str()))
-            {
-                if child.is_container {
-                    subcontainer_count += 1;
-                } else {
-                    leaf_count += 1;
-                    leaf_area += child.bbox.width * child.bbox.height;
-                }
-            }
-            if leaf_count > 0 && subcontainer_count == 0 {
-                checked += 1;
-                let cont_area = (cont.bbox.width * cont.bbox.height).max(1.0);
-                let density = leaf_area / cont_area;
-                if density < min_density {
-                    bad.push(format!(
-                        "{id}::{}: leaves={leaf_count} density={density:.4} (< {min_density:.2})",
-                        cont.id
-                    ));
-                }
-            }
+        let limit = if *id == id_a {
+            max_a
+        } else if *id == id_b {
+            max_b
+        } else {
+            panic!("no baseline for corpus diagram {id}");
+        };
+        let report =
+            analyze_svg_str(&render_svg(layout, &SvgRenderOptions::default()), &acfg).unwrap();
+        if report.edge_node_overlaps > 0 {
+            bad.push(format!(
+                "{id}: {} edge-node overlaps",
+                report.edge_node_overlaps
+            ));
+        }
+        if report.canvas_width >= limit {
+            bad.push(format!(
+                "{id}: width {:.0} >= {limit:.0}",
+                report.canvas_width
+            ));
         }
     }
-    assert!(checked > 0, "expected at least one nested leaf container");
-    assert!(bad.is_empty(), "sparse nested leaf containers: {bad:?}");
+    assert!(bad.is_empty(), "layered placement regressed: {bad:?}");
 }
 
 #[when("I lay out a chain a-b-c-d-e plus a lone source x feeding e with network-simplex layering")]

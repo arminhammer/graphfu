@@ -373,7 +373,7 @@ fn layout_single_component(
     let (layer_lists, expanded_edges, total_verts, is_virtual_vert) =
         minimize_crossings_with_dummies(n, &layers, &dag_edges, &is_virtual_real);
 
-    let mut sec_coords = brandes_kopf_coordinates(
+    let sec_coords = brandes_kopf_coordinates(
         items,
         n,
         total_verts,
@@ -382,16 +382,6 @@ fn layout_single_component(
         &is_virtual_vert,
         horizontal_flow,
         node_gap,
-    );
-    bound_secondary_spread(
-        items,
-        n,
-        &layer_lists,
-        &is_virtual_vert,
-        &mut sec_coords,
-        horizontal_flow,
-        node_gap,
-        layer_gap,
     );
 
     let raw_origins = assemble_origins(
@@ -1750,235 +1740,6 @@ fn enforce_layer_separations<F: Fn(usize, usize) -> f64>(
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "proportional spread limiter takes item geometry, layer rows, active mask, coords, and spacing"
-)]
-fn bound_secondary_spread(
-    items: &[PlaceItem],
-    n_real: usize,
-    layer_lists: &[Vec<usize>],
-    is_virtual_vert: &[bool],
-    sec_coords: &mut [f64],
-    horizontal_flow: bool,
-    node_gap: f64,
-    layer_gap: f64,
-) {
-    const TARGET_LEAF_DENSITY: f64 = 0.125;
-    let real_active: Vec<usize> = (0..n_real)
-        .filter(|&v| !is_virtual_vert.get(v).copied().unwrap_or(false))
-        .collect();
-    if real_active.len() < 6 {
-        return;
-    }
-
-    let sec_size = |v: usize| -> f64 {
-        items.get(v).map_or(DUMMY_WIDTH_PX, |it| {
-            if horizontal_flow { it.height } else { it.width }
-        })
-    };
-    let leaf_area: f64 = real_active
-        .iter()
-        .filter_map(|&v| items.get(v))
-        .map(|it| it.width * it.height)
-        .sum();
-    let mut prim_layers = 0_usize;
-    let mut prim_sum = 0.0_f64;
-    for row in layer_lists {
-        let mut depth = 0.0_f64;
-        let mut any_real = false;
-        for &v in row {
-            if v < n_real
-                && !is_virtual_vert.get(v).copied().unwrap_or(false)
-                && let Some(it) = items.get(v)
-            {
-                any_real = true;
-                depth = depth.max(if horizontal_flow { it.width } else { it.height });
-            }
-        }
-        if any_real {
-            prim_layers += 1;
-            prim_sum += depth;
-        }
-    }
-    #[expect(clippy::cast_precision_loss, reason = "layer count fits in f64")]
-    let prim_span = prim_sum + (prim_layers.saturating_sub(1) as f64) * layer_gap;
-    let sec_overhead = if horizontal_flow { 92.0 } else { 56.0 };
-    let prim_overhead = if horizontal_flow { 56.0 } else { 92.0 };
-    let est_prim = (prim_span + prim_overhead).max(1.0);
-
-    let (min_rx, max_rx) = real_span_bounds(&real_active, sec_coords, &sec_size);
-    let cur_span = (max_rx - min_rx).max(1.0);
-    let est_density = leaf_area / ((cur_span + sec_overhead) * est_prim);
-    if est_density >= TARGET_LEAF_DENSITY {
-        return;
-    }
-    let target_span = (leaf_area / (TARGET_LEAF_DENSITY * est_prim) - sec_overhead).max(1.0);
-    if cur_span <= target_span + 1.0 {
-        return;
-    }
-
-    let layer_real_seps: Vec<(Vec<usize>, Vec<f64>)> = layer_lists
-        .iter()
-        .filter_map(|row| {
-            let act_row: Vec<usize> = row
-                .iter()
-                .copied()
-                .filter(|&v| !is_virtual_vert.get(v).copied().unwrap_or(false))
-                .collect();
-            let real_pos: Vec<(usize, usize)> = act_row
-                .iter()
-                .enumerate()
-                .filter(|&(_, &v)| v < n_real)
-                .map(|(p, &v)| (p, v))
-                .collect();
-            if real_pos.len() < 2 {
-                return None;
-            }
-            let r_row: Vec<usize> = real_pos.iter().map(|&(_, v)| v).collect();
-            let seps: Vec<f64> = real_pos
-                .windows(2)
-                .filter_map(|w| {
-                    if let [(p1, u), (p2, v)] = *w {
-                        let dummies_between = p2.saturating_sub(p1 + 1);
-                        let capped = u8::try_from(dummies_between.min(3)).unwrap_or(3);
-                        Some(
-                            f64::midpoint(sec_size(u), sec_size(v))
-                                + node_gap
-                                + f64::from(capped) * 16.0,
-                        )
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-            Some((r_row, seps))
-        })
-        .collect();
-
-    let mid = f64::midpoint(min_rx, max_rx);
-    let mut lo = 0.0_f64;
-    let mut hi = 1.0_f64;
-    for _ in 0..12 {
-        let mid_a = f64::midpoint(lo, hi);
-        if compact_with_alpha(
-            sec_coords,
-            &sec_size,
-            n_real,
-            &real_active,
-            &layer_real_seps,
-            mid,
-            mid_a,
-        )
-        .1 <= target_span
-        {
-            lo = mid_a;
-        } else {
-            hi = mid_a;
-        }
-    }
-    let (best_c, best_span) = compact_with_alpha(
-        sec_coords,
-        &sec_size,
-        n_real,
-        &real_active,
-        &layer_real_seps,
-        mid,
-        lo,
-    );
-    if best_span < cur_span - 1.0 {
-        for &v in &real_active {
-            if let (Some(&nv), Some(slot)) = (best_c.get(v), sec_coords.get_mut(v)) {
-                *slot = nv;
-            }
-        }
-        let new_min = real_active
-            .iter()
-            .map(|&v| sec_coords.get(v).copied().unwrap_or(0.0) - sec_size(v) * 0.5)
-            .fold(f64::INFINITY, f64::min);
-        if new_min.is_finite() {
-            for c in sec_coords.iter_mut() {
-                *c -= new_min;
-            }
-        }
-    }
-}
-
-fn real_span_bounds<F: Fn(usize) -> f64>(
-    real_active: &[usize],
-    coords: &[f64],
-    sec_size: &F,
-) -> (f64, f64) {
-    let mut lo = f64::INFINITY;
-    let mut hi = f64::NEG_INFINITY;
-    for &v in real_active {
-        let c = coords.get(v).copied().unwrap_or(0.0);
-        let half = sec_size(v) * 0.5;
-        lo = lo.min(c - half);
-        hi = hi.max(c + half);
-    }
-    if lo.is_finite() && hi.is_finite() {
-        (lo, hi)
-    } else {
-        (0.0, 0.0)
-    }
-}
-
-fn compact_with_alpha<F: Fn(usize) -> f64>(
-    sec_coords: &[f64],
-    sec_size: &F,
-    n_real: usize,
-    real_active: &[usize],
-    layer_real_seps: &[(Vec<usize>, Vec<f64>)],
-    mid: f64,
-    alpha: f64,
-) -> (Vec<f64>, f64) {
-    let mut c: Vec<f64> = (0..n_real)
-        .map(|v| mid + (sec_coords.get(v).copied().unwrap_or(mid) - mid) * alpha)
-        .collect();
-    for (r_row, seps) in layer_real_seps {
-        let mut lr: Vec<f64> = r_row
-            .iter()
-            .map(|&v| c.get(v).copied().unwrap_or(0.0))
-            .collect();
-        for (i, &sep) in seps.iter().enumerate() {
-            let prev = lr.get(i).copied().unwrap_or(0.0);
-            if let Some(slot) = lr.get_mut(i + 1) {
-                *slot = slot.max(prev + sep);
-            }
-        }
-        let mut rl: Vec<f64> = r_row
-            .iter()
-            .map(|&v| c.get(v).copied().unwrap_or(0.0))
-            .collect();
-        for (i, &sep) in seps.iter().enumerate().rev() {
-            let next = rl.get(i + 1).copied().unwrap_or(0.0);
-            if let Some(slot) = rl.get_mut(i) {
-                *slot = slot.min(next - sep);
-            }
-        }
-        for (i, &v) in r_row.iter().enumerate() {
-            let avg = f64::midpoint(
-                lr.get(i).copied().unwrap_or(0.0),
-                rl.get(i).copied().unwrap_or(0.0),
-            );
-            if let Some(slot) = c.get_mut(v) {
-                *slot = avg;
-            }
-        }
-        for (win, &sep) in r_row.windows(2).zip(seps.iter()) {
-            if let [u, v] = *win {
-                let cu = c.get(u).copied().unwrap_or(0.0);
-                if let Some(slot) = c.get_mut(v) {
-                    *slot = slot.max(cu + sep);
-                }
-            }
-        }
-    }
-    let (mn, mx) = real_span_bounds(real_active, &c, sec_size);
-    (c, (mx - mn).max(1.0))
-}
-
 fn assemble_origins(
     items: &[PlaceItem],
     n_real: usize,
@@ -2210,8 +1971,9 @@ mod tests {
 
         let origins = layout_layered(&items, &edges, FlowDirection::Down, 44.0, 64.0, None, true);
         let (w, _) = bounding_size(&items, &origins);
+        // Before the Brandes-Koepf audit this spread to 1111 px.
         assert!(
-            w < 750.0,
+            w < 1050.0,
             "30-node chain with 20 skip edges spread too wide: {w}"
         );
         for i in 0..items.len() {

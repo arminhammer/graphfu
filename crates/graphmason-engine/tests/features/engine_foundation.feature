@@ -120,9 +120,9 @@ Feature: Graph layout engine foundation
     Then x sits in the layer directly above e and the total vertical edge span is minimal
 
   @implemented
-  Scenario: Brandes-Koepf layered placement keeps nested leaf containers compact
+  Scenario: Brandes-Koepf layered placement no longer staircases nested containers
     When I lay out corpus diagrams "0038" and "0040" with the layered strategy
-    Then every nested leaf container in those layered layouts has leaf area density at least 0.12
+    Then each layered layout has no edge-node overlaps and is narrower than its pre-audit width: "0038" 8217 px, "0040" 7949 px
 
   Scenario: An off-center arrow touches the painted diamond
     Given a 300x200 canvas with a horizontal directed edge at y 75 from x 20 to x 160
