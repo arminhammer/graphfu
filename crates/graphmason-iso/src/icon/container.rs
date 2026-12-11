@@ -1,5 +1,5 @@
 //! Open containers for software packages and source code.
-use crate::icon::{Error, shade, validate_svg};
+use crate::icon::{ArtDefs, Error, shade, validate_svg};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::fmt::Write as _;
 
@@ -114,6 +114,34 @@ pub(crate) fn plan(
     color: [u8; 3],
     artwork: Option<&str>,
 ) -> Result<String, Error> {
+    let artwork_markup = artwork
+        .map(|art| {
+            validate_svg(art)?;
+            Ok::<_, Error>(format!(
+                r#"<image x="29" y="29" width="72" height="72" xlink:href="data:image/svg+xml;base64,{}"/>"#,
+                STANDARD.encode(art)
+            ))
+        })
+        .transpose()?;
+    Ok(render_plan(shape, color, artwork_markup.as_deref()))
+}
+
+pub(crate) fn plan_dedup(
+    shape: Container,
+    color: [u8; 3],
+    artwork: Option<&str>,
+    defs: &mut ArtDefs,
+) -> Result<String, Error> {
+    let artwork_markup = artwork
+        .map(|art| {
+            let id = defs.intern_svg(art, "72", "72", None)?;
+            Ok::<_, Error>(format!(r##"<use x="29" y="29" xlink:href="#{id}"/>"##))
+        })
+        .transpose()?;
+    Ok(render_plan(shape, color, artwork_markup.as_deref()))
+}
+
+fn render_plan(shape: Container, color: [u8; 3], artwork_markup: Option<&str>) -> String {
     let open = matches!(
         shape,
         Container::SoftwarePackage | Container::CodeStorage | Container::OpenCargo
@@ -130,13 +158,8 @@ pub(crate) fn plan(
             shade(color, 68)
         );
     }
-    if let Some(art) = artwork {
-        validate_svg(art)?;
-        let _ = write!(
-            body,
-            r#"<image x="29" y="29" width="72" height="72" xlink:href="data:image/svg+xml;base64,{}"/>"#,
-            STANDARD.encode(art)
-        );
+    if let Some(mark_svg) = artwork_markup {
+        body.push_str(mark_svg);
     } else {
         // The front's mark, laid on the lid.
         let _ = write!(
@@ -145,7 +168,7 @@ pub(crate) fn plan(
             mark(shape)
         );
     }
-    Ok(body)
+    body
 }
 
 pub(super) fn contents(
@@ -153,9 +176,6 @@ pub(super) fn contents(
     color: [u8; 3],
     artwork: Option<&str>,
 ) -> Result<String, Error> {
-    let front = shade(color, 100);
-    let side = shade(color, 80);
-    let inside = shade(color, 68);
     let mark = if let Some(source) = artwork {
         validate_svg(source)?;
         format!(
@@ -165,8 +185,30 @@ pub(super) fn contents(
     } else {
         mark(shape).into()
     };
+    Ok(render_shape(shape, color, &mark))
+}
+
+pub(super) fn contents_dedup(
+    shape: Container,
+    color: [u8; 3],
+    artwork: Option<&str>,
+    defs: &mut ArtDefs,
+) -> Result<String, Error> {
+    let mark = if let Some(source) = artwork {
+        let id = defs.intern_svg(source, "62", "59", None)?;
+        format!(r##"<use x="26" y="15" xlink:href="#{id}"/>"##)
+    } else {
+        mark(shape).into()
+    };
+    Ok(render_shape(shape, color, &mark))
+}
+
+fn render_shape(shape: Container, color: [u8; 3], mark: &str) -> String {
+    let front = shade(color, 100);
+    let side = shade(color, 80);
+    let inside = shade(color, 68);
     let top = shade(color.map(|c| c + (255 - c) / 3), 100);
-    Ok(match shape {
+    match shape {
         Container::SoftwarePackage => {
             let rim = color.map(|v| v + (255 - v) / 2);
             format!(
@@ -195,7 +237,7 @@ pub(super) fn contents(
                     y = y,
                     front = front,
                     side = side,
-                    mark = if x == -70 { mark.as_str() } else { "" }
+                    mark = if x == -70 { mark } else { "" }
                 );
             }
             volumes
@@ -223,7 +265,7 @@ pub(super) fn contents(
             inside = inside,
             mark = mark
         ),
-    })
+    }
 }
 
 /// Draw a package or code box. With multiple marks, place the boxes on shelves
@@ -259,8 +301,8 @@ pub(crate) fn containers<S: AsRef<str>>(
             r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="256" height="256" viewBox="{viewport}" role="img" aria-labelledby="{prefix}title"><title id="{prefix}title">{title}</title>{body}</svg>"#
         ));
     }
-    super::stack(sources, title, prefix, |_, source| {
-        contents(shape, color, Some(source.as_ref()))
+    super::stack(sources, title, prefix, |source, defs| {
+        contents_dedup(shape, color, Some(source.as_ref()), defs)
     })
 }
 
@@ -272,6 +314,7 @@ mod tests {
     #[test]
     fn stock_symbols_and_custom_shelves_are_valid_svg() -> Result<(), Error> {
         let mark = r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#;
+        let mark_b = r#"<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>"#;
         for shape in Container::ALL {
             let stock = generate_containers::<&str>(shape, &[], "A & B", shape.default_color())?;
             let doc = Document::parse(&stock)?;
@@ -287,11 +330,31 @@ mod tests {
                 doc.descendants()
                     .filter(|n| n.has_tag_name("image"))
                     .count(),
+                1
+            );
+            assert_eq!(
+                doc.descendants().filter(|n| n.has_tag_name("use")).count(),
                 10
             );
             assert_eq!(
                 doc.descendants()
                     .filter(|n| n.attribute("class") == Some("shelf"))
+                    .count(),
+                2
+            );
+            let distinct = generate_containers(shape, &[mark, mark_b], "Distinct", [120, 78, 201])?;
+            let distinct_doc = Document::parse(&distinct)?;
+            assert_eq!(
+                distinct_doc
+                    .descendants()
+                    .filter(|n| n.has_tag_name("image"))
+                    .count(),
+                2
+            );
+            assert_eq!(
+                distinct_doc
+                    .descendants()
+                    .filter(|n| n.has_tag_name("use"))
                     .count(),
                 2
             );

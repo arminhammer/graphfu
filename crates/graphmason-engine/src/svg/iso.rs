@@ -24,11 +24,12 @@
 //! views never moves anything.
 
 use std::collections::BTreeMap;
+use std::f64::consts::{FRAC_PI_4, SQRT_2};
 use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
 
-use super::motion::{self, Flow, Light, Motion, NodeMotion};
+use super::motion::{self, Clock, Flow, Light, Motion, NodeMotion};
 use super::{SvgRenderOptions, escape_xml, polygon_points, polyline_path_d};
 use crate::hops::Hop;
 use crate::ir::{EdgeMarker, NodeShape, Point, Rect};
@@ -203,12 +204,155 @@ pub fn render_plan_svg(layout: &LayoutResult, options: &IsoRenderOptions) -> Str
     render_view(layout, options, View::Plan)
 }
 
-fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) -> String {
+/// Render a single SVG containing both the isometric and top-down plan views of the same floor.
+///
+/// When `options.base.clock` is `None`, the document includes CSS keyframes and transitions that
+/// smoothly tween the floor matrix and cross-fade blocks into plan footprint tiles (respecting
+/// `options.base.animations` and `prefers-reduced-motion`, and toggling immediately when `data-view`
+/// is set to `"isometric"` or `"plan"`). When a [`Clock`] is provided, the exact frame at that
+/// moment is written using plain SVG `transform` and `opacity` attributes without `<style>` tags.
+#[must_use]
+pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions) -> String {
     let (mut edges, _) = super::attachments::resolve(layout);
     reach_bodies(&mut edges, layout, options);
     let blocks = block_order(layout);
+    let mut iso_bounds = Bounds::default();
+    add_floor_bounds(&mut iso_bounds, layout, View::Isometric);
 
-    let mut bounds = Bounds::default();
+    let mut motion = Motion::new(options.base.animations, options.base.clock);
+    let iso_motions = collect_motions(&blocks, options, View::Isometric, &mut motion);
+    let plan_motions = collect_motions(&blocks, options, View::Plan, &mut motion);
+    let mut iso_symbols = Symbols::collect(
+        &blocks,
+        options,
+        View::Isometric,
+        &iso_motions,
+        "gl-iso-icon-",
+    );
+    let mut plan_symbols =
+        Symbols::collect(&blocks, options, View::Plan, &plan_motions, "gl-plan-icon-");
+    iso_symbols.collect_zones(layout, options, View::Isometric, "gl-iso-icon-");
+    plan_symbols.collect_zones(layout, options, View::Plan, "gl-plan-icon-");
+
+    let mut iso_block_svg = String::new();
+    let mut plan_block_svg = String::new();
+    let still = NodeMotion::default();
+    for node in &blocks {
+        emit_block(
+            &mut iso_block_svg,
+            node,
+            options,
+            &iso_symbols,
+            iso_motions.get(node.id.as_str()).unwrap_or(&still),
+            &mut iso_bounds,
+        );
+        emit_tile(
+            &mut plan_block_svg,
+            node,
+            options,
+            &plan_symbols,
+            plan_motions.get(node.id.as_str()).unwrap_or(&still),
+        );
+    }
+    for zone in layout.nodes.iter().filter(|n| n.is_container) {
+        emit_zone_badge(
+            &mut iso_block_svg,
+            zone,
+            options,
+            View::Isometric,
+            Some(&iso_symbols),
+            &mut iso_bounds,
+        );
+        emit_zone_badge(
+            &mut plan_block_svg,
+            zone,
+            options,
+            View::Plan,
+            Some(&plan_symbols),
+            &mut Bounds::default(),
+        );
+    }
+
+    let center = layout.canvas.center();
+    let p_center = project(center, 0.0);
+    let delta = Point::new(center.x - p_center.x, center.y - p_center.y);
+    let bounds = combined_switch_bounds(layout.canvas, &iso_bounds, center, delta);
+    let (frame, floor_attr, blocks_attr, iso_attr, plan_attr) =
+        switch_layer_attrs(options.base.clock);
+    let (floor_m, blocks_m) = switch_matrices(center, frame.progress);
+
+    let mut floor = String::new();
+    emit_floor(
+        &mut floor,
+        layout,
+        &edges,
+        &blocks,
+        options,
+        FloorMode::Switch {
+            iso_attr: &iso_attr,
+            plan_attr: &plan_attr,
+        },
+        (&mut motion, &iso_motions, Some(&plan_motions)),
+    );
+
+    let (x, y, w, h) = bounds.view_box();
+    let xlink = if iso_symbols.is_empty() && plan_symbols.is_empty() {
+        ""
+    } else {
+        XLINK
+    };
+    let root_state = match options.base.clock {
+        Some(_) => format!(r#" data-view-progress="{:.3}""#, frame.progress),
+        None if options.base.animations => r#" data-view="auto""#.to_owned(),
+        None => r#" data-view="isometric""#.to_owned(),
+    };
+    let mut out =
+        String::with_capacity(floor.len() + iso_block_svg.len() + plan_block_svg.len() + 2048);
+    let _ = writeln!(
+        out,
+        r#"<svg xmlns="http://www.w3.org/2000/svg"{xlink} data-layout-engine="graphmason-engine" data-projection="switch"{root_state} viewBox="{x:.2} {y:.2} {w:.2} {h:.2}" width="{w:.2}" height="{h:.2}" font-family="{}">"#,
+        escape_xml(&options.base.font_family)
+    );
+    out.push_str(
+        "  <defs>\n    <filter id=\"gl-iso-blur\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feGaussianBlur stdDeviation=\"3\" /></filter>\n",
+    );
+    iso_symbols.write_defs(&mut out);
+    plan_symbols.write_defs(&mut out);
+    out.push_str("  </defs>\n");
+    out.push_str(&motion.style_element());
+    if options.base.clock.is_none() {
+        out.push_str(&switch_style(center, options.base.animations));
+    }
+    let _ = writeln!(
+        out,
+        r#"  <rect x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" fill="{}" />"#,
+        escape_xml(&options.base.background)
+    );
+    let _ = writeln!(
+        out,
+        r#"  <g data-iso-layer="floor"{floor_attr} transform="matrix({})">"#,
+        format_matrix_space(floor_m)
+    );
+    out.push_str(&floor);
+    let _ = writeln!(out, r#"    <g data-iso-layer="plan-blocks"{plan_attr}>"#);
+    out.push_str(&plan_block_svg);
+    out.push_str("    </g>\n  </g>\n");
+    let _ = writeln!(
+        out,
+        r#"  <g data-iso-layer="blocks"{blocks_attr} transform="matrix({})">"#,
+        format_matrix_space(blocks_m)
+    );
+    let _ = writeln!(
+        out,
+        r#"    <g{iso_attr}><g transform="translate({:.2} {:.2})">"#,
+        delta.x, delta.y
+    );
+    out.push_str(&iso_block_svg);
+    out.push_str("    </g></g>\n  </g>\n</svg>\n");
+    out
+}
+
+fn add_floor_bounds(bounds: &mut Bounds, layout: &LayoutResult, view: View) {
     let canvas = layout.canvas;
     for corner in [
         Point::new(canvas.x, canvas.y),
@@ -221,7 +365,6 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
             View::Plan => corner,
         });
     }
-
     if view == View::Isometric {
         // Plate sides hang below their level's front edges.
         for zone in layout.nodes.iter().filter(|n| n.is_container) {
@@ -234,9 +377,15 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
             }
         }
     }
+}
 
-    let mut motion = Motion::new(options.base.animations, options.base.clock);
-    let motions: BTreeMap<&str, NodeMotion> = blocks
+fn collect_motions<'a>(
+    blocks: &[&'a NodeLayout],
+    options: &IsoRenderOptions,
+    view: View,
+    motion: &mut Motion,
+) -> BTreeMap<&'a str, NodeMotion> {
+    blocks
         .iter()
         .map(|node| {
             let lit = view == View::Isometric
@@ -245,8 +394,20 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
                     .is_some_and(motion::has_leds);
             (node.id.as_str(), motion.node(&node.id, &node.style, lit))
         })
-        .collect();
-    let symbols = Symbols::collect(&blocks, options, view, &motions);
+        .collect()
+}
+
+fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) -> String {
+    let (mut edges, _) = super::attachments::resolve(layout);
+    reach_bodies(&mut edges, layout, options);
+    let blocks = block_order(layout);
+
+    let mut bounds = Bounds::default();
+    add_floor_bounds(&mut bounds, layout, view);
+
+    let mut motion = Motion::new(options.base.animations, options.base.clock);
+    let motions = collect_motions(&blocks, options, view, &mut motion);
+    let symbols = Symbols::collect(&blocks, options, view, &motions, "gl-iso-icon-");
     let still = NodeMotion::default();
     let mut block_svg = String::new();
     for node in &blocks {
@@ -265,18 +426,22 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
     }
 
     for zone in layout.nodes.iter().filter(|n| n.is_container) {
-        emit_zone_badge(&mut block_svg, zone, options, view, &mut bounds);
+        emit_zone_badge(&mut block_svg, zone, options, view, None, &mut bounds);
     }
 
     let mut floor = String::new();
+    let mode = match view {
+        View::Isometric => FloorMode::Isometric,
+        View::Plan => FloorMode::Plan,
+    };
     emit_floor(
         &mut floor,
         layout,
         &edges,
         &blocks,
         options,
-        view,
-        (&mut motion, &motions),
+        mode,
+        (&mut motion, &motions, None),
     );
 
     let (x, y, w, h) = bounds.view_box();
@@ -455,6 +620,7 @@ impl Symbols {
         options: &IsoRenderOptions,
         view: View,
         motions: &BTreeMap<&str, NodeMotion>,
+        id_prefix: &str,
     ) -> Self {
         let mut entries: Vec<Symbol> = Vec::new();
         for node in blocks {
@@ -480,7 +646,7 @@ impl Symbols {
             };
             if let Some((view_box, doc)) = found {
                 let n = entries.len();
-                let id = format!("gl-iso-icon-{n}");
+                let id = format!("{id_prefix}{n}");
                 let doc = match &light {
                     Some(light) => light.apply(doc, &format!("-led{n}")),
                     None => doc.clone(),
@@ -495,6 +661,52 @@ impl Symbols {
             }
         }
         Self { entries }
+    }
+
+    fn collect_zones(
+        &mut self,
+        layout: &LayoutResult,
+        options: &IsoRenderOptions,
+        view: View,
+        id_prefix: &str,
+    ) {
+        for zone in layout.nodes.iter().filter(|n| n.is_container) {
+            let Some((key, icon)) = node_icon(zone, options) else {
+                continue;
+            };
+            let chassis =
+                options.plates.contains_key(key) && zone.style.elevation.is_some_and(|h| h > 0.0);
+            if chassis
+                || self
+                    .entries
+                    .iter()
+                    .any(|e| e.key == key && e.light.is_none())
+            {
+                continue;
+            }
+            let found = match view {
+                View::Isometric => icon
+                    .inline
+                    .as_ref()
+                    .filter(|_| icon.floor_extent().is_some())
+                    .map(|doc| (icon.view_box, doc)),
+                View::Plan => icon
+                    .plan
+                    .as_ref()
+                    .zip(icon.floor_extent())
+                    .map(|(doc, [fx, fy])| ([0.0, 0.0, fx, fy], doc)),
+            };
+            if let Some((view_box, doc)) = found {
+                let id = format!("{id_prefix}{}", self.entries.len());
+                self.entries.push(Symbol {
+                    key: key.to_owned(),
+                    light: None,
+                    id,
+                    view_box,
+                    doc: doc.clone(),
+                });
+            }
+        }
     }
 
     fn is_empty(&self) -> bool {
@@ -558,14 +770,29 @@ fn emit_picture(
     }
 }
 
+/// How floor elements are emitted across isometric, plan, and animated switch documents.
+#[derive(Clone, Copy)]
+enum FloorMode<'a> {
+    Isometric,
+    Plan,
+    Switch {
+        iso_attr: &'a str,
+        plan_attr: &'a str,
+    },
+}
+
 fn emit_floor(
     out: &mut String,
     layout: &LayoutResult,
     edges: &[EdgeLayout],
     blocks: &[&NodeLayout],
     options: &IsoRenderOptions,
-    view: View,
-    (motion, motions): (&mut Motion, &BTreeMap<&str, NodeMotion>),
+    mode: FloorMode<'_>,
+    (motion, motions, plan_motions): (
+        &mut Motion,
+        &BTreeMap<&str, NodeMotion>,
+        Option<&BTreeMap<&str, NodeMotion>>,
+    ),
 ) {
     let depths = super::compute_container_depths(&layout.nodes);
     let mut containers: Vec<&NodeLayout> = layout.nodes.iter().filter(|n| n.is_container).collect();
@@ -577,45 +804,54 @@ fn emit_floor(
             .as_ref()
             .and_then(|key| options.plates.get(key));
         match (skin, container.style.elevation.filter(|h| *h > 0.0)) {
-            (Some(skin), Some(h)) => emit_chassis(out, container, h, skin, view),
+            (Some(skin), Some(h)) => emit_chassis(out, container, h, skin, mode),
             _ => emit_zone(
                 out,
                 container,
-                view,
+                mode,
                 node_icon(container, options).is_some(),
             ),
         }
     }
 
-    if options.shadows && view == View::Isometric {
-        for node in blocks {
-            if !has_icon(node, options) {
-                emit_shadow(out, node, block_height(node, options));
+    if options.shadows {
+        match mode {
+            FloorMode::Isometric => emit_shadows(out, blocks, options),
+            FloorMode::Switch { iso_attr, .. } if blocks.iter().any(|n| !has_icon(n, options)) => {
+                let _ = writeln!(out, "    <g{iso_attr}>");
+                emit_shadows(out, blocks, options);
+                out.push_str("    </g>\n");
             }
+            FloorMode::Plan | FloorMode::Switch { .. } => {}
         }
     }
 
     // Pulsing blocks ripple on the floor around their footprint.
-    for node in blocks {
-        let Some(node_motion) = motions.get(node.id.as_str()).filter(|m| m.pulse) else {
-            continue;
-        };
-        let floor = node_icon(node, options)
-            .and_then(|(_, icon)| body_rect(node, icon))
-            .unwrap_or(node.bbox);
-        let c = floor.center();
-        let _ = writeln!(
-            out,
-            r#"    <g data-pulse-of="{}"{}><rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="6" stroke="{}"{} /></g>"#,
-            escape_xml(&node.id),
-            node_motion.group_attr,
-            floor.x,
-            floor.y,
-            floor.width,
-            floor.height,
-            escape_xml(node.style.stroke.as_deref().unwrap_or("#64748b")),
-            motion.ripple_attrs(node_motion, (c.x, c.y))
-        );
+    emit_floor_ripples(out, blocks, options, motion, motions);
+    if let (FloorMode::Switch { plan_attr, .. }, Some(plan_motions)) = (mode, plan_motions) {
+        let has_plan_only_ripples = blocks.iter().any(|node| {
+            let iso_pulsed = motions.get(node.id.as_str()).is_some_and(|m| m.pulse);
+            let plan_pulsed = plan_motions.get(node.id.as_str()).is_some_and(|m| m.pulse);
+            plan_pulsed && !iso_pulsed
+        });
+        if has_plan_only_ripples {
+            let mut extra = String::new();
+            for node in blocks {
+                let iso_pulsed = motions.get(node.id.as_str()).is_some_and(|m| m.pulse);
+                let Some(pm) = plan_motions
+                    .get(node.id.as_str())
+                    .filter(|m| m.pulse && !iso_pulsed)
+                else {
+                    continue;
+                };
+                emit_single_ripple(&mut extra, node, options, motion, pm);
+            }
+            if !extra.is_empty() {
+                let _ = writeln!(out, "    <g{plan_attr}>");
+                out.push_str(&extra);
+                out.push_str("    </g>\n");
+            }
+        }
     }
 
     let hop_plan = if options.base.edge_hops {
@@ -630,27 +866,65 @@ fn emit_floor(
     };
     // In the isometric view, an edge leaving a level over its front or right edge goes down
     // the level's side and on along the floor below.
-    let plates: Vec<(Rect, f64)> = match view {
-        View::Isometric => layout
+    let plates: Vec<(Rect, f64)> = match mode {
+        FloorMode::Isometric | FloorMode::Switch { .. } => layout
             .nodes
             .iter()
             .filter(|n| n.is_container)
             .filter_map(|n| n.style.elevation.filter(|h| *h > 0.0).map(|h| (n.bbox, h)))
             .collect(),
-        View::Plan => Vec::new(),
+        FloorMode::Plan => Vec::new(),
     };
     for (idx, edge) in edges.iter().enumerate() {
         let hops = hop_plan.get(idx).map_or(&[][..], Vec::as_slice);
-        let (polyline, hops) = step_over_plates(&edge.polyline, hops, &plates);
+        let (polyline, stepped_hops) = step_over_plates(&edge.polyline, hops, &plates);
         let flow = motion.edge(edge, edge.style.stroke_width.unwrap_or(1.6));
-        emit_floor_edge(
-            out,
-            edge,
-            &polyline,
-            options.base.edge_corner_radius,
-            &hops,
-            flow.as_ref(),
-        );
+        match mode {
+            FloorMode::Isometric | FloorMode::Plan => emit_floor_edge(
+                out,
+                edge,
+                &polyline,
+                options.base.edge_corner_radius,
+                &stepped_hops,
+                flow.as_ref(),
+            ),
+            FloorMode::Switch {
+                iso_attr,
+                plan_attr,
+            } => {
+                if polyline.len() == edge.polyline.len() {
+                    emit_floor_edge(
+                        out,
+                        edge,
+                        &polyline,
+                        options.base.edge_corner_radius,
+                        &stepped_hops,
+                        flow.as_ref(),
+                    );
+                } else {
+                    let _ = writeln!(out, "    <g{iso_attr}>");
+                    emit_floor_edge(
+                        out,
+                        edge,
+                        &polyline,
+                        options.base.edge_corner_radius,
+                        &stepped_hops,
+                        flow.as_ref(),
+                    );
+                    out.push_str("    </g>\n");
+                    let _ = writeln!(out, "    <g{plan_attr}>");
+                    emit_floor_edge(
+                        out,
+                        edge,
+                        &edge.polyline,
+                        options.base.edge_corner_radius,
+                        hops,
+                        flow.as_ref(),
+                    );
+                    out.push_str("    </g>\n");
+                }
+            }
+        }
     }
 
     // Plain blocks carry their label on top (isometric) or inside the tile (plan).
@@ -665,6 +939,54 @@ fn emit_floor(
     }
 }
 
+fn emit_shadows(out: &mut String, blocks: &[&NodeLayout], options: &IsoRenderOptions) {
+    for node in blocks {
+        if !has_icon(node, options) {
+            emit_shadow(out, node, block_height(node, options));
+        }
+    }
+}
+
+fn emit_floor_ripples(
+    out: &mut String,
+    blocks: &[&NodeLayout],
+    options: &IsoRenderOptions,
+    motion: &mut Motion,
+    motions: &BTreeMap<&str, NodeMotion>,
+) {
+    for node in blocks {
+        let Some(node_motion) = motions.get(node.id.as_str()).filter(|m| m.pulse) else {
+            continue;
+        };
+        emit_single_ripple(out, node, options, motion, node_motion);
+    }
+}
+
+fn emit_single_ripple(
+    out: &mut String,
+    node: &NodeLayout,
+    options: &IsoRenderOptions,
+    motion: &mut Motion,
+    node_motion: &NodeMotion,
+) {
+    let floor = node_icon(node, options)
+        .and_then(|(_, icon)| body_rect(node, icon))
+        .unwrap_or(node.bbox);
+    let c = floor.center();
+    let _ = writeln!(
+        out,
+        r#"    <g data-pulse-of="{}"{}><rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="6" stroke="{}"{} /></g>"#,
+        escape_xml(&node.id),
+        node_motion.group_attr,
+        floor.x,
+        floor.y,
+        floor.width,
+        floor.height,
+        escape_xml(node.style.stroke.as_deref().unwrap_or("#64748b")),
+        motion.ripple_attrs(node_motion, (c.x, c.y))
+    );
+}
+
 fn has_icon(node: &NodeLayout, options: &IsoRenderOptions) -> bool {
     node.style
         .icon
@@ -675,7 +997,7 @@ fn has_icon(node: &NodeLayout, options: &IsoRenderOptions) -> bool {
 /// A container's floor region. A container with `style.elevation` is a level: a plate under its
 /// children, opaque, whose sides hang below its top in the isometric view so its children stand
 /// on it without being lifted.
-fn emit_zone(out: &mut String, zone: &NodeLayout, view: View, badge: bool) {
+fn emit_zone(out: &mut String, zone: &NodeLayout, mode: FloorMode<'_>, badge: bool) {
     let b = zone.bbox;
     let plate = zone.style.elevation.filter(|h| *h > 0.0);
     let stroke = zone.style.stroke.as_deref().unwrap_or("#3b82f6");
@@ -691,31 +1013,15 @@ fn emit_zone(out: &mut String, zone: &NodeLayout, view: View, badge: bool) {
         r#"    <g data-container-id="{}">"#,
         escape_xml(&zone.id)
     );
-    if let (Some(h), View::Isometric) = (plate, view) {
-        // In floor units, a drop of `h` on screen is a step of `h` along both floor axes.
-        let (x0, y0, x1, y1) = (b.x, b.y, b.right(), b.bottom());
-        let edge = shade(fill, 0.55);
-        for (points, tone) in [
-            (
-                [(x1, y0), (x1, y1), (x1 + h, y1 + h), (x1 + h, y0 + h)],
-                0.72,
-            ),
-            (
-                [(x0, y1), (x1, y1), (x1 + h, y1 + h), (x0 + h, y1 + h)],
-                0.86,
-            ),
-        ] {
-            let points = points
-                .iter()
-                .map(|(x, y)| format!("{x:.2},{y:.2}"))
-                .collect::<Vec<_>>()
-                .join(" ");
-            let _ = writeln!(
-                out,
-                r#"      <polygon points="{points}" fill="{}" stroke="{}" stroke-width="0.8" stroke-linejoin="round" />"#,
-                escape_xml(&shade(fill, tone)),
-                escape_xml(&edge)
-            );
+    if let Some(h) = plate {
+        match mode {
+            FloorMode::Isometric => emit_plate_sides(out, b, h, fill),
+            FloorMode::Plan => {}
+            FloorMode::Switch { iso_attr, .. } => {
+                let _ = writeln!(out, "      <g{iso_attr}>");
+                emit_plate_sides(out, b, h, fill);
+                out.push_str("      </g>\n");
+            }
         }
     }
     let opacity = if plate.is_some() { "1" } else { "0.55" };
@@ -754,6 +1060,34 @@ fn emit_zone(out: &mut String, zone: &NodeLayout, view: View, badge: bool) {
     out.push_str("    </g>\n");
 }
 
+fn emit_plate_sides(out: &mut String, b: Rect, h: f64, fill: &str) {
+    // In floor units, a drop of `h` on screen is a step of `h` along both floor axes.
+    let (x0, y0, x1, y1) = (b.x, b.y, b.right(), b.bottom());
+    let edge = shade(fill, 0.55);
+    for (points, tone) in [
+        (
+            [(x1, y0), (x1, y1), (x1 + h, y1 + h), (x1 + h, y0 + h)],
+            0.72,
+        ),
+        (
+            [(x0, y1), (x1, y1), (x1 + h, y1 + h), (x0 + h, y1 + h)],
+            0.86,
+        ),
+    ] {
+        let points = points
+            .iter()
+            .map(|(x, y)| format!("{x:.2},{y:.2}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let _ = writeln!(
+            out,
+            r#"      <polygon points="{points}" fill="{}" stroke="{}" stroke-width="0.8" stroke-linejoin="round" />"#,
+            escape_xml(&shade(fill, tone)),
+            escape_xml(&edge)
+        );
+    }
+}
+
 /// A plain zone's icon, small at the start of its title ribbon: standing on it in the isometric
 /// view, seen from above in the plan. A level dressed as a chassis has its own badge.
 fn emit_zone_badge(
@@ -761,6 +1095,7 @@ fn emit_zone_badge(
     zone: &NodeLayout,
     options: &IsoRenderOptions,
     view: View,
+    symbols: Option<&Symbols>,
     bounds: &mut Bounds,
 ) {
     let Some((key, icon)) = node_icon(zone, options) else {
@@ -817,11 +1152,15 @@ fn emit_zone_badge(
                 bounds.add(Point::new(x, y));
                 bounds.add(Point::new(x + w, y + h));
             }
-            let _ = writeln!(
-                out,
-                r#"      <svg x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" viewBox="{vx} {vy} {vw} {vh}" preserveAspectRatio="none" overflow="visible">{}</svg>"#,
-                svg_children(doc)
-            );
+            if let Some(sym_id) = symbols.and_then(|s| s.id(key, None)) {
+                emit_picture(out, Some(sym_id), "", (x, y, w, h));
+            } else {
+                let _ = writeln!(
+                    out,
+                    r#"      <svg x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" viewBox="{vx} {vy} {vw} {vh}" preserveAspectRatio="none" overflow="visible">{}</svg>"#,
+                    svg_children(doc)
+                );
+            }
         }
         // Artwork from a file: drawn as an image, which a document of its own can be.
         None if !icon.href.is_empty() => match view {
@@ -841,7 +1180,13 @@ fn emit_zone_badge(
 
 /// A level dressed as a machine chassis: a light top with the level's children on it, a front
 /// face with an accent stripe, the platform badge and the level's name, and a vented side.
-fn emit_chassis(out: &mut String, zone: &NodeLayout, h: f64, skin: &PlateSkin, view: View) {
+fn emit_chassis(
+    out: &mut String,
+    zone: &NodeLayout,
+    h: f64,
+    skin: &PlateSkin,
+    mode: FloorMode<'_>,
+) {
     let b = zone.bbox;
     let (x0, y0, x1, y1) = (b.x, b.y, b.right(), b.bottom());
     let _ = writeln!(
@@ -857,6 +1202,40 @@ fn emit_chassis(out: &mut String, zone: &NodeLayout, h: f64, skin: &PlateSkin, v
         escape_xml(&skin.platform),
         escape_xml(name)
     );
+    // The chassis artwork's proportions: its 104-unit face scaled to the plate's thickness.
+    let k = h / 104.0;
+    match mode {
+        FloorMode::Isometric => emit_chassis_iso_sides(out, b, h, k, skin, name),
+        FloorMode::Plan => {}
+        FloorMode::Switch { iso_attr, .. } => {
+            let _ = writeln!(out, "      <g{iso_attr}>");
+            emit_chassis_iso_sides(out, b, h, k, skin, name);
+            out.push_str("      </g>\n");
+        }
+    }
+    let _ = writeln!(
+        out,
+        r#"      <rect x="{x0:.2}" y="{y0:.2}" width="{:.2}" height="{:.2}" fill="{}" stroke="{}" stroke-width="0.8" />"#,
+        b.width,
+        b.height,
+        escape_xml(&skin.top),
+        escape_xml(&shade(&skin.top, 0.8))
+    );
+    match mode {
+        FloorMode::Isometric => {}
+        FloorMode::Plan => emit_chassis_plan_band(out, b, h, skin, name),
+        FloorMode::Switch { plan_attr, .. } => {
+            let _ = writeln!(out, "      <g{plan_attr}>");
+            emit_chassis_plan_band(out, b, h, skin, name);
+            out.push_str("      </g>\n");
+        }
+    }
+    out.push_str("    </g>\n");
+    let _ = (x1, y1);
+}
+
+fn emit_chassis_iso_sides(out: &mut String, b: Rect, h: f64, k: f64, skin: &PlateSkin, name: &str) {
+    let (x0, y0, x1, y1) = (b.x, b.y, b.right(), b.bottom());
     let face = |out: &mut String, points: [(f64, f64); 4], fill: &str| {
         let points = points
             .iter()
@@ -869,81 +1248,70 @@ fn emit_chassis(out: &mut String, zone: &NodeLayout, h: f64, skin: &PlateSkin, v
             escape_xml(fill)
         );
     };
-    // The chassis artwork's proportions: its 104-unit face scaled to the plate's thickness.
-    let k = h / 104.0;
-    if view == View::Isometric {
-        face(
-            out,
-            [(x1, y0), (x1, y1), (x1 + h, y1 + h), (x1 + h, y0 + h)],
-            &skin.side,
-        );
-        face(
-            out,
-            [(x0, y1), (x1, y1), (x1 + h, y1 + h), (x0 + h, y1 + h)],
-            &skin.front,
-        );
-        // Vents along the side: local x runs along the floor's y axis, local y down the face.
-        let depth = b.height;
+    face(
+        out,
+        [(x1, y0), (x1, y1), (x1 + h, y1 + h), (x1 + h, y0 + h)],
+        &skin.side,
+    );
+    face(
+        out,
+        [(x0, y1), (x1, y1), (x1 + h, y1 + h), (x0 + h, y1 + h)],
+        &skin.front,
+    );
+    // Vents along the side: local x runs along the floor's y axis, local y down the face.
+    let depth = b.height;
+    let _ = writeln!(
+        out,
+        r#"      <g transform="matrix(0 1 1 1 {x1:.2} {y0:.2})" fill="{}">"#,
+        escape_xml(&skin.vent)
+    );
+    for row in [18.0, 36.0, 54.0] {
         let _ = writeln!(
             out,
-            r#"      <g transform="matrix(0 1 1 1 {x1:.2} {y0:.2})" fill="{}">"#,
-            escape_xml(&skin.vent)
+            r#"        <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="{:.2}" />"#,
+            depth * 0.06,
+            row * k,
+            depth * 0.88,
+            9.0 * k,
+            3.0 * k
         );
-        for row in [18.0, 36.0, 54.0] {
-            let _ = writeln!(
-                out,
-                r#"        <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="{:.2}" />"#,
-                depth * 0.06,
-                row * k,
-                depth * 0.88,
-                9.0 * k,
-                3.0 * k
-            );
-        }
-        let _ = writeln!(
-            out,
-            r#"        <circle cx="{:.2}" cy="{:.2}" r="{:.2}" fill="{}" />"#,
-            depth * 0.94 - 8.0 * k,
-            82.0 * k,
-            4.0 * k,
-            escape_xml(&skin.accent)
-        );
-        out.push_str("      </g>\n");
-        // The name plate on the front: local x along the floor's x axis, local y down the face.
-        let _ = writeln!(
-            out,
-            r#"      <g transform="matrix(1 0 1 1 {x0:.2} {y1:.2})">"#
-        );
-        emit_name_plate(out, b.width, k, skin, name);
-        out.push_str("      </g>\n");
     }
     let _ = writeln!(
         out,
-        r#"      <rect x="{x0:.2}" y="{y0:.2}" width="{:.2}" height="{:.2}" fill="{}" stroke="{}" stroke-width="0.8" />"#,
-        b.width,
-        b.height,
-        escape_xml(&skin.top),
-        escape_xml(&shade(&skin.top, 0.8))
+        r#"        <circle cx="{:.2}" cy="{:.2}" r="{:.2}" fill="{}" />"#,
+        depth * 0.94 - 8.0 * k,
+        82.0 * k,
+        4.0 * k,
+        escape_xml(&skin.accent)
     );
-    if view == View::Plan {
-        // Seen from above, the front face folds down into a band along the front edge.
-        let band = (h * 0.8).min(b.height);
-        let _ = writeln!(
-            out,
-            r#"      <rect x="{x0:.2}" y="{:.2}" width="{:.2}" height="{band:.2}" fill="{}" />"#,
-            y1 - band,
-            b.width,
-            escape_xml(&skin.front)
-        );
-        let _ = writeln!(
-            out,
-            r#"      <g transform="translate({x0:.2} {:.2})">"#,
-            y1 - band
-        );
-        emit_name_plate(out, b.width, band / 104.0, skin, name);
-        out.push_str("      </g>\n");
-    }
-    out.push_str("    </g>\n");
+    out.push_str("      </g>\n");
+    // The name plate on the front: local x along the floor's x axis, local y down the face.
+    let _ = writeln!(
+        out,
+        r#"      <g transform="matrix(1 0 1 1 {x0:.2} {y1:.2})">"#
+    );
+    emit_name_plate(out, b.width, k, skin, name);
+    out.push_str("      </g>\n");
+}
+
+fn emit_chassis_plan_band(out: &mut String, b: Rect, h: f64, skin: &PlateSkin, name: &str) {
+    let (x0, y1) = (b.x, b.bottom());
+    // Seen from above, the front face folds down into a band along the front edge.
+    let band = (h * 0.8).min(b.height);
+    let _ = writeln!(
+        out,
+        r#"      <rect x="{x0:.2}" y="{:.2}" width="{:.2}" height="{band:.2}" fill="{}" />"#,
+        y1 - band,
+        b.width,
+        escape_xml(&skin.front)
+    );
+    let _ = writeln!(
+        out,
+        r#"      <g transform="translate({x0:.2} {:.2})">"#,
+        y1 - band
+    );
+    emit_name_plate(out, b.width, band / 104.0, skin, name);
+    out.push_str("      </g>\n");
 }
 
 /// The chassis name plate on a face `width` long and `104 × k` tall, drawn in face-local units.
@@ -1996,6 +2364,246 @@ fn shade(color: &str, factor: f64) -> String {
     format!("#{:02x}{:02x}{:02x}", scale(r), scale(g), scale(b))
 }
 
+#[derive(Debug, Clone, Copy)]
+struct SwitchFrame {
+    progress: f64,
+    iso_opacity: f64,
+    plan_opacity: f64,
+}
+
+fn switch_layer_attrs(
+    clock: Option<Clock>,
+) -> (SwitchFrame, &'static str, &'static str, String, String) {
+    let Some(clock) = clock else {
+        let frame = SwitchFrame {
+            progress: 0.0,
+            iso_opacity: 1.0,
+            plan_opacity: 0.0,
+        };
+        return (
+            frame,
+            r#" class="gl-sw-floor""#,
+            r#" class="gl-sw-blocks""#,
+            r#" class="gl-sw-iso""#.to_owned(),
+            r#" class="gl-sw-plan" opacity="0""#.to_owned(),
+        );
+    };
+    let frame = switch_frame(clock);
+    (
+        frame,
+        "",
+        "",
+        format!(r#" opacity="{:.3}""#, frame.iso_opacity),
+        format!(r#" opacity="{:.3}""#, frame.plan_opacity),
+    )
+}
+
+fn switch_frame(clock: Clock) -> SwitchFrame {
+    let period = clock.loop_secs.max(1e-6);
+    let raw = (clock.at / period).rem_euclid(1.0);
+    let u = if 1.0 - raw < 1e-9 { 0.0 } else { raw };
+    if u <= 0.22 || u >= 0.97 {
+        SwitchFrame {
+            progress: 0.0,
+            iso_opacity: 1.0,
+            plan_opacity: 0.0,
+        }
+    } else if u < 0.47 {
+        SwitchFrame {
+            progress: ease_in_out((u - 0.22) / 0.25),
+            iso_opacity: if u < 0.44 {
+                1.0 - ease_in_out((u - 0.22) / 0.22)
+            } else {
+                0.0
+            },
+            plan_opacity: if u > 0.25 {
+                ease_in_out((u - 0.25) / 0.22)
+            } else {
+                0.0
+            },
+        }
+    } else if u <= 0.72 {
+        SwitchFrame {
+            progress: 1.0,
+            iso_opacity: 0.0,
+            plan_opacity: 1.0,
+        }
+    } else {
+        SwitchFrame {
+            progress: 1.0 - ease_in_out((u - 0.72) / 0.25),
+            plan_opacity: if u < 0.94 {
+                1.0 - ease_in_out((u - 0.72) / 0.22)
+            } else {
+                0.0
+            },
+            iso_opacity: if u > 0.75 {
+                ease_in_out((u - 0.75) / 0.22)
+            } else {
+                0.0
+            },
+        }
+    }
+}
+
+/// CSS `cubic-bezier(0.4, 0, 0.2, 1)` eased progress for `x` in `[0, 1]`.
+fn ease_in_out(x: f64) -> f64 {
+    if x <= 0.0 {
+        return 0.0;
+    }
+    if x >= 1.0 {
+        return 1.0;
+    }
+    let bezier = |s: f64, p1: f64, p2: f64| {
+        let r = 1.0 - s;
+        3.0 * r * r * s * p1 + 3.0 * r * s * s * p2 + s * s * s
+    };
+    let (mut lo, mut hi) = (0.0, 1.0);
+    for _ in 0..40 {
+        let mid = f64::midpoint(lo, hi);
+        if bezier(mid, 0.4, 0.2) < x {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    bezier(f64::midpoint(lo, hi), 0.0, 1.0)
+}
+
+/// Floor transform `M(p)` and relative isometric-block transform `B(p)` pivoting around `center`.
+fn switch_matrices(center: Point, progress: f64) -> ([f64; 6], [f64; 6]) {
+    let p = progress.clamp(0.0, 1.0);
+    let iso_horiz = SQRT_2 * COS;
+    let iso_vert = SQRT_2 * SIN;
+    let sx = iso_horiz + (1.0 - iso_horiz) * p;
+    let sy = iso_vert + (1.0 - iso_vert) * p;
+
+    let theta = (1.0 - p) * FRAC_PI_4;
+    let (ct, st) = (theta.cos(), theta.sin());
+    let fa = sx * ct;
+    let fb = sy * st;
+    let fc = -sx * st;
+    let fd = sy * ct;
+    let floor = [
+        fa,
+        fb,
+        fc,
+        fd,
+        center.x - (fa * center.x + fc * center.y),
+        center.y - (fb * center.x + fd * center.y),
+    ];
+
+    let phi = -p * FRAC_PI_4;
+    let (cp, sp) = (phi.cos(), phi.sin());
+    let inv_horiz = 1.0 / iso_horiz;
+    let inv_vert = 1.0 / iso_vert;
+    let ba = sx * cp * inv_horiz;
+    let bb = sy * sp * inv_horiz;
+    let bc = -sx * sp * inv_vert;
+    let bd = sy * cp * inv_vert;
+    let blocks = [
+        ba,
+        bb,
+        bc,
+        bd,
+        center.x - (ba * center.x + bc * center.y),
+        center.y - (bb * center.x + bd * center.y),
+    ];
+    (floor, blocks)
+}
+
+fn format_matrix_space([xx, yx, xy, yy, tx, ty]: [f64; 6]) -> String {
+    format!("{xx:.6} {yx:.6} {xy:.6} {yy:.6} {tx:.2} {ty:.2}")
+}
+
+fn format_matrix_css([xx, yx, xy, yy, tx, ty]: [f64; 6]) -> String {
+    format!("{xx:.6},{yx:.6},{xy:.6},{yy:.6},{tx:.2},{ty:.2}")
+}
+
+fn apply_matrix([xx, yx, xy, yy, tx, ty]: [f64; 6], pt: Point) -> Point {
+    Point::new(xx * pt.x + xy * pt.y + tx, yx * pt.x + yy * pt.y + ty)
+}
+
+fn combined_switch_bounds(
+    canvas: Rect,
+    iso_bounds: &Bounds,
+    center: Point,
+    delta: Point,
+) -> Bounds {
+    let mut bounds = Bounds::default();
+    let canvas_corners = [
+        Point::new(canvas.x, canvas.y),
+        Point::new(canvas.right(), canvas.y),
+        Point::new(canvas.x, canvas.bottom()),
+        Point::new(canvas.right(), canvas.bottom()),
+    ];
+    let iso_corners = iso_bounds.min.map(|(lo, hi)| {
+        let (x0, y0, x1, y1) = (
+            lo.x + delta.x,
+            lo.y + delta.y,
+            hi.x + delta.x,
+            hi.y + delta.y,
+        );
+        [
+            Point::new(x0, y0),
+            Point::new(x1, y0),
+            Point::new(x0, y1),
+            Point::new(x1, y1),
+        ]
+    });
+    for p in [0.0, 0.25, 0.5, 0.75, 0.9, 1.0] {
+        let (floor_m, blocks_m) = switch_matrices(center, p);
+        for c in canvas_corners {
+            bounds.add(apply_matrix(floor_m, c));
+        }
+        if p < 0.95
+            && let Some(corners) = iso_corners
+        {
+            for c in corners {
+                bounds.add(apply_matrix(blocks_m, c));
+            }
+        }
+    }
+    bounds
+}
+
+fn switch_style(center: Point, animated: bool) -> String {
+    let (floor_iso, blocks_iso) = switch_matrices(center, 0.0);
+    let (floor_mid, blocks_mid) = switch_matrices(center, 0.5);
+    let (floor_plan, blocks_plan) = switch_matrices(center, 1.0);
+    let fi = format_matrix_css(floor_iso);
+    let fm = format_matrix_css(floor_mid);
+    let fp = format_matrix_css(floor_plan);
+    let bi = format_matrix_css(blocks_iso);
+    let bm = format_matrix_css(blocks_mid);
+    let bp = format_matrix_css(blocks_plan);
+
+    let mut css = format!(
+        ".gl-sw-floor{{transform-origin:0 0;transform:matrix({fi});transition:transform .7s cubic-bezier(.4,0,.2,1)}}\
+         .gl-sw-blocks{{transform-origin:0 0;transform:matrix({bi});transition:transform .7s cubic-bezier(.4,0,.2,1)}}\
+         .gl-sw-iso{{opacity:1;transition:opacity .55s ease}}\
+         .gl-sw-plan{{opacity:0;transition:opacity .55s ease}}\
+         svg[data-view=plan] .gl-sw-floor{{transform:matrix({fp})}}\
+         svg[data-view=plan] .gl-sw-blocks{{transform:matrix({bp})}}\
+         svg[data-view=plan] .gl-sw-iso{{opacity:0}}\
+         svg[data-view=plan] .gl-sw-plan{{opacity:1}}"
+    );
+    if animated {
+        let _ = write!(
+            css,
+            "@keyframes gl-sw-floor{{0%,22%,97%,100%{{transform:matrix({fi})}}34.5%,84.5%{{transform:matrix({fm})}}47%,72%{{transform:matrix({fp})}}}}\
+             @keyframes gl-sw-blocks{{0%,22%,97%,100%{{transform:matrix({bi})}}34.5%,84.5%{{transform:matrix({bm})}}47%,72%{{transform:matrix({bp})}}}}\
+             @keyframes gl-sw-iso{{0%,22%,97%,100%{{opacity:1}}44%,75%{{opacity:0}}}}\
+             @keyframes gl-sw-plan{{0%,25%,94%,100%{{opacity:0}}47%,72%{{opacity:1}}}}\
+             svg[data-view=auto] .gl-sw-floor{{animation:gl-sw-floor 6s cubic-bezier(.4,0,.2,1) infinite}}\
+             svg[data-view=auto] .gl-sw-blocks{{animation:gl-sw-blocks 6s cubic-bezier(.4,0,.2,1) infinite}}\
+             svg[data-view=auto] .gl-sw-iso{{animation:gl-sw-iso 6s ease infinite}}\
+             svg[data-view=auto] .gl-sw-plan{{animation:gl-sw-plan 6s ease infinite}}\
+             @media (prefers-reduced-motion:reduce){{svg[data-view=auto] .gl-sw-floor,svg[data-view=auto] .gl-sw-blocks,svg[data-view=auto] .gl-sw-iso,svg[data-view=auto] .gl-sw-plan{{animation:none}}}}"
+        );
+    }
+    format!("  <style>{}</style>\n", escape_xml(&css))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2538,5 +3146,99 @@ mod tests {
         assert_eq!(shade("#ffffff", 0.5), "#808080");
         assert_eq!(shade("#fff", 1.0), "#ffffff");
         assert_eq!(shade("red", 0.5), "red");
+    }
+
+    #[test]
+    fn view_switch_combines_both_views_and_animates_smoothly() {
+        let mut a = node("a", 0.0, 0.0);
+        a.bbox = Rect::new(0.0, 0.0, 160.0, 80.0);
+        a.style.icon = Some("host".to_owned());
+        a.style.fill = Some("#3b82f6".to_owned());
+        let mut level = node("level", 0.0, 0.0);
+        level.is_container = true;
+        level.bbox = Rect::new(0.0, 0.0, 300.0, 180.0);
+        level.style.elevation = Some(12.0);
+        let mut result = layout(vec![level, a]);
+        result.edges.push(EdgeLayout {
+            id: "e1".to_owned(),
+            source: crate::ir::EndpointRef::node("a"),
+            target: crate::ir::EndpointRef::node("a"),
+            label: None,
+            directed: true,
+            bidirectional: false,
+            polyline: vec![Point::new(80.0, 150.0), Point::new(80.0, 220.0)],
+            label_pos: None,
+            style: crate::ir::EdgeVisualStyle::default(),
+        });
+        let mut options = IsoRenderOptions::default();
+        options.icons.insert("host".to_owned(), host_icon());
+        let svg = render_view_switch_svg(&result, &options);
+        assert!(svg.contains(r#"data-projection="switch""#));
+        assert!(svg.contains(r#"data-view="auto""#));
+        assert!(svg.contains(r#"id="gl-iso-icon-0""#));
+        assert!(svg.contains(r#"id="gl-plan-icon-0""#));
+        assert!(svg.contains(r#"data-iso-layer="floor""#));
+        assert!(svg.contains(r#"data-iso-layer="plan-blocks""#));
+        assert!(svg.contains(r#"data-iso-layer="blocks""#));
+        assert!(svg.contains("svg[data-view=plan] .gl-sw-floor"));
+        assert!(svg.contains("@keyframes gl-sw-floor"));
+        assert!(svg.contains("prefers-reduced-motion:reduce"));
+        let doc = roxmltree::Document::parse(&svg).unwrap();
+        let mut ids: Vec<_> = doc
+            .descendants()
+            .filter_map(|n| n.attribute("id"))
+            .collect();
+        let total = ids.len();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), total, "duplicate SVG IDs in switch view");
+    }
+
+    #[test]
+    fn view_switch_frames_evaluate_exact_endpoints_and_midpoint() {
+        let mut options = IsoRenderOptions::default();
+        options.icons.insert("host".to_owned(), host_icon());
+        let mut a = node("a", 40.0, 40.0);
+        a.bbox = Rect::new(40.0, 40.0, 160.0, 80.0);
+        a.style.icon = Some("host".to_owned());
+        let result = layout(vec![a]);
+        let frame_at = |t: f64| {
+            let mut opts = options.clone();
+            opts.base.clock = Some(Clock {
+                at: t,
+                loop_secs: 4.0,
+            });
+            render_view_switch_svg(&result, &opts)
+        };
+        let iso = frame_at(0.0);
+        let mid = frame_at(1.38);
+        let plan = frame_at(2.4);
+        let wrap = frame_at(4.0);
+        for svg in [&iso, &mid, &plan] {
+            assert!(!svg.contains("<style>"));
+            assert!(roxmltree::Document::parse(svg).is_ok());
+        }
+        assert_eq!(iso, wrap);
+        assert_ne!(iso, mid);
+        assert_ne!(mid, plan);
+        assert!(iso.contains(r#"data-view-progress="0.000""#));
+        assert!(plan.contains(r#"data-view-progress="1.000""#));
+        assert!(
+            plan.contains(r#"transform="matrix(1.000000 0.000000 -0.000000 1.000000 0.00 0.00)""#)
+                || plan.contains(
+                    r#"transform="matrix(1.000000 0.000000 0.000000 1.000000 0.00 0.00)""#
+                )
+        );
+    }
+
+    #[test]
+    fn view_switch_disabled_animations_keeps_interactive_toggle_without_autoplay() {
+        let a = node("a", 0.0, 0.0);
+        let mut options = IsoRenderOptions::default();
+        options.base.animations = false;
+        let svg = render_view_switch_svg(&layout(vec![a]), &options);
+        assert!(svg.contains(r#"data-view="isometric""#));
+        assert!(!svg.contains("@keyframes gl-sw-"));
+        assert!(svg.contains("svg[data-view=plan] .gl-sw-floor"));
     }
 }

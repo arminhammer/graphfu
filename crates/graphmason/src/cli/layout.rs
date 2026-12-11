@@ -98,7 +98,8 @@ pub(crate) struct LayoutArgs {
     /// Hide port anchor dots.
     #[arg(long)]
     no_ports: bool,
-    /// Flat 2D drawing, isometric 3D view, or top-down plan of the isometric floor.
+    /// Flat 2D drawing, isometric 3D view, top-down plan of the isometric floor, or an animated
+    /// switch between isometric and plan views.
     #[arg(long, value_enum, default_value_t = Projection::Flat)]
     projection: Projection,
     /// Layout to compute: `diagram` (classic) or `spatial` (floor plan for 3D views).
@@ -425,7 +426,12 @@ pub(crate) fn run(args: &LayoutArgs) -> Result<()> {
             let scene = layout_scene(&source, &options)?;
             // A whole number of frames, and the loop exactly that long.
             let fps = u32::from(args.fps);
-            let frames = ((fps * LOOP_TENTHS + 5) / 10).max(1);
+            let loop_tenths = if options.projection == Projection::Switch {
+                48
+            } else {
+                LOOP_TENTHS
+            };
+            let frames = ((fps * loop_tenths + 5) / 10).max(1);
             let loop_secs = f64::from(frames) / f64::from(fps);
             let clocks: Vec<_> = (0..frames)
                 .map(|i| {

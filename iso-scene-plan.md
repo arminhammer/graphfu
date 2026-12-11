@@ -511,3 +511,40 @@ What a host or set becomes depends on what the diagram holds:
   the shape's plan. Clouds are drawn as their face laid flat; configuration and config-map
   boxes use the container plan, which now shows the front's mark. Glass (the VM case) is
   recorded see-through.
+
+### Phase 10: artwork deduplication and animated view switch (done)
+
+- Artwork deduplication (`graphmason-iso`):
+  - Multi-icon stacks (`generate_stack`, `generate_mixed_stack`, `place_stack`), multi-host scenes
+    (`generate_hosts`, `place_host`), custom container shelves (`generate_containers`), catalog
+    mounts with embedded `<image>` artwork (`Network`, `Bucket`, `DiskStack`), and top-down `plan`
+    shelves now hoist repeated `<image>` artwork into one root `<defs>` block (`ArtDefs`)
+    referenced by `<use>` instead of duplicating identical base64 SVG payloads in every cell.
+  - Measured savings on CLI builds with exact `0 px diff` visual parity:
+    - 27-module `aws/lambda` compute stack: `116,043 B → 51,878 B` (**2.24× smaller**,
+      `27 → 1` `<image>` defs);
+    - 9-bucket `aws/simple-storage-service` catalog stack: `131,927 B → 109,972 B`
+      (`9 → 1` `<image>` defs);
+    - 10-container `software-package` shelf: `54,439 B → 33,101 B` (**1.64× smaller**,
+      `10 → 1` `<image>` defs).
+  - Single-icon documents and containers (`generate`, `generate_containers` with `<= 1` source,
+    `place_icon`) remain byte-identical.
+  - Multi-icon documents whose artwork does not repeat gain only the `<defs>` wrapper
+    (`examples/iso-icon/builtin-artwork.json`: `112,338 B → 112,484 B`, +146 B, 0 px diff).
+  - Checked against Phase 7D: the 50 flat corpus drawings, the 18 TALA presets, and the
+    isometric and plan views of 14 CloudFormation examples and 4 corpus diagrams are
+    byte-identical.
+- Animated isometric↔plan view switch (`graphmason-engine`, `graphmason`, CLI & WASM):
+  - `render_view_switch_svg` emits one document containing the shared floor group, isometric
+    extruded blocks, and plan footprint tiles anchored to the floor group, tweening continuously
+    between the centered isometric projection `M(0)` and identity plan transform `M(1)` while
+    cross-fading hanging plate sides / isometric blocks into plan tiles and chassis name bands
+    (with deduplicated zone-badge `<symbol>`s).
+  - Live SVGs (`data-projection="switch"`) autoplay when `animations` is true, pause cleanly on
+    `prefers-reduced-motion: reduce`, and support zero-relayout CSS switching by setting
+    `svg.dataset.view = "isometric"` or `"plan"`. `Clock` frames write plain SVG attributes with
+    no `<style>` blocks, powering `--projection switch --format apng`.
+  - Exposed across the public Rust API (`Projection::Switch`), CLI (`--projection switch`), and
+    WASM TypeScript types (`Projection = "flat" | "isometric" | "plan" | "switch"`).
+  - Classic `flat`, still `isometric`, and still `plan` outputs remain unchanged when `switch` is
+    not selected.
