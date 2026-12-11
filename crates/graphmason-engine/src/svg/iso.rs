@@ -1072,6 +1072,8 @@ fn step_over_plates(
                         (Some(&p), Some(&q)) => {
                             (p.distance(hop.center) + hop.center.distance(q) - p.distance(q)).abs()
                                 < 0.01
+                                && p.distance(hop.center) >= hop.rx
+                                && q.distance(hop.center) >= hop.rx
                         }
                         _ => false,
                     }

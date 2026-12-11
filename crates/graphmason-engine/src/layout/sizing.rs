@@ -1,6 +1,6 @@
 //! Deterministic bounding-box estimation for nodes, structured tables, and labels.
 
-use crate::ir::{NodeShape, NodeSpec};
+use crate::ir::{EdgeSpec, FlowDirection, NodeShape, NodeSpec, PortSide};
 
 const CHAR_WIDTH_PX: f64 = 8.4;
 const MIN_NODE_WIDTH: f64 = 104.0;
@@ -9,6 +9,8 @@ const H_PADDING: f64 = 34.0;
 const V_PADDING: f64 = 22.0;
 const HEADER_HEIGHT: f64 = 34.0;
 const ROW_HEIGHT: f64 = 22.0;
+const IMPLICIT_PORT_PITCH_PX: f64 = 16.0;
+const MAX_IMPLICIT_FACE_SPAN_PX: f64 = 360.0;
 
 /// Normalize display text for SVG label measurement and rendering (stripping simple markdown
 /// heading/bold punctuation and normalizing escaped line breaks).
@@ -64,6 +66,22 @@ pub fn estimate_text_box(text: &str, font_size: f64) -> (f64, f64) {
 /// Compute outer `(width, height)` for a leaf [`NodeSpec`], honoring explicit dimensions.
 #[must_use]
 pub fn compute_node_size(node: &NodeSpec) -> (f64, f64) {
+    compute_node_size_with_demand(node, [0; 4])
+}
+
+/// Compute outer `(width, height)` for a leaf [`NodeSpec`], growing crowded unported faces
+/// (GIOTTO-style) when `edges` place `>= 4` implicit connections along a flow face.
+#[must_use]
+pub fn compute_node_size_for_edges(
+    node: &NodeSpec,
+    edges: &[EdgeSpec],
+    direction: FlowDirection,
+) -> (f64, f64) {
+    let implicit = implicit_ports_per_side(node, edges, direction);
+    compute_node_size_with_demand(node, implicit)
+}
+
+fn compute_node_size_with_demand(node: &NodeSpec, implicit: [usize; 4]) -> (f64, f64) {
     let font_size = node.style.font_size.unwrap_or(14.0);
     let cleaned = clean_display_text(node.shape, &node.label);
     let (label_w, label_h) = estimate_text_box(&cleaned, font_size);
@@ -108,12 +126,38 @@ pub fn compute_node_size(node: &NodeSpec) -> (f64, f64) {
         auto_h = label_h + 14.0;
     }
 
-    if !node.ports.is_empty() && !matches!(node.shape, NodeShape::SqlTable | NodeShape::Class) {
-        let [top, bottom, left, right] = ports_per_side(node);
-        #[expect(clippy::cast_precision_loss, reason = "port count fits in f64")]
-        let span = |count: usize| ((count + 1) as f64) * 20.0;
-        auto_w = auto_w.max(span(top.max(bottom)));
-        auto_h = auto_h.max(span(left.max(right)));
+    let has_explicit =
+        !node.ports.is_empty() && !matches!(node.shape, NodeShape::SqlTable | NodeShape::Class);
+    let has_implicit = implicit.iter().any(|&c| c >= 4)
+        && !matches!(
+            node.shape,
+            NodeShape::SqlTable | NodeShape::Class | NodeShape::Text
+        );
+    if has_explicit || has_implicit {
+        let exp = if has_explicit {
+            ports_per_side(node)
+        } else {
+            [0; 4]
+        };
+        let face_span = |side: usize| -> f64 {
+            let e = exp.get(side).copied().unwrap_or(0);
+            let i = if has_implicit {
+                implicit.get(side).copied().unwrap_or(0)
+            } else {
+                0
+            };
+            #[expect(clippy::cast_precision_loss, reason = "port counts fit in f64")]
+            let explicit_span = if e > 0 { ((e + 1) as f64) * 20.0 } else { 0.0 };
+            #[expect(clippy::cast_precision_loss, reason = "port counts fit in f64")]
+            let implicit_span = if i >= 4 {
+                (((e + i + 1) as f64) * IMPLICIT_PORT_PITCH_PX).min(MAX_IMPLICIT_FACE_SPAN_PX)
+            } else {
+                0.0
+            };
+            explicit_span.max(implicit_span)
+        };
+        auto_w = auto_w.max(face_span(0).max(face_span(1)));
+        auto_h = auto_h.max(face_span(2).max(face_span(3)));
         if matches!(node.shape, NodeShape::Circle | NodeShape::Square) {
             auto_w = auto_w.max(auto_h);
             auto_h = auto_w;
@@ -132,14 +176,67 @@ pub fn compute_node_size(node: &NodeSpec) -> (f64, f64) {
     (final_w, final_h)
 }
 
+fn implicit_ports_per_side(
+    node: &NodeSpec,
+    edges: &[EdgeSpec],
+    direction: FlowDirection,
+) -> [usize; 4] {
+    if matches!(
+        node.shape,
+        NodeShape::SqlTable | NodeShape::Class | NodeShape::Text
+    ) {
+        return [0; 4];
+    }
+    let mut implicit_in = 0_usize;
+    let mut implicit_out = 0_usize;
+    let mut undirected = 0_usize;
+    for edge in edges {
+        if edge.source.node_id == edge.target.node_id {
+            continue;
+        }
+        let touches_src = edge.source.node_id == node.id && edge.source.port_id.is_none();
+        let touches_dst = edge.target.node_id == node.id && edge.target.port_id.is_none();
+        if !touches_src && !touches_dst {
+            continue;
+        }
+        if !edge.directed && !edge.bidirectional {
+            undirected += 1;
+        } else {
+            if touches_dst {
+                implicit_in += 1;
+            }
+            if touches_src {
+                implicit_out += 1;
+            }
+        }
+    }
+    if undirected > 0 {
+        let low = undirected / 2;
+        let high = undirected - low;
+        if implicit_in <= implicit_out {
+            implicit_in += high;
+            implicit_out += low;
+        } else {
+            implicit_in += low;
+            implicit_out += high;
+        }
+    }
+    match direction {
+        FlowDirection::Down => [implicit_in, implicit_out, 0, 0],
+        FlowDirection::Up => [implicit_out, implicit_in, 0, 0],
+        FlowDirection::Right => [0, 0, implicit_in, implicit_out],
+        FlowDirection::Left => [0, 0, implicit_out, implicit_in],
+    }
+}
+
 fn ports_per_side(node: &NodeSpec) -> [usize; 4] {
     let mut counts = [0_usize; 4];
     for port in &node.ports {
         let slot = match port.side {
-            crate::ir::PortSide::Top => 0,
-            crate::ir::PortSide::Bottom => 1,
-            crate::ir::PortSide::Left => 2,
-            crate::ir::PortSide::Right => 3,
+            PortSide::Top => 0,
+            PortSide::Bottom => 1,
+            PortSide::Left => 2,
+            PortSide::Right => 3,
         };
         if let Some(c) = counts.get_mut(slot) {
             *c += 1;
@@ -151,6 +248,7 @@ fn ports_per_side(node: &NodeSpec) -> [usize; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ir::{EdgeVisualStyle, EndpointRef, VisualStyle};
 
     #[test]
     fn clean_display_text_strips_h4_markdown_and_literal_newlines_on_all_shapes() {
@@ -166,5 +264,48 @@ mod tests {
             clean_display_text(NodeShape::Queue, "##### **Queue**\\nWorker"),
             "Queue\nWorker"
         );
+    }
+
+    #[test]
+    fn implicit_hub_grows_crowded_flow_face_preserving_perpendicular_axis() {
+        let hub = NodeSpec {
+            id: "hub".to_owned(),
+            label: "Hub".to_owned(),
+            shape: NodeShape::Rectangle,
+            width: None,
+            height: None,
+            near: None,
+            pinned: None,
+            ports: Vec::new(),
+            detail_lines: Vec::new(),
+            style: VisualStyle::default(),
+        };
+        let plain = compute_node_size(&hub);
+        let mk_edges = |n: usize| -> Vec<EdgeSpec> {
+            (0..n)
+                .map(|i| EdgeSpec {
+                    id: format!("e{i}"),
+                    source: EndpointRef::node("hub"),
+                    target: EndpointRef::node(format!("w{i}")),
+                    label: None,
+                    directed: true,
+                    bidirectional: false,
+                    style: EdgeVisualStyle::default(),
+                })
+                .collect()
+        };
+
+        assert_eq!(
+            compute_node_size_for_edges(&hub, &mk_edges(3), FlowDirection::Down),
+            plain
+        );
+
+        let down_8 = compute_node_size_for_edges(&hub, &mk_edges(8), FlowDirection::Down);
+        assert!((down_8.0 - 144.0).abs() < 1e-6, "got {down_8:?}");
+        assert!((down_8.1 - plain.1).abs() < 1e-6, "got {down_8:?}");
+
+        let right_6 = compute_node_size_for_edges(&hub, &mk_edges(6), FlowDirection::Right);
+        assert!((right_6.0 - plain.0).abs() < 1e-6, "got {right_6:?}");
+        assert!((right_6.1 - 112.0).abs() < 1e-6, "got {right_6:?}");
     }
 }

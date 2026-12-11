@@ -1,5 +1,6 @@
 //! Port border placement, obstacle-avoiding orthogonal corridor routing, and label placement.
 
+mod bend_budget;
 mod channel;
 pub(super) mod metro;
 
@@ -46,6 +47,25 @@ pub(crate) fn with_routing_mode<T>(mode: RoutingMode, f: impl FnOnce() -> T) -> 
     let out = f();
     ROUTING_MODE.with(|m| m.set(prev));
     out
+}
+
+thread_local! {
+    static CLASSIC_ROUTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f` with the stage 4 router ([`crate::layout::LayoutConfig::classic_routing`]): per-cluster
+/// bus ordering, angle-sorted face slots, the stage 4 side choice and arrow-run sliding, and no
+/// bend budgets or late collinear cleanup. Restores the previous setting afterwards.
+pub(crate) fn with_classic_routing<T>(classic: bool, f: impl FnOnce() -> T) -> T {
+    let prev = CLASSIC_ROUTING.with(|m| m.replace(classic));
+    let out = f();
+    CLASSIC_ROUTING.with(|m| m.set(prev));
+    out
+}
+
+/// Whether the router is currently drawing with the stage 4 passes (see [`with_classic_routing`]).
+pub(crate) fn classic_routing() -> bool {
+    CLASSIC_ROUTING.with(std::cell::Cell::get)
 }
 
 /// Whether the router is currently in [`RoutingMode::Hardened`].
@@ -213,6 +233,9 @@ struct FaceSlotEntry {
     span: f64,
     plan_idx: usize,
     is_src: bool,
+    cyclic_band: i8,
+    cyclic_coord: f64,
+    target_axis_coord: f64,
 }
 
 /// Order face-slot entries by angle, then span, then plan index.
@@ -230,6 +253,73 @@ fn face_slot_order(a: &FaceSlotEntry, b: &FaceSlotEntry) -> Ordering {
         a.span.total_cmp(&b.span)
     };
     span_cmp.then_with(|| a.plan_idx.cmp(&b.plan_idx))
+}
+
+/// Planar cyclic ordering along one face of a node (Jordan-curve non-crossing order).
+///
+/// Peers strictly in front of the face (`band == 0`) sort directly by their perpendicular axis
+/// coordinate (`x` for Top/Bottom, `y` for Left/Right) so unequal-length parallel branches do not
+/// suffer `atan2` distance-ratio inversions. Peers wrapping behind a low/high corner (`band = -1/+1`)
+/// nest concentrically around that corner (`slot 0` and `slot last` wrap tightest).
+fn face_cyclic_key(bbox: Rect, other_pt: Point, side: PortSide) -> (i8, f64, f64) {
+    let c = bbox.center();
+    match side {
+        PortSide::Left => {
+            if other_pt.x < bbox.x {
+                (0, other_pt.y, other_pt.y)
+            } else if other_pt.y < c.y {
+                (-1, other_pt.x - bbox.x, other_pt.y)
+            } else {
+                (1, -(other_pt.x - bbox.x), other_pt.y)
+            }
+        }
+        PortSide::Right => {
+            if other_pt.x > bbox.right() {
+                (0, other_pt.y, other_pt.y)
+            } else if other_pt.y < c.y {
+                (-1, bbox.right() - other_pt.x, other_pt.y)
+            } else {
+                (1, -(bbox.right() - other_pt.x), other_pt.y)
+            }
+        }
+        PortSide::Top => {
+            if other_pt.y < bbox.y {
+                (0, other_pt.x, other_pt.x)
+            } else if other_pt.x < c.x {
+                (-1, other_pt.y - bbox.y, other_pt.x)
+            } else {
+                (1, -(other_pt.y - bbox.y), other_pt.x)
+            }
+        }
+        PortSide::Bottom => {
+            if other_pt.y > bbox.bottom() {
+                (0, other_pt.x, other_pt.x)
+            } else if other_pt.x < c.x {
+                (-1, bbox.bottom() - other_pt.y, other_pt.x)
+            } else {
+                (1, -(bbox.bottom() - other_pt.y), other_pt.x)
+            }
+        }
+    }
+}
+
+fn face_cyclic_order(a: &FaceSlotEntry, b: &FaceSlotEntry) -> Ordering {
+    a.cyclic_band
+        .cmp(&b.cyclic_band)
+        .then_with(|| {
+            let qa = (a.cyclic_coord * 1e2).round();
+            let qb = (b.cyclic_coord * 1e2).round();
+            qa.total_cmp(&qb)
+        })
+        .then_with(|| match a.cyclic_band.cmp(&0) {
+            Ordering::Less => a.span.total_cmp(&b.span),
+            Ordering::Greater => b.span.total_cmp(&a.span),
+            Ordering::Equal => {
+                let (qa, qb) = ((a.angle_key * 1e3).round(), (b.angle_key * 1e3).round());
+                qa.total_cmp(&qb).then_with(|| a.span.total_cmp(&b.span))
+            }
+        })
+        .then_with(|| a.plan_idx.cmp(&b.plan_idx))
 }
 
 fn dynamic_sql_port_attachment(
@@ -421,14 +511,16 @@ fn prepare_endpoint_plans<'a>(
     // Group unported attachments by `(node_id, side)` and sort angularly to prevent fan-out crossings.
     let mut groups: BTreeMap<(&'a str, usize), Vec<FaceSlotEntry>> = BTreeMap::new();
     for (p_idx, plan) in plans.iter().enumerate() {
-        let sc = node_map
+        let src_bbox = node_map
             .get(plan.edge.source.node_id.as_str())
             .and_then(|&i| nodes.get(i))
-            .map_or(Point::default(), |n| n.bbox.center());
-        let dc = node_map
+            .map_or(Rect::default(), |n| n.bbox);
+        let dst_bbox = node_map
             .get(plan.edge.target.node_id.as_str())
             .and_then(|&i| nodes.get(i))
-            .map_or(Point::default(), |n| n.bbox.center());
+            .map_or(Rect::default(), |n| n.bbox);
+        let sc = src_bbox.center();
+        let dc = dst_bbox.center();
         let src_target_pt = plan
             .dst_pt_override
             .or_else(|| plan.dst_port.map(|p| p.position))
@@ -439,6 +531,8 @@ fn prepare_endpoint_plans<'a>(
             .unwrap_or(sc);
         let span = src_target_pt.manhattan(dst_target_pt);
         if plan.src_port.is_none() {
+            let (cyclic_band, cyclic_coord, target_axis_coord) =
+                face_cyclic_key(src_bbox, src_target_pt, plan.src_side);
             groups
                 .entry((plan.edge.source.node_id.as_str(), side_index(plan.src_side)))
                 .or_default()
@@ -447,9 +541,14 @@ fn prepare_endpoint_plans<'a>(
                     span,
                     plan_idx: p_idx,
                     is_src: true,
+                    cyclic_band,
+                    cyclic_coord,
+                    target_axis_coord,
                 });
         }
         if plan.dst_port.is_none() {
+            let (cyclic_band, cyclic_coord, target_axis_coord) =
+                face_cyclic_key(dst_bbox, dst_target_pt, plan.dst_side);
             groups
                 .entry((plan.edge.target.node_id.as_str(), side_index(plan.dst_side)))
                 .or_default()
@@ -458,6 +557,9 @@ fn prepare_endpoint_plans<'a>(
                     span,
                     plan_idx: p_idx,
                     is_src: false,
+                    cyclic_band,
+                    cyclic_coord,
+                    target_axis_coord,
                 });
         }
     }
@@ -481,21 +583,129 @@ fn prepare_endpoint_plans<'a>(
                         .values()
                         .any(|p| p.node_id == node_id && side_index(p.side) == s_idx)
             });
-        list.sort_by(face_slot_order);
+        if classic_routing() {
+            list.sort_by(face_slot_order);
+        } else {
+            list.sort_by(face_cyclic_order);
+        }
         face_totals.insert((node_id, s_idx), list.len());
+        let mixed_coords = if classic_routing() {
+            None
+        } else {
+            compute_mixed_face_coords(node_id, s_idx, &list, nodes, node_map, port_map)
+        };
         for (slot, entry) in list.into_iter().enumerate() {
             if let Some(plan) = plans.get_mut(entry.plan_idx) {
                 plan.clear_fan_lane &= clear_fan_lane;
+                let override_pt = mixed_coords.as_ref().and_then(|pts| pts.get(slot).copied());
                 if entry.is_src {
                     plan.src_slot = slot;
+                    if plan.src_pt_override.is_none() {
+                        plan.src_pt_override = override_pt;
+                    }
                 } else {
                     plan.dst_slot = slot;
+                    if plan.dst_pt_override.is_none() {
+                        plan.dst_pt_override = override_pt;
+                    }
                 }
             }
         }
     }
 
     (plans, face_totals)
+}
+
+fn compute_mixed_face_coords(
+    node_id: &str,
+    s_idx: usize,
+    list: &[FaceSlotEntry],
+    nodes: &[NodeLayout],
+    node_map: &BTreeMap<&str, usize>,
+    port_map: &BTreeMap<(&str, &str), &PortLayout>,
+) -> Option<Vec<Point>> {
+    let owner = node_map.get(node_id).and_then(|&i| nodes.get(i))?;
+    if owner.is_container || owner.shape == NodeShape::SqlTable || list.is_empty() {
+        return None;
+    }
+    let side = match s_idx {
+        0 => PortSide::Top,
+        1 => PortSide::Bottom,
+        2 => PortSide::Left,
+        _ => PortSide::Right,
+    };
+    let horiz_face = matches!(side, PortSide::Top | PortSide::Bottom);
+    let mut fixed: Vec<f64> = port_map
+        .values()
+        .filter(|p| p.node_id == node_id && side_index(p.side) == s_idx)
+        .map(|p| {
+            if horiz_face {
+                p.position.x
+            } else {
+                p.position.y
+            }
+        })
+        .collect();
+    if fixed.is_empty() {
+        return None;
+    }
+    fixed.sort_by(f64::total_cmp);
+
+    let (face_lo, face_hi, const_axis) = match side {
+        PortSide::Top => (owner.bbox.x, owner.bbox.right(), owner.bbox.y),
+        PortSide::Bottom => (owner.bbox.x, owner.bbox.right(), owner.bbox.bottom()),
+        PortSide::Left => (owner.bbox.y, owner.bbox.bottom(), owner.bbox.x),
+        PortSide::Right => (owner.bbox.y, owner.bbox.bottom(), owner.bbox.right()),
+    };
+    let side_len = (face_hi - face_lo).max(16.0);
+    let margin = (8.0 / side_len).clamp(0.08, 0.22) * side_len;
+    let inner_lo = face_lo + margin;
+    let inner_hi = (face_hi - margin).max(inner_lo);
+
+    let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); fixed.len() + 1];
+    for (idx, entry) in list.iter().enumerate() {
+        let bucket = match entry.cyclic_band {
+            b if b < 0 => 0,
+            b if b > 0 => fixed.len(),
+            _ => fixed.partition_point(|&fc| fc < entry.target_axis_coord),
+        };
+        if let Some(slot_vec) = buckets.get_mut(bucket) {
+            slot_vec.push(idx);
+        }
+    }
+
+    let mut coords = vec![Point::default(); list.len()];
+    for (b, indices) in buckets.into_iter().enumerate() {
+        if indices.is_empty() {
+            continue;
+        }
+        let lo = if b == 0 {
+            inner_lo
+        } else {
+            fixed
+                .get(b - 1)
+                .map_or(inner_lo, |&fc| (fc + 8.0).min(inner_hi))
+        };
+        let hi = if b == fixed.len() {
+            inner_hi
+        } else {
+            fixed.get(b).map_or(inner_hi, |&fc| (fc - 8.0).max(lo))
+        };
+        let count = indices.len();
+        for (rank, slot_idx) in indices.into_iter().enumerate() {
+            #[expect(clippy::cast_precision_loss, reason = "slot rank fits in f64")]
+            let frac = ((rank + 1) as f64) / ((count + 1) as f64);
+            let pos = lo + (hi - lo).max(0.0) * frac;
+            if let Some(slot) = coords.get_mut(slot_idx) {
+                *slot = if horiz_face {
+                    Point::new(pos, const_axis)
+                } else {
+                    Point::new(const_axis, pos)
+                };
+            }
+        }
+    }
+    Some(coords)
 }
 
 /// Try a one-bend budget before committing the free endpoint to a face.
@@ -548,6 +758,98 @@ fn short_connection_face(
 }
 
 fn choose_best_sides(
+    src: Rect,
+    dst: Rect,
+    fixed_src: Option<(PortSide, Point)>,
+    fixed_dst: Option<(PortSide, Point)>,
+    obstacles: &[Rect],
+) -> (PortSide, PortSide, Option<f64>, bool) {
+    if classic_routing() {
+        return choose_best_sides_classic(src, dst, fixed_src, fixed_dst, obstacles);
+    }
+    if fixed_src.is_some() || fixed_dst.is_some() {
+        let (ds, dd) = choose_preferred_sides(src, dst);
+        return match (fixed_src, fixed_dst) {
+            (Some((side, anchor)), None) => (
+                side,
+                short_connection_face(anchor, side, dst, dd, obstacles),
+                None,
+                false,
+            ),
+            (None, Some((side, anchor))) => (
+                short_connection_face(anchor, side, src, ds, obstacles),
+                side,
+                None,
+                false,
+            ),
+            _ => (ds, dd, None, false),
+        };
+    }
+    // Facing anchors on touching boxes can coincide, erasing the entire edge.
+    let touches_y = (src.y - dst.bottom())
+        .abs()
+        .min((dst.y - src.bottom()).abs())
+        < 0.01;
+    let touches_x = (src.x - dst.right()).abs().min((dst.x - src.right()).abs()) < 0.01;
+    if touches_y && src.x.max(dst.x) < src.right().min(dst.right()) {
+        return (PortSide::Right, PortSide::Right, None, false);
+    }
+    if touches_x && src.y.max(dst.y) < src.bottom().min(dst.bottom()) {
+        return (PortSide::Top, PortSide::Top, None, false);
+    }
+
+    let sc = src.center();
+    let dc = dst.center();
+
+    // 1) Try obstacle-free 0-bend vertical or horizontal alignment.
+    let x_lo = src.x.max(dst.x) + 6.0;
+    let x_hi = src.right().min(dst.right()) - 6.0;
+    if x_hi > x_lo + 4.0 && (src.bottom() <= dst.y || dst.bottom() <= src.y) {
+        let (s_side, d_side, sy, dy) = if dc.y >= sc.y {
+            (PortSide::Bottom, PortSide::Top, src.bottom(), dst.y)
+        } else {
+            (PortSide::Top, PortSide::Bottom, src.y, dst.bottom())
+        };
+        for cand_x in [f64::midpoint(x_lo, x_hi), x_lo + 2.0, x_hi - 2.0] {
+            let seg = Segment {
+                a: Point::new(cand_x, sy),
+                b: Point::new(cand_x, dy),
+            };
+            if segment_obstacle_penalty(seg, obstacles) == 0.0 {
+                return (s_side, d_side, Some(cand_x), false);
+            }
+        }
+    }
+
+    let y_lo = src.y.max(dst.y) + 6.0;
+    let y_hi = src.bottom().min(dst.bottom()) - 6.0;
+    if y_hi > y_lo + 4.0 && (src.right() <= dst.x || dst.right() <= src.x) {
+        let (s_side, d_side, sx, dx) = if dc.x >= sc.x {
+            (PortSide::Right, PortSide::Left, src.right(), dst.x)
+        } else {
+            (PortSide::Left, PortSide::Right, src.x, dst.right())
+        };
+        for cand_y in [f64::midpoint(y_lo, y_hi), y_lo + 2.0, y_hi - 2.0] {
+            let seg = Segment {
+                a: Point::new(sx, cand_y),
+                b: Point::new(dx, cand_y),
+            };
+            if segment_obstacle_penalty(seg, obstacles) == 0.0 {
+                return (s_side, d_side, Some(cand_y), false);
+            }
+        }
+    }
+
+    // 2) Try clean obstacle-free 1-bend L-corner paths when boxes separate cleanly on both axes.
+    if let Some(res) = choose_l_corner_sides(src, dst, obstacles) {
+        return res;
+    }
+
+    let (ds, dd) = choose_preferred_sides(src, dst);
+    (ds, dd, None, false)
+}
+
+fn choose_best_sides_classic(
     src: Rect,
     dst: Rect,
     fixed_src: Option<(PortSide, Point)>,
@@ -718,6 +1020,175 @@ fn choose_best_sides(
     (ds, dd, None, false)
 }
 
+fn choose_l_corner_sides(
+    src: Rect,
+    dst: Rect,
+    obstacles: &[Rect],
+) -> Option<(PortSide, PortSide, Option<f64>, bool)> {
+    let sc = src.center();
+    let dc = dst.center();
+    let sep_x = dst.x > src.right() || src.x > dst.right();
+    let sep_y = dst.y > src.bottom() || src.y > dst.bottom();
+    if !(sep_x && sep_y) {
+        return None;
+    }
+    let horiz_s = if dc.x >= sc.x {
+        PortSide::Right
+    } else {
+        PortSide::Left
+    };
+    let vert_d = if dc.y >= sc.y {
+        PortSide::Top
+    } else {
+        PortSide::Bottom
+    };
+    let vert_s = if dc.y >= sc.y {
+        PortSide::Bottom
+    } else {
+        PortSide::Top
+    };
+    let horiz_d = if dc.x >= sc.x {
+        PortSide::Left
+    } else {
+        PortSide::Right
+    };
+
+    let sx = if horiz_s == PortSide::Right {
+        src.right()
+    } else {
+        src.x
+    };
+    let dx = if horiz_d == PortSide::Left {
+        dst.x
+    } else {
+        dst.right()
+    };
+    let sy = if vert_s == PortSide::Bottom {
+        src.bottom()
+    } else {
+        src.y
+    };
+    let dy = if vert_d == PortSide::Top {
+        dst.y
+    } else {
+        dst.bottom()
+    };
+
+    // H-then-V corner `(dc.x, sc.y)`.
+    let corner_hv = Point::new(dc.x, sc.y);
+    if segment_obstacle_penalty(
+        Segment {
+            a: Point::new(sx, sc.y),
+            b: corner_hv,
+        },
+        obstacles,
+    ) == 0.0
+        && segment_obstacle_penalty(
+            Segment {
+                a: corner_hv,
+                b: Point::new(dc.x, dy),
+            },
+            obstacles,
+        ) == 0.0
+    {
+        return Some((horiz_s, vert_d, None, true));
+    }
+
+    // V-then-H corner `(sc.x, dc.y)`.
+    let corner_vh = Point::new(sc.x, dc.y);
+    if segment_obstacle_penalty(
+        Segment {
+            a: Point::new(sc.x, sy),
+            b: corner_vh,
+        },
+        obstacles,
+    ) == 0.0
+        && segment_obstacle_penalty(
+            Segment {
+                a: corner_vh,
+                b: Point::new(dx, dc.y),
+            },
+            obstacles,
+        ) == 0.0
+    {
+        return Some((vert_s, horiz_d, None, true));
+    }
+
+    // Probe offset L-corners on local implicit neighbor pairs when center-to-center L hits.
+    if sc.manhattan(dc) <= 300.0
+        && let Some((ls, ld)) = probe_offset_l_corner(
+            src,
+            dst,
+            (horiz_s, vert_d, vert_s, horiz_d),
+            (sx, dx, sy, dy),
+            obstacles,
+        )
+    {
+        return Some((ls, ld, None, true));
+    }
+    None
+}
+
+fn probe_offset_l_corner(
+    src: Rect,
+    dst: Rect,
+    sides: (PortSide, PortSide, PortSide, PortSide),
+    bounds: (f64, f64, f64, f64),
+    obstacles: &[Rect],
+) -> Option<(PortSide, PortSide)> {
+    let (horiz_s, vert_d, vert_s, horiz_d) = sides;
+    let (sx, dx, sy, dy) = bounds;
+    for frac_s in [0.28_f64, 0.72] {
+        for frac_d in [0.28_f64, 0.72] {
+            let horiz_y = src.y + src.height * frac_s;
+            let turn_x = dst.x + dst.width * frac_d;
+            let hv = Point::new(turn_x, horiz_y);
+            if (hv.x - sx).abs() >= MIN_ARROW_RUN
+                && (dy - hv.y).abs() >= MIN_ARROW_RUN
+                && segment_obstacle_penalty(
+                    Segment {
+                        a: Point::new(sx, horiz_y),
+                        b: hv,
+                    },
+                    obstacles,
+                ) == 0.0
+                && segment_obstacle_penalty(
+                    Segment {
+                        a: hv,
+                        b: Point::new(turn_x, dy),
+                    },
+                    obstacles,
+                ) == 0.0
+            {
+                return Some((horiz_s, vert_d));
+            }
+            let turn_vh_x = src.x + src.width * frac_s;
+            let target_y = dst.y + dst.height * frac_d;
+            let vh = Point::new(turn_vh_x, target_y);
+            if (vh.y - sy).abs() >= MIN_ARROW_RUN
+                && (dx - vh.x).abs() >= MIN_ARROW_RUN
+                && segment_obstacle_penalty(
+                    Segment {
+                        a: Point::new(turn_vh_x, sy),
+                        b: vh,
+                    },
+                    obstacles,
+                ) == 0.0
+                && segment_obstacle_penalty(
+                    Segment {
+                        a: vh,
+                        b: Point::new(dx, target_y),
+                    },
+                    obstacles,
+                ) == 0.0
+            {
+                return Some((vert_s, horiz_d));
+            }
+        }
+    }
+    None
+}
+
 /// Route all edges orthogonally around unrelated containers, leaf nodes, and own interiors,
 /// separate shared corridors, collapse short jogs, rip-up defective outliers, and place edge labels.
 #[must_use]
@@ -799,6 +1270,15 @@ pub fn route_edges_with_border_ports(
     let mut routed: Vec<EdgeLayout> = routed_slots.into_iter().flatten().collect();
     crate::layout::nudge::rip_up_and_reroute(&plans, nodes, &node_map, &parent_of, &mut routed);
     crate::layout::nudge::collapse_redundant_jogs(nodes, &parent_of, &mut routed);
+    if !classic_routing() {
+        bend_budget::enforce_per_edge_bend_budgets(
+            &plans,
+            nodes,
+            &node_map,
+            &parent_of,
+            &mut routed,
+        );
+    }
     crate::layout::nudge::separate_parallel_channels(nodes, &parent_of, &mut routed);
     for edge in &mut routed {
         let endpoint = |id: &str| node_map.get(id).and_then(|&i| nodes.get(i));
@@ -811,6 +1291,9 @@ pub fn route_edges_with_border_ports(
     }
     clear_frame_tracks(nodes, &node_map, &parent_of, &mut routed);
     channel::route_across_frames(nodes, &node_map, &parent_of, &mut routed);
+    if !classic_routing() {
+        crate::layout::nudge::resolve_remaining_collinear_tracks(nodes, &parent_of, &mut routed);
+    }
     place_edge_labels(nodes, &parent_of, &mut routed);
     routed
 }
@@ -946,7 +1429,7 @@ fn clear_frame_tracks(
     }
 }
 
-fn anchor_side(anchor: Point, b: Rect) -> PortSide {
+pub(super) fn anchor_side(anchor: Point, b: Rect) -> PortSide {
     [
         (anchor.x - b.x, PortSide::Left),
         (anchor.x - b.right(), PortSide::Right),
@@ -958,7 +1441,7 @@ fn anchor_side(anchor: Point, b: Rect) -> PortSide {
     .map_or(PortSide::Left, |(_, s)| s)
 }
 
-fn points_outward(anchor: Point, next: Point, side: PortSide) -> bool {
+pub(super) fn points_outward(anchor: Point, next: Point, side: PortSide) -> bool {
     let normal = step_outward(anchor, side, 1.0);
     (normal.x - anchor.x) * (next.x - anchor.x) + (normal.y - anchor.y) * (next.y - anchor.y) > 1e-4
 }
@@ -1663,7 +2146,7 @@ fn evenly_spaced_staggered(bbox: Rect, side: PortSide, slot: usize, total: usize
     }
 }
 
-fn choose_preferred_sides(src: Rect, dst: Rect) -> (PortSide, PortSide) {
+pub(super) fn choose_preferred_sides(src: Rect, dst: Rect) -> (PortSide, PortSide) {
     let sc = src.center();
     let dc = dst.center();
     let dx = dc.x - sc.x;
@@ -1681,7 +2164,7 @@ fn choose_preferred_sides(src: Rect, dst: Rect) -> (PortSide, PortSide) {
     }
 }
 
-fn step_outward(anchor: Point, side: PortSide, dist: f64) -> Point {
+pub(super) fn step_outward(anchor: Point, side: PortSide, dist: f64) -> Point {
     match side {
         PortSide::Top => Point::new(anchor.x, anchor.y - dist),
         PortSide::Bottom => Point::new(anchor.x, anchor.y + dist),
@@ -3120,32 +3603,35 @@ fn label_candidate_penalty(
 /// Minimum straight run (`px`) an arrowhead needs at a directed edge end.
 pub const MIN_ARROW_RUN: f64 = 14.0;
 
-/// Lengthen too-short final runs at arrow ends so arrowheads do not crowd a bend.
-///
-/// For a polyline ending `... P3 -> P2 -> P1(end)` whose last run `P2 -> P1` is shorter than
-/// `min_run`, the perpendicular run `P3 -> P2` is slid away from the end along the last run's axis
-/// (needs a preceding parallel run `P4 -> P3` to absorb the shift). The move is abandoned if it
-/// would collapse that run, or push any modified run through a leaf node that is not the edge's
-/// own endpoint.
+/// Lengthen too-short final runs at arrow ends so arrowheads do not crowd a bend,
+/// upgrading tight Z-edges and two-point stubs that simple run sliding cannot extend.
 pub fn enforce_min_arrow_runs(edges: &mut [EdgeLayout], nodes: &[NodeLayout], min_run: f64) {
+    if classic_routing() {
+        enforce_min_arrow_runs_classic(edges, nodes, min_run);
+        return;
+    }
+    bend_budget::complete_arrow_runs(edges, nodes, min_run);
+}
+
+fn enforce_min_arrow_runs_classic(edges: &mut [EdgeLayout], nodes: &[NodeLayout], min_run: f64) {
     for edge in edges.iter_mut() {
         let leaf_hits = |a: Point, b: Point| -> bool {
             nodes.iter().any(|n| {
                 !n.is_container
                     && n.id != edge.source.node_id
                     && n.id != edge.target.node_id
-                    && shrink_rect(n.bbox, 1.0).is_some_and(|r| run_hits_rect(a, b, r))
+                    && shrink_rect(n.bbox, 1.0).is_some_and(|r| run_hits_rect_classic(a, b, r))
             })
         };
         if edge.directed {
             let mut pts = edge.polyline.clone();
-            if slide_end_run(&mut pts, min_run, &leaf_hits) {
+            if slide_end_run_classic(&mut pts, min_run, &leaf_hits) {
                 edge.polyline = pts;
             }
         }
         if edge.bidirectional {
             let mut pts: Vec<Point> = edge.polyline.iter().rev().copied().collect();
-            if slide_end_run(&mut pts, min_run, &leaf_hits) {
+            if slide_end_run_classic(&mut pts, min_run, &leaf_hits) {
                 pts.reverse();
                 edge.polyline = pts;
             }
@@ -3153,14 +3639,14 @@ pub fn enforce_min_arrow_runs(edges: &mut [EdgeLayout], nodes: &[NodeLayout], mi
     }
 }
 
-fn run_hits_rect(a: Point, b: Point, r: Rect) -> bool {
+fn run_hits_rect_classic(a: Point, b: Point, r: Rect) -> bool {
     let (x0, x1) = (a.x.min(b.x), a.x.max(b.x));
     let (y0, y1) = (a.y.min(b.y), a.y.max(b.y));
     x0 < r.right() && x1 > r.x && y0 < r.bottom() && y1 > r.y
 }
 
 /// Slide the bend nearest the polyline tail away from it; returns whether `pts` changed.
-fn slide_end_run(
+fn slide_end_run_classic(
     pts: &mut [Point],
     min_run: f64,
     leaf_hits: &dyn Fn(Point, Point) -> bool,
@@ -3400,6 +3886,9 @@ mod face_slot_order_tests {
                 span: ((i * 7919) % 13) as f64,
                 plan_idx: i,
                 is_src: i % 2 == 0,
+                cyclic_band: 0,
+                cyclic_coord: 0.0,
+                target_axis_coord: 0.0,
             })
             .collect();
         for a in &entries {
@@ -3584,5 +4073,69 @@ mod face_slot_order_tests {
             "expected route through facing Right->Left borders: {:?}",
             routed[0].polyline
         );
+    }
+
+    #[test]
+    fn planar_cyclic_order_preserves_unequal_parallel_branches_and_explicit_port_intervals() {
+        // 1) Unequal-length parallel branches feeding a tall collector keep ascending y order.
+        let nodes = vec![
+            test_node("upper", false, Rect::new(195.0, 111.0, 90.0, 44.0), "upper"),
+            test_node(
+                "middle",
+                false,
+                Rect::new(534.0, 171.0, 90.0, 44.0),
+                "middle",
+            ),
+            test_node("lower", false, Rect::new(218.0, 263.0, 90.0, 44.0), "lower"),
+            test_node(
+                "collect",
+                false,
+                Rect::new(850.0, 0.0, 100.0, 580.0),
+                "collect",
+            ),
+        ];
+        let edges: Vec<EdgeSpec> = ["lower", "upper", "middle"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, src)| EdgeSpec {
+                id: format!("e{i}"),
+                source: crate::ir::EndpointRef::node(src),
+                target: crate::ir::EndpointRef::node("collect"),
+                label: None,
+                directed: true,
+                bidirectional: false,
+                style: crate::ir::EdgeVisualStyle::default(),
+            })
+            .collect();
+        let routed = route_edges(&nodes, &[], &edges);
+        let y_for = |src: &str| {
+            routed
+                .iter()
+                .find(|e| e.source.node_id == src)
+                .and_then(|e| e.polyline.last().map(|p| p.y))
+                .expect("endpoint y")
+        };
+        assert!(y_for("upper") < y_for("middle") && y_for("middle") < y_for("lower"));
+
+        // 2) Mixed explicit + implicit ports partition implicit slots on matching intervals.
+        let mut mixed_edges = edges;
+        mixed_edges[2].target.port_id = Some("in_mid".to_owned());
+        let ports = vec![PortLayout {
+            node_id: "collect".to_owned(),
+            port_id: "in_mid".to_owned(),
+            side: PortSide::Left,
+            position: Point::new(850.0, 193.0),
+        }];
+        let mixed = route_edges(&nodes, &ports, &mixed_edges);
+        let my_for = |src: &str| {
+            mixed
+                .iter()
+                .find(|e| e.source.node_id == src)
+                .and_then(|e| e.polyline.last().map(|p| p.y))
+                .expect("mixed endpoint y")
+        };
+        assert!(my_for("upper") < 193.0);
+        assert!((my_for("middle") - 193.0).abs() < 1e-4);
+        assert!(my_for("lower") > 193.0);
     }
 }

@@ -949,6 +949,26 @@ fn assert_plain_svg(world: &mut TestWorld) {
     assert_eq!((plain.edge_crossings, plain.edge_hops), (1, 0), "{plain:?}");
 }
 
+#[then("the hop SVG contains a flat-top bridge arch and reports 0 edge crossings and 6 edge hops")]
+fn assert_wide_hop_svg(world: &mut TestWorld) {
+    let (hop, _, svg) = world.hop_reports.as_ref().unwrap();
+    assert!(
+        svg.matches(" A 6.50 6.50 0 0 1 ").count() >= 2,
+        "expected flat-top quarter-arcs in SVG:\n{svg}"
+    );
+    assert!(
+        svg.contains(" 143.50 L "),
+        "expected flat bridge deck at y=143.50 in SVG:\n{svg}"
+    );
+    assert_eq!((hop.edge_crossings, hop.edge_hops), (0, 6), "{hop:?}");
+}
+
+#[then("the plain SVG reports 6 edge crossings and 0 edge hops")]
+fn assert_plain_wide_svg(world: &mut TestWorld) {
+    let (_, plain, _) = world.hop_reports.as_ref().unwrap();
+    assert_eq!((plain.edge_crossings, plain.edge_hops), (6, 0), "{plain:?}");
+}
+
 #[then("both SVGs report identical bends, orthogonality, and total edge length")]
 fn assert_hops_geometry_neutral(world: &mut TestWorld) {
     let (hop, plain, _) = world.hop_reports.as_ref().unwrap();
@@ -1109,9 +1129,10 @@ fn layout_with_and_without_spacing_race(world: &mut TestWorld, a: String, b: Str
         let unraced = PortfolioEngine
             .layout(
                 &doc,
+                // Only the spacing race is off: the structure and router races still run, so
+                // the comparison isolates what tighter and looser spacing adds.
                 &LayoutConfig {
                     spacing_scales: vec![1.0],
-                    race_structure_variants: false,
                     ..LayoutConfig::default()
                 },
             )
@@ -1218,9 +1239,10 @@ fn lay_out_corpus_with_and_without_race(world: &mut TestWorld) {
         let unraced = PortfolioEngine
             .layout(
                 &doc,
+                // Only the spacing race is off: the structure and router races still run, so
+                // the comparison isolates what tighter and looser spacing adds.
                 &LayoutConfig {
                     spacing_scales: vec![1.0],
-                    race_structure_variants: false,
                     ..LayoutConfig::default()
                 },
             )
@@ -2742,4 +2764,226 @@ fn assert_placer_facing_border_ports(world: &mut TestWorld) {
         );
     }
     assert!(inter_count >= 2, "expected >= 2 inter-container edges");
+}
+
+#[given(expr = "a {string} diagram with an implicit hub connected to {int} workers")]
+fn implicit_hub_diagram(world: &mut TestWorld, direction: String, targets: usize) {
+    let mut source = format!("direction: {direction}\nhub: Hub\nplain: Hub\n");
+    for i in 0..targets {
+        writeln!(source, "hub -> w{i}").unwrap();
+    }
+    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, &source).unwrap());
+}
+
+#[then(
+    "the implicit hub crowded face allows at least 14 pixel spacing per wire while its perpendicular dimension matches a plain node"
+)]
+fn assert_implicit_hub_growth(world: &mut TestWorld) {
+    let doc = world.synthetic_doc.as_ref().unwrap();
+    let layout = world.layout_result.as_ref().unwrap();
+    let hub = layout.nodes.iter().find(|n| n.id == "hub").unwrap().bbox;
+    let plain = layout.nodes.iter().find(|n| n.id == "plain").unwrap().bbox;
+    #[expect(clippy::cast_precision_loss, reason = "small edge count fits in f64")]
+    let count = doc.edges.len() as f64;
+    match doc.direction {
+        FlowDirection::Down | FlowDirection::Up => {
+            assert!(
+                hub.width / count >= 14.0,
+                "expected crowded width / {count} >= 14, got {hub:?}",
+            );
+            assert!(
+                (hub.height - plain.height).abs() < 1e-6,
+                "perpendicular height changed: hub={hub:?} plain={plain:?}"
+            );
+        }
+        FlowDirection::Right | FlowDirection::Left => {
+            assert!(
+                hub.height / count >= 14.0,
+                "expected crowded height / {count} >= 14, got {hub:?}",
+            );
+            assert!(
+                (hub.width - plain.width).abs() < 1e-6,
+                "perpendicular width changed: hub={hub:?} plain={plain:?}"
+            );
+        }
+    }
+}
+
+#[given("three unequal-length parallel branches feeding a reordered tall collector")]
+fn unequal_parallel_branches_collector(world: &mut TestWorld) {
+    let source = "\
+direction: right
+prod: {left: 0; top: 0; width: 100; height: 420}
+collect: {left: 850; top: 0; width: 100; height: 420}
+upper: {left: 195; top: 111; width: 90; height: 44}
+middle: {left: 534; top: 171; width: 90; height: 44}
+lower: {left: 218; top: 263; width: 90; height: 44}
+prod -> middle
+prod -> lower
+prod -> upper
+lower -> collect
+upper -> collect
+middle -> collect
+";
+    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, source).unwrap());
+}
+
+#[then("the collector wires arrive in monotonic physical order with 0 crossings")]
+fn assert_monotonic_collector_wires(world: &mut TestWorld) {
+    let layout = world.layout_result.as_ref().unwrap();
+    let ys = ["upper", "middle", "lower"].map(|src| {
+        layout
+            .edges
+            .iter()
+            .find(|e| e.source.node_id == src && e.target.node_id == "collect")
+            .and_then(|e| e.polyline.last().map(|p| p.y))
+            .unwrap()
+    });
+    assert!(
+        ys[0] < ys[1] && ys[1] < ys[2],
+        "non-monotonic arrival: {ys:?}"
+    );
+    let svg = render_svg(layout, &SvgRenderOptions::default());
+    let report = analyze_svg_str(&svg, &AnalyzeConfig::default()).unwrap();
+    assert_eq!(
+        (report.edge_crossings, report.edge_hops),
+        (0, 0),
+        "{report:?}"
+    );
+}
+
+#[given("two adjacent implicit leaves with an obstacle blocking the center L-corner")]
+fn adjacent_implicit_blocked_center(world: &mut TestWorld) {
+    let source = "\
+a: {left: 20; top: 20; width: 90; height: 50}
+b: {left: 220; top: 120; width: 90; height: 50}
+blk_top: {left: 245; top: 10; width: 45; height: 42}
+blk_bot: {left: 45; top: 115; width: 45; height: 50}
+a -> b
+";
+    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, source).unwrap());
+}
+
+#[then(
+    "the connecting edge uses at most 2 bends with at least 14 px arrow run and 0 obstacle hits"
+)]
+fn assert_local_bend_budget_ok(world: &mut TestWorld) {
+    let layout = world.layout_result.as_ref().unwrap();
+    let edge = layout
+        .edges
+        .iter()
+        .find(|e| e.source.node_id == "a")
+        .unwrap();
+    let bends = edge.polyline.len().saturating_sub(2);
+    assert!(bends <= 2, "expected <= 2 bends, got {:?}", edge.polyline);
+    let &[p2, p1] = edge.polyline.last_chunk().unwrap();
+    assert!(
+        p2.manhattan(p1) >= 14.0,
+        "short arrow run {:?}: {:?}",
+        p2.manhattan(p1),
+        edge.polyline
+    );
+    let defects = graphmason_engine::layout::scorer::defect_vector(&layout.nodes, &layout.edges);
+    assert_eq!(defects[1], 0, "obstacle hits remained: {defects:?}");
+}
+
+#[given("tightly spaced leaves joined by a four-point Z edge and a two-point stub")]
+fn tight_z_and_stub_diagram(world: &mut TestWorld) {
+    let mut layout = LayoutResult {
+        winning_strategy: StrategyKind::Layered,
+        canvas: Rect::new(0.0, 0.0, 500.0, 500.0),
+        nodes: vec![
+            NodeLayout {
+                id: "a".to_owned(),
+                parent_id: None,
+                is_container: false,
+                label: "a".to_owned(),
+                shape: NodeShape::Rectangle,
+                bbox: Rect::new(100.0, 100.0, 100.0, 50.0),
+                detail_lines: Vec::new(),
+                style: VisualStyle::default(),
+            },
+            NodeLayout {
+                id: "b".to_owned(),
+                parent_id: None,
+                is_container: false,
+                label: "b".to_owned(),
+                shape: NodeShape::Rectangle,
+                bbox: Rect::new(212.0, 200.0, 100.0, 50.0),
+                detail_lines: Vec::new(),
+                style: VisualStyle::default(),
+            },
+            NodeLayout {
+                id: "c".to_owned(),
+                parent_id: None,
+                is_container: false,
+                label: "c".to_owned(),
+                shape: NodeShape::Rectangle,
+                bbox: Rect::new(100.0, 350.0, 100.0, 50.0),
+                detail_lines: Vec::new(),
+                style: VisualStyle::default(),
+            },
+            NodeLayout {
+                id: "d".to_owned(),
+                parent_id: None,
+                is_container: false,
+                label: "d".to_owned(),
+                shape: NodeShape::Rectangle,
+                bbox: Rect::new(209.0, 350.0, 100.0, 50.0),
+                detail_lines: Vec::new(),
+                style: VisualStyle::default(),
+            },
+        ],
+        ports: Vec::new(),
+        edges: Vec::new(),
+        portfolio_score: 0.0,
+    };
+    let mut z = hop_edge(
+        "z",
+        vec![
+            Point::new(200.0, 125.0),
+            Point::new(208.0, 125.0),
+            Point::new(208.0, 225.0),
+            Point::new(212.0, 225.0),
+        ],
+    );
+    "a".clone_into(&mut z.source.node_id);
+    "b".clone_into(&mut z.target.node_id);
+    let mut stub = hop_edge(
+        "stub",
+        vec![Point::new(200.0, 375.0), Point::new(209.0, 375.0)],
+    );
+    "c".clone_into(&mut stub.source.node_id);
+    "d".clone_into(&mut stub.target.node_id);
+    layout.edges.push(z);
+    layout.edges.push(stub);
+    world.hop_layout = Some(layout);
+}
+
+#[when(expr = "I complete terminal arrow runs with minimum {float}")]
+fn complete_arrow_runs_step(world: &mut TestWorld, min_run: f64) {
+    let layout = world.hop_layout.as_mut().unwrap();
+    graphmason_engine::layout::routing::enforce_min_arrow_runs(
+        &mut layout.edges,
+        &layout.nodes,
+        min_run,
+    );
+}
+
+#[then(expr = "every directed edge has terminal runs at least {float} px with 0 obstacle hits")]
+fn assert_completed_arrow_runs(world: &mut TestWorld, min_run: f64) {
+    let layout = world.hop_layout.as_ref().unwrap();
+    for edge in &layout.edges {
+        if edge.directed {
+            let &[p2, p1] = edge.polyline.last_chunk().unwrap();
+            assert!(
+                p2.manhattan(p1) >= min_run - 0.01,
+                "{} last run too short: {:?}",
+                edge.id,
+                edge.polyline
+            );
+        }
+    }
+    let defects = graphmason_engine::layout::scorer::defect_vector(&layout.nodes, &layout.edges);
+    assert_eq!(defects[1], 0, "obstacle hits remained: {defects:?}");
 }

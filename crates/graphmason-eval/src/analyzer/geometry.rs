@@ -519,38 +519,84 @@ pub fn simplify_rdp(points: &[Point], epsilon: f64) -> Vec<Point> {
     }
 }
 
-/// Maximum number of flattened vertices a single hop arc may span.
-const HOP_MAX_VERTICES: usize = 24;
+/// Maximum number of flattened vertices a single hop arch may span.
+const HOP_MAX_VERTICES: usize = 48;
 
-/// Detect small "line hop" bumps (semicircular detours) in a flattened orthogonal polyline.
+/// Detect small "line hop" bumps (semicircular arcs or wide flat-top stadium arches) in a
+/// flattened orthogonal polyline.
 ///
-/// A hop is a short excursion perpendicular to a straight axis-aligned run that returns to the
-/// same baseline (`2..=24 px` wide, `1.5..=10 px` tall, roughly semicircular). Hops are drawn
-/// where one edge visually *bridges* another, so for scoring they must not count as bends,
-/// extra length or non-orthogonality. Returns the polyline with every hop replaced by the
-/// straight baseline run plus the world-space centre of each collapsed hop.
+/// Hops are short excursions perpendicular to a straight axis-aligned run (`1.5..=10 px` tall,
+/// up to `200 px` wide for stadium bundle arches) that return to the same baseline, so for scoring
+/// they must not count as bends, extra length or non-orthogonality. Returns the polyline with
+/// every hop replaced by its straight baseline run plus the world-space centre of each collapsed
+/// hop.
 #[must_use]
 pub fn collapse_hops(points: &[Point]) -> (Vec<Point>, Vec<Point>) {
+    let (out, hops, _) = collapse_hops_with_spans(points);
+    (out, hops)
+}
+
+/// Like [`collapse_hops`], also returning the `(start, end)` baseline span of each hop arch so
+/// wide multi-track arches match every bridged vertical crossing along their deck.
+#[must_use]
+pub(crate) fn collapse_hops_with_spans(
+    points: &[Point],
+) -> (Vec<Point>, Vec<Point>, Vec<(Point, Point)>) {
     let mut out: Vec<Point> = Vec::with_capacity(points.len());
     let mut hops: Vec<Point> = Vec::new();
+    let mut spans: Vec<(Point, Point)> = Vec::new();
     let mut i = 0_usize;
     while i < points.len() {
         let Some(&start) = points.get(i) else {
             break;
         };
         out.push(start);
-        if let Some((end_idx, center)) = detect_hop_at(points, i) {
+        if let Some((end_idx, center, span)) = detect_hop_at(points, i) {
             hops.push(center);
+            spans.push(span);
             i = end_idx;
             continue;
         }
         i += 1;
     }
-    (out, hops)
+    (out, hops, spans)
 }
 
-/// Try to match a hop beginning at `points[start]`; returns `(end_index, hop_centre)`.
-fn detect_hop_at(points: &[Point], start: usize) -> Option<(usize, Point)> {
+fn has_curved_shoulders(
+    points: &[Point],
+    start: usize,
+    end: usize,
+    horizontal: bool,
+    base: f64,
+    peak: f64,
+) -> bool {
+    let off_at = |idx: usize| -> f64 {
+        points.get(idx).map_or(0.0, |p| {
+            let v = if horizontal { p.y } else { p.x };
+            (v - base).abs()
+        })
+    };
+    let plateau_floor = peak - 0.3;
+    let first_peak = ((start + 1)..end).find(|&idx| off_at(idx) >= plateau_floor);
+    let last_peak = ((start + 1)..end)
+        .rev()
+        .find(|&idx| off_at(idx) >= plateau_floor);
+    let (Some(fp), Some(lp)) = (first_peak, last_peak) else {
+        return false;
+    };
+    let has_rise_shoulder = ((start + 1)..fp).any(|idx| {
+        let d = off_at(idx);
+        d > 0.3 && d < plateau_floor
+    });
+    let has_fall_shoulder = ((lp + 1)..end).any(|idx| {
+        let d = off_at(idx);
+        d > 0.3 && d < plateau_floor
+    });
+    has_rise_shoulder && has_fall_shoulder
+}
+
+/// Try to match a hop beginning at `points[start]`; returns `(end_index, hop_centre, baseline_span)`.
+fn detect_hop_at(points: &[Point], start: usize) -> Option<(usize, Point, (Point, Point))> {
     let p0 = *points.get(start)?;
     let limit = (start + HOP_MAX_VERTICES).min(points.len() - 1);
     for horizontal in [true, false] {
@@ -590,13 +636,18 @@ fn detect_hop_at(points: &[Point], start: usize) -> Option<(usize, Point)> {
             } else if left_baseline {
                 let width = (a - along(p0)).abs();
                 let height_ratio = peak / width.max(1e-9);
-                if end >= start + 3
+                let is_narrow = end >= start + 3
                     && (2.0..=22.0).contains(&width)
                     && (1.5..=10.0).contains(&peak)
-                    && (0.28..=0.80).contains(&height_ratio)
-                {
+                    && (0.28..=0.80).contains(&height_ratio);
+                let is_wide_stadium = end >= start + 5
+                    && (22.0..=200.0).contains(&width)
+                    && (3.0..=10.0).contains(&peak)
+                    && height_ratio <= 0.45
+                    && has_curved_shoulders(points, start, end, horizontal, base, peak);
+                if is_narrow || is_wide_stadium {
                     let center = Point::new(f64::midpoint(p0.x, p.x), f64::midpoint(p0.y, p.y));
-                    return Some((end, center));
+                    return Some((end, center, (p0, p)));
                 }
                 break;
             } else if end > start + 1 {
@@ -806,6 +857,42 @@ mod tests {
         let (clean, hops) = collapse_hops(&detour);
         assert_eq!(hops, Vec::<Point>::new());
         assert_eq!(clean, detour);
+    }
+
+    #[test]
+    fn collapse_hops_handles_wide_stadium_bundle_arch_and_rejects_sharp_jog() {
+        let wide_arch = vec![
+            Point::new(0.0, 150.0),
+            Point::new(175.0, 150.0),
+            Point::new(176.9, 145.4),
+            Point::new(181.5, 143.5),
+            Point::new(218.5, 143.5),
+            Point::new(223.1, 145.4),
+            Point::new(225.0, 150.0),
+            Point::new(380.0, 150.0),
+        ];
+        let (clean, hops, spans) = collapse_hops_with_spans(&wide_arch);
+        assert_eq!(hops.len(), 1);
+        assert_eq!(
+            spans,
+            vec![(Point::new(175.0, 150.0), Point::new(225.0, 150.0))]
+        );
+        assert_eq!(count_bends(&clean), 0);
+        assert!(orthogonality_ratio(&clean) > 0.99);
+        assert!((polyline_length(&clean) - 380.0).abs() < 1.0);
+
+        // Sharp 90-degree rectangular U-jog of the same 50x6.5 dimensions must NOT collapse.
+        let sharp_jog = vec![
+            Point::new(0.0, 150.0),
+            Point::new(175.0, 150.0),
+            Point::new(175.0, 143.5),
+            Point::new(225.0, 143.5),
+            Point::new(225.0, 150.0),
+            Point::new(380.0, 150.0),
+        ];
+        let (clean_jog, hops_jog, _) = collapse_hops_with_spans(&sharp_jog);
+        assert_eq!(hops_jog, Vec::<Point>::new());
+        assert_eq!(clean_jog, sharp_jog);
     }
 
     use super::*;
