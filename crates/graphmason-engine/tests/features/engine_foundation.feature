@@ -331,3 +331,26 @@ Feature: Graph layout engine foundation
     And an edge from a to b routed through "70,100;70,15;330,15;330,100"
     When I clear header lanes
     Then the frame header has no edge-node hit and the edge still joins both leaves orthogonally
+
+  @implemented
+  Scenario: Feedback-aware stress and HOLA win cyclic corpus diagrams the classic placements lose
+    When I race the portfolio on cyclic corpus diagrams "0021,0029,0030,0038"
+    Then every winner is drawn by a rewritten stress expert and outranks every classic-placement candidate
+
+  @implemented
+  Scenario: Split-join regions extract cleanly despite cross-links and unrelated nodes
+    Given a frame holding a split-join pipeline with cross-links and an unrelated node
+    When I collect its routed layout candidates
+    Then a drawing keeps the split-join lanes aligned with cross-links and unrelated nodes outside the region bounds
+
+  @implemented
+  Scenario: A flat two-sided broker fan with a continuation has straight sight lines
+    Given a flat two-sided broker fan feeding three workers with a storage continuation
+    When I collect its routed layout candidates
+    Then one candidate widens the broker and routes every connection as a straight zero-bend segment
+
+  @implemented
+  Scenario: Multi-obstacle metro routing threads 45 degree corridors around staggered blockers
+    Given staggered obstacles blocking the L-corner paths between source and destination
+    When I select both orthogonal and metro portfolio layouts
+    Then the metro route clears both obstacles with a 45 degree corridor, valid arrowheads, and shorter wire

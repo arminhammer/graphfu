@@ -467,6 +467,60 @@
       "b": "stage5-review/0049_stage5.svg",
       "winner": "tie",
       "note": "Stage 5 blind review (2026-12-11): main vs stage-5 routing race, sides shuffled"
+    },
+    {
+      "a": "stage6-review/0015_main.svg",
+      "b": "stage6-review/0015_stage6.svg",
+      "winner": "a",
+      "note": "Stage 6 blind review (2026-12-11): main vs stage-6 stress/HOLA race, sides shuffled"
+    },
+    {
+      "a": "stage6-review/0021_main.svg",
+      "b": "stage6-review/0021_stage6.svg",
+      "winner": "b",
+      "note": "Stage 6 blind review (2026-12-11): main vs stage-6 stress/HOLA race, sides shuffled"
+    },
+    {
+      "a": "stage6-review/0024_main.svg",
+      "b": "stage6-review/0024_stage6.svg",
+      "winner": "a",
+      "note": "Stage 6 blind review (2026-12-11): main vs stage-6 stress/HOLA race, sides shuffled"
+    },
+    {
+      "a": "stage6-review/0025_main.svg",
+      "b": "stage6-review/0025_stage6.svg",
+      "winner": "b",
+      "note": "Stage 6 blind review (2026-12-11): main vs stage-6 stress/HOLA race, sides shuffled"
+    },
+    {
+      "a": "stage6-review/0027_main.svg",
+      "b": "stage6-review/0027_stage6.svg",
+      "winner": "b",
+      "note": "Stage 6 blind review (2026-12-11): main vs stage-6 stress/HOLA race, sides shuffled"
+    },
+    {
+      "a": "stage6-review/0029_main.svg",
+      "b": "stage6-review/0029_stage6.svg",
+      "winner": "a",
+      "note": "Stage 6 blind review (2026-12-11): main vs stage-6 stress/HOLA race, sides shuffled"
+    },
+    {
+      "a": "stage6-review/0030_main.svg",
+      "b": "stage6-review/0030_stage6.svg",
+      "winner": "b",
+      "note": "Stage 6 blind review (2026-12-11): main vs stage-6 stress/HOLA race, sides shuffled"
+    },
+    {
+      "a": "stage6-review/0038_main.svg",
+      "b": "stage6-review/0038_stage6.svg",
+      "winner": "b",
+      "note": "Stage 6 blind review (2026-12-11): main vs stage-6 stress/HOLA race, sides shuffled"
+    },
+    {
+      "a": "stage6-review/0042_main.svg",
+      "b": "stage6-review/0042_stage6.svg",
+      "winner": "tie",
+      "note": "Stage 6 blind review (2026-12-11): main vs stage-6 stress/HOLA race, sides shuffled"
     }
   ]
 }

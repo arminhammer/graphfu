@@ -522,6 +522,10 @@ pub fn simplify_rdp(points: &[Point], epsilon: f64) -> Vec<Point> {
 /// Maximum number of flattened vertices a single hop arch may span.
 const HOP_MAX_VERTICES: usize = 48;
 
+/// Narrowest flat-top stadium arch recognized as a hop. Below this the arch is all shoulder and
+/// the narrow semicircle test applies.
+const STADIUM_MIN_WIDTH_PX: f64 = 12.0;
+
 /// Detect small "line hop" bumps (semicircular arcs or wide flat-top stadium arches) in a
 /// flattened orthogonal polyline.
 ///
@@ -640,8 +644,11 @@ fn detect_hop_at(points: &[Point], start: usize) -> Option<(usize, Point, (Point
                     && (2.0..=22.0).contains(&width)
                     && (1.5..=10.0).contains(&peak)
                     && (0.28..=0.80).contains(&height_ratio);
+                // A flat-top arch as narrow as two shoulders and a short plateau still reads
+                // as a bridge: two crossings 10 px apart share a 20 px stadium (`0027`), too
+                // flat for the narrow test.
                 let is_wide_stadium = end >= start + 5
-                    && (22.0..=200.0).contains(&width)
+                    && (STADIUM_MIN_WIDTH_PX..=200.0).contains(&width)
                     && (3.0..=10.0).contains(&peak)
                     && height_ratio <= 0.45
                     && has_curved_shoulders(points, start, end, horizontal, base, peak);
@@ -893,6 +900,36 @@ mod tests {
         let (clean_jog, hops_jog, _) = collapse_hops_with_spans(&sharp_jog);
         assert_eq!(hops_jog, Vec::<Point>::new());
         assert_eq!(clean_jog, sharp_jog);
+    }
+
+    #[test]
+    fn collapse_hops_handles_a_short_flat_top_arch_over_two_close_crossings() {
+        // Two crossings 10 px apart share one 20 px arch with 4.5 px quarter-circle shoulders.
+        let mut arch = vec![Point::new(0.0, 100.0), Point::new(60.0, 100.0)];
+        for k in 1..=4 {
+            let t = f64::from(k) * std::f64::consts::FRAC_PI_2 / 4.0;
+            arch.push(Point::new(
+                60.0 + 4.5 * t.sin(),
+                100.0 - 4.5 * (1.0 - t.cos()),
+            ));
+        }
+        arch.push(Point::new(75.5, 95.5));
+        for k in 1..=4 {
+            let t = f64::from(k) * std::f64::consts::FRAC_PI_2 / 4.0;
+            arch.push(Point::new(
+                75.5 + 4.5 * (1.0 - t.cos()),
+                95.5 + 4.5 * t.sin(),
+            ));
+        }
+        arch.push(Point::new(140.0, 100.0));
+        let (clean, hops, spans) = collapse_hops_with_spans(&arch);
+        assert_eq!(hops.len(), 1);
+        let [(start, end)] = spans.as_slice() else {
+            panic!("one span expected: {spans:?}");
+        };
+        assert_eq!(*start, Point::new(60.0, 100.0));
+        assert!(end.x > 78.0 && (end.y - 100.0).abs() < 0.6, "{end:?}");
+        assert_eq!(count_bends(&clean), 0);
     }
 
     use super::*;

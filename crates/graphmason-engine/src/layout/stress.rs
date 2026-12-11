@@ -15,6 +15,17 @@ pub fn layout_constrained_stress(
     target_ar: Option<f64>,
     gap: f64,
 ) -> Vec<Point> {
+    layout_stress_with_mode(items, edges, direction, target_ar, gap, true)
+}
+
+fn layout_stress_with_mode(
+    items: &[PlaceItem],
+    edges: &[PlaceEdge],
+    direction: FlowDirection,
+    target_ar: Option<f64>,
+    gap: f64,
+    use_feedback_pstress: bool,
+) -> Vec<Point> {
     let n = items.len();
     if n == 0 {
         return Vec::new();
@@ -32,11 +43,31 @@ pub fn layout_constrained_stress(
             direction,
             target_ar,
             gap,
-            layout_single_stress_component,
+            |sub_items, sub_edges, dir, ar, g| {
+                layout_single_stress_component(
+                    sub_items,
+                    sub_edges,
+                    dir,
+                    ar,
+                    g,
+                    use_feedback_pstress,
+                )
+            },
         );
     }
 
-    layout_single_stress_component(items, edges, direction, target_ar, gap)
+    layout_single_stress_component(
+        items,
+        edges,
+        direction,
+        target_ar,
+        gap,
+        use_feedback_pstress,
+    )
+}
+
+const fn is_real_item(item: &PlaceItem) -> bool {
+    item.width > 2.0 && item.height > 2.0
 }
 
 /// HOLA/ARCOL tree-peeling + AR stress core + cardinal subtree reattachment + VPSC/ACA.
@@ -50,7 +81,7 @@ pub fn layout_hola_arcol(
 ) -> Vec<Point> {
     let n = items.len();
     if n <= 3 || edges.is_empty() {
-        return layout_constrained_stress(items, edges, direction, target_ar, gap);
+        return layout_stress_with_mode(items, edges, direction, target_ar, gap, false);
     }
 
     let components = connected_components(n, edges);
@@ -80,7 +111,7 @@ pub fn layout_hola_arcol(
         );
     }
     if !has_any_peeled {
-        return layout_constrained_stress(items, edges, direction, target_ar, gap);
+        return layout_stress_with_mode(items, edges, direction, target_ar, gap, false);
     }
 
     let mut core_remap = vec![None; n];
@@ -107,9 +138,19 @@ pub fn layout_hola_arcol(
             })
         })
         .collect();
+    let core_orig_pairs: Vec<(usize, usize)> = core_edges
+        .iter()
+        .filter_map(|e| Some((*core_nodes.get(e.src)?, *core_nodes.get(e.dst)?)))
+        .collect();
 
-    let core_origins =
-        layout_constrained_stress(&core_items, &core_edges, direction, target_ar, gap * 1.25);
+    let core_origins = layout_stress_with_mode(
+        &core_items,
+        &core_edges,
+        direction,
+        target_ar,
+        gap * 1.25,
+        false,
+    );
 
     let mut centers = vec![Point::new(0.0, 0.0); n];
     let mut placed_boxes: Vec<Rect> = Vec::with_capacity(n);
@@ -128,6 +169,7 @@ pub fn layout_hola_arcol(
     attach_peeled_subtrees(
         items,
         &core_nodes,
+        &core_orig_pairs,
         &peel_children,
         core_center,
         target_ar.unwrap_or(1.35),
@@ -203,31 +245,112 @@ fn layout_multi_component_shelf(
     crate::layout::layered::pack_component_blocks(&comp_boxes, n, gap * 1.35, target_ar)
 }
 
-fn layout_single_stress_component(
+fn find_feedback_edges(n: usize, edges: &[PlaceEdge]) -> Vec<bool> {
+    let mut feedback = vec![false; edges.len()];
+    let mut in_deg = vec![0_usize; n];
+    let mut out_adj: Vec<Vec<(usize, usize)>> = vec![Vec::new(); n];
+    for (idx, e) in edges.iter().enumerate() {
+        if e.directed && e.src < n && e.dst < n && e.src != e.dst {
+            if let Some(d) = in_deg.get_mut(e.dst) {
+                *d += 1;
+            }
+            if let Some(adj) = out_adj.get_mut(e.src) {
+                adj.push((e.dst, idx));
+            }
+        }
+    }
+    for adj in &mut out_adj {
+        adj.sort_unstable();
+    }
+
+    let mut seeds: Vec<usize> = (0..n).collect();
+    seeds.sort_by(|&a, &b| {
+        let a_zero = in_deg.get(a).copied().unwrap_or(0) == 0;
+        let b_zero = in_deg.get(b).copied().unwrap_or(0) == 0;
+        #[expect(
+            clippy::cast_possible_wrap,
+            reason = "node degrees fit cleanly in isize"
+        )]
+        let net_a = (out_adj.get(a).map_or(0, Vec::len) as isize)
+            - (in_deg.get(a).copied().unwrap_or(0) as isize);
+        #[expect(
+            clippy::cast_possible_wrap,
+            reason = "node degrees fit cleanly in isize"
+        )]
+        let net_b = (out_adj.get(b).map_or(0, Vec::len) as isize)
+            - (in_deg.get(b).copied().unwrap_or(0) as isize);
+        b_zero
+            .cmp(&a_zero)
+            .then_with(|| net_b.cmp(&net_a))
+            .then_with(|| a.cmp(&b))
+    });
+
+    // Iterative DFS marks any edge targeting an active ancestor as a feedback edge.
+    let mut state = vec![0_u8; n];
+    let mut stack: Vec<(usize, usize)> = Vec::new();
+    for seed in seeds {
+        if state.get(seed).copied().unwrap_or(2) != 0 {
+            continue;
+        }
+        if let Some(slot) = state.get_mut(seed) {
+            *slot = 1;
+        }
+        stack.push((seed, 0));
+        while let Some((u, pos)) = stack.pop() {
+            let next = out_adj.get(u).and_then(|adj| adj.get(pos).copied());
+            let Some((v, edge_idx)) = next else {
+                if let Some(slot) = state.get_mut(u) {
+                    *slot = 2;
+                }
+                continue;
+            };
+            stack.push((u, pos + 1));
+            match state.get(v).copied().unwrap_or(2) {
+                0 => {
+                    if let Some(slot) = state.get_mut(v) {
+                        *slot = 1;
+                    }
+                    stack.push((v, 0));
+                }
+                1 => {
+                    if let Some(fb) = feedback.get_mut(edge_idx) {
+                        *fb = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    feedback
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "stress majorization pass takes item metrics, topology, and tuning parameters"
+)]
+fn run_stress_sweeps(
     items: &[PlaceItem],
     edges: &[PlaceEdge],
+    dist: &[usize],
+    feedback: &[bool],
     direction: FlowDirection,
     target_ar: Option<f64>,
+    unit_len: f64,
     gap: f64,
-) -> Vec<Point> {
+    size_aware_ideal: bool,
+    soft_project: bool,
+    sweeps: usize,
+    centers: &mut Vec<Point>,
+) {
     let n = items.len();
-    #[expect(clippy::cast_precision_loss, reason = "item count fits in f64")]
-    let count_f = n.max(1) as f64;
-    let avg_w = items.iter().map(|i| i.width).sum::<f64>() / count_f;
-    let avg_h = items.iter().map(|i| i.height).sum::<f64>() / count_f;
-    let unit_len = (avg_w + gap).max(avg_h + gap).max(120.0);
-
-    let dist = all_pairs_shortest_paths(n, edges);
-    let mut centers = seed_stress_positions(items, edges, direction, unit_len);
-
-    let sweeps = if n > 80 { 22 } else { 40 };
-    for _ in 0..sweeps {
+    for sweep in 0..sweeps {
         let mut next = centers.clone();
         for i in 0..n {
             let mut weighted_x = 0.0_f64;
             let mut weighted_y = 0.0_f64;
             let mut sum_w = 0.0_f64;
             let ci = centers.get(i).copied().unwrap_or_default();
+            let it_i = items.get(i);
 
             for j in 0..n {
                 if i == j {
@@ -235,8 +358,20 @@ fn layout_single_stress_component(
                 }
                 let d_hop = dist.get(i * n + j).copied().unwrap_or(1).max(1);
                 #[expect(clippy::cast_precision_loss, reason = "graph distance fits in f64")]
-                let ideal = (d_hop as f64) * unit_len;
-                let w = 1.0 / (ideal * ideal);
+                let d_f = d_hop as f64;
+                let ideal = if size_aware_ideal {
+                    let edge_ideal = match (it_i, items.get(j)) {
+                        (Some(a), Some(b)) => (f64::midpoint(a.width, b.width)
+                            .max(f64::midpoint(a.height, b.height))
+                            + gap)
+                            .clamp(unit_len * 0.65, unit_len * 1.45),
+                        _ => unit_len,
+                    };
+                    (d_f - 1.0) * unit_len + edge_ideal
+                } else {
+                    d_f * unit_len
+                };
+                let w = 1.0 / (d_f * d_f);
                 let cj = centers.get(j).copied().unwrap_or_default();
                 let dx = ci.x - cj.x;
                 let dy = ci.y - cj.y;
@@ -253,22 +388,75 @@ fn layout_single_stress_component(
                 *slot = Point::new(weighted_x / sum_w, weighted_y / sum_w);
             }
         }
-        apply_flow_and_ar_pull(edges, direction, target_ar, unit_len, &mut next);
-        centers = next;
+        apply_flow_and_ar_pull(edges, feedback, direction, target_ar, unit_len, &mut next);
+        if soft_project && sweep + 2 >= sweeps {
+            push_overlaps_soft(items, &mut next, gap * 0.15, 1);
+        }
+        *centers = next;
     }
+}
+
+fn layout_single_stress_component(
+    items: &[PlaceItem],
+    edges: &[PlaceEdge],
+    direction: FlowDirection,
+    target_ar: Option<f64>,
+    gap: f64,
+    use_feedback_pstress: bool,
+) -> Vec<Point> {
+    let n = items.len();
+    #[expect(clippy::cast_precision_loss, reason = "item count fits in f64")]
+    let count_f = n.max(1) as f64;
+    let avg_w = items.iter().map(|i| i.width).sum::<f64>() / count_f;
+    let avg_h = items.iter().map(|i| i.height).sum::<f64>() / count_f;
+    let avg_dim = avg_w.max(avg_h).max(1.0);
+    let max_box_dim = items
+        .iter()
+        .map(|i| i.width.max(i.height))
+        .fold(0.0_f64, f64::max);
+    let unit_len = (avg_w + gap).max(avg_h + gap).max(120.0);
+
+    let dist = all_pairs_shortest_paths(n, edges);
+    let (feedback, mut centers, sweeps, size_aware_ideal, soft_project) = if use_feedback_pstress {
+        let fb = find_feedback_edges(n, edges);
+        let init = seed_feedback_bfs(items, edges, &fb, direction, target_ar, unit_len);
+        let sw = if n > 80 { 22 } else { 38 };
+        (fb, init, sw, max_box_dim > 2.8 * avg_dim, true)
+    } else {
+        let fb = vec![false; edges.len()];
+        let init = seed_grid_classic(items, edges, direction, unit_len);
+        let sw = if n > 80 { 22 } else { 40 };
+        (fb, init, sw, false, false)
+    };
+
+    run_stress_sweeps(
+        items,
+        edges,
+        &dist,
+        &feedback,
+        direction,
+        target_ar,
+        unit_len,
+        gap,
+        size_aware_ideal,
+        soft_project,
+        sweeps,
+        &mut centers,
+    );
 
     separate_and_normalize(items, edges, &mut centers, gap)
 }
 
 fn apply_flow_and_ar_pull(
     edges: &[PlaceEdge],
+    feedback: &[bool],
     direction: FlowDirection,
     target_ar: Option<f64>,
     unit_len: f64,
     centers: &mut [Point],
 ) {
-    for edge in edges {
-        if !edge.directed || edge.src == edge.dst {
+    for (idx, edge) in edges.iter().enumerate() {
+        if !edge.directed || edge.src == edge.dst || feedback.get(idx).copied().unwrap_or(false) {
             continue;
         }
         let (Some(cs), Some(cd)) = (
@@ -350,7 +538,48 @@ fn apply_flow_and_ar_pull(
     }
 }
 
-fn seed_stress_positions(
+fn bfs_discovery_ranks(n: usize, edges: &[PlaceEdge]) -> Vec<usize> {
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for e in edges {
+        if e.src < n && e.dst < n && e.src != e.dst {
+            if let Some(a) = adj.get_mut(e.src) {
+                a.push(e.dst);
+            }
+            if let Some(b) = adj.get_mut(e.dst) {
+                b.push(e.src);
+            }
+        }
+    }
+    let mut ranks = vec![usize::MAX; n];
+    let mut next_rank = 0_usize;
+    let mut q = VecDeque::new();
+    for start in 0..n {
+        if ranks.get(start).copied().unwrap_or(0) != usize::MAX {
+            continue;
+        }
+        if let Some(r) = ranks.get_mut(start) {
+            *r = next_rank;
+            next_rank += 1;
+        }
+        q.push_back(start);
+        while let Some(u) = q.pop_front() {
+            if let Some(nbrs) = adj.get(u) {
+                for &v in nbrs {
+                    if ranks.get(v).copied().unwrap_or(0) == usize::MAX {
+                        if let Some(r) = ranks.get_mut(v) {
+                            *r = next_rank;
+                            next_rank += 1;
+                        }
+                        q.push_back(v);
+                    }
+                }
+            }
+        }
+    }
+    ranks
+}
+
+fn seed_grid_classic(
     items: &[PlaceItem],
     edges: &[PlaceEdge],
     direction: FlowDirection,
@@ -363,8 +592,7 @@ fn seed_stress_positions(
         clippy::cast_sign_loss,
         reason = "node count grid sqrt fits cleanly in usize"
     )]
-    let cols = (n as f64).sqrt().ceil() as usize;
-    let cols = cols.max(1);
+    let cols = (n as f64).sqrt().ceil().max(1.0) as usize;
 
     let mut depth = vec![0_usize; n];
     for _pass in 0..n.min(8) {
@@ -392,6 +620,105 @@ fn seed_stress_positions(
             FlowDirection::Left => Point::new(-row_y, col_x),
         };
         out.push(pt);
+    }
+    out
+}
+
+fn seed_feedback_bfs(
+    items: &[PlaceItem],
+    edges: &[PlaceEdge],
+    feedback: &[bool],
+    direction: FlowDirection,
+    target_ar: Option<f64>,
+    unit_len: f64,
+) -> Vec<Point> {
+    let n = items.len();
+    let mut depth = vec![0_usize; n];
+    for _pass in 0..n.min(24) {
+        let mut changed = false;
+        for (idx, e) in edges.iter().enumerate() {
+            if e.directed
+                && !feedback.get(idx).copied().unwrap_or(false)
+                && e.src < n
+                && e.dst < n
+                && e.src != e.dst
+            {
+                let d_src = depth.get(e.src).copied().unwrap_or(0);
+                if let Some(d_dst) = depth.get_mut(e.dst)
+                    && *d_dst < d_src + 1
+                {
+                    *d_dst = d_src + 1;
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    let max_depth = depth.iter().copied().max().unwrap_or(0);
+    let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); max_depth + 1];
+    for (idx, &d) in depth.iter().enumerate() {
+        if let Some(b) = buckets.get_mut(d) {
+            b.push(idx);
+        }
+    }
+    let ranks = bfs_discovery_ranks(n, edges);
+    for bucket in &mut buckets {
+        bucket.sort_by(|&a, &b| {
+            ranks
+                .get(a)
+                .copied()
+                .unwrap_or(a)
+                .cmp(&ranks.get(b).copied().unwrap_or(b))
+                .then_with(|| a.cmp(&b))
+        });
+    }
+
+    #[expect(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "node count grid sqrt fits cleanly in usize"
+    )]
+    let cols = (n as f64).sqrt().ceil().max(1.0) as usize;
+
+    let ar_scale = target_ar.unwrap_or(1.35).clamp(0.4, 2.5);
+    let along_step = unit_len * (0.9 / ar_scale.sqrt().clamp(0.75, 1.35));
+    #[expect(clippy::cast_precision_loss, reason = "grid factor fits in f64")]
+    let depth_f = (max_depth as f64).max(1.0);
+    let mut out = vec![Point::default(); n];
+    for (d, bucket) in buckets.iter().enumerate() {
+        let len = bucket.len();
+        let row_cols = len.min(cols);
+        #[expect(clippy::cast_precision_loss, reason = "bucket indices fit in f64")]
+        let half = (row_cols.saturating_sub(1) as f64) * 0.5;
+        for (pos, &idx) in bucket.iter().enumerate() {
+            let sub_col = pos % cols;
+            let sub_row = pos / cols;
+            #[expect(clippy::cast_precision_loss, reason = "pos and depth fit in f64")]
+            let arc_off = ((d as f64 / depth_f) * std::f64::consts::PI).sin() * unit_len * 0.45;
+            let sign = if (pos + d) % 2 == 0 { 1.0 } else { -1.0 };
+            // Non-zero lateral offset prevents pure collinear cycles from trapping majorization.
+            #[expect(clippy::cast_precision_loss, reason = "bucket pos fits in f64")]
+            let col_x = if len <= 1 {
+                sign * arc_off.max(unit_len * 0.28)
+            } else {
+                ((sub_col as f64) - half) * unit_len * 0.9 + arc_off * 0.12 * sign
+            };
+            #[expect(clippy::cast_precision_loss, reason = "depth fits in f64")]
+            let row_y = ((d as f64) + (sub_row as f64) * 0.35) * along_step;
+            let pt = match direction {
+                FlowDirection::Down => Point::new(col_x, row_y),
+                FlowDirection::Up => Point::new(col_x, -row_y),
+                FlowDirection::Right => Point::new(row_y, col_x),
+                FlowDirection::Left => Point::new(-row_y, col_x),
+            };
+            if let Some(slot) = out.get_mut(idx) {
+                *slot = pt;
+            }
+        }
     }
     out
 }
@@ -553,13 +880,45 @@ fn mean_core_center(core: &[usize], centers: &[Point]) -> Point {
     Point::new(sx / denom, sy / denom)
 }
 
+fn collect_subtree_origs(peel_children: &[Vec<usize>], anchor: usize) -> Vec<usize> {
+    let mut sub_origs = vec![anchor];
+    let mut q = VecDeque::from([anchor]);
+    while let Some(u) = q.pop_front() {
+        if let Some(ch) = peel_children.get(u) {
+            for &c in ch {
+                sub_origs.push(c);
+                q.push_back(c);
+            }
+        }
+    }
+    sub_origs
+}
+
+fn orient(a: Point, b: Point, c: Point) -> f64 {
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+}
+
+fn proper_segments_cross(a: Point, b: Point, c: Point, d: Point) -> bool {
+    if a.manhattan(c) < 1e-3
+        || a.manhattan(d) < 1e-3
+        || b.manhattan(c) < 1e-3
+        || b.manhattan(d) < 1e-3
+    {
+        return false;
+    }
+    let (o1, o2) = (orient(a, b, c), orient(a, b, d));
+    let (o3, o4) = (orient(c, d, a), orient(c, d, b));
+    (o1 * o2 < -1e-6) && (o3 * o4 < -1e-6)
+}
+
 #[expect(
     clippy::too_many_arguments,
-    reason = "cardinal subtree attachment inspects core layout, bounds, and target AR"
+    reason = "cardinal subtree attachment inspects core layout, core edges, bounds, and target AR"
 )]
 fn attach_peeled_subtrees(
     items: &[PlaceItem],
     core_nodes: &[usize],
+    core_orig_pairs: &[(usize, usize)],
     peel_children: &[Vec<usize>],
     core_center: Point,
     target_ar: f64,
@@ -567,28 +926,28 @@ fn attach_peeled_subtrees(
     placed_boxes: &mut Vec<Rect>,
     centers: &mut [Point],
 ) {
-    for &anchor in core_nodes {
-        if peel_children.get(anchor).is_none_or(Vec::is_empty) {
-            continue;
-        }
-
-        // Collect all nodes belonging to the subtree rooted at `anchor`.
-        let mut sub_origs = Vec::new();
-        let mut q = VecDeque::new();
-        sub_origs.push(anchor);
-        q.push_back(anchor);
-        while let Some(u) = q.pop_front() {
-            if let Some(ch) = peel_children.get(u) {
-                for &c in ch {
-                    sub_origs.push(c);
-                    q.push_back(c);
-                }
+    let mut anchors: Vec<(usize, Vec<usize>)> = core_nodes
+        .iter()
+        .filter(|&&a| peel_children.get(a).is_some_and(|ch| !ch.is_empty()))
+        .map(|&a| (a, collect_subtree_origs(peel_children, a)))
+        .filter(|(_, subs)| subs.len() > 1)
+        .collect();
+    let core_segments: Vec<(Point, Point)> = core_orig_pairs
+        .iter()
+        .filter_map(|&(u, v)| {
+            if items.get(u).is_some_and(is_real_item) && items.get(v).is_some_and(is_real_item) {
+                Some((*centers.get(u)?, *centers.get(v)?))
+            } else {
+                None
             }
-        }
-        if sub_origs.len() <= 1 {
-            continue;
-        }
+        })
+        .collect();
+    let has_real_core = !core_segments.is_empty();
+    if has_real_core {
+        anchors.sort_by(|(a, sa), (b, sb)| sb.len().cmp(&sa.len()).then_with(|| a.cmp(b)));
+    }
 
+    for (anchor, sub_origs) in anchors {
         let mut local_map: Vec<Option<usize>> = vec![None; items.len()];
         let mut sub_items = Vec::with_capacity(sub_origs.len());
         for (li, &oi) in sub_origs.iter().enumerate() {
@@ -623,6 +982,7 @@ fn attach_peeled_subtrees(
         ];
         let mut best_positions: Option<Vec<(usize, Point, Rect)>> = None;
         let mut best_cost = f64::INFINITY;
+        let pad = if has_real_core { gap * 0.35 } else { 0.0 };
 
         for dir in dirs {
             let (sub_origins, _, _) = crate::layout::tree::layout_rooted_subtree(
@@ -646,6 +1006,7 @@ fn attach_peeled_subtrees(
 
             let mut moved_rects: Vec<(usize, Point, Rect)> =
                 Vec::with_capacity(sub_origs.len().saturating_sub(1));
+            let mut local_centers = vec![anchor_center; sub_origs.len()];
             let mut next_bounds = cur_bounds;
             let mut overlap_area = 0.0_f64;
 
@@ -658,23 +1019,48 @@ fn attach_peeled_subtrees(
                 let gx = pt.x + dx;
                 let gy = pt.y + dy;
                 let rect = Rect::new(gx, gy, it.width, it.height);
+                let padded = rect.expand(pad);
                 next_bounds = union_rect(next_bounds, rect);
                 for pb in placed_boxes.iter() {
-                    let ox = (rect.right().min(pb.right()) - rect.x.max(pb.x)).max(0.0);
-                    let oy = (rect.bottom().min(pb.bottom()) - rect.y.max(pb.y)).max(0.0);
+                    let probe = if pb.width > 2.0 && pb.height > 2.0 {
+                        padded
+                    } else {
+                        rect
+                    };
+                    let ox = (probe.right().min(pb.right()) - probe.x.max(pb.x)).max(0.0);
+                    let oy = (probe.bottom().min(pb.bottom()) - probe.y.max(pb.y)).max(0.0);
                     overlap_area += ox * oy;
                 }
-                moved_rects.push((
-                    orig_idx,
-                    Point::new(gx + it.width * 0.5, gy + it.height * 0.5),
-                    rect,
-                ));
+                let c_pt = Point::new(gx + it.width * 0.5, gy + it.height * 0.5);
+                if let Some(lc) = local_centers.get_mut(li) {
+                    *lc = c_pt;
+                }
+                moved_rects.push((orig_idx, c_pt, rect));
+            }
+
+            let mut core_crossings = 0_usize;
+            for (parent_li, children) in sub_children.iter().enumerate() {
+                let Some(&pa) = local_centers.get(parent_li) else {
+                    continue;
+                };
+                for &child_li in children {
+                    let Some(&pb) = local_centers.get(child_li) else {
+                        continue;
+                    };
+                    for &(cu, cv) in &core_segments {
+                        if proper_segments_cross(pa, pb, cu, cv) {
+                            core_crossings += 1;
+                        }
+                    }
+                }
             }
 
             let out_bias = exterior_preference_cost(anchor_center, core_center, dir);
             let new_ar = (next_bounds.width / next_bounds.height.max(1.0)).clamp(0.1, 10.0);
             let ar_err = (new_ar / target_ar.clamp(0.2, 5.0)).ln().abs();
-            let cost = overlap_area * 10.0 + ar_err * 800.0 + out_bias;
+            #[expect(clippy::cast_precision_loss, reason = "crossing count fits in f64")]
+            let cross_pen = (core_crossings as f64) * 4000.0;
+            let cost = overlap_area * 10.0 + cross_pen + ar_err * 800.0 + out_bias;
 
             if cost < best_cost {
                 best_cost = cost;
@@ -930,8 +1316,12 @@ fn vpsc_separate_axis(items: &[PlaceItem], centers: &mut [Point], gap: f64, hori
 }
 
 fn ensure_strict_2d_non_overlap(items: &[PlaceItem], centers: &mut [Point], gap: f64) {
+    push_overlaps_soft(items, centers, gap, 14);
+}
+
+fn push_overlaps_soft(items: &[PlaceItem], centers: &mut [Point], gap: f64, passes: usize) {
     let n = items.len();
-    for _pass in 0..14 {
+    for _pass in 0..passes {
         let mut moved = false;
         for i in 0..n {
             for j in (i + 1)..n {
@@ -1113,4 +1503,94 @@ fn overlaps_with_any(target: usize, items: &[PlaceItem], centers: &[Point]) -> b
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_items(count: usize) -> Vec<PlaceItem> {
+        (0..count)
+            .map(|_| PlaceItem {
+                width: 80.0,
+                height: 44.0,
+            })
+            .collect()
+    }
+
+    fn make_edges(pairs: &[(usize, usize)]) -> Vec<PlaceEdge> {
+        pairs
+            .iter()
+            .map(|&(src, dst)| PlaceEdge {
+                src,
+                dst,
+                directed: true,
+                src_order: None,
+                dst_order: None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn feedback_aware_stress_opens_cycle_without_overlap() {
+        let items = make_items(5);
+        let edges = make_edges(&[(0, 1), (1, 2), (2, 3), (3, 4), (4, 0)]);
+        let pos = layout_constrained_stress(&items, &edges, FlowDirection::Down, Some(1.35), 40.0);
+        assert_eq!(pos.len(), 5);
+        let rects: Vec<Rect> = items
+            .iter()
+            .zip(&pos)
+            .map(|(it, p)| Rect::new(p.x, p.y, it.width, it.height))
+            .collect();
+        for i in 0..rects.len() {
+            for j in (i + 1)..rects.len() {
+                assert!(!rects[i].overlaps_with_margin(rects[j], 1.0), "{rects:?}");
+            }
+        }
+        let max_x = rects.iter().map(|r| r.right()).fold(0.0_f64, f64::max);
+        let max_y = rects.iter().map(|r| r.bottom()).fold(0.0_f64, f64::max);
+        assert!(max_x > 140.0 && max_y > 120.0, "cycle collapsed: {rects:?}");
+    }
+
+    #[test]
+    fn hola_attaches_large_peeled_subtrees_outside_core_without_core_crossings() {
+        let items = make_items(10);
+        // Core 0->1->2->3->0 with peeled subtrees rooted at 0 (4,5,6) and 2 (7,8,9).
+        let edges = make_edges(&[
+            (0, 1),
+            (1, 2),
+            (2, 3),
+            (3, 0),
+            (0, 4),
+            (4, 5),
+            (4, 6),
+            (2, 7),
+            (7, 8),
+            (7, 9),
+        ]);
+        let pos = layout_hola_arcol(&items, &edges, FlowDirection::Down, Some(1.35), 40.0);
+        assert_eq!(pos.len(), 10);
+        let rects: Vec<Rect> = items
+            .iter()
+            .zip(&pos)
+            .map(|(it, p)| Rect::new(p.x, p.y, it.width, it.height))
+            .collect();
+        for i in 0..rects.len() {
+            for j in (i + 1)..rects.len() {
+                assert!(!rects[i].overlaps_with_margin(rects[j], 1.0), "{rects:?}");
+            }
+        }
+        let centers: Vec<Point> = rects.iter().map(|r| r.center()).collect();
+        let core_segs = [(0, 1), (1, 2), (2, 3), (3, 0)];
+        let tree_segs = [(0, 4), (4, 5), (4, 6), (2, 7), (7, 8), (7, 9)];
+        let mut crossings = 0_usize;
+        for (tu, tv) in tree_segs {
+            for (cu, cv) in core_segs {
+                if proper_segments_cross(centers[tu], centers[tv], centers[cu], centers[cv]) {
+                    crossings += 1;
+                }
+            }
+        }
+        assert_eq!(crossings, 0, "subtree crossed core: {centers:?}");
+    }
 }

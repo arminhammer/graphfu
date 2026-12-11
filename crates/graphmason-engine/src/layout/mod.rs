@@ -13,6 +13,7 @@ pub mod routing;
 pub mod scorer;
 pub mod sizing;
 pub mod stress;
+mod stress_classic;
 pub mod tree;
 
 use std::collections::BTreeMap;
@@ -101,8 +102,10 @@ pub struct LayoutConfig {
     #[serde(default)]
     pub simplex_layering: bool,
     /// Place the `Layered` strategy with the classic Brandes-Kopf compaction (see
-    /// `layered_classic`) instead of the audited one. Raced as a variant by [`PortfolioEngine`],
-    /// which keeps whichever placement scores better.
+    /// `layered_classic`) instead of the audited one, and the `ConstrainedStress` and `HolaArcol`
+    /// strategies with their placement from before the feedback-aware rewrite (see
+    /// `stress_classic`). Raced as a variant by [`PortfolioEngine`], which keeps whichever
+    /// placement scores better.
     #[serde(default)]
     pub classic_placement: bool,
     /// Use Stage 2's container handling (see `hierarchy_classic`): its container reordering,
@@ -481,105 +484,210 @@ fn race_large(
     candidates: [StrategyKind; 5],
     observe: &mut impl FnMut(&LayoutConfig, f64, &LayoutResult),
 ) -> Option<(f64, LayoutResult)> {
-    // Fast pruning for large graphs (> 40 leaves): route top-2 plus Layered (or top-3) by unclamped score.
-    let mut ranked: Vec<(f64, StrategyKind, Vec<NodeLayout>)> =
-        Vec::with_capacity(candidates.len());
-    for strat in candidates {
-        let placed = place_document(
-            doc,
-            node_specs,
-            strat,
-            config,
-            &compact::GapOverrides::default(),
-        );
-        let p_score = scorer::score_placement_only(
-            &placed,
-            doc,
-            doc.direction,
-            config.shaping_aspect_ratio(),
-        );
-        ranked.push((p_score, strat, placed));
-    }
-    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let classic = LayoutConfig {
+        classic_placement: true,
+        ..config.clone()
+    };
+    let selected = place_large_race_entries(doc, node_specs, config, candidates);
+    // The strategies each view races.
+    let view_strategies: [Vec<StrategyKind>; 2] = [0, 1].map(|view| {
+        selected
+            .iter()
+            .filter(|e| e.3.get(view).copied().unwrap_or(false))
+            .map(|e| e.0)
+            .collect()
+    });
+    let views_of = |strat: StrategyKind, variant: &LayoutConfig| -> [bool; 2] {
+        let [classic_view, full_view] = view_strategies.each_ref().map(|s| s.contains(&strat));
+        [
+            classic_view && !uses_rewritten_stress(strat, variant),
+            full_view,
+        ]
+    };
 
-    let mut selected: Vec<(StrategyKind, Vec<NodeLayout>)> = Vec::with_capacity(3);
-    let mut deferred: Vec<(StrategyKind, Vec<NodeLayout>)> = Vec::with_capacity(3);
-    let mut has_layered = false;
-    for (idx, (_, strat, nodes)) in ranked.into_iter().enumerate() {
-        if idx < 2 {
-            if strat == StrategyKind::Layered {
-                has_layered = true;
-            }
-            selected.push((strat, nodes));
-        } else {
-            deferred.push((strat, nodes));
-        }
-    }
-    if has_layered {
-        if let Some(third) = deferred.into_iter().next() {
-            selected.push(third);
-        }
-    } else if let Some(pos) = deferred
-        .iter()
-        .position(|(s, _)| *s == StrategyKind::Layered)
-    {
-        selected.push(deferred.swap_remove(pos));
-    } else if let Some(third) = deferred.into_iter().next() {
-        selected.push(third);
-    }
-
-    let mut best: Option<(f64, LayoutResult)> = None;
+    // Each view's incumbent and its unraced winner's defects. The views race apart so the
+    // rewritten stress experts cannot gate out or outrank the follow-ups of the drawings the
+    // classic placements would have won with (`0033`).
+    let mut best: [Option<(f64, LayoutResult)>; 2] = [None, None];
     // Settle the unraced winner across all selected strategies first, so every variant is
     // gated against it rather than against a weaker strategy's baseline that a later
     // baseline would have replaced.
     let mut strategies = Vec::with_capacity(selected.len());
-    let mut baseline_defects: Option<[usize; 4]> = None;
+    let mut baseline_defects: [Option<[usize; 4]>; 2] = [None, None];
     // Each strategy's best gated drawings, for compaction once the race is run.
     let mut per_strategy: Vec<(StrategyKind, f64, LayoutConfig, LayoutResult)> = Vec::new();
-    for (strat, nodes) in selected {
-        let cand = finish_routing_result(doc, node_specs, strat, nodes, config);
-        observe(config, cand.0, &cand.1);
-        per_strategy.push((strat, cand.0, config.clone(), cand.1.clone()));
-        let replace = best.as_ref().is_none_or(|(best_r, _)| cand.0 > *best_r);
-        if replace {
-            baseline_defects = Some(scorer::defect_vector(&cand.1.nodes, &cand.1.edges));
-            best = Some(cand);
+    for (strat, classic_placement, nodes, in_views) in selected {
+        let cfg = if classic_placement { &classic } else { config };
+        let cand = finish_routing_result(doc, node_specs, strat, nodes, cfg);
+        observe(cfg, cand.0, &cand.1);
+        keep_compaction_finalist(
+            &mut per_strategy,
+            (strat, cand.0, cfg.clone(), cand.1.clone()),
+        );
+        for ((view_best, view_defects), _) in best
+            .iter_mut()
+            .zip(baseline_defects.iter_mut())
+            .zip(in_views)
+            .filter(|(_, in_view)| *in_view)
+        {
+            if view_best
+                .as_ref()
+                .is_none_or(|(best_r, _)| cand.0 > *best_r)
+            {
+                *view_defects = Some(scorer::defect_vector(&cand.1.nodes, &cand.1.edges));
+                *view_best = Some(cand.clone());
+            }
         }
-        strategies.push(strat);
+        if !strategies.contains(&strat) {
+            strategies.push(strat);
+        }
     }
+    let compete = |cand: &(f64, LayoutResult),
+                   views: [bool; 2],
+                   best: &mut [Option<(f64, LayoutResult)>; 2]|
+     -> bool {
+        let mut gated = false;
+        for ((view_best, view_defects), _) in best
+            .iter_mut()
+            .zip(baseline_defects)
+            .zip(views)
+            .filter(|(_, in_view)| *in_view)
+        {
+            gated |= view_defects.is_none_or(|base| {
+                passes_race_gate(scorer::defect_vector(&cand.1.nodes, &cand.1.edges), base)
+            });
+            if beats_incumbent_raced(cand, view_best.as_ref(), view_defects) {
+                *view_best = Some(cand.clone());
+            }
+        }
+        gated
+    };
     for strat in strategies {
         for (_, variant) in config.race_variants().into_iter().filter(|(base, v)| {
             v.classic_routing == config.classic_routing
                 && (!*base || v.classic_placement || v.classic_hierarchy)
-                && (!v.classic_placement || strat == StrategyKind::Layered)
+                && (!v.classic_placement || has_classic_placement(strat))
                 && (!v.classic_hierarchy || !doc.containers.is_empty())
         }) {
+            let views = views_of(strat, &variant);
+            if !views.contains(&true) {
+                continue;
+            }
             let cand = execute_single_strategy(doc, node_specs, strat, &variant);
             observe(&variant, cand.0, &cand.1);
-            let gated = baseline_defects.is_none_or(|base| {
-                passes_race_gate(scorer::defect_vector(&cand.1.nodes, &cand.1.edges), base)
-            });
-            if gated {
+            if compete(&cand, views, &mut best) {
                 keep_compaction_finalist(
                     &mut per_strategy,
                     (strat, cand.0, variant.clone(), cand.1.clone()),
                 );
             }
-            if beats_incumbent_raced(&cand, best.as_ref(), baseline_defects) {
-                best = Some(cand);
-            }
         }
     }
-    for (_, rank, variant, result) in per_strategy {
+    for (strat, rank, variant, result) in per_strategy {
         let compacted = try_klau_mutzel_compact(doc, (rank, result), &variant);
         if compacted.0 > rank {
             observe(&variant, compacted.0, &compacted.1);
-            if beats_incumbent_raced(&compacted, best.as_ref(), baseline_defects) {
-                best = Some(compacted);
-            }
+            compete(&compacted, views_of(strat, &variant), &mut best);
         }
     }
-    best
+    let [classic_best, full_best] = best;
+    match (classic_best, full_best) {
+        (Some(a), Some(b)) => Some(if b.0 > a.0 { b } else { a }),
+        (a, b) => a.or(b),
+    }
+}
+
+/// A large-race entry: a strategy's placement (`classic_placement` or not) and the views
+/// (`[classic, full]`) that picked it for routing.
+type LargeRaceEntry = (StrategyKind, bool, Vec<NodeLayout>, [bool; 2]);
+
+/// Place every strategy for the large race and pick the ones to route.
+fn place_large_race_entries(
+    doc: &GraphDocument,
+    node_specs: &BTreeMap<String, &NodeSpec>,
+    config: &LayoutConfig,
+    candidates: [StrategyKind; 5],
+) -> Vec<LargeRaceEntry> {
+    // Fast pruning for large graphs (> 40 leaves): route top-2 plus Layered (or top-3) by
+    // unclamped placement score. The stress experts are placed both ways
+    // (`classic_placement`), and the strategies routed are the union of the picks made with
+    // each placement, so a rewritten expert that outscores a strategy on placement cannot push
+    // it out of the race (`0036` loses `OrthoTree` otherwise).
+    let classic = LayoutConfig {
+        classic_placement: true,
+        ..config.clone()
+    };
+    let mut placed: Vec<(f64, StrategyKind, bool, Vec<NodeLayout>)> = Vec::new();
+    for strat in candidates {
+        let placements: &[bool] = if config.race_structure_variants
+            && !config.classic_placement
+            && strat != StrategyKind::Layered
+            && has_classic_placement(strat)
+        {
+            &[false, true]
+        } else {
+            &[config.classic_placement]
+        };
+        for &classic_placement in placements {
+            let cfg = if classic_placement { &classic } else { config };
+            let nodes = place_document(
+                doc,
+                node_specs,
+                strat,
+                cfg,
+                &compact::GapOverrides::default(),
+            );
+            let p_score = scorer::score_placement_only(
+                &nodes,
+                doc,
+                doc.direction,
+                config.shaping_aspect_ratio(),
+            );
+            placed.push((p_score, strat, classic_placement, nodes));
+        }
+    }
+    // Entry indices each view picks: `0` the classic placements' view, `1` the rewritten one's.
+    let mut view_picks: [Vec<usize>; 2] = [Vec::new(), Vec::new()];
+    for (classic_view, picks) in [true, false].into_iter().zip(view_picks.iter_mut()) {
+        let view: Vec<(usize, f64, StrategyKind)> = placed
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, strat, classic_placement, _))| {
+                !has_classic_placement(*strat)
+                    || *strat == StrategyKind::Layered
+                    || *classic_placement == classic_view
+                    || config.classic_placement
+            })
+            .map(|(i, (score, strat, _, _))| (i, *score, *strat))
+            .collect();
+        *picks = pick_large_race_strategies(view);
+    }
+    let mut selected: Vec<(StrategyKind, bool, Vec<NodeLayout>, [bool; 2])> = Vec::with_capacity(4);
+    for (i, (_, strat, classic_placement, nodes)) in placed.into_iter().enumerate() {
+        let in_views = view_picks.each_ref().map(|picks| picks.contains(&i));
+        if in_views.contains(&true) {
+            selected.push((strat, classic_placement, nodes, in_views));
+        }
+    }
+    selected
+}
+
+/// The large race's strategy pick from `(index, placement score, strategy)` entries: the top
+/// two by score plus `Layered`, or the top three when `Layered` is among the top two.
+fn pick_large_race_strategies(mut view: Vec<(usize, f64, StrategyKind)>) -> Vec<usize> {
+    view.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let mut picked: Vec<usize> = view.iter().take(2).map(|e| e.0).collect();
+    let rest = view.get(2..).unwrap_or_default();
+    let has_layered = view.iter().take(2).any(|e| e.2 == StrategyKind::Layered);
+    let third = if has_layered {
+        rest.first()
+    } else {
+        rest.iter()
+            .find(|e| e.2 == StrategyKind::Layered)
+            .or_else(|| rest.first())
+    };
+    picked.extend(third.map(|e| e.0));
+    picked
 }
 
 /// The small-diagram race (at most 40 leaves): every strategy under every race variant, the
@@ -593,94 +701,121 @@ fn race_small(
     observe: &mut impl FnMut(&LayoutConfig, f64, &LayoutResult),
 ) -> Result<LayoutResult, LayoutError> {
     // The race winner under each hierarchy handling and router (`classic_hierarchy`,
-    // `classic_routing`), with the variant that drew it. Branch rows are re-raced from each: they rebuild the outer
-    // arrangement around the incumbent's branches, so the handling that ranks second
-    // before them can rank first after (`queue_workers`).
-    let mut slots: [Option<(f64, LayoutResult, LayoutConfig)>; 4] = [None, None, None, None];
+    // `classic_routing`), with the variant that drew it, kept in two views: one without the
+    // rewritten stress experts (see [`uses_rewritten_stress`]) and one with every candidate.
+    // Branch rows and repairs are re-raced from each slot: they rebuild the outer arrangement
+    // around the incumbent's branches, so the handling that ranks second before them can rank
+    // first after (`queue_workers`), and a rewritten expert that wins a slot outright can hide
+    // the drawing those passes would have made from the slot's classic winner (`0020`).
+    let mut slots: [[Option<(f64, LayoutResult, LayoutConfig)>; 4]; 2] = Default::default();
     let mut best: Option<(f64, LayoutResult)> = None;
-    // The best-ranked drawing of each router at the requested spacing and its defects: the
-    // spacing race is gated against its own router's unscaled winner (structure variants
-    // included), so neither family's race can add a collinear run that family already avoids at
-    // the requested spacing, and neither is held to the other's.
-    let mut baseline_floor: [Option<(f64, [usize; 4])>; 2] = [None, None];
-    // Each strategy's best eligible drawing and the variant that drew it.
+    // The best-ranked drawing of each router at the requested spacing and its defects, per
+    // view: the spacing race is gated against its own router's unscaled winner (structure
+    // variants included), so neither family's race can add a collinear run that family already
+    // avoids at the requested spacing, and neither is held to the other's.
+    let mut baseline_floor: [[DefectFloor; 2]; 2] = Default::default();
+    // Each strategy's best eligible drawings and the variants that drew them.
     let mut finalists: Vec<(StrategyKind, f64, LayoutConfig, LayoutResult)> = Vec::new();
     for (is_baseline, variant) in config.race_variants() {
         if variant.classic_hierarchy && doc.containers.is_empty() {
             continue;
         }
-        let baseline_defects = family_floor(&baseline_floor, &variant);
+        let view_defects = baseline_floor.map(|floor| family_floor(&floor, &variant));
         for strat in candidates {
-            if variant.classic_placement && strat != StrategyKind::Layered {
+            if variant.classic_placement && !has_classic_placement(strat) {
                 continue;
             }
             let cand = execute_single_strategy(doc, node_specs, strat, &variant);
             observe(&variant, cand.0, &cand.1);
-            let eligible = is_baseline
-                || baseline_defects.is_none_or(|base| {
-                    passes_race_gate(scorer::defect_vector(&cand.1.nodes, &cand.1.edges), base)
-                });
-            if eligible
-                && config.same_spacing(&variant)
-                && let Some(floor) = baseline_floor.get_mut(usize::from(variant.classic_routing))
-                && floor.is_none_or(|(rank, _)| cand.0 > rank)
-            {
-                *floor = Some((cand.0, scorer::defect_vector(&cand.1.nodes, &cand.1.edges)));
-            }
-            if eligible {
-                keep_compaction_finalist(
-                    &mut finalists,
-                    (strat, cand.0, variant.clone(), cand.1.clone()),
-                );
-            }
-            let accepts = |incumbent: Option<&(f64, LayoutResult)>| {
-                if is_baseline {
-                    beats_incumbent(&cand, incumbent, false)
-                } else {
-                    beats_incumbent_raced(&cand, incumbent, baseline_defects)
+            let defects = scorer::defect_vector(&cand.1.nodes, &cand.1.edges);
+            let mut eligible_anywhere = false;
+            for &view in race_views(strat, &variant) {
+                let (Some(slots), Some(floors), Some(&baseline_defects)) = (
+                    slots.get_mut(view),
+                    baseline_floor.get_mut(view),
+                    view_defects.get(view),
+                ) else {
+                    continue;
+                };
+                let eligible = is_baseline
+                    || baseline_defects.is_none_or(|base| passes_race_gate(defects, base));
+                eligible_anywhere |= eligible;
+                if eligible
+                    && config.same_spacing(&variant)
+                    && let Some(floor) = floors.get_mut(usize::from(variant.classic_routing))
+                    && floor.is_none_or(|(rank, _)| cand.0 > rank)
+                {
+                    *floor = Some((cand.0, defects));
                 }
-            };
-            if accepts(best.as_ref()) {
-                best = Some((cand.0, cand.1.clone()));
+                let accepts = |incumbent: Option<&(f64, LayoutResult)>| {
+                    if is_baseline {
+                        beats_incumbent(&cand, incumbent, false)
+                    } else {
+                        beats_incumbent_raced(&cand, incumbent, baseline_defects)
+                    }
+                };
+                if accepts(best.as_ref()) {
+                    best = Some((cand.0, cand.1.clone()));
+                }
+                let slot = race_slot(slots, &variant);
+                let held = slot
+                    .as_ref()
+                    .map(|(rank, result, _)| (*rank, result.clone()));
+                if accepts(held.as_ref()) {
+                    *slot = Some((cand.0, cand.1.clone(), variant.clone()));
+                }
             }
-            let slot = race_slot(&mut slots, &variant);
-            let held = slot
-                .as_ref()
-                .map(|(rank, result, _)| (*rank, result.clone()));
-            if accepts(held.as_ref()) {
-                *slot = Some((cand.0, cand.1, variant.clone()));
+            if eligible_anywhere {
+                keep_compaction_finalist(&mut finalists, (strat, cand.0, variant.clone(), cand.1));
             }
         }
     }
     // Compact each strategy's best drawings (Klau-Mutzel, on the routed geometry); a tighter
     // drawing that keeps every defect count competes for its hierarchy handling's slot.
-    for (_, rank, variant, result) in &finalists {
+    for (strat, rank, variant, result) in &finalists {
         let compacted = try_klau_mutzel_compact(doc, (*rank, result.clone()), variant);
         if compacted.0 <= *rank {
             continue;
         }
         observe(variant, compacted.0, &compacted.1);
-        let slot = race_slot(&mut slots, variant);
-        let held = slot
-            .as_ref()
-            .map(|(rank, result, _)| (*rank, result.clone()));
-        if beats_incumbent_raced(
-            &compacted,
-            held.as_ref(),
-            family_floor(&baseline_floor, variant),
-        ) {
-            *slot = Some((compacted.0, compacted.1, variant.clone()));
+        for &view in race_views(*strat, variant) {
+            let (Some(slots), Some(floors)) = (slots.get_mut(view), baseline_floor.get(view))
+            else {
+                continue;
+            };
+            let slot = race_slot(slots, variant);
+            let held = slot
+                .as_ref()
+                .map(|(rank, result, _)| (*rank, result.clone()));
+            if beats_incumbent_raced(&compacted, held.as_ref(), family_floor(floors, variant)) {
+                *slot = Some((compacted.0, compacted.1.clone(), variant.clone()));
+            }
         }
     }
-    let mut winner: Option<(LayoutResult, LayoutConfig)> = None;
-    for (rank, result, winning_config) in slots.into_iter().flatten() {
-        let base = repair_detours(doc, node_specs, &winning_config, (rank, result), observe);
-        let raced = race_branch_rows(doc, node_specs, config, &winning_config, base, observe);
-        if winner
-            .as_ref()
-            .is_none_or(|(w, _)| raced.portfolio_score > w.portfolio_score)
-        {
-            winner = Some((raced, winning_config));
+    // Each view's slots are repaired and re-raced with branch rows, a slot both views agree on
+    // once, and each view keeps its own winner.
+    let mut followed: Vec<(u64, StrategyKind, LayoutResult)> = Vec::new();
+    let mut winners: [Option<(LayoutResult, LayoutConfig)>; 2] = [None, None];
+    for (view_slots, view_winner) in slots.into_iter().zip(winners.iter_mut()) {
+        for (rank, result, winning_config) in view_slots.into_iter().flatten() {
+            let key = (rank.to_bits(), result.winning_strategy);
+            let raced =
+                if let Some((_, _, done)) = followed.iter().find(|(r, s, _)| (*r, *s) == key) {
+                    done.clone()
+                } else {
+                    let base =
+                        repair_detours(doc, node_specs, &winning_config, (rank, result), observe);
+                    let raced =
+                        race_branch_rows(doc, node_specs, config, &winning_config, base, observe);
+                    followed.push((key.0, key.1, raced.clone()));
+                    raced
+                };
+            if view_winner
+                .as_ref()
+                .is_none_or(|(w, _)| raced.portfolio_score > w.portfolio_score)
+            {
+                *view_winner = Some((raced, winning_config));
+            }
         }
     }
     finalists.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -694,20 +829,62 @@ fn race_small(
             roomier.push((*strat, *rank, key.0, key.1));
         }
     }
-    winner
-        .map(|(winner, winning_config)| {
-            let roomy = race_roomier(doc, node_specs, config, &roomier, winner, observe);
-            // The follow-up passes move nodes and reroute, which can open new slack.
-            let rank = roomy.portfolio_score;
-            let compacted = try_klau_mutzel_compact(doc, (rank, roomy), &winning_config);
-            if compacted.0 > rank {
-                observe(&winning_config, compacted.0, &compacted.1);
-            }
-            compacted.1
-        })
-        .ok_or_else(|| LayoutError::LayoutFailed {
+    finish_view_winners(doc, node_specs, config, &roomier, winners, observe).ok_or_else(|| {
+        LayoutError::LayoutFailed {
             message: "portfolio failed to produce any candidate".to_owned(),
-        })
+        }
+    })
+}
+
+/// Run the roomier race and the final compaction from each view's winner (`[classic, full]`)
+/// and keep the best-ranked result: a roomier drawing that only wins once compacted is lost if a
+/// rewritten expert's drawing outranks it first (`0020`).
+fn finish_view_winners(
+    doc: &GraphDocument,
+    node_specs: &BTreeMap<String, &NodeSpec>,
+    config: &LayoutConfig,
+    roomier: &[(StrategyKind, f64, bool, bool)],
+    winners: [Option<(LayoutResult, LayoutConfig)>; 2],
+    observe: &mut impl FnMut(&LayoutConfig, f64, &LayoutResult),
+) -> Option<LayoutResult> {
+    let [classic_winner, full_winner] = winners;
+    let same_winner = classic_winner
+        .as_ref()
+        .zip(full_winner.as_ref())
+        .is_some_and(|((a, _), (b, _))| {
+            a.portfolio_score.to_bits() == b.portfolio_score.to_bits()
+                && a.winning_strategy == b.winning_strategy
+        });
+    let mut finished: Option<LayoutResult> = None;
+    for (classic_view, (winner, winning_config)) in classic_winner
+        .map(|w| (true, w))
+        .into_iter()
+        .chain(full_winner.filter(|_| !same_winner).map(|w| (false, w)))
+    {
+        let roomy = race_roomier(
+            doc,
+            node_specs,
+            config,
+            roomier,
+            winner,
+            classic_view,
+            observe,
+        );
+        // The follow-up passes move nodes and reroute, which can open new slack.
+        let rank = roomy.portfolio_score;
+        let compacted = try_klau_mutzel_compact(doc, (rank, roomy), &winning_config);
+        if compacted.0 > rank {
+            observe(&winning_config, compacted.0, &compacted.1);
+        }
+        let done = compacted.1;
+        if finished
+            .as_ref()
+            .is_none_or(|f| done.portfolio_score > f.portfolio_score)
+        {
+            finished = Some(done);
+        }
+    }
+    finished
 }
 
 /// The race slot for one hierarchy handling and router: each pairing gets its own repair,
@@ -728,19 +905,19 @@ fn race_slot<'a, T>(slots: &'a mut [Option<T>; 4], variant: &LayoutConfig) -> &'
 /// alone (`0045`).
 const COMPACTION_FINALISTS: usize = 2;
 
-/// Add `entry` to `list`, keeping only the [`COMPACTION_FINALISTS`] best-ranked per strategy and
-/// router.
+/// Add `entry` to `list`, keeping only the [`COMPACTION_FINALISTS`] best-ranked per strategy,
+/// router, and stress placement (so the rewritten experts cannot crowd out the classic ones).
 fn keep_compaction_finalist(
     list: &mut Vec<(StrategyKind, f64, LayoutConfig, LayoutResult)>,
     entry: (StrategyKind, f64, LayoutConfig, LayoutResult),
 ) {
-    let key = (entry.0, entry.2.classic_routing);
+    let key_of = |f: &(StrategyKind, f64, LayoutConfig, LayoutResult)| {
+        (f.0, f.2.classic_routing, uses_rewritten_stress(f.0, &f.2))
+    };
+    let key = key_of(&entry);
     list.push(entry);
     let mut same: Vec<usize> = (0..list.len())
-        .filter(|&i| {
-            list.get(i)
-                .is_some_and(|f| (f.0, f.2.classic_routing) == key)
-        })
+        .filter(|&i| list.get(i).is_some_and(|f| key_of(f) == key))
         .collect();
     same.sort_by(|&a, &b| {
         let rank = |i: usize| list.get(i).map_or(f64::NEG_INFINITY, |f| f.1);
@@ -764,22 +941,31 @@ const ROOMIER_SCALES: [f64; 4] = [1.25, 1.6, 2.0, 2.6];
 /// rules, so it weighs a cleared caption against the looser drawing itself; earlier this pass ran
 /// only for the winner's strategy when its labels collided and kept the fewest collisions
 /// regardless of rank, which overruled the ranker (`0019`) and missed roomier runners-up (`0018`).
-/// Only small diagrams take this pass: the large ones are scored too coarsely to tell.
+/// Only small diagrams take this pass: the large ones are scored too coarsely to tell. In the
+/// small race's classic view (`classic_view`) the stress experts are redrawn with their classic
+/// placement only.
 fn race_roomier(
     doc: &GraphDocument,
     specs: &BTreeMap<String, &NodeSpec>,
     config: &LayoutConfig,
     finalists: &[(StrategyKind, f64, bool, bool)],
     winner: LayoutResult,
+    classic_view: bool,
     observe: &mut impl FnMut(&LayoutConfig, f64, &LayoutResult),
 ) -> LayoutResult {
     if config.strategy != StrategyKind::Auto || doc.pinned_node_count() > 0 {
         return winner;
     }
     let original = scorer::defect_vector(&winner.nodes, &winner.edges);
+    let rewritten = LayoutConfig {
+        classic_placement: false,
+        ..config.clone()
+    };
     let mut best: Option<(f64, LayoutResult)> = None;
     for &(strategy, _, classic_hierarchy, classic_routing) in finalists {
-        let placements: &[bool] = if strategy == StrategyKind::Layered
+        let placements: &[bool] = if classic_view && uses_rewritten_stress(strategy, &rewritten) {
+            &[true]
+        } else if has_classic_placement(strategy)
             && config.race_structure_variants
             && !config.classic_placement
         {
@@ -813,12 +999,12 @@ fn race_roomier(
     best.map_or(winner, |(_, result)| result)
 }
 
+/// A router's best-ranked unscaled drawing in the small race, with its defect vector.
+type DefectFloor = Option<(f64, [usize; 4])>;
+
 /// The defects of the unraced winner of `variant`'s router, which its raced variants are gated
 /// against.
-fn family_floor(
-    floors: &[Option<(f64, [usize; 4])>; 2],
-    variant: &LayoutConfig,
-) -> Option<[usize; 4]> {
+fn family_floor(floors: &[DefectFloor; 2], variant: &LayoutConfig) -> Option<[usize; 4]> {
     floors
         .get(usize::from(variant.classic_routing))
         .copied()
@@ -1052,7 +1238,9 @@ fn race_branch_rows(
     base: LayoutResult,
     observe: &mut impl FnMut(&LayoutConfig, f64, &LayoutResult),
 ) -> LayoutResult {
-    if !config.race_structure_variants || doc.containers.is_empty() || doc.pinned_node_count() != 0
+    if !config.race_structure_variants
+        || (doc.containers.is_empty() && doc.root_nodes.len() < 4)
+        || doc.pinned_node_count() != 0
     {
         return base;
     }
@@ -1412,7 +1600,37 @@ fn is_isolated_near_title(node: &NodeSpec, doc: &GraphDocument) -> bool {
         .any(|e| e.source.node_id == node.id || e.target.node_id == node.id)
 }
 
+/// Place `doc` with `strategy`. For the stress experts [`LayoutConfig::classic_placement`]
+/// selects their classic placement (see `stress_classic`) alone: any layered scope inside them
+/// keeps the audited layered placement, as it had before the feedback-aware rewrite.
 fn place_document(
+    doc: &GraphDocument,
+    node_specs: &BTreeMap<String, &NodeSpec>,
+    strategy: StrategyKind,
+    config: &LayoutConfig,
+    gaps: &compact::GapOverrides,
+) -> Vec<NodeLayout> {
+    let classic_stress = config.classic_placement
+        && matches!(
+            strategy,
+            StrategyKind::ConstrainedStress | StrategyKind::HolaArcol
+        );
+    if classic_stress {
+        let config = LayoutConfig {
+            classic_placement: false,
+            ..config.clone()
+        };
+        stress_classic::with_classic_stress(true, || {
+            place_document_with(doc, node_specs, strategy, &config, gaps)
+        })
+    } else {
+        stress_classic::with_classic_stress(false, || {
+            place_document_with(doc, node_specs, strategy, config, gaps)
+        })
+    }
+}
+
+fn place_document_with(
     doc: &GraphDocument,
     node_specs: &BTreeMap<String, &NodeSpec>,
     strategy: StrategyKind,
@@ -2100,6 +2318,33 @@ fn lift_edges_to_siblings(
     out
 }
 
+/// Whether `strategy` under `variant` runs the feedback-aware stress rewrite rather than the
+/// classic stress placement (see `stress_classic`).
+fn uses_rewritten_stress(strategy: StrategyKind, variant: &LayoutConfig) -> bool {
+    matches!(
+        strategy,
+        StrategyKind::ConstrainedStress | StrategyKind::HolaArcol
+    ) && !variant.classic_placement
+}
+
+/// The small race's views a candidate competes in: `0` holds every candidate but the rewritten
+/// stress experts, `1` holds every candidate.
+fn race_views(strategy: StrategyKind, variant: &LayoutConfig) -> &'static [usize] {
+    if uses_rewritten_stress(strategy, variant) {
+        &[1]
+    } else {
+        &[0, 1]
+    }
+}
+
+/// Whether `strategy` keeps a classic placement for [`LayoutConfig::classic_placement`] to race.
+fn has_classic_placement(strategy: StrategyKind) -> bool {
+    matches!(
+        strategy,
+        StrategyKind::Layered | StrategyKind::ConstrainedStress | StrategyKind::HolaArcol
+    )
+}
+
 fn run_expert_placement(
     items: &[PlaceItem],
     edges: &[PlaceEdge],
@@ -2143,6 +2388,22 @@ fn run_expert_placement(
             grid,
             config.shaping_aspect_ratio(),
             direction,
+            config.node_spacing,
+        ),
+        StrategyKind::ConstrainedStress if stress_classic::active() => {
+            stress_classic::layout_constrained_stress(
+                items,
+                edges,
+                direction,
+                config.shaping_aspect_ratio(),
+                config.node_spacing,
+            )
+        }
+        StrategyKind::HolaArcol if stress_classic::active() => stress_classic::layout_hola_arcol(
+            items,
+            edges,
+            direction,
+            config.shaping_aspect_ratio(),
             config.node_spacing,
         ),
         StrategyKind::ConstrainedStress => stress::layout_constrained_stress(

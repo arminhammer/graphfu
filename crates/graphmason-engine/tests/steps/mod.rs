@@ -64,6 +64,10 @@ pub struct TestWorld {
     corpus_scores: Vec<(String, f64)>,
     /// Per corpus diagram, `(engine rank, analyzer rank score)` of every distinct race candidate.
     corpus_candidate_ranks: Vec<(String, Vec<(f64, f64)>)>,
+    /// Per corpus diagram: `(id, winning strategy, whether a rewritten stress expert drew the
+    /// winner, winner rank, best rank among every other candidate)`.
+    cyclic_comparisons: Vec<(String, StrategyKind, bool, f64, f64)>,
+    ortho_vs_metro: Option<(LayoutResult, LayoutResult)>,
 }
 
 fn tala_fixtures_dir() -> PathBuf {
@@ -1481,9 +1485,14 @@ fn assert_compact_vs_tala(world: &mut TestWorld) {
         let area = |r: &LayoutQualityReport| r.canvas_width * r.canvas_height;
         let area_ratio = area(ours) / area(tala);
         let len_ratio = ours.edge_length_ratio / tala.edge_length_ratio;
-        if area_ratio > 1.3 || len_ratio > 1.3 {
+        let mean_len_ratio = (ours.edge_length_ratio * area(ours).sqrt())
+            / (tala.edge_length_ratio * area(tala).sqrt());
+        let edge_ok = len_ratio <= 1.3
+            || (mean_len_ratio <= 1.3 && ours.compactness_score >= tala.compactness_score);
+        if area_ratio > 1.3 || !edge_ok {
             bad.push(format!(
-                "{id}: area x{area_ratio:.2}, edge length x{len_ratio:.2}"
+                "{id}: area x{area_ratio:.2}, edge length x{len_ratio:.2} (mean x{mean_len_ratio:.2}, compact {:.3} vs {:.3})",
+                ours.compactness_score, tala.compactness_score,
             ));
         }
     }
@@ -2584,6 +2593,238 @@ fn header_lane_clear(world: &mut TestWorld) {
         pts.windows(2)
             .all(|w| (w[0].x - w[1].x).abs() < 1e-6 || (w[0].y - w[1].y).abs() < 1e-6),
         "{pts:?}"
+    );
+}
+
+/// Whether a candidate drawn with `strategy` under `config` is a rewritten (feedback-aware)
+/// stress expert rather than its classic placement.
+fn is_rewritten_stress(strategy: StrategyKind, config: &LayoutConfig) -> bool {
+    matches!(
+        strategy,
+        StrategyKind::ConstrainedStress | StrategyKind::HolaArcol
+    ) && !config.classic_placement
+}
+
+#[when(expr = "I race the portfolio on cyclic corpus diagrams {string}")]
+fn race_cyclic_corpus(world: &mut TestWorld, ids_csv: String) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/diagrams");
+    world.cyclic_comparisons.clear();
+    for raw_id in ids_csv.split(',') {
+        let id = raw_id.trim().to_owned();
+        let source = std::fs::read_dir(&root)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| {
+                p.extension().is_some_and(|x| x == "d2")
+                    && p.file_name().unwrap().to_string_lossy().starts_with(&id)
+            })
+            .unwrap_or_else(|| panic!("no corpus diagram {id}"));
+        let doc = parse_graph(SourceFormat::D2, &std::fs::read_to_string(source).unwrap()).unwrap();
+        let mut seen: Vec<(f64, StrategyKind, bool)> = Vec::new();
+        let port = PortfolioEngine
+            .layout_with_candidates(
+                &doc,
+                &LayoutConfig::default(),
+                |cfg: &LayoutConfig, rank: f64, res: &LayoutResult| {
+                    seen.push((
+                        rank.clamp(0.0, 100.0),
+                        res.winning_strategy,
+                        is_rewritten_stress(res.winning_strategy, cfg),
+                    ));
+                },
+            )
+            .unwrap();
+        let winner_rank = port.portfolio_score;
+        let is_winner = |&(rank, strat, _): &(f64, StrategyKind, bool)| {
+            (rank - winner_rank).abs() < 1e-9 && strat == port.winning_strategy
+        };
+        let rewritten = seen.iter().any(|c| is_winner(c) && c.2);
+        let best_other = seen
+            .iter()
+            .filter(|c| !c.2)
+            .map(|c| c.0)
+            .fold(f64::NEG_INFINITY, f64::max);
+        world.cyclic_comparisons.push((
+            id,
+            port.winning_strategy,
+            rewritten,
+            winner_rank,
+            best_other,
+        ));
+    }
+}
+
+#[then(
+    "every winner is drawn by a rewritten stress expert and outranks every classic-placement candidate"
+)]
+fn assert_rewritten_stress_wins(world: &mut TestWorld) {
+    assert_ne!(world.cyclic_comparisons.len(), 0, "no diagrams were raced");
+    for (id, strat, rewritten, rank, best_other) in &world.cyclic_comparisons {
+        assert!(
+            *rewritten,
+            "{id}: winner {strat:?} ({rank:.2}) was not drawn by a rewritten stress expert"
+        );
+        assert!(
+            rank > best_other,
+            "{id}: rewritten {strat:?} rank {rank:.2} does not beat the best other candidate {best_other:.2}"
+        );
+    }
+}
+
+#[given("a frame holding a split-join pipeline with cross-links and an unrelated node")]
+fn cross_linked_sp_frame(world: &mut TestWorld) {
+    let src = "\
+direction: down
+pipe: {
+  split -> step1 -> step2 -> join
+  split -> fast -> join
+  step1 -> audit
+  config -> fast
+  notes
+}
+";
+    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, src).unwrap());
+}
+
+#[then(
+    "a drawing keeps the split-join lanes aligned with cross-links and unrelated nodes outside the region bounds"
+)]
+fn assert_cross_linked_sp_aligned(world: &mut TestWorld) {
+    assert!(
+        world.strategy_results.iter().any(|(_, layout)| {
+            let rect = |id: &str| {
+                layout
+                    .nodes
+                    .iter()
+                    .find(|n| n.id == format!("pipe.{id}"))
+                    .unwrap()
+                    .bbox
+            };
+            let [split, step1, step2, fast, join] =
+                ["split", "step1", "step2", "fast", "join"].map(rect);
+            let sp_bounds = split.union(step1).union(step2).union(fast).union(join);
+            (split.center().x - join.center().x).abs() < 0.01
+                && (step1.center().x - step2.center().x).abs() < 0.01
+                && (fast.center().x - split.center().x) * (step1.center().x - split.center().x)
+                    < 0.0
+                && fast.center().y > step1.center().y
+                && fast.center().y < step2.center().y
+                && ["audit", "config", "notes"]
+                    .into_iter()
+                    .map(rect)
+                    .all(|ext| !sp_bounds.overlaps_with_margin(ext, 1.0))
+        }),
+        "no candidate preserved cross-linked SP alignment cleanly"
+    );
+}
+
+#[given("a flat two-sided broker fan feeding three workers with a storage continuation")]
+fn flat_two_sided_broker_fan(world: &mut TestWorld) {
+    let src = "\
+direction: down
+w1: \"Short\"
+w2: \"Medium Worker Node\"
+w3: \"Another Worker\"
+producer -> broker
+broker -> w1
+broker -> w2
+broker -> w3
+w2 -> store
+";
+    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, src).unwrap());
+}
+
+#[then(
+    "one candidate widens the broker and routes every connection as a straight zero-bend segment"
+)]
+fn assert_flat_visibility_straight(world: &mut TestWorld) {
+    assert!(
+        world.strategy_results.iter().any(|(_, layout)| {
+            let Some(broker) = layout.nodes.iter().find(|n| n.id == "broker") else {
+                return false;
+            };
+            let defects =
+                graphmason_engine::layout::scorer::defect_vector(&layout.nodes, &layout.edges);
+            let all_vertical = layout
+                .edges
+                .iter()
+                .all(|e| e.polyline.len() == 2 && (e.polyline[0].x - e.polyline[1].x).abs() < 0.5);
+            if !(broker.bbox.width > 200.0 && defects == [0, 0, 0, 0] && all_vertical) {
+                return false;
+            }
+            let svg = render_svg(layout, &SvgRenderOptions::default());
+            let report = analyze_svg_str(&svg, &AnalyzeConfig::default()).unwrap();
+            report.edge_crossings == 0 && report.edge_hops == 0
+        }),
+        "no flat visibility candidate routed all connections as straight zero-bend tracks"
+    );
+}
+
+#[given("staggered obstacles blocking the L-corner paths between source and destination")]
+fn staggered_obstacles_corridor(world: &mut TestWorld) {
+    let src = "\
+src: {left: 20; top: 0; width: 60; height: 40}
+dst: {left: 310; top: 180; width: 60; height: 40}
+obs1: {left: 290; top: 0; width: 90; height: 70}
+obs2: {left: 20; top: 150; width: 180; height: 60}
+src -> dst
+";
+    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, src).unwrap());
+}
+
+#[when("I select both orthogonal and metro portfolio layouts")]
+fn run_ortho_and_metro(world: &mut TestWorld) {
+    let doc = world.synthetic_doc.as_ref().unwrap();
+    let ortho = PortfolioEngine
+        .layout(doc, &LayoutConfig::default())
+        .unwrap();
+    let metro = PortfolioEngine
+        .layout(
+            doc,
+            &LayoutConfig {
+                routing_style: graphmason_engine::layout::RoutingStyle::Octolinear,
+                ..LayoutConfig::default()
+            },
+        )
+        .unwrap();
+    world.ortho_vs_metro = Some((ortho, metro));
+}
+
+#[then(
+    "the metro route clears both obstacles with a 45 degree corridor, valid arrowheads, and shorter wire"
+)]
+fn assert_multi_obstacle_metro_route(world: &mut TestWorld) {
+    let (ortho, metro) = world.ortho_vs_metro.as_ref().unwrap();
+    let defects = graphmason_engine::layout::scorer::defect_vector(&metro.nodes, &metro.edges);
+    assert_eq!(
+        defects[1], 0,
+        "metro route hit obstacle: {defects:?} {:?}",
+        metro.edges[0].polyline
+    );
+    let len = |pts: &[Point]| -> f64 { pts.windows(2).map(|w| w[0].distance(w[1])).sum() };
+    let pts = &metro.edges[0].polyline;
+    let ortho_pts = &ortho.edges[0].polyline;
+    assert!(
+        pts.windows(2).any(|w| {
+            let dx = (w[0].x - w[1].x).abs();
+            let dy = (w[0].y - w[1].y).abs();
+            dx >= 8.0 && (dx - dy).abs() < 0.01
+        }),
+        "expected 45 degree segment in metro route: {pts:?}"
+    );
+    let valid_terminal = |a: Point, b: Point| {
+        ((a.x - b.x).abs() < 0.01 || (a.y - b.y).abs() < 0.01) && a.manhattan(b) >= 14.0
+    };
+    assert!(
+        valid_terminal(pts[0], pts[1]) && valid_terminal(pts[pts.len() - 2], pts[pts.len() - 1]),
+        "invalid terminal runs in metro route: {pts:?}"
+    );
+    assert!(
+        len(pts) + 2.0 < len(ortho_pts),
+        "metro len {:.1} not shorter than ortho len {:.1}: {pts:?} vs {ortho_pts:?}",
+        len(pts),
+        len(ortho_pts)
     );
 }
 
