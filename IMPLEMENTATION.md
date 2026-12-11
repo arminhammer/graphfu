@@ -285,10 +285,12 @@ All normalized sub-metrics live in `[0.0, 1.0]` where **`1.0` = best**.
 - [x] Greedy feedback-arc-set + local improvement: Eades greedy breaks ties toward the earliest declared vertex and is followed by sifting (each vertex moves to the position minimizing its backward edges, up to 8 passes). BDD: a shared feedback link stays the only backward edge.
 
 #### Phase 7D — Real HOLA / ARCOL (`stress.rs`)
-- [x] **Constrained stress majorization** (`stress::layout_constrained_stress`): separation, flow backbone, ACA orthogonal snapping, and 1D VPSC overlap projection implemented.
-- [x] **HOLA structure** (`stress::layout_hola_arcol`): peels maximal subtrees via `peel_maximal_subtrees`, lays out the cyclic core with stress placement, then reattaches subtrees cardinally (`VPSC`/`ACA`).
+- [x] **Constrained stress majorization** (`stress::layout_constrained_stress`): Feedback-Aware P-Stress (DFS back-edge breaking, acyclic BFS depth seeding, scale-invariant `1/d^2` weighting, size-aware pairwise ideal on heterogeneous boxes, feedback-free flow pull, soft overlap push), ACA orthogonal snapping, and 1D VPSC overlap projection implemented.
+- [x] **Raced against the classic placement** (`stress_classic.rs`, `LayoutConfig::classic_placement`): the stress experts' placement from before the rewrite is kept and raced, as `layered_classic` is for `Layered`. Swapping it out made 7 corpus diagrams and 2 TALA presets worse (`0026` -3.2, `0011` -2.8, `mocha_soc` -3.1). The rewrite and the classic placement also race in separate views (`race_views`, `place_large_race_entries`, `finish_view_winners`): each view keeps its own slot winners, gate floors, strategy picks, roomier race and final compaction, so a rewritten drawing that wins the first round cannot hide the follow-up drawing the classic placements would have ended on (`0020`, `0033`, `0036`).
+- [x] **HOLA structure** (`stress::layout_hola_arcol`): peels maximal subtrees via `peel_maximal_subtrees`, lays out the cyclic core with stress placement, then reattaches largest-first subtrees cardinally with clearance padding and real-core crossing penalties (`VPSC`/`ACA`).
 - [x] **ARCOL-style** multi-component handling (`connected_components`, `layout_multi_component_shelf`) and BDD gate (`HOLA packs a cyclic component independently of a detached tree`).
-- [ ] BDD: HOLA expert wins the portfolio on >= N dense cyclic corpus diagrams and beats Layered's rank there.
+- [x] **Rewrite win gate** (`Feedback-aware stress and HOLA win cyclic corpus diagrams the classic placements lose`): the rewritten experts draw the winner on `0015`, `0021`, `0024`, `0025`, `0029`, `0030`, `0038` and `0042`; the BDD scenario checks that on `0021`, `0029`, `0030` and `0038` the winner outranks every candidate the classic placements produce. Against Phase 7E: 0 corpus diagrams worse and 9 better on the analyzer (`62.52 -> 63.23`), all 18 TALA presets unchanged. The stage 6 blind review preferred the rewrite on `0021`, `0025`, `0027`, `0030` and `0038`, main on `0015`, `0024` and `0029` (where the analyzer credits label and crossing fixes the reviewer did not value), and tied on `0042`; the votes are in `tests/fixtures/preferences/stage6-review/`. Lowering the label weight by a quarter or a half only moved calibration agreement from 57 to 58 of 73 pairs, so the weights were left alone.
+- [x] **Analyzer: short flat-top hops** (`geometry.rs::detect_hop_at`, `STADIUM_MIN_WIDTH_PX = 12`): a flat-top hop as narrow as `20px` (two crossings `10px` apart under `4.5px` shoulders) was too flat for the narrow-arch test and too narrow for the stadium test, so its bridged crossings counted as real ones (`0027`). Stadiums now start at `12px`; the change only removes false crossings and raises Phase 7E's own corpus mean `62.39 -> 62.52`.
 
 #### Phase 7E — Global Ordered Edge Bundling (`routing.rs`, `nudge.rs`, `hops.rs`)
 - [x] **Metro-line crossing minimization (MLCM)** (`nudge.rs`, `routing.rs`): global track order across coupled corridors (`optimize_coupled_components`, alternating `optimize_bus_order_global_mlcm` sweeps) instead of per cluster, a post-frame pass that untangles degenerate Z/U crossings and leftover collinear tracks (`resolve_remaining_collinear_tracks`), and cyclic port order around each face (`face_cyclic_key`, `compute_mixed_face_coords`). BDD: `Planar cyclic port order and global MLCM keep unequal parallel branches crossing-free`.
@@ -315,20 +317,21 @@ All normalized sub-metrics live in `[0.0, 1.0]` where **`1.0` = best**.
 
 ---
 
-#### Phase 7G — Structural placement and routing candidates (Planned)
+#### Phase 7G — Structural placement and routing candidates (In progress)
 
 Start with series-parallel placement and per-edge bend budgets. Compare each independently against the current engine in the blind preference sheet, including diagrams without a split–join region as controls.
 
-- [ ] **Series-parallel placement.** Recognize split–join regions within a container and give each branch a lane between the split and join. Test nested splits and unequal branch lengths for stable lane order and visible alignment at both ends.
+- [x] **Series-parallel placement.** (`branches.rs::split_join`, `extract_sp_subgraph`): Recognize split–join regions within a container (including scopes with cross-links and undirected/bidirectional neighbors) via forward/backward reachability intersection, give each branch a lane between the split and join, and pack alongside unrelated components via `pack_component_blocks`.
   - [x] First candidate for a frame containing a single split and join connected by independent chains. The routed-candidate BDD scenario checks aligned terminals and centers a short branch alongside a two-stage branch.
   - [x] Compose nested split–join branches within a frame. Routed-candidate BDD scenarios verify that the inner fork and join align and their lanes stay clear of the outer sibling in downward and rightward flow.
-  - [x] Follow an incoming chain through a split and join to its continuation. A portfolio candidate keeps both connecting edges straight and gives unequal branches separate lanes in all four flow directions. Extracting regions from frames with unrelated nodes or cross-links remains open.
+  - [x] Follow an incoming chain through a split and join to its continuation. A portfolio candidate keeps both connecting edges straight and gives unequal branches separate lanes in all four flow directions.
+  - [x] Extract regions from frames with unrelated nodes, cross-links, or undirected and bidirectional neighbors (`collect_scope_graph` blocks those nodes instead of abandoning the frame; `extract_sp_subgraph` intersects forward and backward reachability). BDD: `Split-join regions extract cleanly despite cross-links and unrelated nodes`.
 - [ ] **Per-edge bend budgets.** Give short connections between neighbors a soft bend limit. When a route exceeds it, try another legal port or a local placement adjustment. Compare the worst individual detour as well as total bends, while preserving label clearance and room for arrowheads.
   - [x] For a short connection with one named port, try a free face that admits a clear route with at most one bend before assigning face slots. The selected-layout BDD fixtures cover a one-turn approach and a two-turn obstacle detour. The routing-only blind sheet is in [out/bend-budget-review/review.html](out/bend-budget-review/review.html).
 - [ ] **Cyclic edge order at ports.** Carry the clockwise order of incident edges from a planar region’s embedding through port assignment and routing. Honor explicit ports. Check whether parallel branches can rejoin without swapping lanes or introducing an avoidable hop.
-- [ ] **Visibility-based placement.** Generate a candidate for planar fan-outs that reserves straight corridors between a hub and its neighbors. Fit actual node and label bounds, then compare straight connections, clearance, and total drawing width against the existing candidates.
+- [x] **Visibility-based placement.** (`branches.rs::visibility_fan`, `race_branch_rows`): a candidate for planar fan-outs that reserves straight corridors between a hub and its neighbors, for container scopes and flat root diagrams of at least four nodes, with one- or two-sided hubs widened to fit their spokes (up to `900px`) and degree-1 continuations. BDD: `A flat two-sided broker fan with a continuation has straight sight lines`.
 - [~] **GIOTTO-style adaptive node sizing.** Explicit port demand per face (`sizing.rs::ports_per_side` with `20px` per slot) is implemented and gated (`A crowded face grows along the port row`); extending adaptive sizing to implicit/unassigned incident ports remains open.
-- [~] **Octolinear metro routing.** (`routing/metro.rs`, `RoutingStyle::Metro`, `--octolinear`): diagonal 45-degree corner shortcuts around obstacles while reserving terminal arrowhead runs (`Metro routing takes a diagonal through an open corner`); multi-obstacle diagonal routing around producer-to-broker channels remains open.
+- [x] **Octolinear metro routing.** (`routing/metro.rs`, `RoutingStyle::Metro`, `--octolinear`): diagonal 45-degree corner shortcuts around obstacles while reserving terminal arrowhead runs (`Metro routing takes a diagonal through an open corner`). Multi-obstacle routing adds exact diagonal-versus-box tests, per-edge obstacle filtering, centred-split bridges and a bounded 8-direction visibility search over at most 16 nearby obstacles (`Multi-obstacle metro routing threads 45 degree corridors around staggered blockers`).
 
 The structural candidates and GIOTTO-style sizing adapt algorithms from the [LEDA graph drawing manual](https://leda.uni-trier.de/leda/manual/graph_draw.html) and its [planar map guide](https://leda.uni-trier.de/leda/guide/graphs/planar_map.html). Octolinear routing extends the engine’s existing metro style.
 
@@ -351,14 +354,14 @@ cargo run --release --locked -- benchmark --manifest examples/manifest.json --pr
 
 ---
 
-## 6. Empirical Benchmark Log (Post-Phase 7E — Global Bundling, Routing Race and Log-Density Compactness)
+## 6. Empirical Benchmark Log (Post-Phase 7D — Feedback-Aware Stress and HOLA, Raced Against the Classic Placement)
 
 Recorded from `cargo run --release --locked -- benchmark --manifest examples/manifest.json --presets tests/fixtures/tala-layouts --save-svgs out` (writes `out/compare.html`, `out/benchmark.json`, and 68 `*_graphmason_engine.svg` renders in `out/`):
 
 ### Scorecard — `corpus (50 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graphmason_engine` | 50 | 62.29 | 7.94 | 0.30 | 0.00 | 0.00 | 2.10 | 0.763 | 0.649 | 0.710 | 0.418 | 0.928 | 0.447 | 0.646 | 19089.9 |
+| `graphmason_engine` | 50 | 63.12 | 7.50 | 0.30 | 0.00 | 0.00 | 1.88 | 0.766 | 0.648 | 0.710 | 0.411 | 0.948 | 0.450 | 0.648 | 25173.4 |
 | `tala` | 47 | 41.69 | 56.30 | 4.28 | 11.89 | 0.06 | 8.02 | 0.622 | 0.712 | 0.722 | 0.386 | 0.973 | 0.500 | 0.661 | 7304.2 |
 | `elk_layered` | 50 | 34.11 | 55.50 | 1.28 | 17.80 | 0.00 | 14.68 | 0.912 | 0.539 | 0.491 | 0.351 | 0.638 | 0.480 | 0.551 | 230.5 |
 | `dagre` | 50 | 30.48 | 55.60 | 9.18 | 24.32 | 0.06 | 25.30 | 0.914 | 0.923 | 0.555 | 0.435 | 0.696 | 0.443 | 0.578 | 246.0 |
@@ -367,12 +370,12 @@ Recorded from `cargo run --release --locked -- benchmark --manifest examples/man
 | `elk_radial` | 39 | 16.91 | 78.00 | 8.64 | 24.54 | 0.41 | 19.82 | 0.660 | 0.556 | 0.365 | 0.354 | 0.829 | 0.272 | 0.479 | 294.2 |
 | `elk_stress` | 50 | 14.93 | 93.18 | 9.36 | 24.36 | 0.44 | 24.40 | 0.640 | 0.558 | 0.534 | 0.343 | 0.792 | 0.482 | 0.590 | 309.5 |
 
-*Speed & quality*: scored by the Phase 7E analyzer (log-scaled density, compactness weight `18`), which moves every score: main's own corpus drawings fall `61.22 -> 60.28` and TALA's real-world renders `66.87 -> 65.91` with no drawing changed. Corpus score **`62.29`** (Phase 7F's drawings `60.28` on the same yardstick), with mean crossings **`7.94`** (from `9.36`; TALA `56.30`), collinear overlaps **`0.30`** (from `0.62`), edge-node overlaps **`0.00`** on all 50 diagrams, and label overlaps `2.10` (from `1.32`, mostly `0044` and `0038`, which trade them for far smaller and shorter drawings). On `tala-real-world` and `tala-positioning`, 17 of 18 presets draw exactly as in Phase 7F and `positioning/robot-chassis` improves `73.57 -> 75.10`; the lower means (`81.76 -> 81.12`, `83.44 -> 82.92`) are the yardstick. Time is `19089.9 ms` per corpus diagram, up from `8103.6 ms` and well above TALA's `7304.2 ms`: the cost of racing main's router alongside Phase 7E's. The other engines' corpus rows are cached in the manifest and have not been rescored.
+*Speed & quality*: scored by the Phase 7D analyzer, which also recognizes `20px` flat-top hops (Phase 7E's drawings score `62.39 -> 62.52` under it with no drawing changed). Corpus score **`63.12`**, with mean crossings **`7.50`** (from `7.94`; TALA `56.30`), collinear overlaps `0.30`, edge-node overlaps **`0.00`** on all 50 diagrams, and label overlaps `1.88` (from `2.10`). Per diagram against Phase 7E on the same analyzer: 0 worse, 9 better; the blind review preferred Phase 7E's drawing on 3 of those 9 (`0015`, `0024`, `0029`). All 18 `tala-real-world` and `tala-positioning` presets draw exactly as in Phase 7E. Time is `25173.4 ms` per corpus diagram, up from `19089.9 ms` (TALA `7304.2 ms`): the cost of racing the classic stress placement and following up each view's winners. The other engines' corpus rows are cached in the manifest and have not been rescored.
 
 ### Scorecard — `tala-real-world (7 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graphmason_engine` | 7 | 81.12 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.876 | 0.599 | 0.819 | 0.456 | 0.960 | 0.436 | 0.690 | 1167.3 |
+| `graphmason_engine` | 7 | 81.12 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.876 | 0.599 | 0.819 | 0.456 | 0.960 | 0.436 | 0.690 | 1560.7 |
 | `tala` | 7 | 65.91 | 0.14 | 0.00 | 0.57 | 0.00 | 2.71 | 0.860 | 0.619 | 0.773 | 0.438 | 0.984 | 0.289 | 0.693 | 0.0 |
 | `elk` | 7 | 63.40 | 0.57 | 0.00 | 0.43 | 0.00 | 2.71 | 0.956 | 0.610 | 0.675 | 0.535 | 0.884 | 0.300 | 0.649 | 0.0 |
 | `dagre` | 7 | 63.18 | 0.86 | 0.00 | 0.57 | 0.00 | 3.00 | 0.957 | 0.928 | 0.713 | 0.514 | 0.820 | 0.278 | 0.665 | 0.0 |
@@ -380,7 +383,7 @@ Recorded from `cargo run --release --locked -- benchmark --manifest examples/man
 ### Scorecard — `tala-positioning (11 diagrams)`
 | engine | n | score | cross | colin | edgNd | ndOv | lblOv | flow | bend | elen | grid | ar | wspc | KSM | ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `graphmason_engine` | 11 | 82.92 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.622 | 0.737 | 0.915 | 0.569 | 0.985 | 0.550 | 0.683 | 200.6 |
+| `graphmason_engine` | 11 | 82.92 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.622 | 0.737 | 0.915 | 0.569 | 0.985 | 0.550 | 0.683 | 270.3 |
 | `tala` | 11 | 80.49 | 0.36 | 0.00 | 0.00 | 0.00 | 0.73 | 0.633 | 0.713 | 0.929 | 0.579 | 0.993 | 0.433 | 0.687 | 0.0 |
 
 ### Key Spot-Check Comparison (recorded before the legibility recalibration and ranker re-sync) (`fulcro_rad`, `jupyter_aws_eks`, `lion_reader_frontend`, `mocha_soc`, `queue_workers`, `0012`, `0020`, `0010`, `0015`)
