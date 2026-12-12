@@ -29,10 +29,11 @@ use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
 
+use super::diff;
 use super::motion::{self, Clock, Flow, Light, Motion, NodeMotion};
 use super::{SvgRenderOptions, escape_xml, polygon_points, polyline_path_d};
 use crate::hops::Hop;
-use crate::ir::{EdgeMarker, NodeShape, Point, Rect};
+use crate::ir::{Change, EdgeMarker, NodeShape, Point, Rect};
 use crate::layout::sizing::clean_display_text;
 use crate::layout::{EdgeLayout, LayoutResult, NodeLayout};
 
@@ -213,7 +214,10 @@ pub fn render_plan_svg(layout: &LayoutResult, options: &IsoRenderOptions) -> Str
 /// moment is written using plain SVG `transform` and `opacity` attributes without `<style>` tags.
 #[must_use]
 pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions) -> String {
+    let layout = diff::paint(layout);
+    let layout = layout.as_ref();
     let (mut edges, _) = super::attachments::resolve(layout);
+    edges.retain(|e| e.style.change != Some(Change::Absent));
     reach_bodies(&mut edges, layout, options);
     let blocks = block_order(layout);
     let mut iso_bounds = Bounds::default();
@@ -271,6 +275,9 @@ pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions)
             Some(&plan_symbols),
             &mut Bounds::default(),
         );
+        // Both views' badges, each cross-faded with its own layer.
+        emit_zone_change(&mut iso_block_svg, zone, View::Isometric);
+        emit_zone_change(&mut plan_block_svg, zone, View::Plan);
     }
 
     let center = layout.canvas.center();
@@ -295,7 +302,12 @@ pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions)
         (&mut motion, &iso_motions, Some(&plan_motions)),
     );
 
-    let (x, y, w, h) = bounds.view_box();
+    let (x, y, mut w, mut h) = bounds.view_box();
+    let legend = diff::has_legend(layout).then(|| Point::new(x, y + h));
+    if legend.is_some() {
+        w = w.max(diff::LEGEND_WIDTH);
+        h += diff::LEGEND_HEIGHT;
+    }
     let xlink = if iso_symbols.is_empty() && plan_symbols.is_empty() {
         ""
     } else {
@@ -348,7 +360,11 @@ pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions)
         delta.x, delta.y
     );
     out.push_str(&iso_block_svg);
-    out.push_str("    </g></g>\n  </g>\n</svg>\n");
+    out.push_str("    </g></g>\n  </g>\n");
+    if let Some(at) = legend {
+        diff::emit_legend(&mut out, layout, at);
+    }
+    out.push_str("</svg>\n");
     out
 }
 
@@ -398,7 +414,10 @@ fn collect_motions<'a>(
 }
 
 fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) -> String {
+    let layout = diff::paint(layout);
+    let layout = layout.as_ref();
     let (mut edges, _) = super::attachments::resolve(layout);
+    edges.retain(|e| e.style.change != Some(Change::Absent));
     reach_bodies(&mut edges, layout, options);
     let blocks = block_order(layout);
 
@@ -427,6 +446,7 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
 
     for zone in layout.nodes.iter().filter(|n| n.is_container) {
         emit_zone_badge(&mut block_svg, zone, options, view, None, &mut bounds);
+        emit_zone_change(&mut block_svg, zone, view);
     }
 
     let mut floor = String::new();
@@ -444,7 +464,12 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
         (&mut motion, &motions, None),
     );
 
-    let (x, y, w, h) = bounds.view_box();
+    let (x, y, mut w, mut h) = bounds.view_box();
+    let legend = diff::has_legend(layout).then(|| Point::new(x, y + h));
+    if legend.is_some() {
+        w = w.max(diff::LEGEND_WIDTH);
+        h += diff::LEGEND_HEIGHT;
+    }
     let mut out = String::with_capacity(floor.len() + block_svg.len() + 1024);
     let (projection, xlink) = match (view, symbols.is_empty()) {
         (View::Isometric, true) => ("isometric", ""),
@@ -481,7 +506,11 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
     out.push_str(&floor);
     out.push_str("  </g>\n  <g data-iso-layer=\"blocks\">\n");
     out.push_str(&block_svg);
-    out.push_str("  </g>\n</svg>\n");
+    out.push_str("  </g>\n");
+    if let Some(at) = legend {
+        diff::emit_legend(&mut out, layout, at);
+    }
+    out.push_str("</svg>\n");
     out
 }
 
@@ -931,7 +960,14 @@ fn emit_floor(
     for node in layout.nodes.iter().filter(|n| !n.is_container) {
         let named = node_icon(node, options).is_some_and(|(_, icon)| icon.named);
         if !named && (!is_block(node) || has_icon(node, options)) {
-            emit_floor_label(out, node);
+            let attrs = diff::attrs(node.style.change);
+            if attrs.is_empty() {
+                emit_floor_label(out, node);
+            } else {
+                let _ = writeln!(out, "    <g{attrs}>");
+                emit_floor_label(out, node);
+                out.push_str("    </g>\n");
+            }
         }
     }
     for edge in edges {
@@ -941,8 +977,10 @@ fn emit_floor(
 
 fn emit_shadows(out: &mut String, blocks: &[&NodeLayout], options: &IsoRenderOptions) {
     for node in blocks {
-        if !has_icon(node, options) {
-            emit_shadow(out, node, block_height(node, options));
+        if !has_icon(node, options) && node.style.change != Some(Change::Absent) {
+            diff::with_its_owner(out, node.style.change, |out| {
+                emit_shadow(out, node, block_height(node, options));
+            });
         }
     }
 }
@@ -958,7 +996,9 @@ fn emit_floor_ripples(
         let Some(node_motion) = motions.get(node.id.as_str()).filter(|m| m.pulse) else {
             continue;
         };
-        emit_single_ripple(out, node, options, motion, node_motion);
+        diff::with_its_owner(out, node.style.change, |out| {
+            emit_single_ripple(out, node, options, motion, node_motion);
+        });
     }
 }
 
@@ -1010,8 +1050,9 @@ fn emit_zone(out: &mut String, zone: &NodeLayout, mode: FloorMode<'_>, badge: bo
         .map_or_else(String::new, |d| format!(r#" stroke-dasharray="{d:.1}""#));
     let _ = writeln!(
         out,
-        r#"    <g data-container-id="{}">"#,
-        escape_xml(&zone.id)
+        r#"    <g data-container-id="{}"{}>"#,
+        escape_xml(&zone.id),
+        diff::container_attrs(zone.style.change)
     );
     if let Some(h) = plate {
         match mode {
@@ -1111,8 +1152,9 @@ fn emit_zone_badge(
     let cell = Rect::new(zone.bbox.x + 2.0, zone.bbox.bottom() - side, side, side);
     let _ = writeln!(
         out,
-        r#"    <g data-container-icon="{}">"#,
-        escape_xml(&zone.id)
+        r#"    <g data-container-icon="{}"{}>"#,
+        escape_xml(&zone.id),
+        diff::container_attrs(zone.style.change)
     );
     let plan = icon.plan.as_ref().zip(icon.floor_extent());
     let picture = match (view, plan) {
@@ -1191,8 +1233,9 @@ fn emit_chassis(
     let (x0, y0, x1, y1) = (b.x, b.y, b.right(), b.bottom());
     let _ = writeln!(
         out,
-        r#"    <g data-container-id="{}" data-plate="chassis">"#,
-        escape_xml(&zone.id)
+        r#"    <g data-container-id="{}" data-plate="chassis"{}>"#,
+        escape_xml(&zone.id),
+        diff::container_attrs(zone.style.change)
     );
     let label = clean_display_text(NodeShape::Text, &zone.label);
     let name = label.lines().next().unwrap_or_default();
@@ -1229,6 +1272,18 @@ fn emit_chassis(
             emit_chassis_plan_band(out, b, h, skin, name);
             out.push_str("      </g>\n");
         }
+    }
+    if let Some((stroke, _)) = zone.style.change.and_then(diff::colors) {
+        let dash = if zone.style.change == Some(Change::Removed) {
+            r#" stroke-dasharray="6""#
+        } else {
+            ""
+        };
+        let _ = writeln!(
+            out,
+            r#"      <rect data-diff-pad="true" x="{x0:.2}" y="{y0:.2}" width="{:.2}" height="{:.2}" fill="{stroke}" fill-opacity="0.12" stroke="{stroke}" stroke-width="3"{dash} />"#,
+            b.width, b.height
+        );
     }
     out.push_str("    </g>\n");
     let _ = (x1, y1);
@@ -1470,11 +1525,12 @@ fn emit_floor_edge(
         .map_or_else(String::new, |d| format!(r#" stroke-dasharray="{d:.1}""#));
     let _ = writeln!(
         out,
-        r#"    <g data-edge-id="{}" data-edge-src="{}" data-edge-dst="{}" data-edge-directed="{}">"#,
+        r#"    <g data-edge-id="{}" data-edge-src="{}" data-edge-dst="{}" data-edge-directed="{}"{}>"#,
         escape_xml(&edge.id),
         escape_xml(&edge.source.node_id),
         escape_xml(&edge.target.node_id),
-        edge.directed
+        edge.directed,
+        diff::attrs(edge.style.change)
     );
     let d = polyline_path_d(
         &EdgeLayout {
@@ -1755,15 +1811,20 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
     let Some(first) = text.lines().next().filter(|l| !l.is_empty()) else {
         return;
     };
+    if edge.style.change == Some(Change::Absent) {
+        return;
+    }
     let color = edge.style.font_color.as_deref().unwrap_or("#334155");
-    let _ = writeln!(
-        out,
-        r##"    <text x="{:.2}" y="{:.2}" font-size="11" fill="{}" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">{}</text>"##,
-        pos.x,
-        pos.y - 12.0,
-        escape_xml(color),
-        escape_xml(first)
-    );
+    diff::with_its_owner(out, edge.style.change, |out| {
+        let _ = writeln!(
+            out,
+            r##"    <text x="{:.2}" y="{:.2}" font-size="11" fill="{}" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">{}</text>"##,
+            pos.x,
+            pos.y - 12.0,
+            escape_xml(color),
+            escape_xml(first)
+        );
+    });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1788,10 +1849,12 @@ fn emit_block(
 ) {
     let _ = writeln!(
         out,
-        r#"    <g data-node-id="{}"{}>"#,
+        r#"    <g data-node-id="{}"{}{}>"#,
         escape_xml(&node.id),
-        node_motion.group_attr
+        node_motion.group_attr,
+        diff::attrs(node.style.change)
     );
+    let pad = emit_change_pad(out, node, View::Isometric);
     if let Some((key, icon)) = node_icon(node, options) {
         if let (Some(dash), Some(_)) = (
             node.style.stroke_dash,
@@ -1830,6 +1893,9 @@ fn emit_block(
         }
     } else {
         emit_prism(out, node, block_height(node, options), bounds);
+    }
+    if let Some(at) = pad {
+        diff::emit_badge(out, at, node.style.change);
     }
     out.push_str("    </g>\n");
 }
@@ -2126,10 +2192,12 @@ fn emit_tile(
 ) {
     let _ = writeln!(
         out,
-        r#"    <g data-node-id="{}"{}>"#,
+        r#"    <g data-node-id="{}"{}{}>"#,
         escape_xml(&node.id),
-        node_motion.group_attr
+        node_motion.group_attr,
+        diff::attrs(node.style.change)
     );
+    let pad = emit_change_pad(out, node, View::Plan);
     let icon =
         node_icon(node, options).and_then(|(key, icon)| Some((key, icon, icon.floor_extent()?)));
     if let Some((key, icon, extent)) = icon {
@@ -2161,7 +2229,57 @@ fn emit_tile(
     } else {
         emit_flat_tile(out, node, true);
     }
+    if let Some(at) = pad {
+        diff::emit_badge(out, at, node.style.change);
+    }
     out.push_str("    </g>\n");
+}
+
+/// The badge of a changed container, on its right corner.
+fn emit_zone_change(out: &mut String, zone: &NodeLayout, view: View) {
+    let corner = Point::new(zone.bbox.right(), zone.bbox.y);
+    let at = match view {
+        View::Isometric => project(corner, 0.0),
+        View::Plan => corner,
+    };
+    diff::with_its_owner(out, zone.style.change, |out| {
+        diff::emit_badge(out, at, zone.style.change);
+    });
+}
+
+/// The patch of floor marking what happened to a block, under it: artwork keeps its own colours,
+/// so this is what shows a change. Returns where the change's badge goes, on the patch's right
+/// corner.
+fn emit_change_pad(out: &mut String, node: &NodeLayout, view: View) -> Option<Point> {
+    const MARGIN: f64 = 8.0;
+    let change = node.style.change?;
+    let (stroke, _) = diff::colors(change)?;
+    let b = node.bbox.expand(MARGIN);
+    let place = |p: Point| match view {
+        View::Isometric => project(p, 0.0),
+        View::Plan => p,
+    };
+    let points = [
+        Point::new(b.x, b.y),
+        Point::new(b.right(), b.y),
+        Point::new(b.right(), b.bottom()),
+        Point::new(b.x, b.bottom()),
+    ]
+    .map(|p| {
+        let q = place(p);
+        format!("{:.2},{:.2}", q.x, q.y)
+    });
+    let dash = if change == Change::Removed {
+        r#" stroke-dasharray="6""#
+    } else {
+        ""
+    };
+    let _ = writeln!(
+        out,
+        r#"      <polygon data-diff-pad="true" points="{}" fill="{stroke}" fill-opacity="0.2" stroke="{stroke}" stroke-width="2.5"{dash} />"#,
+        points.join(" ")
+    );
+    Some(place(Point::new(b.right(), b.y)))
 }
 
 /// Open a see-through group for a node whose style sets an opacity below 1 (a ghost of

@@ -93,6 +93,40 @@ The tests draw the templates `cdk synth` writes for the TypeScript apps of
 [aws-samples/aws-cdk-examples](https://github.com/aws-samples/aws-cdk-examples)
 (`fixtures/cloudformation`, regenerate with `mise run cfn-fixtures`).
 
+## Diffs
+
+`graphmason diff OLD NEW` draws what changed between two versions of anything `layout` reads,
+with the same options:
+
+```sh
+git worktree add ../base main
+graphmason diff ../base/charts/app charts/app -f my-values.yaml -o diff.svg
+graphmason diff old.yaml new.yaml --projection isometric -o diff-iso.svg
+graphmason diff old.d2 new.d2 --show before -o before.svg   # or `after`
+graphmason diff old.yaml new.yaml --show animation -o diff.svg
+graphmason diff old.yaml new.yaml --show animation --format apng -o diff.png
+```
+
+`--show animation` plays the change on a 7 s loop: the old version, then what was removed fades
+out, then what was added fades in. The SVG animates with CSS, so it also plays inside an `<img>`;
+viewers asking for reduced motion see the still diff. `--format apng` records the same loop.
+Changed and moved things keep their marks throughout.
+
+Added is green (`+`), removed red and dashed (`−`), changed amber (`~`) and moved purple
+(`→`); the rest is faded. A list of the changes, with the fields that differ, goes to stderr,
+and `--format json` writes them with the geometry. From JavaScript,
+`layoutDiff(before, after, options, view)` returns `{ svg, changes }`.
+
+**Nothing moves between views.** Both versions are merged into one graph (what was removed is
+put back where it was) and laid out once; every view draws that one layout, so
+they can be flipped between or overlaid. A later diff is a new layout.
+
+Things are matched by identity, not by where they are drawn: D2 and Mermaid IDs; a Kubernetes
+object's kind, namespace and name; a CloudFormation resource's stack and logical ID. So a
+Deployment given another `app.kubernetes.io/component` has moved, while a renamed one is one
+removed and one added. Chart version, app version and `checksum/*` labels and annotations are
+ignored. Values a chart generates at random on every render show as changed.
+
 ## Isometric view
 
 `--projection isometric` draws the layout as a 30° isometric floor plan. Nodes become blocks

@@ -281,6 +281,28 @@ impl Default for GridSpec {
     }
 }
 
+/// What happened to an element between the two graphs of a diff. Layout ignores it; the
+/// renderers mark it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
+pub enum Change {
+    /// Only in the new graph.
+    Added,
+    /// Only in the old graph.
+    Removed,
+    /// In both, with different content.
+    Changed,
+    /// In both with the same content, in another container.
+    Moved,
+    /// In both, the same.
+    Unchanged,
+    /// Not part of the version being drawn: hidden, but its room is kept.
+    Absent,
+    /// Part of the version being drawn, unmarked.
+    Present,
+}
+
 /// Visual styling properties for a node or container.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[expect(
@@ -327,6 +349,9 @@ pub struct VisualStyle {
     /// animated node with several cycles through them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub led: Vec<String>,
+    /// What happened to it, in a diff.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<Change>,
 }
 
 /// The shape of an edge's arrowhead.
@@ -372,6 +397,9 @@ pub struct EdgeVisualStyle {
     pub stroke_dash: Option<f64>,
     /// Whether the source marks this edge as animated.
     pub animated: bool,
+    /// What happened to it, in a diff.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<Change>,
 }
 
 /// Leaf graph node specification.

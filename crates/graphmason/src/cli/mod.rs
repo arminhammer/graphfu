@@ -23,6 +23,8 @@ struct Cli {
 enum Command {
     /// Lay out a D2 diagram and write SVG (or geometry JSON).
     Layout(Box<layout::LayoutArgs>),
+    /// Lay out what changed between two versions of a diagram, chart or template.
+    Diff(Box<layout::DiffArgs>),
     /// Draw isometric icons: compute modules with artwork, containers, hosts or catalog shapes.
     Icon(icon::IconArgs),
     #[command(flatten)]
@@ -33,6 +35,7 @@ enum Command {
 pub(crate) fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Layout(args) => layout::run(&args),
+        Command::Diff(args) => layout::run_diff(&args),
         Command::Icon(args) => icon::run(args),
         Command::Eval(command) => eval::run(command),
     }

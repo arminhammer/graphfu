@@ -28,19 +28,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use graphmason_engine::layout::RoutingStyle;
-pub use graphmason_engine::svg::motion::Clock;
+use graphmason_engine::svg::motion::play_diff;
+pub use graphmason_engine::svg::motion::{Clock, PLAYBACK_SECS};
+pub use graphmason_engine::{Change, IsoIcon, PlateSkin};
 use graphmason_engine::{
     ContainerSpec, GraphDocument, IsoRenderOptions, LayoutConfig, LayoutEngine as _, LayoutError,
     LayoutResult, NodeShape, NodeSpec, PortfolioEngine, SourceFormat, StrategyKind,
     SvgRenderOptions, parse_graph, render_isometric_svg, render_plan_svg, render_svg,
     render_view_switch_svg,
 };
-pub use graphmason_engine::{IsoIcon, PlateSkin};
 pub use graphmason_iso::KindSpec;
 pub use graphmason_iso::Member;
 use graphmason_iso::{Registry, SpecError, prepare};
 use serde::{Deserialize, Serialize};
 
+pub mod diff;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod icons;
 pub mod input;
@@ -134,6 +136,24 @@ pub struct KubernetesOptions {
     pub namespace: Option<String>,
     /// How resources are grouped inside their namespace.
     pub grouping: Grouping,
+}
+
+impl From<Grouping> for input::k8s::Grouping {
+    fn from(value: Grouping) -> Self {
+        match value {
+            Grouping::Namespace => Self::Namespace,
+            Grouping::Component => Self::Component,
+        }
+    }
+}
+
+impl From<StackGrouping> for input::cfn::Grouping {
+    fn from(value: StackGrouping) -> Self {
+        match value {
+            StackGrouping::Stack => Self::Stack,
+            StackGrouping::Construct => Self::Construct,
+        }
+    }
 }
 
 /// Placement strategy selection.
@@ -266,6 +286,10 @@ pub struct Scene {
     /// How host levels (nodes holding sets) are dressed, by their `icon:` key.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub plates: BTreeMap<String, PlateSkin>,
+    /// Play the change a diff marks, from the old version to the new one, on a loop. Set by
+    /// [`diff::DiffView::Animation`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub play_diff: bool,
 }
 
 /// How the laid-out diagram is drawn.
@@ -438,8 +462,15 @@ impl LayoutOptions {
 ///
 /// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, ClientError> {
+    layout_document(parse_source(source, options)?, options)
+}
+
+/// Lay out a parsed document.
+pub(crate) fn layout_document(
+    mut doc: GraphDocument,
+    options: &LayoutOptions,
+) -> Result<Scene, ClientError> {
     let profile = options.layout_profile();
-    let mut doc = parse_source(source, options)?;
     let mut composition = None;
     if profile == LayoutProfile::Spatial {
         let side = options.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT);
@@ -457,6 +488,7 @@ pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, Clie
     let layout = PortfolioEngine.layout(&doc, &options.to_config())?;
     Ok(match composition {
         Some(c) => Scene {
+            play_diff: false,
             profile,
             layout,
             icons: c.icons,
@@ -464,6 +496,7 @@ pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, Clie
             plates: c.plates,
         },
         None => Scene {
+            play_diff: false,
             profile,
             layout,
             icons: BTreeMap::new(),
@@ -487,10 +520,7 @@ pub fn parse_source(source: &str, options: &LayoutOptions) -> Result<GraphDocume
                 source,
                 k8s.namespace.as_deref().unwrap_or("default"),
                 &input::k8s::GraphOptions {
-                    grouping: match k8s.grouping {
-                        Grouping::Namespace => input::k8s::Grouping::Namespace,
-                        Grouping::Component => input::k8s::Grouping::Component,
-                    },
+                    grouping: k8s.grouping.into(),
                 },
             )?;
             graph.doc
@@ -499,10 +529,7 @@ pub fn parse_source(source: &str, options: &LayoutOptions) -> Result<GraphDocume
             input::cfn::templates_to_graph(
                 source,
                 &input::cfn::GraphOptions {
-                    grouping: match options.cloudformation.grouping {
-                        StackGrouping::Stack => input::cfn::Grouping::Stack,
-                        StackGrouping::Construct => input::cfn::Grouping::Construct,
-                    },
+                    grouping: options.cloudformation.grouping.into(),
                 },
             )?
             .doc
@@ -605,16 +632,18 @@ pub fn render_scene_frames(
         },
         plates: scene.plates.clone(),
     };
+    let play = scene.play_diff && iso.base.animations;
     clocks
         .iter()
         .map(|clock| {
             iso.base.clock = *clock;
-            match options.projection {
+            let svg = match options.projection {
                 Projection::Flat => render_svg(layout, &iso.base),
                 Projection::Plan => render_plan_svg(layout, &iso),
                 Projection::Isometric => render_isometric_svg(layout, &iso),
                 Projection::Switch => render_view_switch_svg(layout, &iso),
-            }
+            };
+            if play { play_diff(&svg, *clock) } else { svg }
         })
         .collect()
 }

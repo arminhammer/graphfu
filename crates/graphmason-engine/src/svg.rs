@@ -1,6 +1,7 @@
 //! Pure-Rust standalone SVG emitter for [`LayoutResult`].
 
 pub(crate) mod attachments;
+pub(crate) mod diff;
 pub mod iso;
 pub mod motion;
 
@@ -10,7 +11,7 @@ use std::fmt::Write as _;
 use serde::{Deserialize, Serialize};
 
 use crate::hops::Hop;
-use crate::ir::{EdgeMarker, NodeShape, Point, Rect};
+use crate::ir::{Change, EdgeMarker, NodeShape, Point, Rect};
 use crate::layout::sizing::clean_display_text;
 use crate::layout::{EdgeLayout, LayoutResult, NodeLayout, PortLayout};
 
@@ -74,16 +75,30 @@ impl Default for SvgRenderOptions {
 /// Render a [`LayoutResult`] into deterministic, analyzer-compatible SVG text.
 #[must_use]
 pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
+    let layout = diff::paint(layout);
+    let layout = layout.as_ref();
+    let legend = diff::has_legend(layout);
     let mut out = String::with_capacity(8192);
-    let w = layout.canvas.width;
-    let h = layout.canvas.height;
+    let mut w = layout.canvas.width;
+    let mut h = layout.canvas.height;
+    if legend {
+        w = w.max(diff::LEGEND_WIDTH);
+        h += diff::LEGEND_HEIGHT;
+    }
 
     let _ = writeln!(
         out,
         r#"<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphmason-engine" viewBox="0 0 {w:.2} {h:.2}" width="{w:.2}" height="{h:.2}" font-family="{}">"#,
         escape_xml(&options.font_family)
     );
-    let (painted_edges, painted_ports) = attachments::resolve(layout);
+    let (mut painted_edges, mut painted_ports) = attachments::resolve(layout);
+    painted_edges.retain(|e| e.style.change != Some(Change::Absent));
+    painted_ports.retain(|p| {
+        !layout
+            .nodes
+            .iter()
+            .any(|n| n.id == p.node_id && n.style.change == Some(Change::Absent))
+    });
     let palette = arrow_palette(&painted_edges);
     emit_defs(&mut out, &palette);
     let style_at = out.len();
@@ -135,13 +150,23 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
 
     if options.render_ports {
         for port in &painted_ports {
-            emit_port(&mut out, port);
+            let change = layout
+                .nodes
+                .iter()
+                .find(|n| n.id == port.node_id)
+                .and_then(|n| n.style.change);
+            diff::with_its_owner(&mut out, change, |out| emit_port(out, port));
         }
     }
 
     // Paint edge labels last so adjacent boxes never cover them, with a white halo.
     for edge in &layout.edges {
-        emit_edge_label(&mut out, edge);
+        if edge.style.change != Some(Change::Absent) {
+            emit_edge_label(&mut out, edge);
+        }
+    }
+    if legend {
+        diff::emit_legend(&mut out, layout, Point::new(0.0, layout.canvas.height));
     }
 
     out.push_str("</svg>\n");
@@ -258,8 +283,9 @@ fn emit_container(out: &mut String, container: &NodeLayout) {
 
     let _ = writeln!(
         out,
-        r#"  <g data-container-id="{}">"#,
-        escape_xml(&container.id)
+        r#"  <g data-container-id="{}"{}>"#,
+        escape_xml(&container.id),
+        diff::container_attrs(container.style.change)
     );
     let _ = writeln!(
         out,
@@ -304,6 +330,7 @@ fn emit_container(out: &mut String, container: &NodeLayout) {
             out.push_str("</text>\n");
         }
     }
+    diff::emit_badge(out, Point::new(b.right(), b.y), container.style.change);
     out.push_str("  </g>\n");
 }
 
@@ -352,9 +379,10 @@ fn emit_node(
 
     let _ = writeln!(
         out,
-        r#"  <g data-node-id="{}"{}>"#,
+        r#"  <g data-node-id="{}"{}{}>"#,
         escape_xml(&node.id),
-        node_motion.group_attr
+        node_motion.group_attr,
+        diff::attrs(node.style.change)
     );
     if node_motion.pulse {
         emit_pulse(out, node, stroke, &motion.pulse_attrs(node_motion));
@@ -405,6 +433,7 @@ fn emit_node(
     if let Some(light) = &node_motion.light {
         emit_led(out, node, light);
     }
+    diff::emit_badge(out, Point::new(b.right(), b.y), node.style.change);
     out.push_str("  </g>\n");
 }
 
@@ -897,11 +926,12 @@ fn emit_edge_path(
     let hop_count: usize = hops.iter().map(Vec::len).sum();
     let _ = writeln!(
         out,
-        r#"  <g data-edge-id="{}" data-edge-src="{}" data-edge-dst="{}" data-edge-directed="{}" data-edge-hops="{hop_count}"{port_attrs} color="{}">"#,
+        r#"  <g data-edge-id="{}" data-edge-src="{}" data-edge-dst="{}" data-edge-directed="{}" data-edge-hops="{hop_count}"{port_attrs}{} color="{}">"#,
         escape_xml(&edge.id),
         escape_xml(&edge.source.node_id),
         escape_xml(&edge.target.node_id),
         edge.directed,
+        diff::attrs(edge.style.change),
         escape_xml(stroke)
     );
     let flow_class = match flow {
@@ -945,8 +975,9 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
     let first_y = pos.y - total_h * 0.5 + line_h * 0.78;
     let _ = writeln!(
         out,
-        r#"  <g data-label-owner-edge="{}">"#,
-        escape_xml(&edge.id)
+        r#"  <g data-label-owner-edge="{}"{}>"#,
+        escape_xml(&edge.id),
+        diff::attrs(edge.style.change)
     );
     if lines.len() == 1 {
         let line = lines.first().copied().unwrap_or("");

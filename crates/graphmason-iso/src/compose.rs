@@ -2,8 +2,8 @@
 use crate::icon::{CELL, Host, Placed, StackIcon, place_host, platform, tone};
 use crate::{Icons, Kind, Registry, Role, generate_icons, size_leaves, to_iso_icon};
 use graphmason_engine::{
-    ContainerSpec, EdgeSpec, EndpointRef, GraphDocument, GridSpec, IconMember, NodeShape, NodeSpec,
-    PlateSkin, VisualStyle,
+    Change, ContainerSpec, EdgeSpec, EndpointRef, GraphDocument, GridSpec, IconMember, NodeShape,
+    NodeSpec, PlateSkin, VisualStyle,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -738,6 +738,18 @@ impl Context<'_> {
             })
             .collect();
         self.icons.insert(key.clone(), icon);
+        let mut style = VisualStyle {
+            icon: Some(key),
+            ..container.style.clone()
+        };
+        // In a diff, a block whose members differ is a changed block, even if the host is not.
+        if matches!(style.change, None | Some(Change::Unchanged))
+            && members
+                .iter()
+                .any(|n| !matches!(n.style.change, None | Some(Change::Unchanged)))
+        {
+            style.change = Some(Change::Changed);
+        }
         NodeSpec {
             id: container.id.clone(),
             label: container.label.clone(),
@@ -748,10 +760,7 @@ impl Context<'_> {
             pinned: container.pinned,
             ports: Vec::new(),
             detail_lines: Vec::new(),
-            style: VisualStyle {
-                icon: Some(key),
-                ..container.style.clone()
-            },
+            style,
         }
     }
 }
