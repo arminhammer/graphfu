@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: web-config, labels: {app.kubernetes.io/component: web}}
+data: {LOG: info}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, labels: {app.kubernetes.io/component: web, helm.sh/chart: app-1.1.0}}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      containers:
+        - {name: web, image: nginx:1.27, ports: [{containerPort: 80}], envFrom: [{configMapRef: {name: web-config}}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web, labels: {app.kubernetes.io/component: web}}
+spec: {selector: {app: web}, ports: [{port: 80}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: worker, labels: {app.kubernetes.io/component: jobs}}
+spec:
+  selector: {matchLabels: {app: worker}}
+  template:
+    metadata: {labels: {app: worker}}
+    spec:
+      containers: [{name: worker, image: worker:1.0}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: web, labels: {app.kubernetes.io/component: web}}
+spec: {scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: web}, maxReplicas: 5}

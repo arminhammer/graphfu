@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: web-config, labels: {app.kubernetes.io/component: web}}
+data: {LOG: info}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, labels: {app.kubernetes.io/component: web, helm.sh/chart: app-1.0.0}}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      containers:
+        - {name: web, image: nginx:1.25, ports: [{containerPort: 80}], envFrom: [{configMapRef: {name: web-config}}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web, labels: {app.kubernetes.io/component: web}}
+spec: {selector: {app: web}, ports: [{port: 80}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: worker, labels: {app.kubernetes.io/component: worker}}
+spec:
+  selector: {matchLabels: {app: worker}}
+  template:
+    metadata: {labels: {app: worker}}
+    spec:
+      containers: [{name: worker, image: worker:1.0}]
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: queue-auth, labels: {app.kubernetes.io/component: worker}}
