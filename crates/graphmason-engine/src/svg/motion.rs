@@ -53,6 +53,113 @@ const CYCLE_STEP_SECS: f64 = 0.9;
 /// Pulse period, in seconds.
 const PULSE_SECS: f64 = 2.0;
 
+/// Length of the loop a diff is played in, in seconds.
+pub const PLAYBACK_SECS: f64 = 7.0;
+
+/// `(name, selector, keyframes)`.
+type Played = (&'static str, &'static str, &'static [(f64, f64)]);
+
+/// What a played diff shows and hides, as CSS selectors with `(moment, opacity)` keyframes over
+/// the loop (moments are fractions of it). The old version holds, what was removed fades out,
+/// what was added fades in, the new version holds, and the loop returns to the old one.
+const PLAYBACK: [Played; 5] = [
+    (
+        "removed",
+        r#"[data-diff="removed"]"#,
+        &[(0.0, 1.0), (0.25, 1.0), (0.4, 0.0), (0.92, 0.0), (1.0, 1.0)],
+    ),
+    (
+        "added",
+        r#"[data-diff="added"]"#,
+        &[(0.0, 0.0), (0.4, 0.0), (0.55, 1.0), (0.92, 1.0), (1.0, 0.0)],
+    ),
+    (
+        "before",
+        r#"[data-diff-phase="before"]"#,
+        &[
+            (0.0, 1.0),
+            (0.24, 1.0),
+            (0.26, 0.0),
+            (0.96, 0.0),
+            (1.0, 1.0),
+        ],
+    ),
+    (
+        "changing",
+        r#"[data-diff-phase="changing"]"#,
+        &[
+            (0.0, 0.0),
+            (0.24, 0.0),
+            (0.26, 1.0),
+            (0.54, 1.0),
+            (0.56, 0.0),
+            (1.0, 0.0),
+        ],
+    ),
+    (
+        "after",
+        r#"[data-diff-phase="after"]"#,
+        &[
+            (0.0, 0.0),
+            (0.54, 0.0),
+            (0.56, 1.0),
+            (0.94, 1.0),
+            (0.96, 0.0),
+            (1.0, 0.0),
+        ],
+    ),
+];
+
+/// The value of `keys` at `t`, linear between keyframes.
+fn keyframed(keys: &[(f64, f64)], t: f64) -> f64 {
+    keys.windows(2)
+        .find_map(|pair| {
+            let (&(t0, v0), &(t1, v1)) = (pair.first()?, pair.get(1)?);
+            (t0..=t1)
+                .contains(&t)
+                .then(|| v0 + (v1 - v0) * (t - t0) / (t1 - t0))
+        })
+        .unwrap_or(1.0)
+}
+
+/// `svg`, a drawing of a diff, playing the change: a looping animation from the old version
+/// to the new one. Nothing moves; what was removed fades out and what was added fades in.
+///
+/// Without a `clock` this is CSS, which viewers asking for reduced motion (and rasterizers that
+/// ignore CSS animation) skip, seeing the whole diff. With one, it is the still frame of that
+/// moment.
+#[must_use]
+pub fn play_diff(svg: &str, clock: Option<Clock>) -> String {
+    let mut css = String::new();
+    if let Some(clock) = clock {
+        let t = clock.progress(PLAYBACK_SECS, 0.0);
+        for (_, selector, keys) in PLAYBACK {
+            let _ = write!(css, "{selector}{{opacity:{:.3}}}", keyframed(keys, t));
+        }
+    } else {
+        for (name, selector, keys) in PLAYBACK {
+            let _ = write!(css, "@keyframes gl-diff-{name}{{");
+            for (at, opacity) in keys {
+                let _ = write!(css, "{:.0}%{{opacity:{opacity}}}", at * 100.0);
+            }
+            let _ = write!(
+                css,
+                "}}{selector}{{animation:gl-diff-{name} {PLAYBACK_SECS}s linear infinite}}"
+            );
+        }
+        let selectors: Vec<&str> = PLAYBACK.iter().map(|(_, selector, _)| *selector).collect();
+        let _ = write!(
+            css,
+            "@media (prefers-reduced-motion:reduce){{{}{{animation:none!important}}}}",
+            selectors.join(",")
+        );
+    }
+    // Straight after the opening `<svg …>` tag.
+    let at = svg.find('>').map_or(0, |end| end + 1);
+    let (head, rest) = svg.split_at(at);
+    format!("{head}\n  <style>{css}</style>{rest}")
+}
+
 /// A moment of an animation loop, to draw a still frame of it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Clock {
@@ -587,6 +694,29 @@ mod tests {
         let css = motion.style_element();
         assert_eq!(css.matches("@keyframes gl-led-cycle-").count(), 1);
         assert!(css.contains("prefers-reduced-motion"));
+    }
+
+    #[test]
+    fn a_played_diff_goes_from_the_old_version_to_the_new() {
+        let at = |t: f64| {
+            play_diff(
+                "<svg>\n</svg>",
+                Some(Clock {
+                    at: t,
+                    loop_secs: PLAYBACK_SECS,
+                }),
+            )
+        };
+        let shows = |svg: &str, what: &str, opacity: &str| {
+            svg.contains(&format!(r#"[data-diff="{what}"]{{opacity:{opacity}}}"#))
+        };
+        assert!(shows(&at(0.0), "removed", "1.000") && shows(&at(0.0), "added", "0.000"));
+        let after = at(PLAYBACK_SECS * 0.75);
+        assert!(shows(&after, "removed", "0.000") && shows(&after, "added", "1.000"));
+        assert_eq!(at(0.0), at(PLAYBACK_SECS));
+        let live = play_diff("<svg>\n</svg>", None);
+        assert!(live.starts_with("<svg>\n  <style>@keyframes gl-diff-removed{"));
+        assert!(live.contains("prefers-reduced-motion"));
     }
 
     #[test]

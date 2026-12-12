@@ -9,13 +9,15 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, ensure};
 use base64::Engine as _;
 use clap::{Args, ValueEnum};
+use graphmason::diff::{DiffView, layout_diff};
 use graphmason::icons::IconDir;
 use graphmason::input::cfn::assembly;
 use graphmason::input::k8s::helm::{Chart, is_chart};
 use graphmason::{
     Clock, CloudFormationOptions, Grouping, InputFormat, IsoIcon, IsoOptions, KubernetesOptions,
-    LayoutOptions, LayoutProfile, Projection, StackGrouping, Strategy, SvgOptions, layout_geometry,
-    layout_scene, layout_svg_with_icons, parse_source, render_scene_frames,
+    LayoutOptions, LayoutProfile, PLAYBACK_SECS, Projection, Scene, StackGrouping, Strategy,
+    SvgOptions, layout_geometry, layout_scene, parse_source, render_scene_frames,
+    render_scene_with_icons,
 };
 use graphmason_engine::layout::scorer::defect_vector;
 use graphmason_engine::{PortfolioEngine, render_svg};
@@ -251,12 +253,12 @@ fn is_mermaid_file(path: &Path) -> bool {
 }
 
 impl LayoutArgs {
-    /// The input kind, with `auto` decided from the input path.
-    fn input_kind(&self) -> InputKind {
+    /// The kind of `input`, with `auto` decided from its path.
+    fn input_kind(&self, input: Option<&Path>) -> InputKind {
         if self.input_format != InputKind::Auto {
             return self.input_format;
         }
-        match self.input.as_deref() {
+        match input {
             Some(path) if is_chart(path) => InputKind::Helm,
             Some(path) if is_mermaid_file(path) => InputKind::Mermaid,
             Some(path) if assembly::is_assembly(path) || is_template_file(path) => {
@@ -266,6 +268,96 @@ impl LayoutArgs {
                 InputKind::Kubernetes
             }
             _ => InputKind::D2,
+        }
+    }
+
+    /// Read `input` (a path, or stdin) as the text the library takes, setting `options.input`
+    /// to what it is.
+    fn source(&self, input: Option<&PathBuf>, options: &mut LayoutOptions) -> Result<String> {
+        Ok(match self.input_kind(input.map(PathBuf::as_path)) {
+            InputKind::Helm => {
+                let path = input.cloned().context("a Helm chart needs a path")?;
+                options.input = InputFormat::Kubernetes;
+                Chart {
+                    values: self.values.clone(),
+                    set: self.set.clone(),
+                    dependency_update: self.dependency_update,
+                    ..Chart::new(path, &self.release, &self.namespace)
+                }
+                .render()?
+            }
+            InputKind::Kubernetes => {
+                options.input = InputFormat::Kubernetes;
+                read_input(input)?
+            }
+            InputKind::CloudFormation => {
+                options.input = InputFormat::CloudFormation;
+                match input {
+                    Some(dir) if dir.is_dir() => assembly::read_dir(dir)?,
+                    _ => read_input(input)?,
+                }
+            }
+            InputKind::Mermaid => {
+                options.input = InputFormat::Mermaid;
+                read_input(input)?
+            }
+            InputKind::D2 | InputKind::Auto => {
+                options.input = InputFormat::D2;
+                read_input(input)?
+            }
+        })
+    }
+
+    /// Draw `scene` as SVG, PNG or animated PNG and write it out.
+    fn write_scene(&self, scene: &Scene, mut options: LayoutOptions) -> Result<()> {
+        let icons = self.icon_pack.as_deref().map(IconDir::open).transpose()?;
+        let resolve = |name: &str| resolve_icon(icons.as_ref()?, name);
+        match self.format {
+            OutputFormat::Svg => write_output(
+                self.output.as_ref(),
+                &render_scene_with_icons(scene, &options, &resolve),
+            ),
+            OutputFormat::Png => {
+                // The still drawing, without the extras that only show while moving.
+                options.svg.animations = Some(false);
+                let svg = render_scene_frames(scene, &options, &resolve, &[None]);
+                let png = Rasterizer::new(self.scale)?.png(&svg.concat())?;
+                write_bytes(self.output.as_ref(), &png)
+            }
+            OutputFormat::Apng => {
+                // A whole number of frames, and the loop exactly that long.
+                let fps = u32::from(self.fps);
+                let loop_tenths = if scene.play_diff && options.svg.animations != Some(false) {
+                    #[expect(
+                        clippy::cast_possible_truncation,
+                        clippy::cast_sign_loss,
+                        reason = "a few seconds"
+                    )]
+                    let tenths = (PLAYBACK_SECS * 10.0).round() as u32;
+                    tenths
+                } else if options.projection == Projection::Switch {
+                    48
+                } else {
+                    LOOP_TENTHS
+                };
+                let frames = ((fps * loop_tenths + 5) / 10).max(1);
+                let loop_secs = f64::from(frames) / f64::from(fps);
+                let clocks: Vec<_> = (0..frames)
+                    .map(|i| {
+                        Some(Clock {
+                            at: f64::from(i) / f64::from(fps),
+                            loop_secs,
+                        })
+                    })
+                    .collect();
+                let svgs = render_scene_frames(scene, &options, &resolve, &clocks);
+                let png = Rasterizer::new(self.scale)?.apng(&svgs, self.fps)?;
+                write_bytes(self.output.as_ref(), &png)
+            }
+            OutputFormat::Json => write_output(
+                self.output.as_ref(),
+                &serde_json::to_string_pretty(&scene.layout)?,
+            ),
         }
     }
 
@@ -362,41 +454,63 @@ fn layout_with_candidates(
     })
 }
 
+/// Lay out the difference between two versions of a diagram, of Kubernetes manifests, of a Helm
+/// chart or of `CloudFormation` templates: what was added (green), removed (red), changed
+/// (amber) and moved (purple), in one layout. A summary goes to stderr.
+#[derive(Debug, Args)]
+pub(crate) struct DiffArgs {
+    /// The old version: anything `layout` reads. For a chart in git, check the base branch out
+    /// with `git worktree add`.
+    old: PathBuf,
+    /// The new version, and the options both versions are read and drawn with.
+    #[command(flatten)]
+    layout: LayoutArgs,
+    /// Which drawing to write. All share one layout, so nothing moves between them.
+    /// `animation` plays the change on a loop, as SVG or with `--format apng`.
+    #[arg(long, value_enum, default_value_t = DiffView::Diff)]
+    show: DiffView,
+}
+
+/// Run `graphmason diff`.
+pub(crate) fn run_diff(args: &DiffArgs) -> Result<()> {
+    let layout = &args.layout;
+    ensure!(
+        layout.input.is_some(),
+        "diff needs two inputs: the old version and the new one"
+    );
+    ensure!(
+        layout.candidates.is_none() && layout.write_icon_pack.is_none(),
+        "--candidates and --write-icon-pack are for `layout`"
+    );
+    let mut options = layout.options()?;
+    let new = layout.source(layout.input.as_ref(), &mut options)?;
+    let input = options.input;
+    // The old version is detected on its own path, so read it the same way as the new one.
+    let old = layout.source(Some(&args.old), &mut options)?;
+    ensure!(
+        options.input == input,
+        "the two versions are different kinds of input; name one with --input-format"
+    );
+    let diff = layout_diff(&old, &new, &options)?;
+    eprint!("{}", diff.summary());
+    let scene = diff.view(args.show);
+    if matches!(layout.format, OutputFormat::Json) {
+        let json = serde_json::json!({ "layout": scene.layout, "changes": diff.entries });
+        return write_output(
+            layout.output.as_ref(),
+            &serde_json::to_string_pretty(&json)?,
+        );
+    }
+    layout.write_scene(&scene, options)
+}
+
 /// Run `graphmason layout`.
 pub(crate) fn run(args: &LayoutArgs) -> Result<()> {
     if let (Some(pack), Some(out)) = (&args.icon_pack, &args.write_icon_pack) {
         return write_icon_pack(pack, out);
     }
     let mut options = args.options()?;
-    let source = match args.input_kind() {
-        InputKind::Helm => {
-            let path = args.input.clone().context("a Helm chart needs a path")?;
-            options.input = InputFormat::Kubernetes;
-            Chart {
-                values: args.values.clone(),
-                set: args.set.clone(),
-                dependency_update: args.dependency_update,
-                ..Chart::new(path, &args.release, &args.namespace)
-            }
-            .render()?
-        }
-        InputKind::Kubernetes => {
-            options.input = InputFormat::Kubernetes;
-            read_input(args.input.as_ref())?
-        }
-        InputKind::CloudFormation => {
-            options.input = InputFormat::CloudFormation;
-            match args.input.as_deref() {
-                Some(dir) if dir.is_dir() => assembly::read_dir(dir)?,
-                _ => read_input(args.input.as_ref())?,
-            }
-        }
-        InputKind::Mermaid => {
-            options.input = InputFormat::Mermaid;
-            read_input(args.input.as_ref())?
-        }
-        InputKind::D2 | InputKind::Auto => read_input(args.input.as_ref())?,
-    };
+    let source = args.source(args.input.as_ref(), &mut options)?;
     if let Some(dir) = &args.candidates {
         ensure!(
             options.layout_profile() == LayoutProfile::Diagram,
@@ -409,42 +523,13 @@ pub(crate) fn run(args: &LayoutArgs) -> Result<()> {
         let text = layout_with_candidates(&source, &options, args.format, dir)?;
         return write_output(args.output.as_ref(), &text);
     }
-    let icons = args.icon_pack.as_deref().map(IconDir::open).transpose()?;
-    let resolve = |name: &str| resolve_icon(icons.as_ref()?, name);
-    let text = match args.format {
-        OutputFormat::Svg => layout_svg_with_icons(&source, &options, &resolve)?,
-        OutputFormat::Json => serde_json::to_string_pretty(&layout_geometry(&source, &options)?)?,
-        OutputFormat::Png => {
-            // The still drawing, without the extras that only show while moving.
-            options.svg.animations = Some(false);
-            let scene = layout_scene(&source, &options)?;
-            let svg = render_scene_frames(&scene, &options, &resolve, &[None]);
-            let png = Rasterizer::new(args.scale)?.png(&svg.concat())?;
-            return write_bytes(args.output.as_ref(), &png);
-        }
-        OutputFormat::Apng => {
-            let scene = layout_scene(&source, &options)?;
-            // A whole number of frames, and the loop exactly that long.
-            let fps = u32::from(args.fps);
-            let loop_tenths = if options.projection == Projection::Switch {
-                48
-            } else {
-                LOOP_TENTHS
-            };
-            let frames = ((fps * loop_tenths + 5) / 10).max(1);
-            let loop_secs = f64::from(frames) / f64::from(fps);
-            let clocks: Vec<_> = (0..frames)
-                .map(|i| {
-                    Some(Clock {
-                        at: f64::from(i) / f64::from(fps),
-                        loop_secs,
-                    })
-                })
-                .collect();
-            let svgs = render_scene_frames(&scene, &options, &resolve, &clocks);
-            let png = Rasterizer::new(args.scale)?.apng(&svgs, args.fps)?;
-            return write_bytes(args.output.as_ref(), &png);
-        }
-    };
-    write_output(args.output.as_ref(), &text)
+    if matches!(args.format, OutputFormat::Json) {
+        let geometry = layout_geometry(&source, &options)?;
+        return write_output(
+            args.output.as_ref(),
+            &serde_json::to_string_pretty(&geometry)?,
+        );
+    }
+    let scene = layout_scene(&source, &options)?;
+    args.write_scene(&scene, options)
 }

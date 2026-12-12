@@ -3,6 +3,7 @@
 //! Options are plain JS objects (see the TypeScript interfaces below); `undefined` or `null`
 //! means "use the defaults". Errors are thrown as JS `Error`s.
 
+use crate::diff::DiffView;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -179,6 +180,39 @@ pub fn layout_scene(source: &str, options: Option<JsLayoutOptions>) -> Result<Js
     crate::layout_scene(source, &options)
         .map(JsScene)
         .map_err(|err| JsError::new(&err.to_string()))
+}
+
+/// Lay out what changed from `before` to `after` and return `{ svg, changes }`, drawn as
+/// `view`: `"diff"` (the default), `"before"` or `"after"`. The views share one layout.
+///
+/// # Errors
+///
+/// Throws if the options or view are malformed or a source cannot be parsed or laid out.
+#[wasm_bindgen(js_name = layoutDiff)]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "wasm-bindgen takes JavaScript strings by value"
+)]
+pub fn layout_diff(
+    before: &str,
+    after: &str,
+    options: Option<JsLayoutOptions>,
+    view: Option<String>,
+) -> Result<JsValue, JsError> {
+    let options = self::options(options.map(Into::into))?;
+    let view = match view.as_deref() {
+        None | Some("diff") => DiffView::Diff,
+        Some("before") => DiffView::Before,
+        Some("after") => DiffView::After,
+        Some("animation") => DiffView::Animation,
+        Some(other) => return Err(JsError::new(&format!("unknown diff view: {other}"))),
+    };
+    let diff = crate::diff::layout_diff(before, after, &options)
+        .map_err(|err| JsError::new(&err.to_string()))?;
+    to_js(&serde_json::json!({
+        "svg": crate::render_scene(&diff.view(view), &options),
+        "changes": diff.entries,
+    }))
 }
 
 /// Crate version string.

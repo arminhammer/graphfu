@@ -27,6 +27,7 @@ formats go there too, not in crates of their own):
 cargo run --release -- layout diagram.d2 -o diagram.svg
 cargo run --release -- layout diagram.d2 --projection isometric -o diagram-iso.svg
 cargo run --release -- layout path/to/chart -f my-values.yaml -n argocd -o chart.svg
+cargo run --release -- diff old-chart new-chart -o diff.svg   # what a PR adds, removes and changes
 cargo run --release -- layout manifests.yaml -o manifests.svg
 cargo run --release -- layout flow.mmd -o flow.svg   # also a README.md with a mermaid fence
 cargo run --release -- layout template.json -o stack.svg

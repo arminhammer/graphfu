@@ -23,7 +23,7 @@ pub mod svg;
 pub use crate::error::LayoutError;
 pub use crate::format::{GraphParser, SourceFormat, parse_graph};
 pub use crate::ir::{
-    ContainerSpec, EdgeMarker, EdgeSpec, EdgeVisualStyle, EndpointRef, FlowDirection,
+    Change, ContainerSpec, EdgeMarker, EdgeSpec, EdgeVisualStyle, EndpointRef, FlowDirection,
     GraphDocument, GridSpec, NodeShape, NodeSpec, PinnedPosition, Point, PortSide, PortSpec, Rect,
     VisualStyle,
 };
