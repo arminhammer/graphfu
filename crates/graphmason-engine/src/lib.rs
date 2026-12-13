@@ -27,6 +27,7 @@ pub use crate::ir::{
     GraphDocument, GridSpec, NodeShape, NodeSpec, PinnedPosition, Point, PortSide, PortSpec, Rect,
     VisualStyle,
 };
+pub use crate::layout::stable::{PlacedNode, Placement};
 pub use crate::layout::{
     EdgeLayout, LayoutConfig, LayoutEngine, LayoutResult, NodeLayout, PortLayout, PortfolioEngine,
     StrategyKind,

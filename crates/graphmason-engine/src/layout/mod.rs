@@ -12,6 +12,7 @@ pub mod nudge;
 pub mod routing;
 pub mod scorer;
 pub mod sizing;
+pub mod stable;
 pub mod stress;
 mod stress_classic;
 pub mod tree;
@@ -1736,43 +1737,49 @@ fn count_container_border_edges(
         .count()
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "recursive placement passes the shared gap overrides"
-)]
-fn solve_container(
-    container: &ContainerSpec,
-    parent_id: Option<&str>,
-    inherited_dir: FlowDirection,
-    strategy: StrategyKind,
-    config: &LayoutConfig,
-    gaps: &compact::GapOverrides,
-    all_edges: &[crate::ir::EdgeSpec],
-    node_specs: &BTreeMap<String, &NodeSpec>,
-) -> SolvedScope {
-    let dir = container.direction.unwrap_or(inherited_dir);
-    let inner_strategy = if container.grid.is_some() {
-        StrategyKind::GridPack
-    } else {
-        strategy
-    };
-    let allow_2d_flip = container.direction.is_none()
-        && container.grid.is_none()
-        && inner_strategy != StrategyKind::GridPack;
-    let mut solved = solve_scope_with_2d(
-        Some(container.id.as_str()),
-        &container.nodes,
-        &container.containers,
-        dir,
-        container.grid,
-        inner_strategy,
-        config,
-        gaps,
-        all_edges,
-        node_specs,
-        allow_2d_flip,
-    );
+/// The room a container keeps around its children, and the smallest size it is drawn at.
+#[derive(Debug, Clone, Copy)]
+struct ContainerBox {
+    side_pad: f64,
+    top_pad: f64,
+    vertical_pad: f64,
+    header: f64,
+    footer: f64,
+    min_width: f64,
+    min_height: f64,
+}
 
+impl ContainerBox {
+    fn left(&self) -> f64 {
+        self.side_pad
+    }
+
+    fn top(&self) -> f64 {
+        self.header + self.top_pad
+    }
+
+    fn right(&self) -> f64 {
+        self.side_pad
+    }
+
+    fn bottom(&self) -> f64 {
+        self.vertical_pad - self.top_pad + self.footer
+    }
+
+    /// The container's size around content of `width` by `height`.
+    fn around(&self, width: f64, height: f64) -> (f64, f64) {
+        (
+            (width + self.side_pad * 2.0).max(self.min_width),
+            (height + self.header + self.vertical_pad + self.footer).max(self.min_height),
+        )
+    }
+}
+
+fn container_box(
+    container: &ContainerSpec,
+    config: &LayoutConfig,
+    all_edges: &[crate::ir::EdgeSpec],
+) -> ContainerBox {
     let is_diagram_mode =
         config.container_footer_height <= 1e-6 && config.container_header_height > 1e-6;
     let clean_label = sizing::clean_display_text(crate::ir::NodeShape::Text, &container.label);
@@ -1817,13 +1824,60 @@ fn solve_container(
             (pad, pad * 0.5, pad * 2.0, header_h, min_w, 140.0, 88.0)
         };
 
-    let total_w = (solved.width + side_pad * 2.0).max(min_w).max(min_box_w);
-    let total_h =
-        (solved.height + header_h + vertical_pad + config.container_footer_height).max(min_box_h);
+    ContainerBox {
+        side_pad,
+        top_pad,
+        vertical_pad,
+        header: header_h,
+        footer: config.container_footer_height,
+        min_width: min_w.max(min_box_w),
+        min_height: min_box_h,
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "recursive placement passes the shared gap overrides"
+)]
+fn solve_container(
+    container: &ContainerSpec,
+    parent_id: Option<&str>,
+    inherited_dir: FlowDirection,
+    strategy: StrategyKind,
+    config: &LayoutConfig,
+    gaps: &compact::GapOverrides,
+    all_edges: &[crate::ir::EdgeSpec],
+    node_specs: &BTreeMap<String, &NodeSpec>,
+) -> SolvedScope {
+    let dir = container.direction.unwrap_or(inherited_dir);
+    let inner_strategy = if container.grid.is_some() {
+        StrategyKind::GridPack
+    } else {
+        strategy
+    };
+    let allow_2d_flip = container.direction.is_none()
+        && container.grid.is_none()
+        && inner_strategy != StrategyKind::GridPack;
+    let mut solved = solve_scope_with_2d(
+        Some(container.id.as_str()),
+        &container.nodes,
+        &container.containers,
+        dir,
+        container.grid,
+        inner_strategy,
+        config,
+        gaps,
+        all_edges,
+        node_specs,
+        allow_2d_flip,
+    );
+
+    let room = container_box(container, config, all_edges);
+    let (total_w, total_h) = room.around(solved.width, solved.height);
 
     for node in &mut solved.nodes {
-        node.bbox.x += side_pad;
-        node.bbox.y += header_h + top_pad;
+        node.bbox.x += room.side_pad;
+        node.bbox.y += room.header + room.top_pad;
     }
 
     let mut out = Vec::with_capacity(solved.nodes.len() + 1);
