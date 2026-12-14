@@ -13,6 +13,7 @@ harness = false
 
 [dependencies]
 kurbo.workspace = true
+rayon.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 

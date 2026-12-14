@@ -368,6 +368,7 @@ fn affected_hierarchy_cost(
     c_bbox: Rect,
     border_edges: &[(usize, usize)],
     sg: &mut StraightGraph,
+    max_crossings: usize,
 ) -> HierarchyCost {
     sg.cur_stamp = sg.cur_stamp.wrapping_add(1);
     if sg.cur_stamp == 0 {
@@ -431,6 +432,10 @@ fn affected_hierarchy_cost(
                 && ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6))
             {
                 cross += 1;
+                // Already worse than the caller's bound, whatever the other terms are.
+                if cross > max_crossings {
+                    return (cross, usize::MAX, f64::INFINITY);
+                }
             }
         }
     }
@@ -465,7 +470,7 @@ fn try_mirror_container_axis(
     }
 
     let moved_all: Vec<usize> = subtrees.iter().flatten().copied().collect();
-    let before = affected_hierarchy_cost(&moved_all, c_bbox, border_edges, sg);
+    let before = affected_hierarchy_cost(&moved_all, c_bbox, border_edges, sg, usize::MAX);
     let mut shifts: Vec<(f64, f64)> = Vec::with_capacity(direct.len());
     for (&di, tree) in direct.iter().zip(subtrees.iter()) {
         let Some(b) = nodes.get(di).map(|n| n.bbox) else {
@@ -483,7 +488,7 @@ fn try_mirror_container_axis(
         shifts.push((dx, dy));
     }
 
-    let after = affected_hierarchy_cost(&moved_all, c_bbox, border_edges, sg);
+    let after = affected_hierarchy_cost(&moved_all, c_bbox, border_edges, sg, before.0);
     if cost_strictly_better(after, before) {
         true
     } else {
@@ -752,12 +757,12 @@ fn try_swap_container_subtrees(
             moved_pair.extend_from_slice(ti);
             moved_pair.extend_from_slice(tj);
 
-            let before = affected_hierarchy_cost(&moved_pair, c_bbox, border_edges, sg);
+            let before = affected_hierarchy_cost(&moved_pair, c_bbox, border_edges, sg, usize::MAX);
             let (dxi, dyi) = (cand_i.x - bi.x, cand_i.y - bi.y);
             let (dxj, dyj) = (cand_j.x - bj.x, cand_j.y - bj.y);
             translate_subtree(nodes, &mut sg.centers, ti, dxi, dyi);
             translate_subtree(nodes, &mut sg.centers, tj, dxj, dyj);
-            let after = affected_hierarchy_cost(&moved_pair, c_bbox, border_edges, sg);
+            let after = affected_hierarchy_cost(&moved_pair, c_bbox, border_edges, sg, before.0);
             if cost_strictly_better(after, before) {
                 changed = true;
             } else {
@@ -943,13 +948,13 @@ fn try_commit_track_permutation<F: Fn(Rect) -> bool>(
         }
     }
 
-    let before = affected_hierarchy_cost(&moved_track, c_bbox, border_edges, sg);
+    let before = affected_hierarchy_cost(&moved_track, c_bbox, border_edges, sg, usize::MAX);
     for &(sib_i, dx, dy, _) in &cand_moves {
         if let Some(tree) = subtrees.get(sib_i) {
             translate_subtree(nodes, &mut sg.centers, tree, dx, dy);
         }
     }
-    let after = affected_hierarchy_cost(&moved_track, c_bbox, border_edges, sg);
+    let after = affected_hierarchy_cost(&moved_track, c_bbox, border_edges, sg, before.0);
     let improved = cost_strictly_better(after, before);
     if !improved {
         for &(sib_i, dx, dy, _) in &cand_moves {

@@ -298,7 +298,11 @@ fn translate_subtree(
     }
 }
 
-fn affected_straight_cost(moved_nodes: &[usize], sg: &mut StraightGraph) -> (usize, f64) {
+fn affected_straight_cost(
+    moved_nodes: &[usize],
+    sg: &mut StraightGraph,
+    max_crossings: usize,
+) -> (usize, f64) {
     sg.cur_stamp = sg.cur_stamp.wrapping_add(1);
     if sg.cur_stamp == 0 {
         sg.edge_stamp.fill(0);
@@ -361,6 +365,10 @@ fn affected_straight_cost(moved_nodes: &[usize], sg: &mut StraightGraph) -> (usi
                 && ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6))
             {
                 cross += 1;
+                // Already worse than the caller's bound, whatever the other terms are.
+                if cross > max_crossings {
+                    return (cross, f64::INFINITY);
+                }
             }
         }
     }
@@ -392,7 +400,7 @@ fn try_mirror_container_axis(
     }
 
     let moved_all: Vec<usize> = subtrees.iter().flatten().copied().collect();
-    let before = affected_straight_cost(&moved_all, sg);
+    let before = affected_straight_cost(&moved_all, sg, usize::MAX);
     let mut shifts: Vec<(f64, f64)> = Vec::with_capacity(direct.len());
     for (&di, tree) in direct.iter().zip(subtrees.iter()) {
         let Some(b) = nodes.get(di).map(|n| n.bbox) else {
@@ -410,7 +418,7 @@ fn try_mirror_container_axis(
         shifts.push((dx, dy));
     }
 
-    let after = affected_straight_cost(&moved_all, sg);
+    let after = affected_straight_cost(&moved_all, sg, before.0);
     let strictly_better = after.0 < before.0 || (after.0 == before.0 && after.1 + 1.0 < before.1);
     if !strictly_better {
         for (tree, (dx, dy)) in subtrees.iter().zip(shifts) {
@@ -503,12 +511,12 @@ fn try_swap_container_subtrees(
             moved_pair.extend_from_slice(ti);
             moved_pair.extend_from_slice(tj);
 
-            let before = affected_straight_cost(&moved_pair, sg);
+            let before = affected_straight_cost(&moved_pair, sg, usize::MAX);
             let (dxi, dyi) = (cand_i.x - bi.x, cand_i.y - bi.y);
             let (dxj, dyj) = (cand_j.x - bj.x, cand_j.y - bj.y);
             translate_subtree(nodes, &mut sg.centers, ti, dxi, dyi);
             translate_subtree(nodes, &mut sg.centers, tj, dxj, dyj);
-            let after = affected_straight_cost(&moved_pair, sg);
+            let after = affected_straight_cost(&moved_pair, sg, before.0);
             if !(after.0 < before.0 || (after.0 == before.0 && after.1 + 1.0 < before.1)) {
                 translate_subtree(nodes, &mut sg.centers, ti, -dxi, -dyi);
                 translate_subtree(nodes, &mut sg.centers, tj, -dxj, -dyj);
@@ -663,13 +671,13 @@ fn try_repack_axis_swap<F: Fn(Rect) -> bool>(
         }
     }
 
-    let before = affected_straight_cost(&moved_track, sg);
+    let before = affected_straight_cost(&moved_track, sg, usize::MAX);
     for &(sib_i, dx, dy, _) in &cand_moves {
         if let Some(tree) = subtrees.get(sib_i) {
             translate_subtree(nodes, &mut sg.centers, tree, dx, dy);
         }
     }
-    let after = affected_straight_cost(&moved_track, sg);
+    let after = affected_straight_cost(&moved_track, sg, before.0);
     let improved = after.0 < before.0 || (after.0 == before.0 && after.1 + 1.0 < before.1);
     if !improved {
         for &(sib_i, dx, dy, _) in &cand_moves {

@@ -2521,6 +2521,7 @@ fn route_in_window(
         &ys,
         &grid_obstacles,
         &local_prior,
+        fast_cost,
     );
 
     let mut best_pts = fast_pts;
@@ -2529,12 +2530,11 @@ fn route_in_window(
         best_cost = fb_cost;
         best_pts = fb_pts;
     }
-    if let Some(apts) = astar_cand {
-        let acost = eval_polyline_cost(&apts, &grid_obstacles, &local_prior);
-        if acost < best_cost {
-            best_cost = acost;
-            best_pts = apts;
-        }
+    if let Some(apts) = astar_cand
+        && let Some(acost) = polyline_cost_below(&apts, &grid_obstacles, &local_prior, best_cost)
+    {
+        best_cost = acost;
+        best_pts = apts;
     }
     (best_pts, best_cost)
 }
@@ -2649,8 +2649,7 @@ fn try_fast_direct_route(
 
     for raw in cands {
         let simp = simplify_orthogonal_polyline(&raw);
-        let cost = eval_polyline_cost(&simp, obstacles, prior_segments);
-        if cost < best_cost {
+        if let Some(cost) = polyline_cost_below(&simp, obstacles, prior_segments, best_cost) {
             let clean = is_completely_clean(&simp, obstacles, prior_segments);
             best_cost = cost;
             best_pts = simp;
@@ -2678,18 +2677,32 @@ fn is_completely_clean(poly: &[Point], obstacles: &[Rect], prior_segments: &[Seg
 }
 
 fn eval_polyline_cost(poly: &[Point], obstacles: &[Rect], prior_segments: &[Segment]) -> f64 {
+    polyline_cost_below(poly, obstacles, prior_segments, f64::INFINITY).unwrap_or(f64::INFINITY)
+}
+
+/// The cost of `poly` if it is below `bound`, else `None`. Every term is non-negative, so a
+/// route is dropped as soon as its running cost reaches `bound`, before the remaining segments
+/// are compared with the obstacles and earlier routes.
+fn polyline_cost_below(
+    poly: &[Point],
+    obstacles: &[Rect],
+    prior_segments: &[Segment],
+    bound: f64,
+) -> Option<f64> {
+    #[expect(clippy::cast_precision_loss, reason = "bend count fits in f64")]
+    let bends = (poly.len().saturating_sub(2) as f64) * BEND_PENALTY;
     let mut cost = 0.0_f64;
     for win in poly.windows(2) {
         if let [a, b] = *win {
             let seg = Segment { a, b };
-            cost += a.manhattan(b)
-                + segment_obstacle_penalty(seg, obstacles)
-                + segment_interaction_penalty(seg, prior_segments);
+            let own = a.manhattan(b) + segment_obstacle_penalty(seg, obstacles);
+            if cost + own + bends >= bound {
+                return None;
+            }
+            cost += own + segment_interaction_penalty(seg, prior_segments);
         }
     }
-    #[expect(clippy::cast_precision_loss, reason = "bend count fits in f64")]
-    let bends = (poly.len().saturating_sub(2) as f64) * BEND_PENALTY;
-    cost + bends
+    Some(cost + bends).filter(|total| *total < bound)
 }
 
 #[expect(
@@ -2705,6 +2718,7 @@ fn fallback_orthogonal_route(
     ys: &[f64],
     obstacles: &[Rect],
     prior_segments: &[Segment],
+    bound: f64,
 ) -> (Vec<Point>, f64) {
     let mut best_pts = vec![
         src_pt,
@@ -2713,7 +2727,8 @@ fn fallback_orthogonal_route(
         d_stub,
         dst_pt,
     ];
-    let mut best_cost = f64::INFINITY;
+    // Only a route cheaper than `bound` is of use to the caller.
+    let mut best_cost = bound;
 
     let mut cand_paths: Vec<Vec<Point>> = Vec::with_capacity(xs.len() + ys.len() + 2);
     cand_paths.push(vec![
@@ -2753,8 +2768,7 @@ fn fallback_orthogonal_route(
 
     for cand in cand_paths {
         let simp = simplify_orthogonal_polyline(&cand);
-        let cost = eval_polyline_cost(&simp, obstacles, prior_segments);
-        if cost < best_cost {
+        if let Some(cost) = polyline_cost_below(&simp, obstacles, prior_segments, best_cost) {
             best_cost = cost;
             best_pts = simp;
         }
@@ -3428,7 +3442,7 @@ pub(crate) fn place_edge_labels(
                 (n.bbox, related)
             })
             .collect();
-        let collision_cost = |center: Point| {
+        let collision_cost = |center: Point, budget: Budget| {
             let cand_rect = Rect::new(center.x - box_w * 0.5, center.y - box_h * 0.5, box_w, box_h);
             label_candidate_penalty(
                 cand_rect,
@@ -3437,11 +3451,17 @@ pub(crate) fn place_edge_labels(
                 &frames,
                 &all_segs,
                 &placed_labels,
+                budget,
             )
         };
         for (center, pref_cost) in candidates {
-            let penalty = pref_cost + collision_cost(center);
-            if penalty < best_penalty {
+            if let Some(penalty) = collision_cost(
+                center,
+                Budget {
+                    base: pref_cost,
+                    bound: best_penalty,
+                },
+            ) {
                 best_penalty = penalty;
                 best_center = center;
             }
@@ -3472,8 +3492,13 @@ pub(crate) fn place_edge_labels(
                         if overlaps_box(center) {
                             continue;
                         }
-                        let penalty = 100.0 + collision_cost(center);
-                        if penalty < best_penalty {
+                        if let Some(penalty) = collision_cost(
+                            center,
+                            Budget {
+                                base: 100.0,
+                                bound: best_penalty,
+                            },
+                        ) {
                             best_penalty = penalty;
                             best_center = center;
                         }
@@ -3550,6 +3575,15 @@ fn build_label_candidates(segs: &[Segment], box_w: f64, box_h: f64) -> Vec<(Poin
     out
 }
 
+/// What a label position already costs, and what it must stay below to be chosen.
+#[derive(Clone, Copy)]
+struct Budget {
+    base: f64,
+    bound: f64,
+}
+
+/// `budget.base` plus the collisions of `cand`, if below `budget.bound`. Penalties only add up,
+/// so the search stops as soon as they reach it.
 fn label_candidate_penalty(
     cand: Rect,
     nodes: &[NodeLayout],
@@ -3557,7 +3591,9 @@ fn label_candidate_penalty(
     frames: &[(Rect, bool)],
     all_segs: &[Vec<Segment>],
     placed_labels: &[Rect],
-) -> f64 {
+    Budget { base, bound }: Budget,
+) -> Option<f64> {
+    let over = |pen: f64| base + pen >= bound;
     let mut pen = 0.0_f64;
     if cand.x < 4.0 || cand.y < 4.0 {
         pen += 800.0;
@@ -3577,6 +3613,9 @@ fn label_candidate_penalty(
             pen += 12000.0;
         }
     }
+    if over(pen) {
+        return None;
+    }
     for leaf in nodes.iter().filter(|n| !n.is_container) {
         if cand.overlaps_with_margin(leaf.bbox, 2.0) {
             pen += 12000.0;
@@ -3585,6 +3624,9 @@ fn label_candidate_penalty(
 
     let padded = cand.expand(2.0);
     for seg_list in all_segs {
+        if over(pen) {
+            return None;
+        }
         for &seg in seg_list {
             if segment_hits_rect(seg, padded) {
                 pen += 1200.0;
@@ -3597,7 +3639,7 @@ fn label_candidate_penalty(
             pen += 6000.0;
         }
     }
-    pen
+    Some(base + pen).filter(|total| *total < bound)
 }
 
 /// Minimum straight run (`px`) an arrowhead needs at a directed edge end.

@@ -9,6 +9,7 @@ pub mod layered;
 mod layered_classic;
 pub mod layering;
 pub mod nudge;
+mod route_cache;
 pub mod routing;
 pub mod scorer;
 pub mod sizing;
@@ -17,6 +18,7 @@ pub mod stress;
 mod stress_classic;
 pub mod tree;
 
+use rayon::prelude::*;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -27,6 +29,7 @@ use crate::ir::{
     PinnedPosition, Point, PortSide, Rect, VisualStyle,
 };
 use crate::layout::layered::{PlaceEdge, PlaceItem};
+use crate::layout::route_cache::Routing;
 
 /// Placement strategy executed by [`PortfolioEngine`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -428,9 +431,10 @@ impl PortfolioEngine {
     ) -> Result<LayoutResult, LayoutError> {
         let leaf_count = doc.leaf_node_count();
         let node_specs = collect_node_spec_map(doc);
+        let routing = Routing::new(&node_specs);
 
         if config.strategy != StrategyKind::Auto {
-            let (rank, result) = execute_single_strategy(doc, &node_specs, config.strategy, config);
+            let (rank, result) = execute_single_strategy(doc, &routing, config.strategy, config);
             observe(config, rank, &result);
             if config.pack_blocks {
                 let compacted = try_klau_mutzel_compact(doc, (rank, result), config);
@@ -451,18 +455,18 @@ impl PortfolioEngine {
         ];
 
         if leaf_count <= 40 {
-            return race_small(doc, &node_specs, config, candidates, &mut observe);
+            return race_small(doc, &routing, config, candidates, &mut observe);
         }
 
         // Each router races on its own: node sizing differs between them, so the strategies
         // worth routing are picked under each one's sizing (`0027` loses `HolaArcol` otherwise).
-        let mut best = race_large(doc, &node_specs, config, candidates, &mut observe);
+        let mut best = race_large(doc, &routing, config, candidates, &mut observe);
         if config.race_structure_variants && !config.classic_routing {
             let classic = LayoutConfig {
                 classic_routing: true,
                 ..config.clone()
             };
-            if let Some(found) = race_large(doc, &node_specs, &classic, candidates, &mut observe)
+            if let Some(found) = race_large(doc, &routing, &classic, candidates, &mut observe)
                 && best.as_ref().is_none_or(|b| found.0 > b.0)
             {
                 best = Some(found);
@@ -480,7 +484,7 @@ impl PortfolioEngine {
 /// strategy's best drawings.
 fn race_large(
     doc: &GraphDocument,
-    node_specs: &BTreeMap<String, &NodeSpec>,
+    routing: &Routing<'_>,
     config: &LayoutConfig,
     candidates: [StrategyKind; 5],
     observe: &mut impl FnMut(&LayoutConfig, f64, &LayoutResult),
@@ -489,7 +493,7 @@ fn race_large(
         classic_placement: true,
         ..config.clone()
     };
-    let selected = place_large_race_entries(doc, node_specs, config, candidates);
+    let selected = place_large_race_entries(doc, routing.specs, config, candidates);
     // The strategies each view races.
     let view_strategies: [Vec<StrategyKind>; 2] = [0, 1].map(|view| {
         selected
@@ -519,7 +523,7 @@ fn race_large(
     let mut per_strategy: Vec<(StrategyKind, f64, LayoutConfig, LayoutResult)> = Vec::new();
     for (strat, classic_placement, nodes, in_views) in selected {
         let cfg = if classic_placement { &classic } else { config };
-        let cand = finish_routing_result(doc, node_specs, strat, nodes, cfg);
+        let cand = finish_routing_result(doc, routing, strat, nodes, cfg);
         observe(cfg, cand.0, &cand.1);
         keep_compaction_finalist(
             &mut per_strategy,
@@ -563,6 +567,7 @@ fn race_large(
         }
         gated
     };
+    let mut jobs: Vec<(StrategyKind, LayoutConfig)> = Vec::new();
     for strat in strategies {
         for (_, variant) in config.race_variants().into_iter().filter(|(base, v)| {
             v.classic_routing == config.classic_routing
@@ -570,22 +575,28 @@ fn race_large(
                 && (!v.classic_placement || has_classic_placement(strat))
                 && (!v.classic_hierarchy || !doc.containers.is_empty())
         }) {
-            let views = views_of(strat, &variant);
-            if !views.contains(&true) {
-                continue;
-            }
-            let cand = execute_single_strategy(doc, node_specs, strat, &variant);
-            observe(&variant, cand.0, &cand.1);
-            if compete(&cand, views, &mut best) {
-                keep_compaction_finalist(
-                    &mut per_strategy,
-                    (strat, cand.0, variant.clone(), cand.1.clone()),
-                );
+            if views_of(strat, &variant).contains(&true) {
+                jobs.push((strat, variant));
             }
         }
     }
-    for (strat, rank, variant, result) in per_strategy {
-        let compacted = try_klau_mutzel_compact(doc, (rank, result), &variant);
+    let drawn: Vec<_> = jobs
+        .par_iter()
+        .map(|(s, v)| execute_single_strategy(doc, routing, *s, v))
+        .collect();
+    for ((strat, variant), cand) in jobs.into_iter().zip(drawn) {
+        observe(&variant, cand.0, &cand.1);
+        if compete(&cand, views_of(strat, &variant), &mut best) {
+            keep_compaction_finalist(&mut per_strategy, (strat, cand.0, variant, cand.1));
+        }
+    }
+    let tight: Vec<_> = per_strategy
+        .par_iter()
+        .map(|(_, rank, variant, result)| {
+            try_klau_mutzel_compact(doc, (*rank, result.clone()), variant)
+        })
+        .collect();
+    for ((strat, rank, variant, _), compacted) in per_strategy.into_iter().zip(tight) {
         if compacted.0 > rank {
             observe(&variant, compacted.0, &compacted.1);
             compete(&compacted, views_of(strat, &variant), &mut best);
@@ -696,7 +707,7 @@ fn pick_large_race_strategies(mut view: Vec<(usize, f64, StrategyKind)>) -> Vec<
 /// compaction.
 fn race_small(
     doc: &GraphDocument,
-    node_specs: &BTreeMap<String, &NodeSpec>,
+    routing: &Routing<'_>,
     config: &LayoutConfig,
     candidates: [StrategyKind; 5],
     observe: &mut impl FnMut(&LayoutConfig, f64, &LayoutResult),
@@ -717,7 +728,23 @@ fn race_small(
     let mut baseline_floor: [[DefectFloor; 2]; 2] = Default::default();
     // Each strategy's best eligible drawings and the variants that drew them.
     let mut finalists: Vec<(StrategyKind, f64, LayoutConfig, LayoutResult)> = Vec::new();
-    for (is_baseline, variant) in config.race_variants() {
+    let variants = config.race_variants();
+    let jobs: Vec<(StrategyKind, &LayoutConfig)> = variants
+        .iter()
+        .filter(|(_, v)| !(v.classic_hierarchy && doc.containers.is_empty()))
+        .flat_map(|(_, v)| {
+            candidates
+                .into_iter()
+                .filter(|s| !v.classic_placement || has_classic_placement(*s))
+                .map(move |s| (s, v))
+        })
+        .collect();
+    let mut drawn = jobs
+        .par_iter()
+        .map(|&(s, v)| execute_single_strategy(doc, routing, s, v))
+        .collect::<Vec<_>>()
+        .into_iter();
+    for (is_baseline, variant) in variants.iter().cloned() {
         if variant.classic_hierarchy && doc.containers.is_empty() {
             continue;
         }
@@ -726,7 +753,9 @@ fn race_small(
             if variant.classic_placement && !has_classic_placement(strat) {
                 continue;
             }
-            let cand = execute_single_strategy(doc, node_specs, strat, &variant);
+            let Some(cand) = drawn.next() else {
+                continue;
+            };
             observe(&variant, cand.0, &cand.1);
             let defects = scorer::defect_vector(&cand.1.nodes, &cand.1.edges);
             let mut eligible_anywhere = false;
@@ -773,8 +802,13 @@ fn race_small(
     }
     // Compact each strategy's best drawings (Klau-Mutzel, on the routed geometry); a tighter
     // drawing that keeps every defect count competes for its hierarchy handling's slot.
-    for (strat, rank, variant, result) in &finalists {
-        let compacted = try_klau_mutzel_compact(doc, (*rank, result.clone()), variant);
+    let tight: Vec<_> = finalists
+        .par_iter()
+        .map(|(_, rank, variant, result)| {
+            try_klau_mutzel_compact(doc, (*rank, result.clone()), variant)
+        })
+        .collect();
+    for ((strat, rank, variant, _), compacted) in finalists.iter().zip(tight) {
         if compacted.0 <= *rank {
             continue;
         }
@@ -800,17 +834,16 @@ fn race_small(
     for (view_slots, view_winner) in slots.into_iter().zip(winners.iter_mut()) {
         for (rank, result, winning_config) in view_slots.into_iter().flatten() {
             let key = (rank.to_bits(), result.winning_strategy);
-            let raced =
-                if let Some((_, _, done)) = followed.iter().find(|(r, s, _)| (*r, *s) == key) {
-                    done.clone()
-                } else {
-                    let base =
-                        repair_detours(doc, node_specs, &winning_config, (rank, result), observe);
-                    let raced =
-                        race_branch_rows(doc, node_specs, config, &winning_config, base, observe);
-                    followed.push((key.0, key.1, raced.clone()));
-                    raced
-                };
+            let raced = if let Some((_, _, done)) =
+                followed.iter().find(|(r, s, _)| (*r, *s) == key)
+            {
+                done.clone()
+            } else {
+                let base = repair_detours(doc, routing, &winning_config, (rank, result), observe);
+                let raced = race_branch_rows(doc, routing, config, &winning_config, base, observe);
+                followed.push((key.0, key.1, raced.clone()));
+                raced
+            };
             if view_winner
                 .as_ref()
                 .is_none_or(|(w, _)| raced.portfolio_score > w.portfolio_score)
@@ -830,7 +863,7 @@ fn race_small(
             roomier.push((*strat, *rank, key.0, key.1));
         }
     }
-    finish_view_winners(doc, node_specs, config, &roomier, winners, observe).ok_or_else(|| {
+    finish_view_winners(doc, routing, config, &roomier, winners, observe).ok_or_else(|| {
         LayoutError::LayoutFailed {
             message: "portfolio failed to produce any candidate".to_owned(),
         }
@@ -842,7 +875,7 @@ fn race_small(
 /// rewritten expert's drawing outranks it first (`0020`).
 fn finish_view_winners(
     doc: &GraphDocument,
-    node_specs: &BTreeMap<String, &NodeSpec>,
+    routing: &Routing<'_>,
     config: &LayoutConfig,
     roomier: &[(StrategyKind, f64, bool, bool)],
     winners: [Option<(LayoutResult, LayoutConfig)>; 2],
@@ -862,15 +895,7 @@ fn finish_view_winners(
         .into_iter()
         .chain(full_winner.filter(|_| !same_winner).map(|w| (false, w)))
     {
-        let roomy = race_roomier(
-            doc,
-            node_specs,
-            config,
-            roomier,
-            winner,
-            classic_view,
-            observe,
-        );
+        let roomy = race_roomier(doc, routing, config, roomier, winner, classic_view, observe);
         // The follow-up passes move nodes and reroute, which can open new slack.
         let rank = roomy.portfolio_score;
         let compacted = try_klau_mutzel_compact(doc, (rank, roomy), &winning_config);
@@ -947,7 +972,7 @@ const ROOMIER_SCALES: [f64; 4] = [1.25, 1.6, 2.0, 2.6];
 /// placement only.
 fn race_roomier(
     doc: &GraphDocument,
-    specs: &BTreeMap<String, &NodeSpec>,
+    routing: &Routing<'_>,
     config: &LayoutConfig,
     finalists: &[(StrategyKind, f64, bool, bool)],
     winner: LayoutResult,
@@ -963,6 +988,7 @@ fn race_roomier(
         ..config.clone()
     };
     let mut best: Option<(f64, LayoutResult)> = None;
+    let mut jobs: Vec<(StrategyKind, LayoutConfig)> = Vec::new();
     for &(strategy, _, classic_hierarchy, classic_routing) in finalists {
         let placements: &[bool] = if classic_view && uses_rewritten_stress(strategy, &rewritten) {
             &[true]
@@ -984,17 +1010,23 @@ fn race_roomier(
                 classic_routing,
                 ..config.with_spacing_scale(scale)
             };
-            let cand = execute_single_strategy(doc, specs, strategy, &variant);
-            observe(&variant, cand.0, &cand.1);
-            let found = scorer::defect_vector(&cand.1.nodes, &cand.1.edges);
-            let no_worse =
-                found[0] <= original[0] && found[1] <= original[1] && found[2] <= original[2];
-            let to_beat = best
-                .as_ref()
-                .map_or(winner.portfolio_score, |(rank, _)| *rank);
-            if no_worse && cand.0 > to_beat {
-                best = Some(cand);
-            }
+            jobs.push((strategy, variant));
+        }
+    }
+    let drawn: Vec<_> = jobs
+        .par_iter()
+        .map(|(s, v)| execute_single_strategy(doc, routing, *s, v))
+        .collect();
+    for ((_, variant), cand) in jobs.iter().zip(drawn) {
+        observe(variant, cand.0, &cand.1);
+        let found = scorer::defect_vector(&cand.1.nodes, &cand.1.edges);
+        let no_worse =
+            found[0] <= original[0] && found[1] <= original[1] && found[2] <= original[2];
+        let to_beat = best
+            .as_ref()
+            .map_or(winner.portfolio_score, |(rank, _)| *rank);
+        if no_worse && cand.0 > to_beat {
+            best = Some(cand);
         }
     }
     best.map_or(winner, |(_, result)| result)
@@ -1069,15 +1101,15 @@ fn beats_incumbent(
 
 fn execute_single_strategy(
     doc: &GraphDocument,
-    node_specs: &BTreeMap<String, &NodeSpec>,
+    routing: &Routing<'_>,
     strategy: StrategyKind,
     config: &LayoutConfig,
 ) -> (f64, LayoutResult) {
     const REPAIR_PASSES: usize = 2;
     let mut gaps = compact::GapOverrides::default();
     let route = |gaps: &compact::GapOverrides, fallback: bool| {
-        let nodes = place_document(doc, node_specs, strategy, config, gaps);
-        finish_routing(doc, node_specs, strategy, nodes, config, fallback)
+        let nodes = place_document(doc, routing.specs, strategy, config, gaps);
+        finish_routing(doc, routing, strategy, nodes, config, fallback)
     };
     if !config.pack_blocks {
         return route(&gaps, true);
@@ -1142,7 +1174,7 @@ fn total_distances(layout: &LayoutResult) -> (f64, f64) {
 // geometry fixed and move only unconstrained leaves inside their existing scope.
 fn repair_detours(
     doc: &GraphDocument,
-    specs: &BTreeMap<String, &NodeSpec>,
+    routing: &Routing<'_>,
     config: &LayoutConfig,
     original: (f64, LayoutResult),
     observe: &mut impl FnMut(&LayoutConfig, f64, &LayoutResult),
@@ -1165,7 +1197,7 @@ fn repair_detours(
     let mut distances = total_distances(base);
     for (_, edge) in edges.into_iter().take(3) {
         for (moving, fixed) in [(&edge.source, &edge.target), (&edge.target, &edge.source)] {
-            let Some(spec) = specs.get(&moving.node_id) else {
+            let Some(spec) = routing.specs.get(&moving.node_id) else {
                 continue;
             };
             if spec.pinned.is_some() || spec.near.is_some() || moving.node_id == fixed.node_id {
@@ -1214,7 +1246,8 @@ fn repair_detours(
                     continue;
                 };
                 n.bbox = rect;
-                let trial = finish_routing_result(doc, specs, base.winning_strategy, nodes, config);
+                let trial =
+                    finish_routing_result(doc, routing, base.winning_strategy, nodes, config);
                 observe(config, trial.0, &trial.1);
                 let cost = total_distances(&trial.1);
                 if cost.0 < distances.0
@@ -1233,7 +1266,7 @@ fn repair_detours(
 
 fn race_branch_rows(
     doc: &GraphDocument,
-    node_specs: &BTreeMap<String, &NodeSpec>,
+    routing: &Routing<'_>,
     config: &LayoutConfig,
     winning_config: &LayoutConfig,
     base: LayoutResult,
@@ -1277,6 +1310,8 @@ fn race_branch_rows(
             else {
                 continue;
             };
+            // Cached drawings belong to one document, and this is another.
+            let trial_routing = Routing::new(routing.specs);
             for strat in [
                 Some(strategy),
                 (strategy != StrategyKind::Layered).then_some(StrategyKind::Layered),
@@ -1284,7 +1319,7 @@ fn race_branch_rows(
             .into_iter()
             .flatten()
             {
-                let trial = execute_single_strategy(&trial_doc, node_specs, strat, &variant);
+                let trial = execute_single_strategy(&trial_doc, &trial_routing, strat, &variant);
                 observe(&variant, trial.0, &trial.1);
                 if beats_incumbent(&trial, Some(&incumbent), true) {
                     incumbent = trial;
@@ -1448,17 +1483,46 @@ fn try_klau_mutzel_compact(
 
 fn finish_routing_result(
     doc: &GraphDocument,
-    node_specs: &BTreeMap<String, &NodeSpec>,
+    routing: &Routing<'_>,
     strategy: StrategyKind,
     nodes: Vec<NodeLayout>,
     config: &LayoutConfig,
 ) -> (f64, LayoutResult) {
-    finish_routing(doc, node_specs, strategy, nodes, config, true)
+    finish_routing(doc, routing, strategy, nodes, config, true)
 }
 
 /// Route `nodes` and rank the drawing; `fallback` allows [`route_with_fallback`]'s hardened
 /// router, otherwise only the standard routes are drawn.
 fn finish_routing(
+    doc: &GraphDocument,
+    routing: &Routing<'_>,
+    strategy: StrategyKind,
+    mut nodes: Vec<NodeLayout>,
+    config: &LayoutConfig,
+    fallback: bool,
+) -> (f64, LayoutResult) {
+    shift_into_outer_margin(&mut nodes, 24.0);
+    // Everything below depends only on these and the document. Floats print exactly, so equal
+    // keys mean equal inputs.
+    let key = format!(
+        "{:?}",
+        (
+            config.classic_hierarchy,
+            config.classic_routing,
+            fallback,
+            config.target_aspect_ratio,
+            &nodes
+        )
+    );
+    let (rank, mut result) = routing.get_or_route(key, || {
+        route_and_rank(doc, routing.specs, strategy, nodes, config, fallback)
+    });
+    result.winning_strategy = strategy;
+    (rank, result)
+}
+
+/// The uncached body of [`finish_routing`]; `nodes` are already inside the outer margin.
+fn route_and_rank(
     doc: &GraphDocument,
     node_specs: &BTreeMap<String, &NodeSpec>,
     strategy: StrategyKind,
@@ -1466,7 +1530,6 @@ fn finish_routing(
     config: &LayoutConfig,
     fallback: bool,
 ) -> (f64, LayoutResult) {
-    shift_into_outer_margin(&mut nodes, 24.0);
     let mut ports = routing::place_ports(node_specs, &nodes);
     let border_plans = if config.classic_hierarchy {
         vec![hierarchy::EdgeBorderPlan::default(); doc.edges.len()]

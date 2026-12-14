@@ -19,6 +19,7 @@ graphmason-eval = { path = "crates/graphmason-eval" }
 graphmason-iso = { path = "crates/graphmason-iso", default-features = false }
 kurbo = "0.13.1"
 png = "0.18.1"
+rayon = "1.11.0"
 rand = { version = "0.10.4", default-features = false, features = ["alloc"] }
 rand_chacha = { version = "0.10.0", default-features = false }
 resvg = { version = "0.50.0", default-features = false, features = ["raster-images", "system-fonts", "text"] }
