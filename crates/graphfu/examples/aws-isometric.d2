@@ -1,0 +1,42 @@
+# A serverless web application on AWS, drawn with icons generated from what each node is:
+# no icon pack needed. Every `icon:` names a kind (`aws/<service>`, `catalog/<shape>`).
+#   cargo run -- layout crates/graphfu/examples/aws-isometric.d2 \
+#     --projection isometric -o aws.svg
+# The same layout, seen from above:
+#   cargo run -- layout crates/graphfu/examples/aws-isometric.d2 \
+#     --projection plan -o aws-plan.svg
+direction: right
+
+users: users { icon: catalog/cloud/aws_front }
+dns: "Route 53" { icon: aws/route-53 }
+cdn: CloudFront { icon: aws/cloudfront }
+assets: "static assets" { icon: aws/simple-storage-service }
+
+vpc: VPC {
+  api: "API Gateway" { icon: aws/api-gateway }
+  auth: Cognito { icon: aws/cognito }
+  app: {
+    orders: orders { icon: aws/lambda }
+    payments: payments { icon: aws/lambda }
+    flow: "checkout flow" { icon: aws/step-functions }
+  }
+  queue: SQS { icon: aws/simple-queue-service }
+  data: {
+    table: DynamoDB { icon: aws/dynamodb }
+    cache: ElastiCache { icon: aws/elasticache }
+    files: EFS { icon: aws/efs }
+  }
+}
+
+users -> dns
+users -> cdn
+cdn -> assets
+cdn -> vpc.api
+vpc.api -> vpc.auth
+vpc.api -> vpc.app.orders
+vpc.app.orders -> vpc.app.flow
+vpc.app.flow -> vpc.app.payments
+vpc.app.orders -> vpc.queue
+vpc.app.orders -> vpc.data.table
+vpc.app.payments -> vpc.data.cache
+vpc.app.payments -> vpc.data.files

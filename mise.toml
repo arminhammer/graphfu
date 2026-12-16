@@ -17,7 +17,7 @@ run = [
 
 [tasks.lint-wasm]
 description = "Clippy on the WebAssembly library build"
-run = "cargo clippy -p graphmason --lib --target wasm32-unknown-unknown --locked -- -D warnings"
+run = "cargo clippy -p graphfu --lib --target wasm32-unknown-unknown --locked -- -D warnings"
 
 [tasks.test]
 description = "Unit, BDD and doc tests"
@@ -54,7 +54,7 @@ description = "Compare the engine with the d2 engines on the corpus and TALA pre
 run = "cargo run --release --locked -- benchmark --manifest examples/manifest.json --presets tests/fixtures/tala-layouts --save-svgs out"
 
 [tasks.vendor-artwork]
-description = "Refresh the AWS/CNCF artwork embedded in graphmason-iso (needs curl, unzip, git)"
+description = "Refresh the AWS/CNCF artwork embedded in graphfu-iso (needs curl, unzip, git)"
 usage = '''
 arg "[aws_zip_url]" help="AWS Architecture Icons package URL" default="https://d1.awsstatic.com/onedam/marketing-channels/website/public/shared/architecture-icon-release/Icon-package_07312026.5846e92413caa21490223536cc97f1269e44fa92.zip"
 arg "[cncf_ref]" help="cncf/artwork git ref" default="main"
@@ -66,7 +66,7 @@ run = '''
 # named cncf/<project>. Files are copied unmodified; update artwork/README.md with the versions.
 set -euo pipefail
 max_bytes=204800
-dest="$MISE_PROJECT_ROOT/crates/graphmason-iso/artwork"
+dest="$MISE_PROJECT_ROOT/crates/graphfu-iso/artwork"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 

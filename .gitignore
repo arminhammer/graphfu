@@ -1,6 +1,6 @@
 /target
 
-# Generated renders and reports (regenerate with `graphmason run` / `graphmason benchmark`).
+# Generated renders and reports (regenerate with `graphfu run` / `graphfu benchmark`).
 /examples/pngs/
 /out/
 
