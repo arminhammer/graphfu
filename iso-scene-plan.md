@@ -1,9 +1,7 @@
 # Semantic isometric diagrams: implementation plan
 
-> **Crate names**: `graph-layout-iso-icon` and `graph-layout-iso-scene` are now one crate, `graph-layout-iso` (the icon generator is its `icon` module); `graph-layout-client` and the `iso-icon` binary are now the `graph-layout` crate and its `graph-layout` binary (`graph-layout layout`, `graph-layout icon`). The project has since been renamed to `graphmason`: read `graph-layout*` below as `graphmason*`.
-
-Join the layout engine (`graph-layout-engine`) and the isometric icon generator
-(`graph-layout-iso-icon`). Icons are generated on the fly from what each node *is* (a pod, a
+Join the layout engine (`graphfu-engine`) and the isometric icon generator
+(`graphfu-iso`). Icons are generated on the fly from what each node *is* (a pod, a
 Kubernetes node, `aws/lambda`, …). Hosts and replica groups are combined into composite blocks
 before layout. The same layout can be shown as an isometric view or a top-down view without
 being recomputed.
@@ -15,7 +13,7 @@ being recomputed.
 2. **The layout does not depend on the view.** The layout is computed once. Switching between the
    isometric view and the top-down plan view re-renders and never re-runs the layout.
 3. **The engine knows nothing about icons.** Semantics and composition live outside
-   `graph-layout-engine`. The engine only gains small, general rendering features.
+   `graphfu-engine`. The engine only gains small, general rendering features.
 4. **wasm stays possible.** No rasterization (resvg) is needed for generated icons. Their
    geometry is computed analytically.
 
@@ -70,7 +68,7 @@ tall hosts.
 
 ## Design decisions
 
-1. **New crate `graph-layout-iso-scene`.** It depends on the engine and on iso-icon, and the client
+1. **New crate `graphfu-iso`.** It depends on the engine and on iso-icon, and the client
    depends on it. Classification, composition and sizing can be tested without the CLI or wasm,
    and iso-icon stays a pure renderer.
 
@@ -177,7 +175,7 @@ tall hosts.
   footprint tiles.
 - Tests alongside `icons_replace_blocks_when_the_key_resolves`.
 
-### Phase 3: `graph-layout-iso-scene`, classify and render leaves
+### Phase 3: `graphfu-iso`, classify and render leaves
 - Kind registry and `classify(&GraphDocument) -> Kinds`.
 - Every leaf with a known kind gets a generated icon: `aws/lambda` becomes a compute module in
   the category color, S3 a bucket, a load balancer a network appliance.
@@ -236,7 +234,7 @@ toggle with no new layout. It only requires keeping the two views structurally p
 ## Progress
 
 ### Phase 0: done
-- `graph-layout-iso-icon` features: `cli` (the `iso-icon` binary; pulls in clap, anyhow, serde)
+- `graphfu-iso` features: `cli` (the `iso-icon` binary; pulls in clap, anyhow, serde)
   and `artwork` (the embedded AWS and CNCF SVGs). Both are on by default. `Catalog::load` returns
   the crate `Error` (new `Error::UnknownShape`), and `Container` has `ALL` and `from_name`, so
   the library builds without clap, including for `wasm32-unknown-unknown`.
@@ -300,7 +298,7 @@ toggle with no new layout. It only requires keeping the two views structurally p
   real diagrams.
 
 ### Phase 3: done
-- New crate `graph-layout-iso-scene` (features: `artwork`, on by default, forwarding to
+- New crate `graphfu-iso` (features: `artwork`, on by default, forwarding to
   iso-icon).
   - `Registry` of `Kind { role, body, platform, size }`. `Role` covers Host, Workload,
     ReplicaGroup, Resource, Network, Storage, Plain and Zone. `Body` covers embedded artwork
@@ -326,7 +324,7 @@ toggle with no new layout. It only requires keeping the two views structurally p
   generated icons first and the icon pack second. `iso.generatedIcons` (CLI
   `--no-generated-icons`) turns generation off. The client's `artwork` feature (default)
   forwards to the scene crate.
-- Example: `crates/graph-layout-client/examples/aws-isometric.d2` renders fully generated in
+- Example: `crates/graphfu/examples/aws-isometric.d2` renders fully generated in
   both views without the submodule.
 - Regression: the 438 client outputs (73 D2 files in flat, isometric and plan views, SVG and
   JSON), the argo icon-pack render and the iso-icon CLI outputs are byte-identical to Phase 2.
@@ -337,7 +335,7 @@ toggle with no new layout. It only requires keeping the two views structurally p
 
 ### Phase 4: done
 - `compose(doc, registry, side) -> Composition { doc, icons, members, internal_edges }` and
-  `prepare` (compose, then leaf icons and sizes) in `graph-layout-iso-scene`.
+  `prepare` (compose, then leaf icons and sizes) in `graphfu-iso`.
   - A host container becomes a `place_host` chassis named after its label. Its workload leaves
     are filled in first (in source order), then the pods of each replica group container inside
     it. Its other leaves are hoisted to the host's parent with their IDs unchanged. Any other
@@ -359,7 +357,7 @@ toggle with no new layout. It only requires keeping the two views structurally p
   the layout agree, and the engine is unchanged.
 - Client: `layout_scene` runs `prepare` in the spatial profile. `Scene` gains `members` and
   `internalEdges` (serialized only when non-empty).
-- Example: `crates/graph-layout-client/examples/k8s-isometric.d2` has a cluster zone, an
+- Example: `crates/graphfu/examples/k8s-isometric.d2` has a cluster zone, an
   ingress and a service, three nodes with mixed pods, a `web` deployment spread over all three,
   an `api` deployment, a hoisted config map and volume, and a cron job stack.
 - Regression: all 438 original outputs are unchanged.
@@ -414,7 +412,7 @@ toggle with no new layout. It only requires keeping the two views structurally p
 
 ### Phase 6: done
 
-- Scene BDD features: `crates/graph-layout-iso-scene/tests/features/composition.feature`, a
+- Scene BDD features: `crates/graphfu-iso/tests/features/composition.feature`, a
   cucumber runner like the engine's, with 9 scenarios:
   - hosts become blocks with their pods in slot order and one hover target per member;
   - non-workloads move out of a host, and a replica group on no host becomes a stack;
@@ -422,7 +420,7 @@ toggle with no new layout. It only requires keeping the two views structurally p
   - a host or group with an edge into it stays a zone;
   - daemon set copies, and edges to a daemon set fan out;
   - composing is deterministic.
-- `crates/graph-layout-client/tests/views.rs`, on the k8s, AWS and Argo examples:
+- `crates/graphfu/tests/views.rs`, on the k8s, AWS and Argo examples:
   - In both views every icon stands on the same floor spot: the isometric `<use>` anchor,
     projected back to the floor, is the plan picture's center.
   - Layout is deterministic, comparing the scene JSON across runs.
@@ -481,7 +479,7 @@ What a host or set becomes depends on what the diagram holds:
       layer;
     - a vented side with a status light.
   - In plan view, the front folds down into a name band along the front edge.
-  - Scene: host levels get the chassis skin from `graph_layout_iso_icon::platform` (now
+  - Scene: host levels get the chassis skin from `graphfu_iso::icon::platform` (now
     public) and are 0.4 cell thick. `Composition.plates` carries the skins, and so does
     `Scene.plates` in the client.
 - Edge direction badges sit on the bend nearest the middle of the edge's length, pointing
@@ -514,7 +512,7 @@ What a host or set becomes depends on what the diagram holds:
 
 ### Phase 10: artwork deduplication and animated view switch (done)
 
-- Artwork deduplication (`graphmason-iso`):
+- Artwork deduplication (`graphfu-iso`):
   - Multi-icon stacks (`generate_stack`, `generate_mixed_stack`, `place_stack`), multi-host scenes
     (`generate_hosts`, `place_host`), custom container shelves (`generate_containers`), catalog
     mounts with embedded `<image>` artwork (`Network`, `Bucket`, `DiskStack`), and top-down `plan`
@@ -534,7 +532,7 @@ What a host or set becomes depends on what the diagram holds:
   - Checked against Phase 7D: the 50 flat corpus drawings, the 18 TALA presets, and the
     isometric and plan views of 14 CloudFormation examples and 4 corpus diagrams are
     byte-identical.
-- Animated isometric↔plan view switch (`graphmason-engine`, `graphmason`, CLI & WASM):
+- Animated isometric↔plan view switch (`graphfu-engine`, `graphfu`, CLI & WASM):
   - `render_view_switch_svg` emits one document containing the shared floor group, isometric
     extruded blocks, and plan footprint tiles anchored to the floor group, tweening continuously
     between the centered isometric projection `M(0)` and identity plan transform `M(1)` while

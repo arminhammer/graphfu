@@ -619,16 +619,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "graphmason"
+name = "graphfu"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64",
  "clap",
  "cucumber",
- "graphmason-engine",
- "graphmason-eval",
- "graphmason-iso",
+ "graphfu-engine",
+ "graphfu-eval",
+ "graphfu-iso",
  "png",
  "resvg",
  "roxmltree 0.21.2",
@@ -643,11 +643,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "graphmason-engine"
+name = "graphfu-engine"
 version = "0.1.0"
 dependencies = [
  "cucumber",
- "graphmason-eval",
+ "graphfu-eval",
  "kurbo",
  "rayon",
  "roxmltree 0.21.2",
@@ -659,7 +659,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "graphmason-eval"
+name = "graphfu-eval"
 version = "0.1.0"
 dependencies = [
  "base64",
@@ -676,12 +676,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "graphmason-iso"
+name = "graphfu-iso"
 version = "0.1.0"
 dependencies = [
  "base64",
  "cucumber",
- "graphmason-engine",
+ "graphfu-engine",
  "roxmltree 0.21.2",
  "serde",
  "serde_json",
