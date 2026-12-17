@@ -11,6 +11,8 @@
     reason = "BDD steps assert by panicking, and cucumber fixes step signatures"
 )]
 
+use graphfu_engine::num::Cast as _;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -1360,8 +1362,7 @@ fn assert_ranker_agrees_with_analyzer(world: &mut TestWorld, min_pct: f64, margi
         }
     }
     assert!(total > 1000, "too few separated candidate pairs ({total})");
-    #[expect(clippy::cast_precision_loss, reason = "pair counts fit in f64")]
-    let pct = 100.0 * agree as f64 / total as f64;
+    let pct = 100.0 * agree.to_f64() / total.to_f64();
     worst.sort_by(|a, b| b.0.total_cmp(&a.0));
     worst.truncate(10);
     assert!(
@@ -3018,8 +3019,7 @@ fn assert_implicit_hub_growth(world: &mut TestWorld) {
     let layout = world.layout_result.as_ref().unwrap();
     let hub = layout.nodes.iter().find(|n| n.id == "hub").unwrap().bbox;
     let plain = layout.nodes.iter().find(|n| n.id == "plain").unwrap().bbox;
-    #[expect(clippy::cast_precision_loss, reason = "small edge count fits in f64")]
-    let count = doc.edges.len() as f64;
+    let count = doc.edges.len().to_f64();
     match doc.direction {
         FlowDirection::Down | FlowDirection::Up => {
             assert!(

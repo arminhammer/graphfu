@@ -1,6 +1,7 @@
 //! Constrained Stress / 1D VPSC overlap projection, ACA orthogonal snapping,
 //! and full HOLA/ARCOL subtree peeling + cardinal reattachment.
 
+use crate::num::Cast as _;
 use std::collections::VecDeque;
 
 use crate::ir::{FlowDirection, Point, Rect};
@@ -267,18 +268,10 @@ fn find_feedback_edges(n: usize, edges: &[PlaceEdge]) -> Vec<bool> {
     seeds.sort_by(|&a, &b| {
         let a_zero = in_deg.get(a).copied().unwrap_or(0) == 0;
         let b_zero = in_deg.get(b).copied().unwrap_or(0) == 0;
-        #[expect(
-            clippy::cast_possible_wrap,
-            reason = "node degrees fit cleanly in isize"
-        )]
-        let net_a = (out_adj.get(a).map_or(0, Vec::len) as isize)
-            - (in_deg.get(a).copied().unwrap_or(0) as isize);
-        #[expect(
-            clippy::cast_possible_wrap,
-            reason = "node degrees fit cleanly in isize"
-        )]
-        let net_b = (out_adj.get(b).map_or(0, Vec::len) as isize)
-            - (in_deg.get(b).copied().unwrap_or(0) as isize);
+        let net_a = (out_adj.get(a).map_or(0, Vec::len).to_isize())
+            - (in_deg.get(a).copied().unwrap_or(0).to_isize());
+        let net_b = (out_adj.get(b).map_or(0, Vec::len).to_isize())
+            - (in_deg.get(b).copied().unwrap_or(0).to_isize());
         b_zero
             .cmp(&a_zero)
             .then_with(|| net_b.cmp(&net_a))
@@ -357,8 +350,7 @@ fn run_stress_sweeps(
                     continue;
                 }
                 let d_hop = dist.get(i * n + j).copied().unwrap_or(1).max(1);
-                #[expect(clippy::cast_precision_loss, reason = "graph distance fits in f64")]
-                let d_f = d_hop as f64;
+                let d_f = d_hop.to_f64();
                 let ideal = if size_aware_ideal {
                     let edge_ideal = match (it_i, items.get(j)) {
                         (Some(a), Some(b)) => (f64::midpoint(a.width, b.width)
@@ -405,8 +397,7 @@ fn layout_single_stress_component(
     use_feedback_pstress: bool,
 ) -> Vec<Point> {
     let n = items.len();
-    #[expect(clippy::cast_precision_loss, reason = "item count fits in f64")]
-    let count_f = n.max(1) as f64;
+    let count_f = n.max(1).to_f64();
     let avg_w = items.iter().map(|i| i.width).sum::<f64>() / count_f;
     let avg_h = items.iter().map(|i| i.height).sum::<f64>() / count_f;
     let avg_dim = avg_w.max(avg_h).max(1.0);
@@ -586,13 +577,7 @@ fn seed_grid_classic(
     unit_len: f64,
 ) -> Vec<Point> {
     let n = items.len();
-    #[expect(
-        clippy::cast_precision_loss,
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "node count grid sqrt fits cleanly in usize"
-    )]
-    let cols = (n as f64).sqrt().ceil().max(1.0) as usize;
+    let cols = n.to_f64().sqrt().ceil().max(1.0).to_usize();
 
     let mut depth = vec![0_usize; n];
     for _pass in 0..n.min(8) {
@@ -609,10 +594,8 @@ fn seed_grid_classic(
     let mut out = Vec::with_capacity(n);
     for (idx, _) in items.iter().enumerate() {
         let d = depth.get(idx).copied().unwrap_or(0);
-        #[expect(clippy::cast_precision_loss, reason = "grid indices fit in f64")]
-        let col_x = ((idx % cols) as f64) * unit_len * 0.9;
-        #[expect(clippy::cast_precision_loss, reason = "grid indices fit in f64")]
-        let row_y = ((d as f64) + ((idx / cols) as f64) * 0.25) * unit_len * 0.9;
+        let col_x = ((idx % cols).to_f64()) * unit_len * 0.9;
+        let row_y = (d.to_f64() + ((idx / cols).to_f64()) * 0.25) * unit_len * 0.9;
         let pt = match direction {
             FlowDirection::Down => Point::new(col_x, row_y),
             FlowDirection::Up => Point::new(col_x, -row_y),
@@ -676,39 +659,28 @@ fn seed_feedback_bfs(
         });
     }
 
-    #[expect(
-        clippy::cast_precision_loss,
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "node count grid sqrt fits cleanly in usize"
-    )]
-    let cols = (n as f64).sqrt().ceil().max(1.0) as usize;
+    let cols = n.to_f64().sqrt().ceil().max(1.0).to_usize();
 
     let ar_scale = target_ar.unwrap_or(1.35).clamp(0.4, 2.5);
     let along_step = unit_len * (0.9 / ar_scale.sqrt().clamp(0.75, 1.35));
-    #[expect(clippy::cast_precision_loss, reason = "grid factor fits in f64")]
-    let depth_f = (max_depth as f64).max(1.0);
+    let depth_f = max_depth.to_f64().max(1.0);
     let mut out = vec![Point::default(); n];
     for (d, bucket) in buckets.iter().enumerate() {
         let len = bucket.len();
         let row_cols = len.min(cols);
-        #[expect(clippy::cast_precision_loss, reason = "bucket indices fit in f64")]
-        let half = (row_cols.saturating_sub(1) as f64) * 0.5;
+        let half = (row_cols.saturating_sub(1).to_f64()) * 0.5;
         for (pos, &idx) in bucket.iter().enumerate() {
             let sub_col = pos % cols;
             let sub_row = pos / cols;
-            #[expect(clippy::cast_precision_loss, reason = "pos and depth fit in f64")]
-            let arc_off = ((d as f64 / depth_f) * std::f64::consts::PI).sin() * unit_len * 0.45;
+            let arc_off = ((d.to_f64() / depth_f) * std::f64::consts::PI).sin() * unit_len * 0.45;
             let sign = if (pos + d) % 2 == 0 { 1.0 } else { -1.0 };
             // Non-zero lateral offset prevents pure collinear cycles from trapping majorization.
-            #[expect(clippy::cast_precision_loss, reason = "bucket pos fits in f64")]
             let col_x = if len <= 1 {
                 sign * arc_off.max(unit_len * 0.28)
             } else {
-                ((sub_col as f64) - half) * unit_len * 0.9 + arc_off * 0.12 * sign
+                (sub_col.to_f64() - half) * unit_len * 0.9 + arc_off * 0.12 * sign
             };
-            #[expect(clippy::cast_precision_loss, reason = "depth fits in f64")]
-            let row_y = ((d as f64) + (sub_row as f64) * 0.35) * along_step;
+            let row_y = (d.to_f64() + sub_row.to_f64() * 0.35) * along_step;
             let pt = match direction {
                 FlowDirection::Down => Point::new(col_x, row_y),
                 FlowDirection::Up => Point::new(col_x, -row_y),
@@ -875,8 +847,7 @@ fn mean_core_center(core: &[usize], centers: &[Point]) -> Point {
             sy += pt.y;
         }
     }
-    #[expect(clippy::cast_precision_loss, reason = "core size fits in f64")]
-    let denom = core.len() as f64;
+    let denom = core.len().to_f64();
     Point::new(sx / denom, sy / denom)
 }
 
@@ -1058,8 +1029,7 @@ fn attach_peeled_subtrees(
             let out_bias = exterior_preference_cost(anchor_center, core_center, dir);
             let new_ar = (next_bounds.width / next_bounds.height.max(1.0)).clamp(0.1, 10.0);
             let ar_err = (new_ar / target_ar.clamp(0.2, 5.0)).ln().abs();
-            #[expect(clippy::cast_precision_loss, reason = "crossing count fits in f64")]
-            let cross_pen = (core_crossings as f64) * 4000.0;
+            let cross_pen = core_crossings.to_f64() * 4000.0;
             let cost = overlap_area * 10.0 + cross_pen + ar_err * 800.0 + out_bias;
 
             if cost < best_cost {
@@ -1293,8 +1263,7 @@ fn vpsc_separate_axis(items: &[PlaceItem], centers: &mut [Point], gap: f64, hori
                     }
                 }
                 pred_b.desired_sum += cur_block.desired_sum;
-                #[expect(clippy::cast_precision_loss, reason = "block count fits in f64")]
-                let m_len = pred_b.members.len() as f64;
+                let m_len = pred_b.members.len().to_f64();
                 pred_b.anchor = (pred_b.desired_sum - pred_b.offset_sum) / m_len;
             }
         }

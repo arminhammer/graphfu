@@ -23,6 +23,7 @@
 //! pass without the projection, and each block as its footprint tile, so switching between the two
 //! views never moves anything.
 
+use crate::num::Cast as _;
 use std::collections::BTreeMap;
 use std::f64::consts::{FRAC_PI_4, SQRT_2};
 use std::fmt::Write as _;
@@ -1715,14 +1716,9 @@ fn emit_floor_label(out: &mut String, node: &NodeLayout) {
         let b = node.bbox;
         // A label may run a little past its block, but not into the next one.
         let max_chars = ((b.width + LABEL_OVERHANG) / (size * CHAR_WIDTH)).floor();
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a small positive character count"
-        )]
         let wrapped = wrap_label(
             &text,
-            (max_chars.max(8.0)) as usize,
+            (max_chars.max(8.0)).to_usize(),
             MAX_LABEL_LINES,
             MAX_LABEL_TOTAL,
         );
@@ -2507,13 +2503,7 @@ fn shade(color: &str, factor: f64) -> String {
     let scale = |c: u8| {
         let v = (f64::from(c) * factor).round().clamp(0.0, 255.0);
         // Clamped to the u8 range above.
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "clamped"
-        )]
-        let byte = v as u8;
-        byte
+        v.to_u8()
     };
     format!("#{:02x}{:02x}{:02x}", scale(r), scale(g), scale(b))
 }
@@ -3047,8 +3037,7 @@ mod tests {
             .into_iter()
             .enumerate()
         {
-            #[expect(clippy::cast_precision_loss, reason = "four nodes")]
-            let mut n = node(&format!("n{i}"), 200.0 * i as f64, 0.0);
+            let mut n = node(&format!("n{i}"), 200.0 * i.to_f64(), 0.0);
             n.bbox.width = 160.0;
             n.style.icon = Some("lit".to_owned());
             n.style.led = led.into_iter().map(str::to_owned).collect();

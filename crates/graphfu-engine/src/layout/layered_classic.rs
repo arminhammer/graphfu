@@ -6,6 +6,7 @@
 //! classic compaction draws a cleaner picture. Rather than trade one set of diagrams for another,
 //! [`super::LayoutConfig::classic_placement`] selects this copy and the portfolio races both.
 
+use crate::num::Cast as _;
 use std::collections::VecDeque;
 
 use crate::ir::{FlowDirection, Point};
@@ -825,26 +826,22 @@ fn weighted_barycenter(
     fallback: usize,
 ) -> f64 {
     let Some(nbrs) = neighbors.get(v) else {
-        #[expect(clippy::cast_precision_loss, reason = "index fits in f64")]
-        return fallback as f64;
+        return fallback.to_f64();
     };
     if nbrs.is_empty() {
-        #[expect(clippy::cast_precision_loss, reason = "index fits in f64")]
-        return fallback as f64;
+        return fallback.to_f64();
     }
     let mut vals: Vec<f64> = Vec::with_capacity(nbrs.len());
     let mut sum = 0.0_f64;
     for seg in nbrs {
-        #[expect(clippy::cast_precision_loss, reason = "position fits in f64")]
-        let base = (ref_pos.get(seg.other).copied().unwrap_or(0) as f64)
+        let base = (ref_pos.get(seg.other).copied().unwrap_or(0).to_f64())
             + seg.other_order.map_or(0.0, |o| f64::from(o) * 0.025)
             - seg.self_order.map_or(0.0, |o| f64::from(o) * 0.005);
         sum += base;
         vals.push(base);
     }
     vals.sort_by(f64::total_cmp);
-    #[expect(clippy::cast_precision_loss, reason = "degree fits in f64")]
-    let mean = sum / (nbrs.len() as f64);
+    let mean = sum / nbrs.len().to_f64();
     let mid = vals.len() / 2;
     let median = if vals.len() % 2 == 1 {
         vals.get(mid).copied().unwrap_or(mean)

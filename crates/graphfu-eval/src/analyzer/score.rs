@@ -1,5 +1,6 @@
 //! Geometric layout-quality scoring over an [`ExtractedScene`].
 
+use crate::num::Cast as _;
 use std::ops::RangeInclusive;
 
 use crate::analyzer::aesthetic_metrics::{DiagramAestheticMetrics, compute_aesthetic_metrics};
@@ -876,43 +877,39 @@ impl RankTerms {
     }
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "count-to-f64 normalization for ranking penalties"
-)]
 fn compute_rank_terms(inputs: &ScoreInputs<'_>) -> RankTerms {
     if inputs.detected_nodes == 0 && inputs.detected_edges == 0 {
         return RankTerms::default();
     }
 
-    let denom_edges = inputs.detected_edges.max(1) as f64;
-    let denom_nodes = inputs.detected_nodes.max(1) as f64;
-    let denom_labels = inputs.detected_labels.max(1) as f64;
+    let denom_edges = inputs.detected_edges.max(1).to_f64();
+    let denom_nodes = inputs.detected_nodes.max(1).to_f64();
+    let denom_labels = inputs.detected_labels.max(1).to_f64();
 
-    let weighted_crossings = inputs.pair_stats.crossings as f64
-        + crate::analyzer::BRIDGED_CROSSING_WEIGHT * inputs.pair_stats.bridged_crossings as f64;
+    let weighted_crossings = inputs.pair_stats.crossings.to_f64()
+        + crate::analyzer::BRIDGED_CROSSING_WEIGHT * inputs.pair_stats.bridged_crossings.to_f64();
     let crossing_pen = (35.0 * (weighted_crossings / denom_edges)).min(35.0);
-    let collinear_pen = (18.0 * (inputs.pair_stats.collinear_overlaps as f64 / denom_edges)
-        + 3.5 * (inputs.pair_stats.collinear_overlaps.min(3) as f64))
-        .min(20.0);
-    let edge_node_pen = (22.0 * (inputs.edge_node_overlaps as f64 / denom_edges)
-        + 6.0 * (inputs.edge_node_overlaps.min(4) as f64))
-        .min(34.0);
-    let node_pen = (23.0 * (inputs.node_overlaps as f64 / denom_nodes)
-        + 4.5 * (inputs.node_overlaps.min(3) as f64))
-        .min(28.0);
+    let collinear_pen = (18.0 * (inputs.pair_stats.collinear_overlaps.to_f64() / denom_edges)
+        + 3.5 * (inputs.pair_stats.collinear_overlaps.min(3).to_f64()))
+    .min(20.0);
+    let edge_node_pen = (22.0 * (inputs.edge_node_overlaps.to_f64() / denom_edges)
+        + 6.0 * (inputs.edge_node_overlaps.min(4).to_f64()))
+    .min(34.0);
+    let node_pen = (23.0 * (inputs.node_overlaps.to_f64() / denom_nodes)
+        + 4.5 * (inputs.node_overlaps.min(3).to_f64()))
+    .min(28.0);
     let total_label_defects =
         inputs.label_overlaps + inputs.label_edge_overlaps + inputs.label_node_overlaps;
-    let label_pen = (14.0 * (total_label_defects as f64 / denom_labels)
-        + 2.5 * (total_label_defects.min(6) as f64))
-        .min(22.0);
+    let label_pen = (14.0 * (total_label_defects.to_f64() / denom_labels)
+        + 2.5 * (total_label_defects.min(6).to_f64()))
+    .min(22.0);
     let angle_pen = inputs
         .min_crossing_angle_deg
         .map_or(0.0, |a| if a < 45.0 { (45.0 - a) * 0.18 } else { 0.0 });
     // Ordered parallel "metro line" bundles are intentional: crowding is only a mild nudge.
-    let crowding_pen = (4.0 * (inputs.pair_stats.near_parallel_overlaps as f64 / denom_edges)
-        + 1.0 * (inputs.pair_stats.near_parallel_overlaps.min(4) as f64))
-        .min(5.0);
+    let crowding_pen = (4.0 * (inputs.pair_stats.near_parallel_overlaps.to_f64() / denom_edges)
+        + 1.0 * (inputs.pair_stats.near_parallel_overlaps.min(4).to_f64()))
+    .min(5.0);
 
     let flow_pen = 12.0 * (1.0 - inputs.aesthetics.directed_flow_consistency);
     let bend_pen = 6.0 * (1.0 - inputs.aesthetics.bend_score);
@@ -1048,10 +1045,6 @@ pub(crate) fn score_scene_with_rank(
     (report, terms.score())
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "graph count ratios computed as IEEE-754 f64 averages"
-)]
 pub(crate) fn score_scene_with_terms(
     scene: &ExtractedScene,
     config: &AnalyzeConfig,
@@ -1095,7 +1088,7 @@ pub(crate) fn score_scene_with_terms(
     } else {
         Some(
             pair_stats.crossing_angles.iter().sum::<f64>()
-                / (pair_stats.crossing_angles.len() as f64),
+                / pair_stats.crossing_angles.len().to_f64(),
         )
     };
 
@@ -1116,12 +1109,12 @@ pub(crate) fn score_scene_with_terms(
     let mean_edge_length = if detected_edges == 0 {
         0.0
     } else {
-        total_edge_length / (detected_edges as f64)
+        total_edge_length / detected_edges.to_f64()
     };
     let mean_edge_bends = if detected_edges == 0 {
         0.0
     } else {
-        total_edge_bends as f64 / (detected_edges as f64)
+        total_edge_bends.to_f64() / detected_edges.to_f64()
     };
     let orthogonality_ratio = if total_edge_length <= 1e-9 {
         1.0

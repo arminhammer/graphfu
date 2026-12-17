@@ -3,6 +3,7 @@
 //! A [`PreferenceSet`] records "which of these two renders is better?" judgments. Evaluating it
 //! against the analyzer compares human judgments with the scores before the display clamp.
 
+use crate::num::Cast as _;
 use std::collections::BTreeMap;
 use std::path::{Component, Path};
 
@@ -271,10 +272,6 @@ pub struct CalibrationReport {
 /// # Errors
 ///
 /// Returns any [`AnalyzeError`] from loading or analyzing an SVG.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "pair counts are tiny and exactly representable"
-)]
 pub fn evaluate_preferences(
     set: &PreferenceSet,
     base_dir: &Path,
@@ -323,7 +320,7 @@ pub fn evaluate_preferences(
     let agreement = if decided == 0 {
         1.0
     } else {
-        agreements as f64 / decided as f64
+        agreements.to_f64() / decided.to_f64()
     };
     let group_count = group_stats.len();
     let groups_fully_agreed = group_stats

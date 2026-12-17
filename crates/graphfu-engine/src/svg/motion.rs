@@ -32,6 +32,7 @@
 //! Each period is stretched or squeezed slightly to divide the clock's loop, so frames taken
 //! across one loop repeat seamlessly (an animated PNG, for example).
 
+use crate::num::Cast as _;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
@@ -370,15 +371,9 @@ impl Motion {
         }
         if let Some(clock) = self.clock {
             let light = if style.led.len() > 1 {
-                #[expect(clippy::cast_precision_loss, reason = "a handful of colors")]
-                let n = style.led.len() as f64;
+                let n = style.led.len().to_f64();
                 let progress = clock.progress(CYCLE_STEP_SECS * n, phase);
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "progress is in [0, 1)"
-                )]
-                let step = ((progress * n) as usize).min(style.led.len() - 1);
+                let step = ((progress * n).to_usize()).min(style.led.len() - 1);
                 Light {
                     fill: style.led.get(step).cloned(),
                     dim: false,
@@ -403,8 +398,7 @@ impl Motion {
                 self.cycles.push(style.led.clone());
                 self.cycles.len() - 1
             };
-            #[expect(clippy::cast_precision_loss, reason = "a handful of colors")]
-            let secs = CYCLE_STEP_SECS * style.led.len() as f64;
+            let secs = CYCLE_STEP_SECS * style.led.len().to_f64();
             format!(
                 "gl-led-cycle-{idx} {secs:.2}s step-end {:.2}s infinite",
                 -phase * secs
@@ -425,12 +419,7 @@ impl Motion {
     }
 
     fn flow_class(&mut self, period: f64) -> String {
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "dash periods are small positive numbers"
-        )]
-        let key = (period * 100.0).round().max(1.0) as u64;
+        let key = (period * 100.0).round().max(1.0).to_u64();
         self.flows.insert(key);
         format!("gl-flow-{key}")
     }
@@ -444,8 +433,7 @@ impl Motion {
         let mut css = String::new();
         let mut animated = Vec::new();
         for key in &self.flows {
-            #[expect(clippy::cast_precision_loss, reason = "small periods")]
-            let period = *key as f64 / 100.0;
+            let period = (*key).to_f64() / 100.0;
             write!(
                 css,
                 "@keyframes gl-flow-{key}{{to{{stroke-dashoffset:-{period:.2}}}}}.gl-flow-{key}{{animation:gl-flow-{key} {:.2}s linear infinite}}",
@@ -463,11 +451,9 @@ impl Motion {
         }
         for (idx, colors) in self.cycles.iter().enumerate() {
             write!(css, "@keyframes gl-led-cycle-{idx}{{").unwrap_or_default();
-            #[expect(clippy::cast_precision_loss, reason = "a handful of colors")]
-            let step = 100.0 / colors.len() as f64;
+            let step = 100.0 / colors.len().to_f64();
             for (i, color) in colors.iter().enumerate() {
-                #[expect(clippy::cast_precision_loss, reason = "a handful of colors")]
-                let at = step * i as f64;
+                let at = step * i.to_f64();
                 write!(css, "{at:.2}%{{fill:{};opacity:1}}", css_value(color)).unwrap_or_default();
             }
             css.push('}');

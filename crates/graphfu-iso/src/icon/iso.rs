@@ -3,6 +3,7 @@
 //! World units: `x` runs from the footprint's front corner toward the right
 //! corner, `y` toward the left corner and `z` upward. A 130-unit footprint
 //! fills one stack cell, with the front corner at (128, 239) in icon space.
+use graphfu_engine::num::Cast as _;
 use std::cell::RefCell;
 use std::fmt::Write as _;
 
@@ -106,16 +107,11 @@ pub(crate) fn hex(c: Rgb) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "channels are clamped to 0..=255 before the cast"
-)]
 pub(crate) fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
     let mut out = a;
     for ((o, x), y) in out.iter_mut().zip(a).zip(b) {
         let v = f32::from(x) + (f32::from(y) - f32::from(x)) * t;
-        *o = v.round().clamp(0.0, 255.0) as u8;
+        *o = v.round().clamp(0.0, 255.0).to_u8();
     }
     out
 }

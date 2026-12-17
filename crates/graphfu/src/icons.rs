@@ -11,6 +11,7 @@
 //! `<pack>.overrides.json` next to the pack directory, keyed like the icons:
 //! `{"cloud/cloud": {"anchor": [50, 80], "footprintWidth": 90}}`.
 
+use graphfu_engine::num::Cast as _;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -280,12 +281,7 @@ pub fn measure_svg(data: &[u8]) -> Result<IconGeometry, String> {
     let tree = usvg::Tree::from_data(data, &usvg::Options::default()).map_err(|e| e.to_string())?;
     let size = tree.size();
     let scale = f32::from(RASTER_WIDTH) / size.width();
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "usvg sizes are positive and finite; a huge aspect ratio just fails the allocation"
-    )]
-    let height = (size.height() * scale).ceil() as u32;
+    let height = (size.height() * scale).ceil().to_u32();
     let mut pixmap =
         tiny_skia::Pixmap::new(u32::from(RASTER_WIDTH), height).ok_or("icon has no area")?;
     resvg::render(

@@ -1,6 +1,7 @@
 //! Diagram aesthetic metrics: directed flow consistency, bend/edge-length normalization,
 //! grid track alignment, target aspect-ratio error, and wasted whitespace efficiency.
 
+use crate::num::Cast as _;
 use std::collections::BTreeMap;
 
 use crate::analyzer::extract::{ExtractedNode, ExtractedScene};
@@ -47,17 +48,9 @@ enum EndpointId {
     QuantizedPoint(i64, i64),
 }
 
-const fn quantize_point(pt: Point) -> EndpointId {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "SVG endpoint coordinates are rounded to integer user-space coordinates for fallback vertex identity"
-    )]
-    let qx = pt.x.round() as i64;
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "SVG endpoint coordinates are rounded to integer user-space coordinates for fallback vertex identity"
-    )]
-    let qy = pt.y.round() as i64;
+fn quantize_point(pt: Point) -> EndpointId {
+    let qx = pt.x.round().to_i64();
+    let qy = pt.y.round().to_i64();
     EndpointId::QuantizedPoint(qx, qy)
 }
 
@@ -78,11 +71,7 @@ fn characteristic_leaf_size(scene: &ExtractedScene) -> f64 {
             .filter(|n| !n.is_container)
             .count()
             .max(1);
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "small leaf count converted to IEEE-754 f64 for fallback size scale"
-        )]
-        let avg_area = (scene.canvas_width * scene.canvas_height) / (leaf_count as f64);
+        let avg_area = (scene.canvas_width * scene.canvas_height) / leaf_count.to_f64();
         return avg_area.max(1.0).sqrt().max(16.0);
     }
     sizes.sort_by(f64::total_cmp);
@@ -275,10 +264,6 @@ fn lca_container(nodes: &[ExtractedNode], src: Option<usize>, dst: Option<usize>
     None
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "edge counts converted to bounded IEEE-754 f64 ratios"
-)]
 fn compute_flow_consistency(
     scene: &ExtractedScene,
     expected: Option<FlowDirection>,
@@ -338,8 +323,8 @@ fn compute_flow_consistency(
     }
 
     let fwd_count = eades_lin_smyth_forward_count(&directed_pairs);
-    let acyclic_ratio = (fwd_count as f64) / (dir_count as f64);
-    let dir_share = (dir_count as f64) / (total_non_self_edges.max(1) as f64);
+    let acyclic_ratio = fwd_count.to_f64() / dir_count.to_f64();
+    let dir_share = dir_count.to_f64() / (total_non_self_edges.max(1).to_f64());
     let dag_likeness = (dir_share * (2.0 * acyclic_ratio - 1.0).max(0.0)).clamp(0.0, 1.0);
 
     let aligned_for = |vecs: &[(f64, f64)], dir: FlowDirection| -> usize {
@@ -390,7 +375,7 @@ fn compute_flow_consistency(
         total_aligned += scope_aligned;
     }
 
-    let raw_flow_consistency = ((total_aligned as f64) / (dir_count as f64)).clamp(0.0, 1.0);
+    let raw_flow_consistency = (total_aligned.to_f64() / dir_count.to_f64()).clamp(0.0, 1.0);
     let directed_flow_consistency =
         (1.0 - dag_likeness * (1.0 - raw_flow_consistency)).clamp(0.0, 1.0);
     (
@@ -400,10 +385,6 @@ fn compute_flow_consistency(
     )
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "edge count converted to IEEE-754 f64 mean"
-)]
 fn compute_bend_and_length_scores(
     scene: &ExtractedScene,
     edge_lengths: &[f64],
@@ -432,7 +413,7 @@ fn compute_bend_and_length_scores(
     let mean_detour_excess = if detour_count == 0 {
         0.0
     } else {
-        detour_sum / (detour_count as f64)
+        detour_sum / detour_count.to_f64()
     };
     let relative_span = (mean_edge_length / (2.0 * char_size) - 1.0).max(0.0);
     let edge_length_score =
@@ -441,10 +422,6 @@ fn compute_bend_and_length_scores(
     (bend_score, edge_length_score)
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "node track counts converted to IEEE-754 f64 cluster means and normalized alignment ratio"
-)]
 fn cluster_tracks_1d(mut coords: Vec<f64>, tol: f64) -> usize {
     if coords.is_empty() {
         return 0;
@@ -455,7 +432,7 @@ fn cluster_tracks_1d(mut coords: Vec<f64>, tol: f64) -> usize {
     let mut count = 1_usize;
 
     for val in coords.into_iter().skip(1) {
-        let mean = sum / (count as f64);
+        let mean = sum / count.to_f64();
         if (val - mean).abs() <= tol {
             sum += val;
             count += 1;
@@ -468,10 +445,6 @@ fn cluster_tracks_1d(mut coords: Vec<f64>, tol: f64) -> usize {
     tracks
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "distinct track counts converted to bounded IEEE-754 f64 alignment ratio"
-)]
 fn compute_grid_alignment(scene: &ExtractedScene, char_size: f64) -> (usize, usize, f64) {
     let leaves: Vec<Point> = scene
         .nodes
@@ -491,16 +464,12 @@ fn compute_grid_alignment(scene: &ExtractedScene, char_size: f64) -> (usize, usi
     let ty = cluster_tracks_1d(ys, tol);
 
     let t_min = (1..=n).map(|r| r + n.div_ceil(r)).min().unwrap_or(2);
-    let denom = (2 * n).saturating_sub(t_min).max(1) as f64;
-    let numer = (2 * n).saturating_sub(tx + ty) as f64;
+    let denom = (2 * n).saturating_sub(t_min).max(1).to_f64();
+    let numer = (2 * n).saturating_sub(tx + ty).to_f64();
     let score = (numer / denom).clamp(0.0, 1.0);
     (tx, ty, score)
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "fixed 32x32 occupancy grid indices and cell counts fit cleanly in IEEE-754 f64"
-)]
 fn compute_aspect_and_whitespace(
     scene: &ExtractedScene,
     char_size: f64,
@@ -539,15 +508,15 @@ fn compute_aspect_and_whitespace(
         .map(|e| Rect::from_points(&e.points).map(|r| r.expanded(6.0)))
         .collect();
 
-    let cell_w = cw / (OCCUPANCY_GRID_DIM as f64);
-    let cell_h = ch / (OCCUPANCY_GRID_DIM as f64);
+    let cell_w = cw / OCCUPANCY_GRID_DIM.to_f64();
+    let cell_h = ch / OCCUPANCY_GRID_DIM.to_f64();
     let mut occupied = 0.0_f64;
 
     for row in 0..OCCUPANCY_GRID_DIM {
-        let y0 = (row as f64) * cell_h;
+        let y0 = row.to_f64() * cell_h;
         let y1 = y0 + cell_h;
         for col in 0..OCCUPANCY_GRID_DIM {
-            let x0 = (col as f64) * cell_w;
+            let x0 = col.to_f64() * cell_w;
             let x1 = x0 + cell_w;
             let cell = Rect::new(x0, y0, x1, y1);
 
@@ -585,7 +554,7 @@ fn compute_aspect_and_whitespace(
         }
     }
 
-    let total_cells = (OCCUPANCY_GRID_DIM * OCCUPANCY_GRID_DIM) as f64;
+    let total_cells = (OCCUPANCY_GRID_DIM * OCCUPANCY_GRID_DIM).to_f64();
     let whitespace_efficiency = (occupied / total_cells).clamp(0.0, 1.0);
     let wasted_whitespace_ratio = (1.0 - whitespace_efficiency).clamp(0.0, 1.0);
 

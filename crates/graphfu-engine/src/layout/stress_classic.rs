@@ -7,6 +7,7 @@
 //! one set of diagrams for another, [`super::LayoutConfig::classic_placement`] selects this copy
 //! for the stress experts, as it does [`super::layered_classic`] for the layered expert.
 
+use crate::num::Cast as _;
 use std::cell::Cell;
 use std::collections::VecDeque;
 
@@ -236,8 +237,7 @@ fn layout_single_stress_component(
     gap: f64,
 ) -> Vec<Point> {
     let n = items.len();
-    #[expect(clippy::cast_precision_loss, reason = "item count fits in f64")]
-    let count_f = n.max(1) as f64;
+    let count_f = n.max(1).to_f64();
     let avg_w = items.iter().map(|i| i.width).sum::<f64>() / count_f;
     let avg_h = items.iter().map(|i| i.height).sum::<f64>() / count_f;
     let unit_len = (avg_w + gap).max(avg_h + gap).max(120.0);
@@ -259,8 +259,7 @@ fn layout_single_stress_component(
                     continue;
                 }
                 let d_hop = dist.get(i * n + j).copied().unwrap_or(1).max(1);
-                #[expect(clippy::cast_precision_loss, reason = "graph distance fits in f64")]
-                let ideal = (d_hop as f64) * unit_len;
+                let ideal = d_hop.to_f64() * unit_len;
                 let w = 1.0 / (ideal * ideal);
                 let cj = centers.get(j).copied().unwrap_or_default();
                 let dx = ci.x - cj.x;
@@ -382,13 +381,7 @@ fn seed_stress_positions(
     unit_len: f64,
 ) -> Vec<Point> {
     let n = items.len();
-    #[expect(
-        clippy::cast_precision_loss,
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "node count grid sqrt fits cleanly in usize"
-    )]
-    let cols = (n as f64).sqrt().ceil() as usize;
+    let cols = n.to_f64().sqrt().ceil().to_usize();
     let cols = cols.max(1);
 
     let mut depth = vec![0_usize; n];
@@ -406,10 +399,8 @@ fn seed_stress_positions(
     let mut out = Vec::with_capacity(n);
     for (idx, _) in items.iter().enumerate() {
         let d = depth.get(idx).copied().unwrap_or(0);
-        #[expect(clippy::cast_precision_loss, reason = "grid indices fit in f64")]
-        let col_x = ((idx % cols) as f64) * unit_len * 0.9;
-        #[expect(clippy::cast_precision_loss, reason = "grid indices fit in f64")]
-        let row_y = ((d as f64) + ((idx / cols) as f64) * 0.25) * unit_len * 0.9;
+        let col_x = ((idx % cols).to_f64()) * unit_len * 0.9;
+        let row_y = (d.to_f64() + ((idx / cols).to_f64()) * 0.25) * unit_len * 0.9;
         let pt = match direction {
             FlowDirection::Down => Point::new(col_x, row_y),
             FlowDirection::Up => Point::new(col_x, -row_y),
@@ -573,8 +564,7 @@ fn mean_core_center(core: &[usize], centers: &[Point]) -> Point {
             sy += pt.y;
         }
     }
-    #[expect(clippy::cast_precision_loss, reason = "core size fits in f64")]
-    let denom = core.len() as f64;
+    let denom = core.len().to_f64();
     Point::new(sx / denom, sy / denom)
 }
 
@@ -932,8 +922,7 @@ fn vpsc_separate_axis(items: &[PlaceItem], centers: &mut [Point], gap: f64, hori
                     }
                 }
                 pred_b.desired_sum += cur_block.desired_sum;
-                #[expect(clippy::cast_precision_loss, reason = "block count fits in f64")]
-                let m_len = pred_b.members.len() as f64;
+                let m_len = pred_b.members.len().to_f64();
                 pred_b.anchor = (pred_b.desired_sum - pred_b.offset_sum) / m_len;
             }
         }

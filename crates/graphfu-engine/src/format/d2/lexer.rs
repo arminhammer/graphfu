@@ -183,7 +183,7 @@ impl<'a> Cursor<'a> {
                 }
                 continue;
             }
-            if u8::try_from(ch as u32).is_ok_and(|b| b == quote) {
+            if u8::try_from(u32::from(ch)).is_ok_and(|b| b == quote) {
                 return Ok(out);
             }
             out.push(ch);

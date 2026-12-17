@@ -1,5 +1,6 @@
 //! Geometric diagnostics for comparing layouts before fitting preference weights.
 
+use crate::num::Cast as _;
 use std::collections::BTreeMap;
 
 use crate::analyzer::extract::{ExtractedNode, ExtractedScene};
@@ -129,8 +130,7 @@ fn collect_grid_steps(
         if let Some(last) = groups.last_mut()
             && (cross - group_mean).abs() <= tol
         {
-            #[expect(clippy::cast_precision_loss, reason = "small group length fits in f64")]
-            let n = last.len() as f64;
+            let n = last.len().to_f64();
             group_mean = (group_mean * n + cross) / (n + 1.0);
             last.push(along);
         } else {
@@ -220,8 +220,7 @@ fn translational_symmetry_score(leaves: &[&ExtractedNode], char_size: f64) -> Op
             let matches = steps.iter().filter(|&&s| (s - cand).abs() <= tol).count();
             best_matches = best_matches.max(matches);
         }
-        #[expect(clippy::cast_precision_loss, reason = "step counts fit in f64")]
-        Some((best_matches as f64) / (steps.len() as f64))
+        Some(best_matches.to_f64() / steps.len().to_f64())
     } else {
         None
     };
@@ -460,8 +459,7 @@ fn order_preservation_score(
     if total_pairs == 0 {
         None
     } else {
-        #[expect(clippy::cast_precision_loss, reason = "pair counts fit in f64")]
-        Some((concordant as f64) / (total_pairs as f64))
+        Some(concordant.to_f64() / total_pairs.to_f64())
     }
 }
 

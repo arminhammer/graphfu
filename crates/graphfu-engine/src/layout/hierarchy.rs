@@ -1,5 +1,6 @@
 //! Cross-hierarchy container refinement and placer-assigned container border ports (Phase 7F).
 
+use crate::num::Cast as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ir::{EdgeSpec, GraphDocument, Point, PortSide, Rect};
@@ -1187,10 +1188,8 @@ pub fn assign_container_border_ports(
         let step = if k <= 1 {
             0.0
         } else {
-            #[expect(clippy::cast_precision_loss, reason = "port count fits in f64")]
-            let raw = (span / (k as f64)).clamp(6.0, 14.0);
-            #[expect(clippy::cast_precision_loss, reason = "port count fits in f64")]
-            raw.min(span / ((k - 1) as f64))
+            let raw = (span / k.to_f64()).clamp(6.0, 14.0);
+            raw.min(span / ((k - 1).to_f64()))
         };
 
         let mut coords: Vec<f64> = items.iter().map(|it| it.desired.clamp(lo, hi)).collect();

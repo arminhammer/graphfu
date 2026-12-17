@@ -1,5 +1,6 @@
 //! Deterministic diagram specification generator.
 
+use crate::num::Cast as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use rand::RngExt as _;
@@ -279,8 +280,8 @@ const PALETTES: &[Palette] = &[
 
 /// Derive an independent 64-bit deterministic seed for diagram `index`.
 #[must_use]
-pub const fn derive_seed(master_seed: u64, index: usize) -> u64 {
-    let idx = index as u64;
+pub fn derive_seed(master_seed: u64, index: usize) -> u64 {
+    let idx = index.to_u64();
     let mut z = master_seed ^ idx.wrapping_mul(0x9E37_79B9_7F4A_7C15);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);

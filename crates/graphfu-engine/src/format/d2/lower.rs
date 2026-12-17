@@ -1,5 +1,6 @@
 //! Lowering from parsed D2 statements into [`GraphDocument`].
 
+use crate::num::Cast as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::format::d2::lexer::{AstStmt, AstValue, EdgeOp};
@@ -468,23 +469,13 @@ fn apply_property(
         }
         "grid-columns" => {
             if let Some(n) = parse_number(value).filter(|v| *v >= 1.0) {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "validated >= 1.0"
-                )]
-                let cols = n.round() as usize;
+                let cols = n.round().to_usize();
                 props.grid.get_or_insert_with(GridSpec::default).columns = Some(cols);
             }
         }
         "grid-rows" => {
             if let Some(n) = parse_number(value).filter(|v| *v >= 1.0) {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "validated >= 1.0"
-                )]
-                let rows = n.round() as usize;
+                let rows = n.round().to_usize();
                 props.grid.get_or_insert_with(GridSpec::default).rows = Some(rows);
             }
         }

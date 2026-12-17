@@ -2,6 +2,7 @@
 //! templates from a file (or stdin) and write the laid-out SVG, PNG or animated PNG (or geometry
 //! JSON) to a file (or stdout).
 
+use graphfu_engine::num::Cast as _;
 use std::collections::HashSet;
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -328,13 +329,7 @@ impl LayoutArgs {
                 // A whole number of frames, and the loop exactly that long.
                 let fps = u32::from(self.fps);
                 let loop_tenths = if scene.play_diff && options.svg.animations != Some(false) {
-                    #[expect(
-                        clippy::cast_possible_truncation,
-                        clippy::cast_sign_loss,
-                        reason = "a few seconds"
-                    )]
-                    let tenths = (PLAYBACK_SECS * 10.0).round() as u32;
-                    tenths
+                    (PLAYBACK_SECS * 10.0).round().to_u32()
                 } else if options.projection == Projection::Switch {
                     48
                 } else {

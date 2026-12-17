@@ -1,5 +1,6 @@
 //! Recursive compound layout orchestration and multi-strategy portfolio engine.
 
+use crate::num::Cast as _;
 mod branches;
 pub mod compact;
 pub mod grid;
@@ -1869,8 +1870,7 @@ fn container_box(
     };
     let (side_pad, top_pad, vertical_pad, header_h, min_w, min_box_w, min_box_h) =
         if is_diagram_mode && child_count <= 1 && border_edges <= 2 {
-            #[expect(clippy::cast_precision_loss, reason = "edge count fits in f64")]
-            let side_pad = (14.0 + 1.5 * (border_edges as f64)).min(config.container_padding);
+            let side_pad = (14.0 + 1.5 * border_edges.to_f64()).min(config.container_padding);
             let header_h = if container.label.is_empty() {
                 10.0
             } else {
@@ -2308,8 +2308,7 @@ fn score_container_orientation(
     let misalign_cost = if internal_dir == 0 {
         0.0
     } else {
-        #[expect(clippy::cast_precision_loss, reason = "edge counts fit in f64")]
-        let ratio = (aligned as f64) / (internal_dir as f64);
+        let ratio = aligned.to_f64() / internal_dir.to_f64();
         (1.0 - ratio) * 1.5
     };
 
@@ -2604,8 +2603,7 @@ fn place_siblings(
             continue;
         };
         let pin = sib.pinned.unwrap_or_default();
-        #[expect(clippy::cast_precision_loss, reason = "order fits in f64")]
-        let x = pin.left.unwrap_or((order as f64) * 160.0);
+        let x = pin.left.unwrap_or_else(|| order.to_f64() * 160.0);
         let y = pin.top.unwrap_or(0.0);
         if let Some(slot) = origins.get_mut(idx) {
             *slot = Point::new(x, y);

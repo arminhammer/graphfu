@@ -4,6 +4,7 @@
 //! changed, with unchanged pixels left transparent where it can, so a diagram where a few
 //! edges flow stays small.
 
+use graphfu_engine::num::Cast as _;
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail};
@@ -217,7 +218,7 @@ impl Patch {
     /// When every changed pixel is opaque, unchanged ones inside it are left transparent and
     /// blended over the previous frame, which compresses far better.
     fn between(before: &Image, after: &Image) -> Result<Self> {
-        let row_len = after.width as usize * 4;
+        let row_len = after.width.to_usize() * 4;
         let rows = || {
             before
                 .rgba

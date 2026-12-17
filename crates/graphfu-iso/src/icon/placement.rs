@@ -9,6 +9,7 @@
 //! Every drawing also has a top-down plan rendering whose `viewBox` is the footprint itself, so
 //! the same footprint can be drawn from above without moving anything.
 
+use graphfu_engine::num::Cast as _;
 use std::fmt::Write as _;
 use std::iter::successors;
 
@@ -274,12 +275,8 @@ pub fn place_host(host: &Host, title: &str, id_prefix: &str) -> Result<Placed, E
     })
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "icon counts and drawing sizes are far below 2^52"
-)]
-const fn to_f64(value: usize) -> f64 {
-    value as f64
+fn to_f64(value: usize) -> f64 {
+    value.to_f64()
 }
 
 /// Height of the fullest (first) section: `base` plus its layers of modules.

@@ -1,6 +1,7 @@
 //! Symmetric Orthogonal Tree expert (`OrthoTree`) with Reingold-Tilford contours
 //! and balanced hub-star wrapping.
 
+use crate::num::Cast as _;
 use std::collections::VecDeque;
 
 use crate::ir::{FlowDirection, Point};
@@ -488,16 +489,11 @@ fn layout_wrapped_leaf_hub(
     target_ar: f64,
 ) -> SubtreeBox {
     let m = leaves.len();
-    #[expect(
-        clippy::cast_precision_loss,
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "hub column count fits cleanly in usize"
-    )]
-    let cols = ((m as f64) * target_ar.clamp(0.6, 2.0))
+    let cols = (m.to_f64() * target_ar.clamp(0.6, 2.0))
         .sqrt()
         .ceil()
-        .clamp(2.0, 5.0) as usize;
+        .clamp(2.0, 5.0)
+        .to_usize();
     let cols = cols.min(m).max(2);
     let rows = m.div_ceil(cols);
 

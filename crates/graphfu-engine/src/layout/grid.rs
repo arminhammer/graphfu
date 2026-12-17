@@ -1,5 +1,6 @@
 //! Aspect-ratio-aware `GridPack` layout expert with directional seeding and crossing optimization.
 
+use crate::num::Cast as _;
 use std::collections::VecDeque;
 
 use crate::ir::{FlowDirection, GridSpec, Point};
@@ -61,23 +62,18 @@ fn choose_grid_dims(items: &[PlaceItem], grid: Option<GridSpec>, target_ar: f64)
         }
     }
 
-    #[expect(clippy::cast_precision_loss, reason = "item count fits in f64")]
-    let avg_w = items.iter().map(|i| i.width).sum::<f64>() / (items.len().max(1) as f64);
-    #[expect(clippy::cast_precision_loss, reason = "item count fits in f64")]
-    let avg_h = items.iter().map(|i| i.height).sum::<f64>() / (items.len().max(1) as f64);
+    let avg_w = items.iter().map(|i| i.width).sum::<f64>() / (items.len().max(1).to_f64());
+    let avg_h = items.iter().map(|i| i.height).sum::<f64>() / (items.len().max(1).to_f64());
 
     let mut best_cols = 1_usize;
     let mut best_cost = f64::INFINITY;
     for cols in 1..=n {
         let rows = n.div_ceil(cols);
-        #[expect(clippy::cast_precision_loss, reason = "grid dims fit in f64")]
-        let est_w = (cols as f64) * (avg_w + 28.0);
-        #[expect(clippy::cast_precision_loss, reason = "grid dims fit in f64")]
-        let est_h = (rows as f64) * (avg_h + 28.0);
+        let est_w = cols.to_f64() * (avg_w + 28.0);
+        let est_h = rows.to_f64() * (avg_h + 28.0);
         let ar = est_w / est_h.max(1.0);
         let ar_err = (ar / target_ar.max(0.2)).ln().abs();
-        #[expect(clippy::cast_precision_loss, reason = "cell counts fit in f64")]
-        let empty_slots = (cols * rows - n) as f64;
+        let empty_slots = (cols * rows - n).to_f64();
         let cost = ar_err + 0.08 * empty_slots;
         if cost < best_cost {
             best_cost = cost;
@@ -375,14 +371,10 @@ fn edge_grid_cost(
     let Some(&cb) = cell_of.get(edge.dst) else {
         return 0.0;
     };
-    #[expect(clippy::cast_precision_loss, reason = "cell coords fit in f64")]
-    let ax = (ca % cols) as f64;
-    #[expect(clippy::cast_precision_loss, reason = "cell coords fit in f64")]
-    let ay = (ca / cols) as f64;
-    #[expect(clippy::cast_precision_loss, reason = "cell coords fit in f64")]
-    let bx = (cb % cols) as f64;
-    #[expect(clippy::cast_precision_loss, reason = "cell coords fit in f64")]
-    let by = (cb / cols) as f64;
+    let ax = (ca % cols).to_f64();
+    let ay = (ca / cols).to_f64();
+    let bx = (cb % cols).to_f64();
+    let by = (cb / cols).to_f64();
 
     let manhattan = (ax - bx).abs() + (ay - by).abs();
     let bend_pen = if (ax - bx).abs() > 0.1 && (ay - by).abs() > 0.1 {
@@ -440,10 +432,9 @@ fn total_assignment_cost(
         let (Some(&ca1), Some(&ca2)) = (cell_of.get(ea.src), cell_of.get(ea.dst)) else {
             continue;
         };
-        #[expect(clippy::cast_precision_loss, reason = "grid coords fit in f64")]
         let (a1, a2) = (
-            Point::new((ca1 % cols) as f64, (ca1 / cols) as f64),
-            Point::new((ca2 % cols) as f64, (ca2 / cols) as f64),
+            Point::new((ca1 % cols).to_f64(), (ca1 / cols).to_f64()),
+            Point::new((ca2 % cols).to_f64(), (ca2 / cols).to_f64()),
         );
         for eb in edges.iter().skip(i + 1) {
             let ends = [eb.src, eb.dst];
@@ -453,10 +444,9 @@ fn total_assignment_cost(
             let (Some(&cb1), Some(&cb2)) = (cell_of.get(eb.src), cell_of.get(eb.dst)) else {
                 continue;
             };
-            #[expect(clippy::cast_precision_loss, reason = "grid coords fit in f64")]
             let (b1, b2) = (
-                Point::new((cb1 % cols) as f64, (cb1 / cols) as f64),
-                Point::new((cb2 % cols) as f64, (cb2 / cols) as f64),
+                Point::new((cb1 % cols).to_f64(), (cb1 / cols).to_f64()),
+                Point::new((cb2 % cols).to_f64(), (cb2 / cols).to_f64()),
             );
             if grid_segments_cross(a1, a2, b1, b2) {
                 cost += 0.95;

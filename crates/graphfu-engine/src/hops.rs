@@ -25,6 +25,7 @@
 
 use crate::ir::{Point, Rect};
 use crate::layout::{EdgeLayout, LayoutResult, NodeLayout};
+use crate::num::Cast as _;
 
 /// Maximum number of parallel crossings bridged by one merged hop.
 pub const MAX_GROUP: usize = 32;
@@ -104,10 +105,9 @@ pub(crate) fn label_box(edge: &EdgeLayout) -> Option<Rect> {
     let pos = edge.label_pos?;
     let lines: Vec<&str> = text.lines().collect();
     let widest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
-    #[expect(clippy::cast_precision_loss, reason = "short label counts")]
     let (w, h) = (
-        (widest as f64) * 6.6 + 10.0,
-        (lines.len().max(1) as f64) * 14.0 + 4.0,
+        widest.to_f64() * 6.6 + 10.0,
+        (lines.len().max(1).to_f64()) * 14.0 + 4.0,
     );
     Some(Rect::new(pos.x - w * 0.5, pos.y - h * 0.5, w, h))
 }

@@ -7,6 +7,7 @@ use crate::icon::iso::{
     Paint, Pt, Rgb, circle, clip, flat, frustum, hex, led, lid, on_left, on_right, on_top, path,
     prism, project, rounded_rect, scaled, shade, sphere, walls,
 };
+use graphfu_engine::num::Cast as _;
 use std::fmt::Write as _;
 use std::iter::successors;
 
@@ -240,8 +241,7 @@ fn clipboard(svg: &mut String, board: Paint, accent: &str, title: &str) -> Vec<P
         if title.len() > 6 { 9 } else { 11 }
     );
     for (i, width) in [34.0, 42.0, 28.0, 38.0].into_iter().enumerate() {
-        #[expect(clippy::cast_precision_loss, reason = "four rows")]
-        let v = 40.0 + 15.0 * i as f32;
+        let v = 40.0 + 15.0 * i.to_f32();
         write!(
             art,
             r##"<path d="M13 {:.1}l4 4 7-8" fill="none" stroke="#2e9d4f" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="30" y="{:.1}" width="{width}" height="3.5" rx="1.7" fill="#b6bcc2"/>"##,

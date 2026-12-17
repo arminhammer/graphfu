@@ -1,5 +1,6 @@
 //! WueOrtho-inspired post-routing channel nudging, jog collapse, and rip-up-and-reroute.
 
+use crate::num::Cast as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ir::{NodeShape, Point, PortSide, Rect};
@@ -214,8 +215,7 @@ fn apply_cluster_spacing_classic(
         .into_iter()
         .filter_map(|idx| cluster.get(idx).copied())
         .collect();
-    #[expect(clippy::cast_precision_loss, reason = "group count fits in f64")]
-    let group_len_f = group.len().max(1) as f64;
+    let group_len_f = group.len().max(1).to_f64();
     let mean_coord = group.iter().map(|s| s.coord).sum::<f64>() / group_len_f;
     let u_lo = group
         .iter()
@@ -258,8 +258,7 @@ fn apply_cluster_spacing_classic(
     );
     let track_coords: Vec<f64> = (0..group.len())
         .map(|rank| {
-            #[expect(clippy::cast_precision_loss, reason = "rank fits in f64")]
-            let offset = ((rank as f64) - (k - 1.0) * 0.5) * step;
+            let offset = (rank.to_f64() - (k - 1.0) * 0.5) * step;
             (center + offset).clamp(band_lo, band_hi)
         })
         .collect();
@@ -850,8 +849,7 @@ fn build_cluster_plan(
         .into_iter()
         .filter_map(|idx| cluster.get(idx).copied())
         .collect();
-    #[expect(clippy::cast_precision_loss, reason = "group count fits in f64")]
-    let group_len_f = group.len().max(1) as f64;
+    let group_len_f = group.len().max(1).to_f64();
     let mean_coord = group.iter().map(|s| s.coord).sum::<f64>() / group_len_f;
     let u_lo = group
         .iter()
@@ -894,8 +892,7 @@ fn build_cluster_plan(
     );
     let track_coords: Vec<f64> = (0..group.len())
         .map(|rank| {
-            #[expect(clippy::cast_precision_loss, reason = "rank fits in f64")]
-            let offset = ((rank as f64) - (k - 1.0) * 0.5) * step;
+            let offset = (rank.to_f64() - (k - 1.0) * 0.5) * step;
             (center + offset).clamp(band_lo, band_hi)
         })
         .collect();

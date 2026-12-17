@@ -7,6 +7,7 @@
 //! 4. Virtual dummy chains + dual-seed barycenter/adjacent-swap/2-opt crossing minimization.
 //! 5. 4-bias Brandes-Kopf coordinate assignment with Type-1 conflict awareness.
 
+use crate::num::Cast as _;
 use std::collections::{BTreeMap, VecDeque};
 
 use crate::ir::{FlowDirection, Point};
@@ -251,8 +252,7 @@ pub(crate) fn pack_component_blocks(
             .map(|r| r.used_w)
             .fold(0.0_f64, f64::max)
             .max(1.0);
-        #[expect(clippy::cast_precision_loss, reason = "row count fits cleanly in f64")]
-        let row_gap_total = comp_gap * (rows.len().saturating_sub(1) as f64);
+        let row_gap_total = comp_gap * (rows.len().saturating_sub(1).to_f64());
         let total_h = rows.iter().map(|r| r.height).sum::<f64>() + row_gap_total;
 
         let mut cur_y = 0.0_f64;
@@ -1028,31 +1028,26 @@ fn weighted_barycenter(
     fallback: usize,
 ) -> f64 {
     let Some(nbrs) = neighbors.get(v) else {
-        #[expect(clippy::cast_precision_loss, reason = "index fits in f64")]
-        return fallback as f64;
+        return fallback.to_f64();
     };
     if nbrs.is_empty() {
-        #[expect(clippy::cast_precision_loss, reason = "index fits in f64")]
-        return fallback as f64;
+        return fallback.to_f64();
     }
     let mut vals: Vec<(f64, usize)> = Vec::with_capacity(nbrs.len());
     let mut sum = 0.0_f64;
     let mut total_w = 0_usize;
     for seg in nbrs {
         let w = seg.weight.max(1);
-        #[expect(clippy::cast_precision_loss, reason = "position fits in f64")]
-        let base = (ref_pos.get(seg.other).copied().unwrap_or(0) as f64)
+        let base = (ref_pos.get(seg.other).copied().unwrap_or(0).to_f64())
             + seg.other_order.map_or(0.0, |o| f64::from(o) * 0.025)
             - seg.self_order.map_or(0.0, |o| f64::from(o) * 0.005);
-        #[expect(clippy::cast_precision_loss, reason = "edge weight fits in f64")]
-        let wf = w as f64;
+        let wf = w.to_f64();
         sum += base * wf;
         total_w += w;
         vals.push((base, w));
     }
     vals.sort_by(|a, b| a.0.total_cmp(&b.0));
-    #[expect(clippy::cast_precision_loss, reason = "weight sum fits in f64")]
-    let mean = sum / (total_w.max(1) as f64);
+    let mean = sum / (total_w.max(1).to_f64());
     let half = total_w / 2;
     let mut acc = 0_usize;
     let mut median = mean;

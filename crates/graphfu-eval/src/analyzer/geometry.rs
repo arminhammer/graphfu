@@ -813,12 +813,12 @@ pub fn segment_intersects_rect(p1: Point, p2: Point, rect: Rect) -> bool {
 
 #[cfg(test)]
 mod tests {
-    #[expect(clippy::cast_precision_loss, reason = "tiny loop indices")]
+    use crate::num::Cast as _;
     fn hop_polyline(horizontal: bool, up: bool) -> Vec<Point> {
         let mut pts = vec![Point::new(0.0, 50.0)];
         let (r, n) = (5.0_f64, 8_usize);
         for k in 0..=n {
-            let theta = std::f64::consts::PI * (k as f64) / (n as f64);
+            let theta = std::f64::consts::PI * k.to_f64() / n.to_f64();
             let along = 40.0 - r * theta.cos();
             let off = r * theta.sin() * if up { -1.0 } else { 1.0 };
             pts.push(Point::new(along, 50.0 + off));

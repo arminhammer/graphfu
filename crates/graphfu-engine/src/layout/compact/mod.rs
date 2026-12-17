@@ -7,6 +7,7 @@
 //! edges that must pass between neighbours, and the layer separation of connected blocks along
 //! the flow axis (so edges still run with the flow).
 
+use crate::num::Cast as _;
 pub(crate) mod klau_mutzel;
 
 use std::collections::BTreeMap;
@@ -156,8 +157,7 @@ fn compact_axis(
 
     let base_gap_of = |a: usize, b: usize| -> f64 {
         let d = (degree[a] + degree[b]).min(GAP_EDGE_CAP);
-        #[expect(clippy::cast_precision_loss, reason = "tiny edge counts")]
-        let extra = GAP_PER_EDGE * channel * (d as f64).sqrt();
+        let extra = GAP_PER_EDGE * channel * d.to_f64().sqrt();
         base_gap * BASE_GAP_FACTOR + extra
     };
 
@@ -322,8 +322,7 @@ impl GapOverrides {
             let pair = self.pair(load.first, load.second);
             let [x, y] = pair;
             let axis = if load.horizontal { x } else { y };
-            #[expect(clippy::cast_precision_loss, reason = "track counts fit in f64")]
-            let width = 2.0 * super::routing::MIN_ARROW_RUN + 12.0 * (load.tracks as f64);
+            let width = 2.0 * super::routing::MIN_ARROW_RUN + 12.0 * load.tracks.to_f64();
             if width > *axis {
                 changed = true;
                 *axis = width;

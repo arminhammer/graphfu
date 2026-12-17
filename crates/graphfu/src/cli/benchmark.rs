@@ -1,5 +1,6 @@
 //! Multi-engine benchmark runner comparing D2 baselines against `graphfu-engine`.
 
+use graphfu_engine::num::Cast as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -53,15 +54,14 @@ impl Accumulator {
     fn push(&mut self, report: &LayoutQualityReport, duration_ms: f64) {
         self.count += 1;
         self.score_sum += report.overall_score;
-        #[expect(clippy::cast_precision_loss, reason = "defect counts fit in f64")]
         {
-            self.cross_sum += report.edge_crossings as f64;
-            self.colin_sum += report.collinear_edge_overlaps as f64;
-            self.edg_nd_sum += report.edge_node_overlaps as f64;
-            self.nd_ov_sum += report.node_overlaps as f64;
-            self.lbl_ov_sum += (report.label_overlaps
-                + report.label_edge_overlaps
-                + report.label_node_overlaps) as f64;
+            self.cross_sum += report.edge_crossings.to_f64();
+            self.colin_sum += report.collinear_edge_overlaps.to_f64();
+            self.edg_nd_sum += report.edge_node_overlaps.to_f64();
+            self.nd_ov_sum += report.node_overlaps.to_f64();
+            self.lbl_ov_sum +=
+                (report.label_overlaps + report.label_edge_overlaps + report.label_node_overlaps)
+                    .to_f64();
         }
         self.flow_sum += report.directed_flow_consistency;
         self.bend_sum += report.bend_score;
@@ -74,8 +74,7 @@ impl Accumulator {
     }
 
     fn finalize(self, engine: String) -> EngineSummaryRow {
-        #[expect(clippy::cast_precision_loss, reason = "sample counts fit in f64")]
-        let denom = self.count.max(1) as f64;
+        let denom = self.count.max(1).to_f64();
         EngineSummaryRow {
             engine,
             diagrams: self.count,
@@ -270,8 +269,7 @@ fn benchmark_corpus(
                 analyze_svg_file(&svg_path, &analyze_cfg)
                     .with_context(|| format!("analyzing {}", svg_path.display()))?
             };
-            #[expect(clippy::cast_precision_loss, reason = "render duration fits in f64")]
-            let ms = render.duration_ms.unwrap_or(0) as f64;
+            let ms = render.duration_ms.unwrap_or(0).to_f64();
             let eng_name = render.variant.file_suffix().to_owned();
             buckets
                 .entry(eng_name.clone())

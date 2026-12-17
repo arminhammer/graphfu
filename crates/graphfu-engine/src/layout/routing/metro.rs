@@ -1,4 +1,5 @@
 //! Octolinear metro routing: multi-obstacle visibility shortcuts and corner chamfers.
+use crate::num::Cast as _;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap};
 
@@ -317,11 +318,7 @@ fn bridge_clear_cost(
         }
         len += u.distance(v);
     }
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "small waypoint bend counts fit in f64"
-    )]
-    let bends = (bridge.len().saturating_sub(2)) as f64;
+    let bends = (bridge.len().saturating_sub(2)).to_f64();
     Some(len + bends * BEND_COST_PX)
 }
 

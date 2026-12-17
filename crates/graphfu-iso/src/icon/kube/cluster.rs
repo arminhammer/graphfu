@@ -5,6 +5,7 @@ use crate::icon::iso::{
     Paint, Pt, circle, flat, frustum, on_left, on_right, on_top, prism, project, rounded_rect,
     sphere, walls,
 };
+use graphfu_engine::num::Cast as _;
 use std::fmt::Write as _;
 use std::iter::successors;
 
@@ -91,8 +92,7 @@ fn vending(svg: &mut String) -> Vec<Pt> {
         .into_iter()
         .enumerate()
     {
-        #[expect(clippy::cast_precision_loss, reason = "three rows")]
-        let floor = 46.0 + 20.0 * row as f32;
+        let floor = 46.0 + 20.0 * row.to_f32();
         let h = w * 1.1;
         for col in [0.0_f32, 1.0, 2.0] {
             let cx = 16.0 + 18.0 * col;

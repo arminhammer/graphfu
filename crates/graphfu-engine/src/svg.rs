@@ -1,5 +1,6 @@
 //! Pure-Rust standalone SVG emitter for [`LayoutResult`].
 
+use crate::num::Cast as _;
 pub(crate) mod attachments;
 pub(crate) mod diff;
 pub mod iso;
@@ -825,8 +826,7 @@ impl LeafCaption {
         if lines <= 1 {
             self.frame.center().y + self.font_size * 0.35
         } else {
-            #[expect(clippy::cast_precision_loss, reason = "line counts fit in f64")]
-            let total_h = lines as f64 * self.line_height();
+            let total_h = lines.to_f64() * self.line_height();
             self.frame.center().y - total_h * 0.5 + self.line_height() * 0.72
         }
     }
@@ -869,8 +869,7 @@ fn emit_centered_label(
     let scale = (font_size / 14.0).clamp(0.75, 2.2);
     let line_h = 18.0 * scale;
     let weight = if bold { "700" } else { "500" };
-    #[expect(clippy::cast_precision_loss, reason = "line counts fit in f64")]
-    let total_h = (lines.len() as f64) * line_h;
+    let total_h = lines.len().to_f64() * line_h;
     if lines.len() == 1 {
         let line = lines.first().copied().unwrap_or("");
         writeln!(
@@ -983,8 +982,7 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
     }
     let font_color = edge.style.font_color.as_deref().unwrap_or("#334155");
     let line_h = 14.0_f64;
-    #[expect(clippy::cast_precision_loss, reason = "line counts fit in f64")]
-    let total_h = (lines.len() as f64) * line_h;
+    let total_h = lines.len().to_f64() * line_h;
     let first_y = pos.y - total_h * 0.5 + line_h * 0.78;
     writeln!(
         out,

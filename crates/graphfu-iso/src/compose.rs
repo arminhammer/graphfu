@@ -1,6 +1,7 @@
 //! Combine hosts with their workloads, and replica groups, into single blocks before layout.
 use crate::icon::{CELL, Host, Placed, StackIcon, place_host, platform, tone};
 use crate::{Icons, Kind, Registry, Role, generate_icons, size_leaves, to_iso_icon};
+use graphfu_engine::num::Cast as _;
 use graphfu_engine::{
     Change, ContainerSpec, EdgeSpec, EndpointRef, GraphDocument, GridSpec, IconMember, NodeShape,
     NodeSpec, PlateSkin, VisualStyle,
@@ -46,13 +47,7 @@ fn mix(color: [u8; 3], amount: f64) -> [u8; 3] {
     color.map(|c| {
         let c = f64::from(c);
         // In 0..=255 by construction.
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "0..=255"
-        )]
-        let mixed = (c + (255.0 - c) * amount).round() as u8;
-        mixed
+        (c + (255.0 - c) * amount).round().to_u8()
     })
 }
 

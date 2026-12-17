@@ -1,5 +1,6 @@
 //! Generalized per-edge local bend budgets and terminal arrow-run completion.
 
+use crate::num::Cast as _;
 use std::collections::BTreeMap;
 
 use crate::ir::{NodeShape, Point, PortSide, Rect};
@@ -765,12 +766,7 @@ fn complete_two_point_stub(
             }
             let sc = measure_route_defects(&cand, ctx.obstacles, ctx.others);
             if sc.0 == 0 && sc.1 <= cur_sc.1 && sc.2 <= 0.5 && sc.4 <= max_len {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "non-negative collinear length fits in usize"
-                )]
-                let col_key = (sc.2 * 10.0) as usize;
+                let col_key = (sc.2 * 10.0).to_usize();
                 let rank: StubRank = (sc.1, col_key, sc.3, sc.4);
                 if best.as_ref().is_none_or(|(b_rk, _)| rank < *b_rk) {
                     best = Some((rank, cand));
@@ -820,12 +816,7 @@ fn pick_best_arrow_completion(
                 sc.0 <= cur_sc.0
             };
             if obs_ok && sc.1 <= cur_sc.1 && sc.2 <= cur_sc.2 + 0.5 && sc.4 <= max_len {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "collinear length rank is small positive"
-                )]
-                let col_key = sc.2.round() as usize;
+                let col_key = sc.2.round().to_usize();
                 let rk = (sc.0, sc.1, col_key, sc.3, sc.4);
                 if best.as_ref().is_none_or(|(b_rk, _)| rk < *b_rk) {
                     best = Some((rk, cand));

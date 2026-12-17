@@ -18,6 +18,7 @@ pub mod format;
 pub mod hops;
 pub mod ir;
 pub mod layout;
+pub mod num;
 pub mod svg;
 
 pub use crate::error::LayoutError;

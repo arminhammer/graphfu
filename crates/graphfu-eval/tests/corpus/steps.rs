@@ -9,6 +9,7 @@
     clippy::used_underscore_binding,
     reason = "BDD steps assert by panicking, and cucumber fixes step signatures"
 )]
+use graphfu_eval::num::Cast as _;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -131,7 +132,7 @@ impl D2Runner for MockD2Runner {
                 std::fs::write(output_path, svg).map_err(|e| CorpusError::io(output_path, e))?;
                 Ok(RenderOutcome::Succeeded {
                     duration_ms: 4,
-                    output_bytes: svg.len() as u64,
+                    output_bytes: svg.len().to_u64(),
                     viewbox: Some([0.0, 0.0, 320.0, 240.0]),
                     png_dimensions: None,
                 })
@@ -141,7 +142,7 @@ impl D2Runner for MockD2Runner {
                 std::fs::write(output_path, &png).map_err(|e| CorpusError::io(output_path, e))?;
                 Ok(RenderOutcome::Succeeded {
                     duration_ms: 6,
-                    output_bytes: png.len() as u64,
+                    output_bytes: png.len().to_u64(),
                     viewbox: None,
                     png_dimensions: Some([320, 240]),
                 })

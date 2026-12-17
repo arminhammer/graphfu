@@ -1,5 +1,6 @@
 //! Port border placement, obstacle-avoiding orthogonal corridor routing, and label placement.
 
+use crate::num::Cast as _;
 mod bend_budget;
 mod channel;
 pub(super) mod metro;
@@ -146,8 +147,7 @@ const fn side_index(side: PortSide) -> usize {
 }
 
 fn evenly_spaced_border_point(bbox: Rect, side: PortSide, rank: usize, count: usize) -> Point {
-    #[expect(clippy::cast_precision_loss, reason = "port rank and count fit in f64")]
-    let frac = ((rank + 1) as f64) / ((count + 1) as f64);
+    let frac = ((rank + 1).to_f64()) / ((count + 1).to_f64());
     match side {
         PortSide::Top => Point::new(bbox.x + bbox.width * frac, bbox.y),
         PortSide::Bottom => Point::new(bbox.x + bbox.width * frac, bbox.bottom()),
@@ -157,8 +157,7 @@ fn evenly_spaced_border_point(bbox: Rect, side: PortSide, rank: usize, count: us
 }
 
 fn sql_table_port_position(bbox: Rect, side: PortSide, row_idx: usize, total_rows: usize) -> Point {
-    #[expect(clippy::cast_precision_loss, reason = "row index fits in f64")]
-    let frac = ((row_idx + 1) as f64) / ((total_rows + 1) as f64);
+    let frac = ((row_idx + 1).to_f64()) / ((total_rows + 1).to_f64());
     let header = 32.0_f64.min(bbox.height * 0.45);
     let body_h = (bbox.height - header).max(8.0);
     let y = (bbox.y + header + body_h * frac).clamp(bbox.y + 4.0, bbox.bottom() - 4.0);
@@ -693,8 +692,7 @@ fn compute_mixed_face_coords(
         };
         let count = indices.len();
         for (rank, slot_idx) in indices.into_iter().enumerate() {
-            #[expect(clippy::cast_precision_loss, reason = "slot rank fits in f64")]
-            let frac = ((rank + 1) as f64) / ((count + 1) as f64);
+            let frac = ((rank + 1).to_f64()) / ((count + 1).to_f64());
             let pos = lo + (hi - lo).max(0.0) * frac;
             if let Some(slot) = coords.get_mut(slot_idx) {
                 *slot = if horiz_face {
@@ -2130,8 +2128,7 @@ fn approx_span(
 }
 
 fn evenly_spaced_staggered(bbox: Rect, side: PortSide, slot: usize, total: usize) -> Point {
-    #[expect(clippy::cast_precision_loss, reason = "slot and count fit in f64")]
-    let raw_frac = ((slot + 1) as f64) / ((total + 1) as f64);
+    let raw_frac = ((slot + 1).to_f64()) / ((total + 1).to_f64());
     let side_len = match side {
         PortSide::Top | PortSide::Bottom => bbox.width,
         PortSide::Left | PortSide::Right => bbox.height,
@@ -2234,12 +2231,10 @@ fn compute_staircase_stub_len(
     }
     let open_gap = nearest_ahead_clearance(anchor, side, obstacles).min(90.0);
     let depth_rank = slot.min(total - 1 - slot);
-    #[expect(clippy::cast_precision_loss, reason = "slot rank fits in f64")]
-    let max_rank = (total.saturating_sub(1) / 2).max(1) as f64;
+    let max_rank = (total.saturating_sub(1) / 2).max(1).to_f64();
     let base = 10.0_f64.min(open_gap * 0.35).max(4.0);
     let step = ((open_gap * 0.78 - base) / max_rank).clamp(4.0, 8.5);
-    #[expect(clippy::cast_precision_loss, reason = "slot rank fits in f64")]
-    let desired = base + (depth_rank as f64) * step;
+    let desired = base + depth_rank.to_f64() * step;
     desired.min((open_gap - 5.0).max(4.0))
 }
 
@@ -2689,8 +2684,7 @@ fn polyline_cost_below(
     prior_segments: &[Segment],
     bound: f64,
 ) -> Option<f64> {
-    #[expect(clippy::cast_precision_loss, reason = "bend count fits in f64")]
-    let bends = (poly.len().saturating_sub(2) as f64) * BEND_PENALTY;
+    let bends = (poly.len().saturating_sub(2).to_f64()) * BEND_PENALTY;
     let mut cost = 0.0_f64;
     for win in poly.windows(2) {
         if let [a, b] = *win {
@@ -2897,17 +2891,10 @@ fn thin_tracks_standard(sorted: Vec<f64>, req_a: f64, req_b: f64, cap: usize) ->
     if dedup.len() <= cap {
         return dedup;
     }
-    #[expect(clippy::cast_precision_loss, reason = "track counts fit in f64")]
-    let step = (dedup.len() as f64) / (cap as f64);
+    let step = dedup.len().to_f64() / cap.to_f64();
     let mut out = Vec::with_capacity(cap + 2);
     for k in 0..cap {
-        #[expect(
-            clippy::cast_precision_loss,
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "sampled track index fits in usize"
-        )]
-        let idx = ((k as f64) * step) as usize;
+        let idx = (k.to_f64() * step).to_usize();
         if let Some(&v) = dedup.get(idx) {
             out.push(v);
         }
@@ -2947,16 +2934,9 @@ fn thin_tracks(sorted: Vec<f64>, required: &[f64], cap: usize) -> Vec<f64> {
         }
     } else {
         let last_idx = dedup.len() - 1;
-        #[expect(clippy::cast_precision_loss, reason = "track counts fit in f64")]
-        let step = (last_idx as f64) / ((cap - 1) as f64);
+        let step = last_idx.to_f64() / ((cap - 1).to_f64());
         for k in 0..cap {
-            #[expect(
-                clippy::cast_precision_loss,
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "sampled track index fits in usize"
-            )]
-            let idx = ((k as f64) * step).round() as usize;
+            let idx = (k.to_f64() * step).round().to_usize();
             if let Some(&v) = dedup.get(idx.min(last_idx)) {
                 out.push(v);
             }
@@ -3070,9 +3050,8 @@ fn build_astar_edge_costs(
                 }
                 let lo = row_v_xs.partition_point(|&vx| vx <= x0 + 1.0);
                 let hi = row_v_xs.partition_point(|&vx| vx < x1 - 1.0);
-                #[expect(clippy::cast_precision_loss, reason = "crossing count fits in f64")]
                 {
-                    cost += (hi.saturating_sub(lo) as f64) * CROSSING_PENALTY;
+                    cost += (hi.saturating_sub(lo).to_f64()) * CROSSING_PENALTY;
                 }
                 if let Some(slot) = h_step_cost.get_mut(iy * (nx - 1) + ix) {
                     *slot = cost;
@@ -3120,9 +3099,8 @@ fn build_astar_edge_costs(
                 }
                 let lo = col_h_ys.partition_point(|&vy| vy <= y0 + 1.0);
                 let hi = col_h_ys.partition_point(|&vy| vy < y1 - 1.0);
-                #[expect(clippy::cast_precision_loss, reason = "crossing count fits in f64")]
                 {
-                    cost += (hi.saturating_sub(lo) as f64) * CROSSING_PENALTY;
+                    cost += (hi.saturating_sub(lo).to_f64()) * CROSSING_PENALTY;
                 }
                 if let Some(slot) = v_step_cost.get_mut(ix * (ny - 1) + iy) {
                     *slot = cost;
@@ -3255,8 +3233,8 @@ fn run_hanan_astar(
     Some(rev_pts)
 }
 
-const fn state_id(ix: usize, iy: usize, dir: u8, nx: usize, ny: usize) -> usize {
-    ((dir as usize) * ny + iy) * nx + ix
+fn state_id(ix: usize, iy: usize, dir: u8, nx: usize, ny: usize) -> usize {
+    (dir.to_usize() * ny + iy) * nx + ix
 }
 
 const fn decode_state(id: usize, nx: usize, ny: usize) -> (usize, usize) {
@@ -3341,8 +3319,7 @@ pub(crate) fn segment_interaction_metrics(seg: Segment, prior: &[Segment]) -> (u
 
 pub(crate) fn segment_interaction_penalty(seg: Segment, prior: &[Segment]) -> f64 {
     let (crossings, collinear) = segment_interaction_metrics(seg, prior);
-    #[expect(clippy::cast_precision_loss, reason = "crossing count fits in f64")]
-    let c_pen = (crossings as f64) * CROSSING_PENALTY;
+    let c_pen = crossings.to_f64() * CROSSING_PENALTY;
     c_pen + collinear * COLLINEAR_PENALTY_PER_PX
 }
 
@@ -3913,7 +3890,6 @@ fn shift_run(pts: &[Point], k: usize, y: f64) -> Option<Vec<Point>> {
 }
 
 #[cfg(test)]
-#[expect(clippy::cast_precision_loss, reason = "small test indices")]
 mod face_slot_order_tests {
     use super::*;
 
@@ -3923,8 +3899,8 @@ mod face_slot_order_tests {
         // with a raw epsilon test), which makes `sort_by` panic on large inputs.
         let entries: Vec<FaceSlotEntry> = (0..400_usize)
             .map(|i| FaceSlotEntry {
-                angle_key: (i as f64) * 0.0007 - 0.14,
-                span: ((i * 7919) % 13) as f64,
+                angle_key: i.to_f64() * 0.0007 - 0.14,
+                span: ((i * 7919) % 13).to_f64(),
                 plan_idx: i,
                 is_src: i % 2 == 0,
                 cyclic_band: 0,
@@ -3955,7 +3931,7 @@ mod face_slot_order_tests {
 
     #[test]
     fn thin_tracks_preserves_outer_perimeters_and_endpoint_escape_lanes() {
-        let mut sorted: Vec<f64> = (0..120_usize).map(|i| (i as f64) * 10.0).collect();
+        let mut sorted: Vec<f64> = (0..120_usize).map(|i| i.to_f64() * 10.0).collect();
         let s = 350.0;
         let d = 820.0;
         let outer_lo = -18.0;

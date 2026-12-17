@@ -638,6 +638,7 @@ pub fn run_corpus(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::num::Cast as _;
 
     #[test]
     fn parse_svg_viewbox_handles_xml_prolog_and_formats() {
@@ -795,7 +796,7 @@ mod tests {
                 std::fs::write(output_path, &png).map_err(|e| CorpusError::io(output_path, e))?;
                 Ok(RenderOutcome::Succeeded {
                     duration_ms: 34,
-                    output_bytes: png.len() as u64,
+                    output_bytes: png.len().to_u64(),
                     viewbox: None,
                     png_dimensions: Some([7782, 1200]),
                 })
