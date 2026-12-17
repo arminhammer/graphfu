@@ -73,6 +73,7 @@ const SERVERS: &[&str] = &[
 ];
 
 /// Built-in shape library; requires no icon-pack directory.
+#[derive(Debug)]
 pub struct Catalog;
 
 impl Catalog {
@@ -181,6 +182,7 @@ impl Catalog {
 const DEFAULT_HEIGHT: f64 = 100.0;
 
 /// Generated vector artwork for standalone icons, shelves and hosts.
+#[derive(Debug)]
 pub struct CatalogIcon {
     pub(crate) body: String,
     /// Ground shadow, drawn only for standalone icons so stacks stay clean.

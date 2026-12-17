@@ -433,6 +433,7 @@ fn compute_cell(source: &str, options: IconOptions, defs: &mut ArtDefs) -> Resul
 }
 
 /// A single entry in a heterogeneous icon stack.
+#[derive(Debug)]
 pub enum StackIcon {
     /// An inline procedural shape placed directly on its footprint.
     Catalog(CatalogIcon),
