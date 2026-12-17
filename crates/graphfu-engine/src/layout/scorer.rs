@@ -876,8 +876,7 @@ fn directed_segments_from_end(pts: &[Point], from_start: bool) -> Vec<DirectedSe
 fn shared_bus_end(a: &EdgeLayout, b: &EdgeLayout) -> Option<(bool, bool)> {
     const BUS_END_PROXIMITY_PX: f64 = 8.0;
     let same_src = a.source.node_id == b.source.node_id
-        && a.target.node_id != b.target.node_id
-        && a.source.node_id != b.target.node_id
+        && ![&a.source.node_id, &a.target.node_id].contains(&&b.target.node_id)
         && a.target.node_id != b.source.node_id
         && a.polyline
             .first()
@@ -887,9 +886,8 @@ fn shared_bus_end(a: &EdgeLayout, b: &EdgeLayout) -> Option<(bool, bool)> {
         return Some((true, true));
     }
     let same_dst = a.target.node_id == b.target.node_id
-        && a.source.node_id != b.source.node_id
-        && a.source.node_id != b.target.node_id
-        && a.target.node_id != b.source.node_id
+        && ![&a.source.node_id, &a.target.node_id].contains(&&b.source.node_id)
+        && a.source.node_id != a.target.node_id
         && a.polyline
             .last()
             .zip(b.polyline.last())

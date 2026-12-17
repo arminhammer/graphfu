@@ -446,7 +446,8 @@ fn total_assignment_cost(
             Point::new((ca2 % cols) as f64, (ca2 / cols) as f64),
         );
         for eb in edges.iter().skip(i + 1) {
-            if ea.src == eb.src || ea.src == eb.dst || ea.dst == eb.src || ea.dst == eb.dst {
+            let ends = [eb.src, eb.dst];
+            if ends.contains(&ea.src) || ends.contains(&ea.dst) {
                 continue;
             }
             let (Some(&cb1), Some(&cb2)) = (cell_of.get(eb.src), cell_of.get(eb.dst)) else {

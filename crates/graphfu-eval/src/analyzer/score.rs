@@ -91,8 +91,7 @@ impl BusTrunk {
 fn shared_bus_end(a: &ExtractedEdge, b: &ExtractedEdge) -> Option<(bool, bool)> {
     let share_src = a.source_node.is_some()
         && a.source_node == b.source_node
-        && a.target_node != b.target_node
-        && a.source_node != b.target_node
+        && ![&a.source_node, &a.target_node].contains(&&b.target_node)
         && a.target_node != b.source_node
         && a.points
             .first()
@@ -103,9 +102,8 @@ fn shared_bus_end(a: &ExtractedEdge, b: &ExtractedEdge) -> Option<(bool, bool)> 
     }
     let share_dst = a.target_node.is_some()
         && a.target_node == b.target_node
-        && a.source_node != b.source_node
-        && a.source_node != b.target_node
-        && a.target_node != b.source_node
+        && ![&a.source_node, &a.target_node].contains(&&b.source_node)
+        && a.source_node != a.target_node
         && a.points
             .last()
             .zip(b.points.last())
