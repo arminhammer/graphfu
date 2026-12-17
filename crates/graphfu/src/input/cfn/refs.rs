@@ -172,14 +172,14 @@ fn walk(
 fn substitutions(text: &str) -> Vec<String> {
     let mut names = Vec::new();
     let mut rest = text;
-    while let Some(start) = rest.find("${") {
-        let after = &rest[start + 2..];
-        let Some(end) = after.find('}') else { break };
-        let name = &after[..end];
+    while let Some((_, after)) = rest.split_once("${") {
+        let Some((name, tail)) = after.split_once('}') else {
+            break;
+        };
         if !name.starts_with('!') && !name.is_empty() {
             names.push(name.to_owned());
         }
-        rest = &after[end + 1..];
+        rest = tail;
     }
     names
 }

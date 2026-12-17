@@ -322,7 +322,7 @@ mod tests {
             .map(|icon| {
                 let svg = icon.inline.as_deref().unwrap();
                 let at = svg.find("id=\"").unwrap() + 4;
-                svg[at..at + 5].to_owned()
+                svg.get(at..at + 5).unwrap().to_owned()
             })
             .collect();
         assert_eq!(prefixes, ["gl-k0", "gl-k1", "gl-k2"]);

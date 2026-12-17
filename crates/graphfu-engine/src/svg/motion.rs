@@ -589,7 +589,7 @@ fn attr_span<'a>(tag: &'a str, name: &str) -> Option<(usize, &'a str, usize)> {
     while let Some(found) = tag.get(from..)?.find(name) {
         let at = from + found;
         from = at + name.len();
-        let preceded = tag[..at].ends_with(|c: char| c.is_ascii_whitespace());
+        let preceded = tag.get(..at)?.ends_with(|c: char| c.is_ascii_whitespace());
         let after = tag.get(from..)?;
         let Some(eq) = after.strip_prefix('=') else {
             continue;
@@ -604,11 +604,7 @@ fn attr_span<'a>(tag: &'a str, name: &str) -> Option<(usize, &'a str, usize)> {
         let body = eq.get(1..)?;
         let close = body.find(quote)?;
         let value_start = from + 2;
-        return Some((
-            at,
-            &tag[value_start..value_start + close],
-            value_start + close + 1,
-        ));
+        return Some((at, body.get(..close)?, value_start + close + 1));
     }
     None
 }
@@ -616,18 +612,17 @@ fn attr_span<'a>(tag: &'a str, name: &str) -> Option<(usize, &'a str, usize)> {
 /// `tag` with attribute `name` set to `value`.
 fn set_attr(tag: &str, name: &str, value: &str) -> String {
     if let Some((start, _, end)) = attr_span(tag, name) {
-        format!("{}{name}=\"{value}\"{}", &tag[..start], &tag[end..])
+        let head = tag.get(..start).unwrap_or_default();
+        let tail = tag.get(end..).unwrap_or_default();
+        format!("{head}{name}=\"{value}\"{tail}")
     } else {
         let close = if tag.ends_with("/>") {
             tag.len() - 2
         } else {
             tag.len() - 1
         };
-        format!(
-            "{} {name}=\"{value}\"{}",
-            tag[..close].trim_end(),
-            &tag[close..]
-        )
+        let (head, tail) = tag.split_at_checked(close).unwrap_or((tag, ""));
+        format!("{} {name}=\"{value}\"{tail}", head.trim_end())
     }
 }
 
@@ -636,13 +631,12 @@ fn set_attr(tag: &str, name: &str, value: &str) -> String {
 fn suffix_ids(doc: &str, suffix: &str) -> String {
     let mut ids = Vec::new();
     let mut rest = doc;
-    while let Some(at) = rest.find(" id=\"") {
-        let value = &rest[at + 5..];
-        let Some(close) = value.find('"') else {
+    while let Some((_, value)) = rest.split_once(" id=\"") {
+        let Some((id, after)) = value.split_once('"') else {
             break;
         };
-        ids.push(&value[..close]);
-        rest = &value[close..];
+        ids.push(id);
+        rest = after;
     }
     ids.sort_unstable_by_key(|id| std::cmp::Reverse(id.len()));
     let mut out = doc.to_owned();

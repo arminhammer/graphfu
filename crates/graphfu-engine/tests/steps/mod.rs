@@ -1056,8 +1056,10 @@ fn assert_arrow_marker_color(world: &mut TestWorld, color: String) {
     let marker_start = svg
         .find(&format!("<marker id=\"{marker_ref}\""))
         .unwrap_or_else(|| panic!("marker `{marker_ref}` must be defined"));
-    let marker_body = &svg[marker_start..];
-    let marker_body = &marker_body[..marker_body.find("</marker>").unwrap()];
+    let (marker_body, _) = svg
+        .get(marker_start..)
+        .and_then(|rest| rest.split_once("</marker>"))
+        .unwrap();
     assert!(
         marker_body.contains(&format!("fill=\"{color}\"")),
         "marker `{marker_ref}` must be filled {color}: {marker_body}"
