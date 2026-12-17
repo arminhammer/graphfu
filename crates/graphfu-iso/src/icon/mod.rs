@@ -389,15 +389,15 @@ impl ArtDefs {
         );
         let mut out = String::from("<use");
         if let Some(transform) = img.attribute("transform") {
-            let _ = write!(out, r#" transform="{}""#, escape_attr(transform));
+            write!(out, r#" transform="{}""#, escape_attr(transform)).unwrap_or_default();
         }
         if let Some(x) = img.attribute("x") {
-            let _ = write!(out, r#" x="{}""#, escape_attr(x));
+            write!(out, r#" x="{}""#, escape_attr(x)).unwrap_or_default();
         }
         if let Some(y) = img.attribute("y") {
-            let _ = write!(out, r#" y="{}""#, escape_attr(y));
+            write!(out, r#" y="{}""#, escape_attr(y)).unwrap_or_default();
         }
-        let _ = write!(out, r##" xlink:href="#{id}"/>"##);
+        write!(out, r##" xlink:href="#{id}"/>"##).unwrap_or_default();
         Some(out)
     }
 
@@ -410,11 +410,11 @@ impl ArtDefs {
             let par = entry.aspect.as_deref().map_or_else(String::new, |a| {
                 format!(r#" preserveAspectRatio="{}""#, escape_attr(a))
             });
-            let _ = writeln!(
+            writeln!(
                 out,
                 r#"  <image id="{}" width="{}" height="{}"{par} xlink:href="data:image/svg+xml;base64,{}"/>"#,
                 entry.id, entry.width, entry.height, entry.data
-            );
+            ).unwrap_or_default();
         }
         out.push_str("</defs>\n");
         out
@@ -544,7 +544,7 @@ fn append_stacks<S>(
     for (group, members) in sources.chunks(CAPACITY).enumerate() {
         let x = group * SHELF_EDGE_X;
         let y = group * SHELF_EDGE_Y;
-        let _ = writeln!(cells, r#"<g class="stack" transform="translate({x} {y})">"#);
+        writeln!(cells, r#"<g class="stack" transform="translate({x} {y})">"#).unwrap_or_default();
         // Draw lower shelves and far rows first for correct occlusion.
         for (i, source) in (0_u8..).zip(members) {
             let col = i16::from(i % 3);
@@ -559,18 +559,18 @@ fn append_stacks<S>(
                     for (post_x, surface_y) in [(-249, 322), (505, 322), (128, 540)] {
                         let post_y = surface_y + offset + 12;
                         let height = LAYER_PITCH - 12;
-                        let _ = write!(
+                        write!(
                             cells,
                             r##"<path fill="#718894" d="M{post_x} {post_y}l4 2v{height}l-4-2z"/><path fill="#adc0c9" d="M{post_x} {post_y}l-4-2v{height}l4 2z"/>"##
-                        );
+                        ).unwrap_or_default();
                     }
                 }
                 if layer > 0 || !on_chassis {
-                    let _ = write!(cells, include_str!("shelf.svg"), offset = offset);
+                    write!(cells, include_str!("shelf.svg"), offset = offset).unwrap_or_default();
                 }
             }
             let body = cell(source)?;
-            let _ = writeln!(cells, r#"<g transform="translate({x} {y})">{body}</g>"#);
+            writeln!(cells, r#"<g transform="translate({x} {y})">{body}</g>"#).unwrap_or_default();
         }
         cells.push_str("</g>\n");
     }

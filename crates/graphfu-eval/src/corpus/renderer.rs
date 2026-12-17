@@ -97,6 +97,10 @@ fn spawn_pipe_reader(pipe: Option<impl Read + Send + 'static>) -> std::thread::J
     std::thread::spawn(move || {
         let mut buf = Vec::new();
         if let Some(mut reader) = pipe {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "partial output is still worth reporting"
+            )]
             let _ = reader.read_to_end(&mut buf);
         }
         buf
@@ -165,7 +169,15 @@ impl D2Runner for ProcessD2Runner {
                 break Some(status);
             }
             if started.elapsed() >= deadline {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the process may already have exited"
+                )]
                 let _ = child.kill();
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the process may already have exited"
+                )]
                 let _ = child.wait();
                 break None;
             }

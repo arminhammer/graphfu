@@ -43,7 +43,7 @@ pub(crate) fn hosts_svg(hosts: &[Host], title: &str, prefix: &str) -> Result<Str
             stack_top(host.icons.len())
         };
         top = top.min(host_top.saturating_add(i16::try_from(y).unwrap_or(i16::MAX)));
-        let _ = writeln!(cells, r#"<g class="host" transform="translate({x} {y})">"#);
+        writeln!(cells, r#"<g class="host" transform="translate({x} {y})">"#).unwrap_or_default();
         write_chassis(&mut cells, host, run, rise);
         append_stacks(&mut cells, &host.icons, true, |icon| {
             mixed_cell(icon, &mut defs)
@@ -98,7 +98,7 @@ fn write_chassis(cells: &mut String, host: &Host, run: usize, rise: usize) {
     let name = escape_title(&host.name);
     // Keep long names inside the faceplate while retaining the full accessible title.
     let name_size = (470 / host.name.chars().count().max(1)).clamp(8, 30);
-    let _ = writeln!(
+    writeln!(
         cells,
         include_str!("chassis.svg"),
         run = run,
@@ -108,5 +108,6 @@ fn write_chassis(cells: &mut String, host: &Host, run: usize, rise: usize) {
         accent = accent,
         badge = badge,
         name_size = name_size
-    );
+    )
+    .unwrap_or_default();
 }

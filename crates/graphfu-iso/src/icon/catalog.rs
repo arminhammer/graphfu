@@ -232,10 +232,10 @@ fn server(name: &str) -> (String, String) {
             let mut art = String::new();
             for row in [10.0, 25.0] {
                 for col in [20.0, 46.0, 72.0] {
-                    let _ = write!(
+                    write!(
                         art,
                         r##"<rect x="{col}" y="{row}" width="22" height="8" rx="3" fill="#b9c8d2" stroke="#7a909f"/>"##
-                    );
+                    ).unwrap_or_default();
                 }
             }
             on_right(&mut svg, LO, LO, 44.0, &art);
@@ -262,10 +262,10 @@ fn slab(svg: &mut String, h: f32, slots: u8) {
     let pitch = h / (f32::from(slots) + 1.0);
     for i in 1..=slots {
         let y = pitch * f32::from(i) - 3.5;
-        let _ = write!(
+        write!(
             art,
             r##"<rect x="28" y="{y:.1}" width="28" height="7" rx="3" fill="#b9c8d2" stroke="#7a909f"/>"##
-        );
+        ).unwrap_or_default();
     }
     on_right(svg, LO, LO, h, &art);
 }
@@ -294,12 +294,13 @@ fn server_cube(svg: &mut String) {
     let mut vents = String::from(r##"<path fill="#7f96a5" d=""##);
     for row in 0..9_u8 {
         for col in 0..12_u8 {
-            let _ = write!(
+            write!(
                 vents,
                 "M{} {}h3.4v3.4h-3.4Z",
                 22 + 6 * u16::from(col),
                 44 + 6 * u16::from(row)
-            );
+            )
+            .unwrap_or_default();
         }
     }
     vents.push_str(r##""/><rect x="24" y="14" width="56" height="8" rx="3" fill="#b9c8d2" stroke="#7a909f"/>"##);
@@ -367,20 +368,21 @@ fn vm(svg: &mut String, micro: bool) {
     if micro {
         let mut slats = String::new();
         for i in 0..5_u8 {
-            let _ = write!(
+            write!(
                 slats,
                 r##"<rect x="{}" y="10" width="4.5" height="58" rx="1" fill="#88a6ba"/>"##,
                 10 + 9 * u16::from(i)
-            );
+            )
+            .unwrap_or_default();
         }
         on_left(svg, lo, hi, top, &slats);
         let mut vents = String::new();
         for i in 0..6_u8 {
             let y = 10 + 10 * u16::from(i);
-            let _ = write!(
+            write!(
                 vents,
                 r##"<rect x="8" y="{y}" width="18" height="3.5" rx="1" fill="#6c8ba0"/><rect x="32" y="{y}" width="18" height="3.5" rx="1" fill="#6c8ba0"/>"##
-            );
+            ).unwrap_or_default();
         }
         on_right(svg, lo, lo, top, &vents);
     } else {
@@ -393,11 +395,12 @@ fn vm(svg: &mut String, micro: bool) {
         );
         let mut gear = String::from(r##"<g fill="#b4ccdb">"##);
         for i in 0..8_u16 {
-            let _ = write!(
+            write!(
                 gear,
                 r#"<rect x="-4.5" y="-25" width="9" height="12" rx="1.5" transform="rotate({})"/>"#,
                 i * 45
-            );
+            )
+            .unwrap_or_default();
         }
         gear.push_str(r##"<circle r="18"/></g><circle r="7" fill="#e5eef3"/>"##);
         on_top(svg, 65.0, 65.0, top, &gear);
@@ -409,10 +412,10 @@ fn vm(svg: &mut String, micro: bool) {
     svg.push_str("</g>");
     let rim = path(glass.iter().map(|p| project(p.0, p.1, 134.0)));
     let (fx, fy) = project(6.0, 6.0, 134.0);
-    let _ = write!(
+    write!(
         svg,
         r##"<path d="{rim}" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.4"/><path d="M{fx:.1} {fy:.1}v134" stroke="#fff" stroke-opacity=".6" stroke-width="1.4"/>"##
-    );
+    ).unwrap_or_default();
 }
 
 // ---------------------------------------------------------------- clouds
@@ -456,12 +459,13 @@ fn cloud(side_view: bool, front: Rgb, art: &str) -> (String, String) {
                 ground.push(project(x, y - 0.55 * z, 0.0));
             }
         }
-        let _ = write!(
+        write!(
             svg,
             r#"<path d="{}" fill="{}"/>"#,
             path(hull(pts)),
             hex(side)
-        );
+        )
+        .unwrap_or_default();
     }
     let shape = format!(
         r#"<circle cx="{}" cy="{}" r="{}"/><circle cx="{}" cy="{}" r="{}"/><circle cx="{}" cy="{}" r="{}"/><circle cx="{}" cy="{}" r="{}"/><rect x="{u0}" y="{v0}" width="{}" height="{}"/>"#,
@@ -534,7 +538,7 @@ fn logo(label: &str, accent: &str) -> String {
         "Kubernetes" => {
             let mut s = String::from(r##"<path fill="#326ce5" d="M86 34l21 10 5 23-14 18H74L60 67l5-23Z"/><g transform="translate(86 61)" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"><circle r="11"/>"##);
             for i in 0..7_u16 {
-                let _ = write!(s, r#"<path d="M0-4V-17" transform="rotate({})"/>"#, f32::from(i) * 360.0 / 7.0);
+                write!(s, r#"<path d="M0-4V-17" transform="rotate({})"/>"#, f32::from(i) * 360.0 / 7.0).unwrap_or_default();
             }
             s.push_str(r##"<circle r="3" fill="#fff"/></g>"##);
             s
@@ -565,12 +569,12 @@ fn ports(count: u8, start: f32, pitch: f32, v: f32) -> String {
     let mut art = String::new();
     for i in 0..count {
         let u = start + pitch * f32::from(i);
-        let _ = write!(
+        write!(
             art,
             r##"<rect x="{u:.1}" y="{v:.1}" width="10" height="8" rx="1" fill="#eceeef" stroke="#5f6469" stroke-width="1.1"/><circle class="gl-led" cx="{:.1}" cy="{:.1}" r="1.6" fill="#3d4246"/>"##,
             u + 5.0,
             v + 4.6
-        );
+        ).unwrap_or_default();
     }
     art
 }
@@ -700,11 +704,12 @@ impl Catalog {
                 .iter()
                 .map(|p| project(p.0, p.1, BUCKET_HEIGHT + lift))
                 .collect();
-            let _ = write!(
+            write!(
                 svg,
                 r#"<path d="{}" fill="{fill}"/>"#,
                 path(clip(&raised, &opening))
-            );
+            )
+            .unwrap_or_default();
         }
         // The artwork faces the viewer on the bucket's front, between the hoops.
         let z = BUCKET_HEIGHT * 0.52;
@@ -941,11 +946,12 @@ fn resource_icon(key: &str) -> (String, String) {
             lid(&mut svg, &inner, 41.0, [0xbf, 0xc4, 0xc8]);
             let top: Vec<Pt> = inner.iter().map(|p| project(p.0, p.1, 41.0)).collect();
             let floor: Vec<Pt> = inner.iter().map(|p| project(p.0, p.1, 31.0)).collect();
-            let _ = write!(
+            write!(
                 svg,
                 r##"<path d="{}" fill="#e9ebed"/>"##,
                 path(clip(&floor, &top))
-            );
+            )
+            .unwrap_or_default();
         }
         "pv" => {
             chassis(&mut svg, 24.0);

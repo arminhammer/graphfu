@@ -173,7 +173,7 @@ pub(super) fn render_sheet(
         } else {
             (&p.other, &p.ours)
         };
-        let _ = writeln!(
+        writeln!(
             items,
             "  {{id:{i},group:{},a:{{src:{},pref:{}}},b:{{src:{},pref:{}}}}},",
             json_str(&p.group),
@@ -181,7 +181,8 @@ pub(super) fn render_sheet(
             json_str(&relative_to(prefs_dir, root, a)),
             json_str(&relative_to(sheet_dir, root, b)),
             json_str(&relative_to(prefs_dir, root, b)),
-        );
+        )
+        .unwrap_or_default();
     }
     SHEET_TEMPLATE.replace("/*PAIRS*/", &items)
 }
@@ -397,6 +398,10 @@ mod tests {
                     std::process::id(),
                     std::thread::current().id()
                 ));
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the directory may not exist"
+                )]
                 let _ = std::fs::remove_dir_all(&p);
                 std::fs::create_dir_all(&p).unwrap();
                 Self(p)
@@ -415,6 +420,10 @@ mod tests {
 
         impl Drop for Dir {
             fn drop(&mut self) {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the directory may not exist"
+                )]
                 let _ = std::fs::remove_dir_all(&self.0);
             }
         }

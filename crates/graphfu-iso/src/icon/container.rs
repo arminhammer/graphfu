@@ -152,21 +152,23 @@ fn render_plan(shape: Container, color: [u8; 3], artwork_markup: Option<&str>) -
         shade(color, 68)
     );
     if open {
-        let _ = write!(
+        write!(
             body,
             r#"<rect x="16" y="16" width="98" height="98" rx="4" fill="{}"/>"#,
             shade(color, 68)
-        );
+        )
+        .unwrap_or_default();
     }
     if let Some(mark_svg) = artwork_markup {
         body.push_str(mark_svg);
     } else {
         // The front's mark, laid on the lid.
-        let _ = write!(
+        write!(
             body,
             r#"<g transform="translate(9 22)">{}</g>"#,
             mark(shape)
-        );
+        )
+        .unwrap_or_default();
     }
     body
 }
@@ -230,7 +232,7 @@ fn render_shape(shape: Container, color: [u8; 3], mark: &str) -> String {
         Container::LibraryBundle => {
             let mut volumes = String::new();
             for (x, y) in [(0, 0), (-35, 20), (-70, 40)] {
-                let _ = write!(
+                write!(
                     volumes,
                     include_str!("library-bundle.svg"),
                     x = x,
@@ -238,7 +240,8 @@ fn render_shape(shape: Container, color: [u8; 3], mark: &str) -> String {
                     front = front,
                     side = side,
                     mark = if x == -70 { mark } else { "" }
-                );
+                )
+                .unwrap_or_default();
             }
             volumes
         }

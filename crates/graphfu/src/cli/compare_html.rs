@@ -92,7 +92,7 @@ fn emit_html_head(out: &mut String) {
 
 fn emit_summary_section(out: &mut String, report: &BenchmarkReport) {
     for ds in &report.datasets {
-        let _ = writeln!(out, "  <h2>{}</h2>", escape_html(&ds.dataset));
+        writeln!(out, "  <h2>{}</h2>", escape_html(&ds.dataset)).unwrap_or_default();
         out.push_str(
             "  <div class=\"table-wrap\"><table><thead><tr>\
             <th>engine</th><th>n</th><th>score</th><th>cross</th><th>colin</th>\
@@ -106,7 +106,7 @@ fn emit_summary_section(out: &mut String, report: &BenchmarkReport) {
             } else {
                 ""
             };
-            let _ = writeln!(
+            writeln!(
                 out,
                 "    <tr{row_cls}><td>{}</td><td>{}</td><td>{:.2}</td><td>{:.2}</td><td>{:.2}</td><td>{:.2}</td><td>{:.2}</td><td>{:.2}</td><td>{:.3}</td><td>{:.3}</td><td>{:.3}</td><td>{:.3}</td><td>{:.3}</td><td>{:.3}</td><td>{:.3}</td><td>{:.1}</td></tr>",
                 escape_html(&row.engine),
@@ -125,7 +125,7 @@ fn emit_summary_section(out: &mut String, report: &BenchmarkReport) {
                 row.mean_whitespace_efficiency,
                 row.mean_kruskal_stress,
                 row.mean_duration_ms,
-            );
+            ).unwrap_or_default();
         }
         out.push_str("  </tbody></table></div>\n");
     }
@@ -136,25 +136,26 @@ fn emit_comparison_sections(out: &mut String, save_dir: &Path, comparisons: &[Di
     for item in comparisons {
         if item.suite != current_suite {
             current_suite.clone_from(&item.suite);
-            let _ = writeln!(
+            writeln!(
                 out,
                 "  <h2>Side-by-Side SVGs — {}</h2>",
                 escape_html(&item.suite)
-            );
+            )
+            .unwrap_or_default();
         }
         emit_diagram_block(out, save_dir, item);
     }
 }
 
 fn emit_diagram_block(out: &mut String, save_dir: &Path, item: &DiagramComparison) {
-    let _ = writeln!(
+    writeln!(
         out,
         "  <section class=\"diagram-block\">\n    <div class=\"diagram-hdr\"><h3>{}</h3><span class=\"meta\">dir={} | {} | {:.1} ms</span></div>\n    <div class=\"grid\">",
         escape_html(&item.id),
         escape_html(&item.direction),
         escape_html(&item.engine_strategy),
         item.engine_ms,
-    );
+    ).unwrap_or_default();
 
     emit_card(out, save_dir, &item.engine_card, true);
     for card in &item.baselines {
@@ -202,7 +203,7 @@ fn emit_card(out: &mut String, save_dir: &Path, card: &EngineCard, is_engine: bo
     let cls = if is_engine { "card is-engine" } else { "card" };
     let r = &card.report;
     let lbl_ov = r.label_overlaps + r.label_edge_overlaps + r.label_node_overlaps;
-    let _ = writeln!(
+    writeln!(
         out,
         "      <div class=\"{cls}\">\n        <div class=\"card-top\"><strong>{}</strong><span class=\"score\">{:.1}</span></div>\n        <div class=\"stats\">cross={} colin={} edgNd={} ndOv={} lblOv={} | grid={:.2} bend={:.2} ar={:.2}</div>\n        <div class=\"frame\"><img src=\"{}\" alt=\"{}\" loading=\"lazy\" /></div>\n        <a href=\"{}\">{}</a>\n      </div>",
         escape_html(&card.engine),
@@ -219,7 +220,7 @@ fn emit_card(out: &mut String, save_dir: &Path, card: &EngineCard, is_engine: bo
         escape_html(&card.engine),
         escape_html(&rel),
         escape_html(&rel),
-    );
+    ).unwrap_or_default();
 }
 
 fn normalize_abs(path: &Path) -> PathBuf {

@@ -34,7 +34,7 @@ fn main() -> io::Result<()> {
     entries.sort();
     let mut table = String::from("&[\n");
     for (id, path) in entries {
-        let _ = writeln!(table, "    ({id:?}, include_str!({:?})),", path.display());
+        writeln!(table, "    ({id:?}, include_str!({:?})),", path.display()).unwrap_or_default();
     }
     table.push(']');
     fs::write(out, table)

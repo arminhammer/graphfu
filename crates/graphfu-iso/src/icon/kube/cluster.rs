@@ -96,7 +96,7 @@ fn vending(svg: &mut String) -> Vec<Pt> {
         let h = w * 1.1;
         for col in [0.0_f32, 1.0, 2.0] {
             let cx = 16.0 + 18.0 * col;
-            let _ = write!(
+            write!(
                 art,
                 r##"<rect x="{:.1}" y="{:.1}" width="{w}" height="{h:.1}" fill="#e4e8ec"/><rect x="{:.1}" y="{:.1}" width="{w}" height="2.5" fill="{band}"/><ellipse cx="{cx}" cy="{:.1}" rx="{:.1}" ry="2" fill="#fff"/>"##,
                 cx - w / 2.0,
@@ -105,12 +105,13 @@ fn vending(svg: &mut String) -> Vec<Pt> {
                 floor - h / 2.0,
                 floor - h,
                 w / 2.0
-            );
+            ).unwrap_or_default();
         }
-        let _ = write!(
+        write!(
             art,
             r##"<rect x="6" y="{floor:.1}" width="56" height="2" fill="#5d7090"/>"##
-        );
+        )
+        .unwrap_or_default();
     }
     art.push_str(
         r##"<path d="M10 28 30 28 10 70Z" fill="#fff" fill-opacity=".1"/><rect x="66" y="26" width="22" height="64" rx="2" fill="#e8eef9"/><rect x="70" y="32" width="14" height="10" rx="1" fill="#1b2a44"/><text x="77" y="40" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-size="7" fill="#5ee3f5">Gi</text><circle cx="72" cy="52" r="3" fill="#f2b71f"/><circle cx="82" cy="52" r="3" fill="#8d6e63"/><circle cx="72" cy="62" r="3" fill="#d94c3d"/><circle cx="82" cy="62" r="3" fill="#43a047"/><rect x="75" y="72" width="4" height="12" rx="1" fill="#1b2a44"/><rect x="6" y="96" width="56" height="12" rx="2" fill="#1b2a44"/>"##,
@@ -141,11 +142,12 @@ fn height_limit(svg: &mut String) -> Vec<Pt> {
     let mut ticks = String::from(r##"<g stroke="#7d8287" stroke-width="1.3">"##);
     let mut long = true;
     for v in successors(Some(4.0), |v| Some(v + 6.0)).take_while(|&v| v < 112.0) {
-        let _ = write!(
+        write!(
             ticks,
             r#"<path d="M0 {v:.1}h{}"/>"#,
             if long { 10 } else { 5 }
-        );
+        )
+        .unwrap_or_default();
         long = !long;
     }
     ticks.push_str("</g>");
@@ -203,19 +205,20 @@ fn beaker(svg: &mut String) -> Vec<Pt> {
     let front = 65.0 - 34.0 / std::f32::consts::SQRT_2;
     for z in [20.0, 36.0, 52.0, 68.0] {
         let (sx, sy) = project(front, front, z);
-        let _ = write!(
+        write!(
             svg,
             r##"<path d="M{:.1} {sy:.1}h10" stroke="#5f7788" stroke-width="1.5"/>"##,
             sx - 5.0
-        );
+        )
+        .unwrap_or_default();
     }
     let (sx, sy) = project(front, front, 86.0);
-    let _ = write!(
+    write!(
         svg,
         r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="9" fill="#c62828">max</text>"##,
         sx,
         sy - 4.0
-    );
+    ).unwrap_or_default();
     foot
 }
 
@@ -301,14 +304,15 @@ fn beacon(svg: &mut String) -> Vec<Pt> {
         String::from(r##"<g stroke="#ffb300" stroke-width="4" stroke-linecap="round">"##);
     for angle in [-160.0_f32, -125.0, -90.0, -55.0, -20.0] {
         let a = angle.to_radians();
-        let _ = write!(
+        write!(
             rays,
             r#"<path d="M{:.1} {:.1}L{:.1} {:.1}"/>"#,
             cx + (r + 8.0) * a.cos(),
             cy + (r + 8.0) * a.sin(),
             cx + (r + 20.0) * a.cos(),
             cy + (r + 20.0) * a.sin()
-        );
+        )
+        .unwrap_or_default();
     }
     rays.push_str("</g>");
     svg.push_str(&rays);
@@ -447,12 +451,12 @@ fn anvil(svg: &mut String) -> Vec<Pt> {
         DARK,
     );
     let (sx, sy) = project(60.0, 50.0, 62.0);
-    let _ = write!(
+    write!(
         svg,
         r##"<g stroke="#ffb300" stroke-width="2.4" stroke-linecap="round"><path d="M{a:.1} {b:.1}l-10-8M{a:.1} {b:.1}l-14 2M{a:.1} {b:.1}l-6-14"/></g>"##,
         a = sx - 4.0,
         b = sy - 2.0
-    );
+    ).unwrap_or_default();
     base
 }
 

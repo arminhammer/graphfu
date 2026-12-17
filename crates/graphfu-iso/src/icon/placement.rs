@@ -334,10 +334,10 @@ fn shelf_plan(
     match style {
         ShelfStyle::Stack => {
             for x in successors(Some(0.0), |x| Some(x + SHELF)).take_while(|&x| x < fx - 1.0) {
-                let _ = write!(
+                write!(
                     out,
                     r##"<rect x="{x:.2}" y="0" width="{SHELF:.2}" height="{SHELF:.2}" rx="6" fill="#e9eff2" stroke="#95aab6" stroke-width="3"/>"##
-                );
+                ).unwrap_or_default();
             }
         }
         ShelfStyle::Chassis {
@@ -346,24 +346,24 @@ fn shelf_plan(
             badge,
             name,
         } => {
-            let _ = write!(
+            write!(
                 out,
                 r##"<rect x="0" y="0" width="{fx:.2}" height="{fy:.2}" rx="6" fill="#d5dfe4" stroke="#354854" stroke-width="4"/><rect x="0" y="{:.2}" width="{fx:.2}" height="6" fill="{accent}"/>"##,
                 fy - 6.0
-            );
+            ).unwrap_or_default();
             if !name.is_empty() {
                 // The front name plate folded down into a band along the front edge, under the
                 // cells (only a third row of pods covers it).
                 let band = 52.0;
                 let size = (fx * 0.9 / to_f64(name.chars().count().max(1))).clamp(10.0, 26.0);
-                let _ = write!(
+                write!(
                     out,
                     r##"<g transform="translate(0 {:.2})"><rect width="{fx:.2}" height="{band:.2}" fill="#354854"/><rect width="{fx:.2}" height="4" fill="{accent}"/><g transform="translate(26 28) scale(.6)" color="{accent}" stroke="{accent}" fill="none">{badge}</g><text x="50" y="23" font-family="sans-serif" font-size="13" font-weight="bold" fill="{accent}">{}</text><text x="50" y="{:.2}" font-family="sans-serif" font-size="{size:.2}" fill="#f4f7fa">{}</text></g>"##,
                     fy - band,
                     escape_title(platform),
                     23.0 + size,
                     escape_title(name)
-                );
+                ).unwrap_or_default();
             }
         }
     }
@@ -385,13 +385,13 @@ fn shelf_plan(
         };
         write_plan_cell_dedup(&mut out, icon, &mut defs, slot.x, slot.y)?;
         if stacked.len() > 1 {
-            let _ = write!(
+            write!(
                 out,
                 r##"<g transform="translate({:.2} {:.2})"><rect width="28" height="20" rx="5" fill="#1e293b" fill-opacity=".85"/><text x="14" y="15" font-family="sans-serif" font-size="14" font-weight="bold" text-anchor="middle" fill="#fff">×{}</text></g>"##,
                 slot.x + CELL - 32.0,
                 slot.y + 4.0,
                 stacked.len()
-            );
+            ).unwrap_or_default();
         }
     }
     Ok((defs.write_defs(), out))
@@ -437,7 +437,7 @@ fn write_plan_cell(
             artwork,
         } => crate::icon::container::plan(*shape, *color, artwork.as_deref())?,
     };
-    let _ = write!(out, r#"<g transform="translate({x:.2} {y:.2})">{body}</g>"#);
+    write!(out, r#"<g transform="translate({x:.2} {y:.2})">{body}</g>"#).unwrap_or_default();
     Ok(())
 }
 
@@ -473,7 +473,7 @@ fn write_plan_cell_dedup(
             artwork,
         } => crate::icon::container::plan_dedup(*shape, *color, artwork.as_deref(), defs)?,
     };
-    let _ = write!(out, r#"<g transform="translate({x:.2} {y:.2})">{body}</g>"#);
+    write!(out, r#"<g transform="translate({x:.2} {y:.2})">{body}</g>"#).unwrap_or_default();
     Ok(())
 }
 

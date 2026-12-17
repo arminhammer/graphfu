@@ -242,12 +242,12 @@ fn clipboard(svg: &mut String, board: Paint, accent: &str, title: &str) -> Vec<P
     for (i, width) in [34.0, 42.0, 28.0, 38.0].into_iter().enumerate() {
         #[expect(clippy::cast_precision_loss, reason = "four rows")]
         let v = 40.0 + 15.0 * i as f32;
-        let _ = write!(
+        write!(
             art,
             r##"<path d="M13 {:.1}l4 4 7-8" fill="none" stroke="#2e9d4f" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="30" y="{:.1}" width="{width}" height="3.5" rx="1.7" fill="#b6bcc2"/>"##,
             v + 2.0,
             v
-        );
+        ).unwrap_or_default();
     }
     on_left(svg, 56.0, 106.0, 114.0, &art);
     prism(
@@ -303,7 +303,7 @@ fn stamp(svg: &mut String, ink: Paint) -> Vec<Pt> {
 fn bricks(w: f32, h: f32) -> String {
     let mut art = String::from(r##"<g stroke="#f1d3c5" stroke-width="1.4">"##);
     for v in successors(Some(10.0), |v| Some(v + 10.0)).take_while(|&v| v < h) {
-        let _ = write!(art, r#"<path d="M0 {v:.1}H{w:.1}"/>"#);
+        write!(art, r#"<path d="M0 {v:.1}H{w:.1}"/>"#).unwrap_or_default();
     }
     for (row, top) in successors(Some(0.0), |top| Some(top + 10.0))
         .take_while(|&top| top < h)
@@ -314,11 +314,12 @@ fn bricks(w: f32, h: f32) -> String {
         })
         .take_while(|&u| u < w)
         {
-            let _ = write!(
+            write!(
                 art,
                 r#"<path d="M{u:.1} {top:.1}v{:.1}"/>"#,
                 (h - top).min(10.0)
-            );
+            )
+            .unwrap_or_default();
         }
     }
     art.push_str("</g>");
@@ -470,7 +471,7 @@ fn blueprint(svg: &mut String) -> Vec<Pt> {
     flat(svg, &sheet, 10.2, "#2563b8");
     let mut art = String::from(r##"<g stroke="#fff" stroke-opacity=".22" stroke-width="1">"##);
     for g in successors(Some(-48.0), |g| Some(g + 12.0)).take_while(|&g| g <= 48.0) {
-        let _ = write!(art, r#"<path d="M{g} -50V50M-50 {g}H50"/>"#);
+        write!(art, r#"<path d="M{g} -50V50M-50 {g}H50"/>"#).unwrap_or_default();
     }
     art.push_str(
         r##"</g><g fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"><path d="M-18-30h40v40h-40Z"/><path d="M-18-30l-14 14v40h40l14-14M-32-16h40v40M8-16l14-14"/><path d="M-32 34h40M-32 30v8M8 30v8" stroke-width="1.4"/></g>"##,
@@ -573,11 +574,12 @@ fn bin(svg: &mut String) -> Vec<Pt> {
     lid(svg, &inner, 44.0, [0xa9, 0xb4, 0xbe]);
     let top: Vec<Pt> = inner.iter().map(|p| project(p.0, p.1, 44.0)).collect();
     let floor: Vec<Pt> = inner.iter().map(|p| project(p.0, p.1, 6.0)).collect();
-    let _ = write!(
+    write!(
         svg,
         r##"<path d="{}" fill="#e4e8ec"/>"##,
         path(clip(&floor, &top))
-    );
+    )
+    .unwrap_or_default();
     on_left(
         svg,
         22.0,
@@ -612,7 +614,7 @@ fn globe(svg: &mut String) -> Vec<Pt> {
     prism(svg, &foot, 0.0, 6.0, STEEL);
     prism(svg, &circle(65.0, 65.0, 4.0), 6.0, 24.0, STEEL);
     let ((cx, cy), r) = sphere(svg, 65.0, 65.0, 60.0, 34.0, [0x4f, 0x9b, 0xe6]);
-    let _ = write!(
+    write!(
         svg,
         r##"<g transform="translate({cx:.1} {cy:.1})"><g fill="#7cc46a"><path d="M{a:.1} {b:.1}q8-10 20-6 6 8-2 14-10 2-12 10-8 2-10-6 2-8 4-12Z"/><path d="M{c:.1} {d:.1}q10-2 14 6-2 10-10 12-6-4-4-18Z"/><path d="M{e:.1} {f:.1}q6-6 14-2 0 6-8 8Z"/></g><g fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.6"><ellipse rx="{r:.1}" ry="{eq:.1}"/><ellipse rx="{m:.1}" ry="{r:.1}"/><path d="M{l:.1} {h:.1}H{rr:.1}M{l:.1} {nh:.1}H{rr:.1}"/></g></g>"##,
         a = -0.62 * r,
@@ -627,7 +629,7 @@ fn globe(svg: &mut String) -> Vec<Pt> {
         rr = 0.86 * r,
         h = -0.5 * r,
         nh = 0.5 * r,
-    );
+    ).unwrap_or_default();
     foot
 }
 

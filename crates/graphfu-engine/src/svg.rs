@@ -86,11 +86,11 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
         h += diff::LEGEND_HEIGHT;
     }
 
-    let _ = writeln!(
+    writeln!(
         out,
         r#"<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphfu-engine" viewBox="0 0 {w:.2} {h:.2}" width="{w:.2}" height="{h:.2}" font-family="{}">"#,
         escape_xml(&options.font_family)
-    );
+    ).unwrap_or_default();
     let (mut painted_edges, mut painted_ports) = attachments::resolve(layout);
     painted_edges.retain(|e| e.style.change != Some(Change::Absent));
     painted_ports.retain(|p| {
@@ -103,11 +103,12 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
     emit_defs(&mut out, &palette);
     let style_at = out.len();
     let mut motion = motion::Motion::new(options.animations, options.clock);
-    let _ = writeln!(
+    writeln!(
         out,
         r#"  <rect width="{w:.2}" height="{h:.2}" fill="{}" />"#,
         escape_xml(&options.background)
-    );
+    )
+    .unwrap_or_default();
 
     let depth_map = compute_container_depths(&layout.nodes);
     let mut containers: Vec<&NodeLayout> = layout.nodes.iter().filter(|n| n.is_container).collect();
@@ -238,12 +239,12 @@ fn emit_defs(out: &mut String, palette: &[(&str, f64, EdgeMarker)]) {
                 r##"<circle cx="6" cy="6" r="5.2" fill="#ffffff" stroke="{color}" stroke-width="1.2" />"##
             ),
         };
-        let _ = writeln!(
+        writeln!(
             out,
             r#"    <marker id="gl-arrow-{i}" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="{size:.2}" markerHeight="{size:.2}" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
       {shape}
     </marker>"#
-        );
+        ).unwrap_or_default();
     }
     out.push_str("  </defs>\n");
 }
@@ -281,13 +282,14 @@ fn emit_container(out: &mut String, container: &NodeLayout) {
         .stroke_dash
         .map_or_else(String::new, |d| format!(r#" stroke-dasharray="{d:.1}""#));
 
-    let _ = writeln!(
+    writeln!(
         out,
         r#"  <g data-container-id="{}"{}>"#,
         escape_xml(&container.id),
         diff::container_attrs(container.style.change)
-    );
-    let _ = writeln!(
+    )
+    .unwrap_or_default();
+    writeln!(
         out,
         r#"    <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="{rx:.1}" fill="{}" stroke="{}" stroke-width="{sw:.1}"{dash_attr} />"#,
         b.x,
@@ -296,36 +298,38 @@ fn emit_container(out: &mut String, container: &NodeLayout) {
         b.height,
         escape_xml(fill),
         escape_xml(stroke)
-    );
+    ).unwrap_or_default();
     if !container.label.is_empty() {
         let display = clean_display_text(NodeShape::Text, &container.label);
         let lines: Vec<&str> = display.lines().collect();
         if lines.len() <= 1 {
             let text_line = lines.first().copied().unwrap_or(container.label.as_str());
-            let _ = writeln!(
+            writeln!(
                 out,
                 r#"    <text x="{:.2}" y="{:.2}" font-size="13" font-weight="600" fill="{}">{}</text>"#,
                 b.x + 12.0,
                 b.y + 20.0,
                 escape_xml(font_color),
                 escape_xml(text_line)
-            );
+            ).unwrap_or_default();
         } else {
-            let _ = write!(
+            write!(
                 out,
                 r#"    <text x="{:.2}" y="{:.2}" font-size="13" font-weight="600" fill="{}">"#,
                 b.x + 12.0,
                 b.y + 20.0,
                 escape_xml(font_color)
-            );
+            )
+            .unwrap_or_default();
             for (idx, line) in lines.into_iter().enumerate() {
                 let dy = if idx == 0 { 0.0 } else { 15.5 };
-                let _ = write!(
+                write!(
                     out,
                     r#"<tspan x="{:.2}" dy="{dy:.1}">{}</tspan>"#,
                     b.x + 12.0,
                     escape_xml(line)
-                );
+                )
+                .unwrap_or_default();
             }
             out.push_str("</text>\n");
         }
@@ -377,13 +381,14 @@ fn emit_node(
         .stroke_dash
         .map_or_else(String::new, |d| format!(r#" stroke-dasharray="{d:.1}""#));
 
-    let _ = writeln!(
+    writeln!(
         out,
         r#"  <g data-node-id="{}"{}{}>"#,
         escape_xml(&node.id),
         node_motion.group_attr,
         diff::attrs(node.style.change)
-    );
+    )
+    .unwrap_or_default();
     if node_motion.pulse {
         emit_pulse(out, node, stroke, &motion.pulse_attrs(node_motion));
     }
@@ -448,16 +453,17 @@ fn emit_pulse(out: &mut String, node: &NodeLayout, stroke: &str, attrs: &str) {
         } else {
             (b.width * 0.5, b.height * 0.5)
         };
-        let _ = writeln!(
+        writeln!(
             out,
             r#"    <ellipse cx="{:.2}" cy="{:.2}" rx="{rx:.2}" ry="{ry:.2}" stroke="{}"{} />"#,
             c.x,
             c.y,
             escape_xml(stroke),
             attrs
-        );
+        )
+        .unwrap_or_default();
     } else {
-        let _ = writeln!(
+        writeln!(
             out,
             r#"    <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="{:.1}" stroke="{}"{} />"#,
             b.x,
@@ -467,7 +473,7 @@ fn emit_pulse(out: &mut String, node: &NodeLayout, stroke: &str, attrs: &str) {
             node_radius(node),
             escape_xml(stroke),
             attrs
-        );
+        ).unwrap_or_default();
     }
 }
 
@@ -488,14 +494,14 @@ fn emit_led(out: &mut String, node: &NodeLayout, light: &motion::Light) {
     } else {
         String::new()
     };
-    let _ = writeln!(
+    writeln!(
         out,
         r##"    <circle class="{}" cx="{:.2}" cy="{:.2}" r="{r:.1}" fill="{}"{opacity} stroke="#0f172a" stroke-opacity=".35" stroke-width="1" />"##,
         motion::LED_CLASS,
         b.right() - inset,
         b.y + inset,
         escape_xml(color)
-    );
+    ).unwrap_or_default();
 }
 
 #[expect(clippy::too_many_arguments, reason = "SVG shape emission attributes")]
@@ -512,17 +518,17 @@ fn emit_node_shape(
     if shape == NodeShape::Circle {
         let r = b.width.min(b.height) * 0.5;
         let c = b.center();
-        let _ = writeln!(
+        writeln!(
             out,
             r#"    <circle cx="{:.2}" cy="{:.2}" r="{r:.2}" fill="{}" stroke="{}" stroke-width="{sw:.1}"{dash_attr} />"#,
             c.x,
             c.y,
             escape_xml(fill),
             escape_xml(stroke)
-        );
+        ).unwrap_or_default();
     } else if shape == NodeShape::Oval {
         let c = b.center();
-        let _ = writeln!(
+        writeln!(
             out,
             r#"    <ellipse cx="{:.2}" cy="{:.2}" rx="{:.2}" ry="{:.2}" fill="{}" stroke="{}" stroke-width="{sw:.1}"{dash_attr} />"#,
             c.x,
@@ -531,28 +537,28 @@ fn emit_node_shape(
             b.height * 0.5,
             escape_xml(fill),
             escape_xml(stroke)
-        );
+        ).unwrap_or_default();
     } else if let Some(points) = polygon_points(shape, b) {
         let coords = points
             .iter()
             .map(|p| format!("{:.2},{:.2}", p.x, p.y))
             .collect::<Vec<_>>()
             .join(" ");
-        let _ = writeln!(
+        writeln!(
             out,
             r#"    <polygon points="{coords}" fill="{}" stroke="{}" stroke-width="{sw:.1}"{dash_attr} />"#,
             escape_xml(fill),
             escape_xml(stroke)
-        );
+        ).unwrap_or_default();
     } else if let Some(path_d) = build_special_shape_path(shape, b) {
-        let _ = writeln!(
+        writeln!(
             out,
             r#"    <path d="{path_d}" fill="{}" stroke="{}" stroke-width="{sw:.1}" stroke-linejoin="round"{dash_attr} />"#,
             escape_xml(fill),
             escape_xml(stroke)
-        );
+        ).unwrap_or_default();
     } else {
-        let _ = writeln!(
+        writeln!(
             out,
             r#"    <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="{rx:.1}" fill="{}" stroke="{}" stroke-width="{sw:.1}"{dash_attr} />"#,
             b.x,
@@ -561,7 +567,7 @@ fn emit_node_shape(
             b.height,
             escape_xml(fill),
             escape_xml(stroke)
-        );
+        ).unwrap_or_default();
     }
 }
 
@@ -750,20 +756,20 @@ fn emit_structured_node_text(
 ) {
     let header_y = b.y + 22.0;
     let divider_y = (b.y + 32.0).min(b.bottom() - 6.0);
-    let _ = writeln!(
+    writeln!(
         out,
         r#"    <text x="{:.2}" y="{header_y:.2}" text-anchor="middle" font-size="13" font-weight="700" fill="{}">{}</text>"#,
         b.center().x,
         escape_xml(font_color),
         escape_xml(&node.label)
-    );
-    let _ = writeln!(
+    ).unwrap_or_default();
+    writeln!(
         out,
         r#"    <line x1="{:.2}" y1="{divider_y:.2}" x2="{:.2}" y2="{divider_y:.2}" stroke="{}" stroke-width="1.0" />"#,
         b.x,
         b.right(),
         escape_xml(stroke)
-    );
+    ).unwrap_or_default();
     let mut row_y = divider_y + 18.0;
     for line in &node.detail_lines {
         if row_y > b.bottom() - 4.0 {
@@ -772,23 +778,24 @@ fn emit_structured_node_text(
         if node.shape == NodeShape::Class && line == CLASS_DIVIDER {
             // A line between the compartments of a class (attributes, methods).
             let y = row_y - 13.0;
-            let _ = writeln!(
+            writeln!(
                 out,
                 r#"    <line x1="{:.2}" y1="{y:.2}" x2="{:.2}" y2="{y:.2}" stroke="{}" stroke-width="1.0" />"#,
                 b.x,
                 b.right(),
                 escape_xml(stroke)
-            );
+            ).unwrap_or_default();
             row_y += CLASS_DIVIDER_HEIGHT;
             continue;
         }
-        let _ = writeln!(
+        writeln!(
             out,
             r#"    <text x="{:.2}" y="{row_y:.2}" font-size="11.5" fill="{}">{}</text>"#,
             b.x + 10.0,
             escape_xml(font_color),
             escape_xml(line)
-        );
+        )
+        .unwrap_or_default();
         row_y += 22.0;
     }
 }
@@ -862,30 +869,31 @@ fn emit_centered_label(
     let total_h = (lines.len() as f64) * line_h;
     if lines.len() == 1 {
         let line = lines.first().copied().unwrap_or("");
-        let _ = writeln!(
+        writeln!(
             out,
             r#"    <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="{font_size:.1}" font-weight="{weight}" fill="{}">{}</text>"#,
             b.center().x,
             b.center().y + font_size * 0.35,
             escape_xml(font_color),
             escape_xml(line)
-        );
+        ).unwrap_or_default();
     } else {
         let start_y = b.center().y - total_h * 0.5 + line_h * 0.72;
-        let _ = write!(
+        write!(
             out,
             r#"    <text x="{:.2}" y="{start_y:.2}" text-anchor="middle" font-size="{font_size:.1}" font-weight="{weight}" fill="{}">"#,
             b.center().x,
             escape_xml(font_color)
-        );
+        ).unwrap_or_default();
         for (idx, line) in lines.into_iter().enumerate() {
             let dy = if idx == 0 { 0.0 } else { line_h };
-            let _ = write!(
+            write!(
                 out,
                 r#"<tspan x="{:.2}" dy="{dy:.1}">{}</tspan>"#,
                 b.center().x,
                 escape_xml(line)
-            );
+            )
+            .unwrap_or_default();
         }
         out.push_str("</text>\n");
     }
@@ -919,12 +927,12 @@ fn emit_edge_path(
     let mut port_attrs = String::new();
     for (attr, endpoint) in [("src", &edge.source), ("dst", &edge.target)] {
         if let Some(port) = &endpoint.port_id {
-            let _ = write!(port_attrs, r#" data-{attr}-port="{}""#, escape_xml(port));
+            write!(port_attrs, r#" data-{attr}-port="{}""#, escape_xml(port)).unwrap_or_default();
         }
     }
     let d = polyline_path_d(edge, corner_radius, hops);
     let hop_count: usize = hops.iter().map(Vec::len).sum();
-    let _ = writeln!(
+    writeln!(
         out,
         r#"  <g data-edge-id="{}" data-edge-src="{}" data-edge-dst="{}" data-edge-directed="{}" data-edge-hops="{hop_count}"{port_attrs}{} color="{}">"#,
         escape_xml(&edge.id),
@@ -933,22 +941,23 @@ fn emit_edge_path(
         edge.directed,
         diff::attrs(edge.style.change),
         escape_xml(stroke)
-    );
+    ).unwrap_or_default();
     let flow_class = match flow {
         Some(motion::Flow::Dashes { attrs }) => attrs.clone(),
         _ => String::new(),
     };
-    let _ = writeln!(
+    writeln!(
         out,
         r#"    <path d="{d}" fill="none" stroke="{}" stroke-width="{sw:.1}"{dash_attr}{marker_start}{marker_end}{flow_class} />"#,
         escape_xml(stroke)
-    );
+    ).unwrap_or_default();
     if let Some(motion::Flow::Beads { attrs }) = flow {
-        let _ = writeln!(
+        writeln!(
             out,
             r#"    <path d="{d}" stroke="{}"{attrs} />"#,
             escape_xml(stroke)
-        );
+        )
+        .unwrap_or_default();
     }
     out.push_str("  </g>\n");
 }
@@ -973,39 +982,41 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
     #[expect(clippy::cast_precision_loss, reason = "line counts fit in f64")]
     let total_h = (lines.len() as f64) * line_h;
     let first_y = pos.y - total_h * 0.5 + line_h * 0.78;
-    let _ = writeln!(
+    writeln!(
         out,
         r#"  <g data-label-owner-edge="{}"{}>"#,
         escape_xml(&edge.id),
         diff::attrs(edge.style.change)
-    );
+    )
+    .unwrap_or_default();
     if lines.len() == 1 {
         let line = lines.first().copied().unwrap_or("");
-        let _ = writeln!(
+        writeln!(
             out,
             r##"    <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="{}">{}</text>"##,
             pos.x,
             pos.y + 4.0,
             escape_xml(font_color),
             escape_xml(line)
-        );
+        ).unwrap_or_default();
     } else {
         // No whitespace between the lines: it renders as a trailing space on every line but the
         // last, widening the caption and pulling it half a space off its anchor.
-        let _ = write!(
+        write!(
             out,
             r##"    <text x="{:.2}" y="{first_y:.2}" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="{}">"##,
             pos.x,
             escape_xml(font_color)
-        );
+        ).unwrap_or_default();
         for (idx, line) in lines.into_iter().enumerate() {
             let dy = if idx == 0 { 0.0 } else { line_h };
-            let _ = write!(
+            write!(
                 out,
                 r#"<tspan x="{:.2}" dy="{dy:.1}">{}</tspan>"#,
                 pos.x,
                 escape_xml(line)
-            );
+            )
+            .unwrap_or_default();
         }
         out.push_str("</text>\n");
     }
@@ -1013,14 +1024,14 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
 }
 
 fn emit_port(out: &mut String, port: &PortLayout) {
-    let _ = writeln!(
+    writeln!(
         out,
         r##"  <circle cx="{:.2}" cy="{:.2}" r="2.5" fill="#0ea5e9" data-port-node="{}" data-port-id="{}" />"##,
         port.position.x,
         port.position.y,
         escape_xml(&port.node_id),
         escape_xml(&port.port_id)
-    );
+    ).unwrap_or_default();
 }
 
 /// Append a straight run from `from` to `to`, bridging any planned hops on that run.
@@ -1044,22 +1055,23 @@ fn line_with_hops(d: &mut String, from: Point, to: Point, hops: &[Hop]) {
             let y_top = hop.center.y + dy;
             let x1 = hop.center.x - dir * (hop.rx - r);
             let x2 = hop.center.x + dir * (hop.rx - r);
-            let _ = write!(
+            write!(
                 d,
                 " L {x0:.2} {y:.2} A {r:.2} {r:.2} 0 0 {sweep} {x1:.2} {y_top:.2} L {x2:.2} {y_top:.2} A {r:.2} {r:.2} 0 0 {sweep} {x3:.2} {:.2}",
                 hop.center.y,
                 y = hop.center.y
-            );
+            ).unwrap_or_default();
         } else {
-            let _ = write!(d, " L {x0:.2} {:.2}", hop.center.y);
-            let _ = write!(
+            write!(d, " L {x0:.2} {:.2}", hop.center.y).unwrap_or_default();
+            write!(
                 d,
                 " A {:.2} {:.2} 0 0 {sweep} {x3:.2} {:.2}",
                 hop.rx, hop.ry, hop.center.y
-            );
+            )
+            .unwrap_or_default();
         }
     }
-    let _ = write!(d, " L {:.2} {:.2}", to.x, to.y);
+    write!(d, " L {:.2} {:.2}", to.x, to.y).unwrap_or_default();
 }
 
 fn polyline_path_d(edge: &EdgeLayout, corner_radius: f64, hops: &[Vec<Hop>]) -> String {
@@ -1068,7 +1080,7 @@ fn polyline_path_d(edge: &EdgeLayout, corner_radius: f64, hops: &[Vec<Hop>]) -> 
     let Some(&first) = pts.first() else {
         return d;
     };
-    let _ = write!(d, "M {:.2} {:.2}", first.x, first.y);
+    write!(d, "M {:.2} {:.2}", first.x, first.y).unwrap_or_default();
     if pts.len() < 2 {
         return d;
     }
@@ -1115,11 +1127,12 @@ fn polyline_path_d(edge: &EdgeLayout, corner_radius: f64, hops: &[Vec<Hop>]) -> 
                 y: curr.y + (dy2 / len2) * r,
             };
             line_with_hops(&mut d, cursor, entry, seg_hops(i - 1));
-            let _ = write!(
+            write!(
                 d,
                 " Q {:.2} {:.2} {:.2} {:.2}",
                 curr.x, curr.y, exit.x, exit.y
-            );
+            )
+            .unwrap_or_default();
             cursor = exit;
         } else {
             line_with_hops(&mut d, cursor, curr, seg_hops(i - 1));

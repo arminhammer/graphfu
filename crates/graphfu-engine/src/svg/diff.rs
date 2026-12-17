@@ -72,7 +72,7 @@ pub(crate) fn with_its_owner(
     draw: impl FnOnce(&mut String),
 ) {
     if matches!(change, Some(Change::Added | Change::Removed)) {
-        let _ = writeln!(out, "  <g{}>", attrs(change));
+        writeln!(out, "  <g{}>", attrs(change)).unwrap_or_default();
         draw(out);
         out.push_str("  </g>\n");
     } else {
@@ -141,7 +141,7 @@ pub(crate) fn emit_badge(out: &mut String, at: Point, change: Option<Change>) {
     let Some((change, (stroke, _))) = change.and_then(|c| Some((c, colors(c)?))) else {
         return;
     };
-    let _ = writeln!(
+    writeln!(
         out,
         r##"    <g data-diff-badge="{}"><circle cx="{:.2}" cy="{:.2}" r="8" fill="{stroke}" stroke="#ffffff" stroke-width="1.5" /><text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">{}</text></g>"##,
         glyph(change),
@@ -150,7 +150,7 @@ pub(crate) fn emit_badge(out: &mut String, at: Point, change: Option<Change>) {
         at.x,
         at.y + 4.5,
         glyph(change),
-    );
+    ).unwrap_or_default();
 }
 
 /// Whether `layout` is a view of a diff: it keeps a strip for the legend, so that every view
@@ -170,22 +170,23 @@ pub(crate) fn emit_legend(out: &mut String, layout: &LayoutResult, at: Point) {
     let mut x = at.x + 12.0;
     for (change, name) in LEGEND {
         emit_badge(out, Point::new(x + 8.0, at.y + 16.0), Some(change));
-        let _ = writeln!(
+        writeln!(
             out,
             r##"    <text x="{:.2}" y="{:.2}" font-size="12" fill="#334155">{name}</text>"##,
             x + 22.0,
             at.y + 20.0,
-        );
+        )
+        .unwrap_or_default();
         x += 108.0;
     }
     // Which step of the played diff is showing: see `motion::playback_style`.
     for (phase, caption) in PHASES {
-        let _ = writeln!(
+        writeln!(
             out,
             r##"    <text data-diff-phase="{phase}" opacity="0" x="{:.2}" y="{:.2}" font-size="12" font-weight="700" fill="#0f172a">{caption}</text>"##,
             x + 8.0,
             at.y + 20.0,
-        );
+        ).unwrap_or_default();
     }
     out.push_str("  </g>\n");
 }

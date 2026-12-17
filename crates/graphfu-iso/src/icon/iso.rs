@@ -73,11 +73,12 @@ pub(crate) fn scaled<T>(
     // that point's projection.
     let (ax, ay) = project(center.0, center.1, 0.0);
     let (bx, by) = project(center.0, center.1, lift);
-    let _ = write!(
+    write!(
         svg,
         r#"<g transform="translate({bx:.2} {by:.2}) scale({s}) translate({:.2} {:.2})">"#,
         -ax, -ay
-    );
+    )
+    .unwrap_or_default();
     let start = PLAN.with(|p| p.borrow().as_ref().map_or(0, Vec::len));
     let value = draw(svg);
     svg.push_str("</g>");
@@ -131,7 +132,7 @@ pub(crate) fn shade(c: Rgb, k: f32) -> Rgb {
 pub(crate) fn path(points: impl IntoIterator<Item = Pt>) -> String {
     let mut d = String::new();
     for (i, (x, y)) in points.into_iter().enumerate() {
-        let _ = write!(d, "{}{x:.1} {y:.1}", if i == 0 { "M" } else { "L" });
+        write!(d, "{}{x:.1} {y:.1}", if i == 0 { "M" } else { "L" }).unwrap_or_default();
     }
     d.push('Z');
     d
@@ -223,7 +224,7 @@ impl Paint {
 pub(crate) fn prism(svg: &mut String, outline: &[Pt], z0: f32, z1: f32, paint: Paint) {
     walls(svg, outline, z0, z1, paint);
     let d = path(outline.iter().map(|p| project(p.0, p.1, z1)));
-    let _ = write!(svg, r#"<path d="{d}" fill="{}"/>"#, hex(paint.top));
+    write!(svg, r#"<path d="{d}" fill="{}"/>"#, hex(paint.top)).unwrap_or_default();
     // From above, a solid's top is told from the floor by its edge.
     record(z1, || {
         format!(
@@ -256,10 +257,10 @@ pub(crate) fn walls(svg: &mut String, outline: &[Pt], z0: f32, z1: f32, paint: P
             project(b.0, b.1, z1),
             project(a.0, a.1, z1),
         ]);
-        let _ = write!(
+        write!(
             svg,
             r#"<path d="{d}" fill="{color}" stroke="{color}" stroke-width=".7" stroke-linejoin="round"/>"#
-        );
+        ).unwrap_or_default();
     }
 }
 
@@ -290,16 +291,16 @@ pub(crate) fn frustum(svg: &mut String, bottom: &[Pt], top: &[Pt], z0: f32, z1: 
             project(b1.0, b1.1, z1),
             project(a1.0, a1.1, z1),
         ]);
-        let _ = write!(
+        write!(
             svg,
             r#"<path d="{d}" fill="{color}" stroke="{color}" stroke-width=".7" stroke-linejoin="round"/>"#
-        );
+        ).unwrap_or_default();
     }
 }
 
 pub(crate) fn lid(svg: &mut String, outline: &[Pt], z: f32, color: Rgb) {
     let d = path(outline.iter().map(|p| project(p.0, p.1, z)));
-    let _ = write!(svg, r#"<path d="{d}" fill="{}"/>"#, hex(color));
+    write!(svg, r#"<path d="{d}" fill="{}"/>"#, hex(color)).unwrap_or_default();
     record(z, || {
         format!(
             r#"<path d="{}" fill="{}" stroke="{}" stroke-width="2.5"/>"#,
@@ -313,7 +314,7 @@ pub(crate) fn lid(svg: &mut String, outline: &[Pt], z: f32, color: Rgb) {
 /// Flat polygon lying in the plane `z`.
 pub(crate) fn flat(svg: &mut String, outline: &[Pt], z: f32, fill: &str) {
     let d = path(outline.iter().map(|p| project(p.0, p.1, z)));
-    let _ = write!(svg, r#"<path d="{d}" fill="{fill}"/>"#);
+    write!(svg, r#"<path d="{d}" fill="{fill}"/>"#).unwrap_or_default();
     record_polygon(outline, z, fill, None);
 }
 
@@ -321,7 +322,7 @@ pub(crate) fn flat(svg: &mut String, outline: &[Pt], z: f32, fill: &str) {
 /// for the top-down drawing with `opacity` of its own.
 pub(crate) fn glass_lid(svg: &mut String, outline: &[Pt], z: f32, color: Rgb, opacity: f32) {
     let d = path(outline.iter().map(|p| project(p.0, p.1, z)));
-    let _ = write!(svg, r#"<path d="{d}" fill="{}"/>"#, hex(color));
+    write!(svg, r#"<path d="{d}" fill="{}"/>"#, hex(color)).unwrap_or_default();
     record_polygon(outline, z, &hex(color), Some(opacity));
 }
 
@@ -351,7 +352,7 @@ fn shaded_sphere(
 ) -> (Pt, f32) {
     let (cx, cy) = project(x, y, z);
     let sr = r * SPHERE_SCALE;
-    let _ = write!(
+    write!(
         svg,
         r##"<circle{face} cx="{cx:.1}" cy="{cy:.1}" r="{sr:.1}" fill="{}"/><circle{face} cx="{:.1}" cy="{:.1}" r="{:.1}" fill="{}"/><circle cx="{:.1}" cy="{:.1}" r="{:.1}" fill="#fff" fill-opacity=".45"/>"##,
         hex(shade(color, 0.78)),
@@ -362,7 +363,7 @@ fn shaded_sphere(
         cx - 0.38 * sr,
         cy - 0.38 * sr,
         0.16 * sr,
-    );
+    ).unwrap_or_default();
     record(z + r, || {
         format!(
             r#"<path d="{}" fill="{}" stroke="{}" stroke-width="2.5"/>"#,
@@ -384,13 +385,13 @@ fn matrix(u: Pt, v: Pt, origin: Pt) -> String {
 /// Draw flat artwork on the `x = x` plane: `u` runs from `y` toward the front, `v` down from `z`.
 pub(crate) fn on_left(svg: &mut String, x: f32, y: f32, z: f32, art: &str) {
     let m = matrix((C, S), (0.0, 1.0), project(x, y, z));
-    let _ = write!(svg, r#"<g transform="{m}">{art}</g>"#);
+    write!(svg, r#"<g transform="{m}">{art}</g>"#).unwrap_or_default();
 }
 
 /// Draw flat artwork on the `y = y` plane: `u` runs from `x` toward the right corner, `v` down from `z`.
 pub(crate) fn on_right(svg: &mut String, x: f32, y: f32, z: f32, art: &str) {
     let m = matrix((C, -S), (0.0, 1.0), project(x, y, z));
-    let _ = write!(svg, r#"<g transform="{m}">{art}</g>"#);
+    write!(svg, r#"<g transform="{m}">{art}</g>"#).unwrap_or_default();
 }
 
 /// Draw flat artwork on a horizontal plane centred on (`x`, `y`, `z`).
@@ -398,7 +399,7 @@ pub(crate) fn on_right(svg: &mut String, x: f32, y: f32, z: f32, art: &str) {
 /// Local `u` points toward the right corner and `v` toward the left corner.
 pub(crate) fn on_top(svg: &mut String, x: f32, y: f32, z: f32, art: &str) {
     let m = matrix((C, S), (-C, S), project(x, y, z));
-    let _ = write!(svg, r#"<g transform="{m}">{art}</g>"#);
+    write!(svg, r#"<g transform="{m}">{art}</g>"#).unwrap_or_default();
     // `u` runs toward the right corner and `v` toward the left: the cell's `x` and `y`.
     record(z, || {
         let (fx, fy) = floor((x, y));
@@ -409,7 +410,7 @@ pub(crate) fn on_top(svg: &mut String, x: f32, y: f32, z: f32, art: &str) {
 /// Draw flat artwork on the vertical face that looks straight at the viewer.
 pub(crate) fn on_front(svg: &mut String, origin: Pt, art: &str) {
     let m = matrix((C * std::f32::consts::SQRT_2, 0.0), (0.0, 1.0), origin);
-    let _ = write!(svg, r#"<g transform="{m}">{art}</g>"#);
+    write!(svg, r#"<g transform="{m}">{art}</g>"#).unwrap_or_default();
 }
 
 /// Intersect two convex screen-space polygons (Sutherland–Hodgman).
@@ -485,10 +486,11 @@ pub(crate) fn contact_shadow(outline: &[Pt], spread: f32) -> String {
                 .collect(),
         );
         let d = path(grown.iter().map(|p| project(p.0, p.1, 0.0)));
-        let _ = write!(
+        write!(
             svg,
             r##"<path d="{d}" fill="#2f4a5c" fill-opacity=".07"/>"##
-        );
+        )
+        .unwrap_or_default();
     }
     svg
 }

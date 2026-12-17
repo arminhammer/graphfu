@@ -134,25 +134,27 @@ pub fn play_diff(svg: &str, clock: Option<Clock>) -> String {
     if let Some(clock) = clock {
         let t = clock.progress(PLAYBACK_SECS, 0.0);
         for (_, selector, keys) in PLAYBACK {
-            let _ = write!(css, "{selector}{{opacity:{:.3}}}", keyframed(keys, t));
+            write!(css, "{selector}{{opacity:{:.3}}}", keyframed(keys, t)).unwrap_or_default();
         }
     } else {
         for (name, selector, keys) in PLAYBACK {
-            let _ = write!(css, "@keyframes gl-diff-{name}{{");
+            write!(css, "@keyframes gl-diff-{name}{{").unwrap_or_default();
             for (at, opacity) in keys {
-                let _ = write!(css, "{:.0}%{{opacity:{opacity}}}", at * 100.0);
+                write!(css, "{:.0}%{{opacity:{opacity}}}", at * 100.0).unwrap_or_default();
             }
-            let _ = write!(
+            write!(
                 css,
                 "}}{selector}{{animation:gl-diff-{name} {PLAYBACK_SECS}s linear infinite}}"
-            );
+            )
+            .unwrap_or_default();
         }
         let selectors: Vec<&str> = PLAYBACK.iter().map(|(_, selector, _)| *selector).collect();
-        let _ = write!(
+        write!(
             css,
             "@media (prefers-reduced-motion:reduce){{{}{{animation:none!important}}}}",
             selectors.join(",")
-        );
+        )
+        .unwrap_or_default();
     }
     // Straight after the opening `<svg …>` tag.
     let at = svg.find('>').map_or(0, |end| end + 1);
@@ -438,11 +440,11 @@ impl Motion {
         for key in &self.flows {
             #[expect(clippy::cast_precision_loss, reason = "small periods")]
             let period = *key as f64 / 100.0;
-            let _ = write!(
+            write!(
                 css,
                 "@keyframes gl-flow-{key}{{to{{stroke-dashoffset:-{period:.2}}}}}.gl-flow-{key}{{animation:gl-flow-{key} {:.2}s linear infinite}}",
                 period / FLOW_SPEED
-            );
+            ).unwrap_or_default();
             animated.push(format!(".gl-flow-{key}"));
         }
         let blink = self.effects.contains(&Effect::Blink);
@@ -454,35 +456,36 @@ impl Motion {
             css.push_str("@keyframes gl-led-blink{50%{opacity:.25}}");
         }
         for (idx, colors) in self.cycles.iter().enumerate() {
-            let _ = write!(css, "@keyframes gl-led-cycle-{idx}{{");
+            write!(css, "@keyframes gl-led-cycle-{idx}{{").unwrap_or_default();
             #[expect(clippy::cast_precision_loss, reason = "a handful of colors")]
             let step = 100.0 / colors.len() as f64;
             for (i, color) in colors.iter().enumerate() {
                 #[expect(clippy::cast_precision_loss, reason = "a handful of colors")]
                 let at = step * i as f64;
-                let _ = write!(css, "{at:.2}%{{fill:{};opacity:1}}", css_value(color));
+                write!(css, "{at:.2}%{{fill:{};opacity:1}}", css_value(color)).unwrap_or_default();
             }
             css.push('}');
         }
         if self.effects.contains(&Effect::Pulse) {
-            let _ = write!(
+            write!(
                 css,
                 "@keyframes gl-pulse{{from{{stroke-opacity:.55;stroke-width:2}}to{{stroke-opacity:0;stroke-width:22}}}}.gl-pulse{{animation:gl-pulse {PULSE_SECS:.1}s ease-out var(--gl-delay,0s) infinite}}"
-            );
+            ).unwrap_or_default();
             animated.push(".gl-pulse".to_owned());
         }
         if self.effects.contains(&Effect::Ripple) {
-            let _ = write!(
+            write!(
                 css,
                 "@keyframes gl-ripple{{from{{stroke-opacity:.7;transform:scale(1)}}to{{stroke-opacity:0;transform:scale(1.7)}}}}.gl-ripple{{transform-box:fill-box;transform-origin:center;animation:gl-ripple {PULSE_SECS:.1}s ease-out var(--gl-delay,0s) infinite}}"
-            );
+            ).unwrap_or_default();
             animated.push(".gl-ripple".to_owned());
         }
-        let _ = write!(
+        write!(
             css,
             "@media (prefers-reduced-motion:reduce){{{}{{animation:none!important}}}}",
             animated.join(",")
-        );
+        )
+        .unwrap_or_default();
         format!("  <style>{}</style>\n", escape_xml(&css))
     }
 }

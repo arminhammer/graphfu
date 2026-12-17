@@ -112,7 +112,7 @@ pub fn read_dir(dir: &Path) -> Result<String, AssemblyError> {
     let mut nested: Vec<(String, PathBuf)> = Vec::new();
     for (name, file) in &stacks {
         let text = read(file)?;
-        let _ = writeln!(out, "--- {name}\n{}", text.trim_end());
+        writeln!(out, "--- {name}\n{}", text.trim_end()).unwrap_or_default();
         // Each nested stack is named after the construct that deploys it.
         if let Ok(Value::Object(root)) = serde_json::from_str::<Value>(&text)
             && let Some(Value::Object(resources)) = root.get("Resources")
@@ -137,7 +137,7 @@ pub fn read_dir(dir: &Path) -> Result<String, AssemblyError> {
     }
     for (name, file) in nested {
         if file.is_file() {
-            let _ = writeln!(out, "--- {name}\n{}", read(&file)?.trim_end());
+            writeln!(out, "--- {name}\n{}", read(&file)?.trim_end()).unwrap_or_default();
         }
     }
     if out.is_empty() {

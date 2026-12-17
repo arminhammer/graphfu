@@ -8,7 +8,7 @@ use crate::corpus::model::{
 };
 
 fn push_fmt(out: &mut String, args: fmt::Arguments<'_>) {
-    let _ = out.write_fmt(args);
+    out.write_fmt(args).unwrap_or_default();
 }
 
 fn push_indent(out: &mut String, depth: usize) {

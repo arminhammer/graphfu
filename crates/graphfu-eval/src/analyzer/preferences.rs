@@ -392,6 +392,10 @@ mod tests {
     #[test]
     fn evaluate_preferences_reports_group_counts_and_full_agreements() {
         let dir = std::env::temp_dir().join(format!("gl-prefs-test-{}", std::process::id()));
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the directory may not exist"
+        )]
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 
@@ -444,6 +448,10 @@ mod tests {
         assert_eq!(report.outcomes[0].group, "corpus/0001");
         assert_eq!(report.outcomes[3].group, "preset/demo");
 
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the directory may not exist"
+        )]
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
