@@ -316,7 +316,7 @@ fn glyph_fill(source: &str) -> Option<(String, [u8; 3])> {
 }
 
 /// Resolve an element's inherited `fill` as an RGB color.
-fn fill(node: Node) -> Option<[u8; 3]> {
+fn fill(node: Node<'_, '_>) -> Option<[u8; 3]> {
     let value = node
         .ancestors()
         .find_map(|n| n.attribute("fill"))?
