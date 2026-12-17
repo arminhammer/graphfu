@@ -781,8 +781,6 @@ mod tests {
 
     #[test]
     fn metro_threads_octolinear_diagonal_between_two_staggered_obstacles() {
-        // Orthogonal perimeter route goes right past both staggered blocks before turning down;
-        // centered-split octolinear bridge threads a 45-degree diagonal cleanly between them.
         let poly = vec![
             Point::new(80.0, 20.0),
             Point::new(340.0, 20.0),
@@ -828,8 +826,6 @@ mod tests {
 
     #[test]
     fn metro_routes_around_two_blocking_obstacles_via_octolinear_waypoints() {
-        // Both diag-first, ortho-first, and centered splits between s_anchor and e_anchor collide
-        // with the two wide staggered barriers; visibility Dijkstra finds an octolinear path around them.
         let poly = vec![
             Point::new(80.0, 20.0),
             Point::new(380.0, 20.0),

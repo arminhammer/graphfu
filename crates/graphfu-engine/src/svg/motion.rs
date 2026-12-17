@@ -154,7 +154,6 @@ pub fn play_diff(svg: &str, clock: Option<Clock>) -> String {
             selectors.join(",")
         );
     }
-    // Straight after the opening `<svg …>` tag.
     let at = svg.find('>').map_or(0, |end| end + 1);
     let (head, rest) = svg.split_at(at);
     format!("{head}\n  <style>{css}</style>{rest}")
@@ -180,7 +179,6 @@ impl Clock {
     /// cycles early is, in `[0, 1)`.
     fn progress(self, secs: f64, phase: f64) -> f64 {
         let progress = (self.at / self.fit(secs) + phase).rem_euclid(1.0);
-        // A whole number of cycles is the start again, not a hair before the end.
         if 1.0 - progress < 1e-9 { 0.0 } else { progress }
     }
 }
@@ -541,7 +539,6 @@ fn ease_out(x: f64) -> f64 {
 
 /// A stable phase in `[0, 1)` for `id`, so lights and pulses do not all beat together.
 fn phase(id: &str) -> f64 {
-    // FNV-1a: stable across runs and platforms.
     let mut hash: u32 = 0x811c_9dc5;
     for byte in id.bytes() {
         hash ^= u32::from(byte);
@@ -746,7 +743,6 @@ mod tests {
                 }),
             )
         };
-        // Frames write values, never CSS.
         let mut m = at(0.3);
         let blink = m.node("a", &style(&["red"]), true);
         let pulse = m.node("b", &style(&[]), false);
@@ -754,7 +750,6 @@ mod tests {
         assert!(m.pulse_attrs(&pulse).contains("stroke-width="));
         assert!(m.ripple_attrs(&pulse, (10.0, 10.0)).contains("scale("));
         assert_eq!(m.style_element(), "");
-        // A blink spends half its period dimmed; a cycle shows every color.
         let lights: Vec<Light> = (0..24)
             .filter_map(|i| {
                 at(f64::from(i) * 0.1)
@@ -772,7 +767,6 @@ mod tests {
             })
             .collect();
         assert_eq!(colors.len(), 3);
-        // The end of the loop is its start again.
         let flow = |t: f64| at(t).flow_attr(BEAD_PITCH);
         assert_eq!(flow(0.0), r#" stroke-dashoffset="0.00""#);
         assert_eq!(flow(0.1), r#" stroke-dashoffset="-4.00""#);

@@ -154,7 +154,7 @@ impl<'a> Cursor<'a> {
 
     fn read_quoted(&mut self, quote: u8) -> Result<String, LayoutError> {
         let start_line = self.line;
-        self.advance_byte(); // opening quote
+        self.advance_byte();
         let mut out = String::new();
         loop {
             let Some(ch) = self.advance_char() else {
@@ -197,7 +197,6 @@ impl<'a> Cursor<'a> {
             self.advance_byte();
             delim_len += 1;
         }
-        // Skip optional language/tag identifier (`|md`, `|ts`, etc.) up to whitespace/newline.
         while let Some(b) = self.peek() {
             if b.is_ascii_alphanumeric() || b == b'-' || b == b'_' {
                 self.advance_byte();
@@ -330,7 +329,6 @@ fn parse_single_stmt(cur: &mut Cursor<'_>) -> Result<Option<AstStmt>, LayoutErro
         None
     };
 
-    // Consume trailing semicolon/newline if present cleanly.
     if cur.peek() == Some(b';') {
         cur.advance_byte();
     }
@@ -359,7 +357,6 @@ fn read_head_until_colon_brace_or_end(cur: &mut Cursor<'_>) -> Result<Vec<HeadCh
                 break;
             }
             Some(b':') if bracket_depth == 0 => {
-                // Keep URL schemes (`http://`) intact if ever unquoted in a key.
                 let is_scheme = cur.peek_at(1) == Some(b'/') && cur.peek_at(2) == Some(b'/');
                 if !is_scheme {
                     break;
@@ -477,7 +474,7 @@ fn read_value(cur: &mut Cursor<'_>) -> Result<AstValue, LayoutError> {
 
 fn read_array_value(cur: &mut Cursor<'_>) -> Result<Vec<String>, LayoutError> {
     let start_line = cur.line;
-    cur.advance_byte(); // `[`
+    cur.advance_byte();
     let mut items = Vec::new();
     let mut buf = String::new();
     loop {
@@ -564,7 +561,6 @@ fn build_stmt(
         return Ok(Some(AstStmt::Glob { line }));
     }
 
-    // Split head chunks into hops separated by `<->`, `->`, `<-`, `--`.
     let mut hops: Vec<(Option<EdgeOp>, Vec<HeadChunk>)> = Vec::new();
     let mut current_op: Option<EdgeOp> = None;
     let mut current_chunks: Vec<HeadChunk> = Vec::new();

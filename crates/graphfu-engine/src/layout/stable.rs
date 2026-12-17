@@ -112,7 +112,6 @@ impl PortfolioEngine {
         let mut offsets = BTreeMap::new();
         solver.solve(None, &mut offsets);
 
-        // Parents precede their children in the fresh placement.
         let mut origins: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
         let mut nodes = Vec::with_capacity(fresh.nodes.len());
         for node in &fresh.nodes {
@@ -283,7 +282,6 @@ impl<'a> Solver<'a> {
             .collect();
         let mut taken: Vec<Rect> = rects.iter().flatten().copied().collect();
 
-        // Grown items first, in reading order of where they were, then the new ones.
         let mut pending: Vec<usize> = (0..items.len())
             .filter(|&i| rects.get(i).is_some_and(Option::is_none))
             .collect();
@@ -408,7 +406,6 @@ fn free_slot(size: (f64, f64), taken: &[Rect], origin: (f64, f64), gap: f64, asp
     candidates
         .into_iter()
         .find(|c| !taken.iter().any(|t| c.overlaps_with_margin(*t, gap * 0.5)))
-        // Below everything is always free.
         .unwrap_or_else(|| Rect::new(origin.0, bottom + gap, size.0, size.1))
 }
 

@@ -107,8 +107,6 @@ fn optimise_component(component: &[usize], all_edges: &[(usize, usize)], rank: &
         let Some((leave_pos, tail_side)) = find_negative_cut(component, &edges, &tree) else {
             break;
         };
-        // Entering edge: non-tree edge from the head component to the tail component with the
-        // smallest slack. Shifting the head component later by that slack keeps all edges feasible.
         let entering = edges
             .iter()
             .copied()
@@ -144,7 +142,6 @@ fn feasible_tight_tree(
     let mut in_tree: Vec<usize> = vec![*component.first()?];
     let mut tree_edges: Vec<usize> = Vec::new();
     while in_tree.len() < component.len() {
-        // Grow along tight edges.
         let mut grew = true;
         while grew {
             grew = false;
@@ -163,14 +160,12 @@ fn feasible_tight_tree(
         if in_tree.len() >= component.len() {
             break;
         }
-        // No tight edge leaves the tree: pull the nearest incident edge tight.
         let (_, &(u, v)) = edges
             .iter()
             .enumerate()
             .filter(|(_, (u, v))| in_tree.contains(u) != in_tree.contains(v))
             .min_by_key(|(_, e)| slack(rank, **e))?;
         let s = slack(rank, (u, v));
-        // Moving the tree later by `s` closes the gap when `u` is in the tree; earlier when `v` is.
         let shift = if in_tree.contains(&u) { s } else { -s };
         for &node in &in_tree {
             if let Some(r) = rank.get_mut(node) {
@@ -189,7 +184,6 @@ fn find_negative_cut(
 ) -> Option<(usize, Vec<usize>)> {
     for &t in tree {
         let &(tu, _) = edges.get(t)?;
-        // Tail component: nodes reachable from `tu` through tree edges other than `t`.
         let mut side = vec![tu];
         let mut grew = true;
         while grew {
@@ -246,7 +240,6 @@ mod tests {
 
     #[test]
     fn source_is_pulled_next_to_its_deep_sink() {
-        // a -> b -> c -> d -> e and x -> e: longest-path puts x at layer 0 (span 4).
         let edges = [(0, 1), (1, 2), (2, 3), (3, 4), (5, 4)];
         let init = longest_path(6, &edges);
         let ns = network_simplex_layers(6, &edges, &init);

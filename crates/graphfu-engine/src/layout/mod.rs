@@ -288,8 +288,6 @@ impl LayoutConfig {
                 .collect();
             out.extend(classic);
         }
-        // Baselines first, then the other drawings at the requested spacing, then the spacing
-        // race: tighter and looser variants are gated against every unscaled drawing.
         out.sort_by_key(|(is_baseline, variant)| (!*is_baseline, !self.same_spacing(variant)));
         out
     }
@@ -458,8 +456,6 @@ impl PortfolioEngine {
             return race_small(doc, &routing, config, candidates, &mut observe);
         }
 
-        // Each router races on its own: node sizing differs between them, so the strategies
-        // worth routing are picked under each one's sizing (`0027` loses `HolaArcol` otherwise).
         let mut best = race_large(doc, &routing, config, candidates, &mut observe);
         if config.race_structure_variants && !config.classic_routing {
             let classic = LayoutConfig {
@@ -494,7 +490,6 @@ fn race_large(
         ..config.clone()
     };
     let selected = place_large_race_entries(doc, routing.specs, config, candidates);
-    // The strategies each view races.
     let view_strategies: [Vec<StrategyKind>; 2] = [0, 1].map(|view| {
         selected
             .iter()
@@ -510,16 +505,9 @@ fn race_large(
         ]
     };
 
-    // Each view's incumbent and its unraced winner's defects. The views race apart so the
-    // rewritten stress experts cannot gate out or outrank the follow-ups of the drawings the
-    // classic placements would have won with (`0033`).
     let mut best: [Option<(f64, LayoutResult)>; 2] = [None, None];
-    // Settle the unraced winner across all selected strategies first, so every variant is
-    // gated against it rather than against a weaker strategy's baseline that a later
-    // baseline would have replaced.
     let mut strategies = Vec::with_capacity(selected.len());
     let mut baseline_defects: [Option<[usize; 4]>; 2] = [None, None];
-    // Each strategy's best gated drawings, for compaction once the race is run.
     let mut per_strategy: Vec<(StrategyKind, f64, LayoutConfig, LayoutResult)> = Vec::new();
     for (strat, classic_placement, nodes, in_views) in selected {
         let cfg = if classic_placement { &classic } else { config };
@@ -620,11 +608,6 @@ fn place_large_race_entries(
     config: &LayoutConfig,
     candidates: [StrategyKind; 5],
 ) -> Vec<LargeRaceEntry> {
-    // Fast pruning for large graphs (> 40 leaves): route top-2 plus Layered (or top-3) by
-    // unclamped placement score. The stress experts are placed both ways
-    // (`classic_placement`), and the strategies routed are the union of the picks made with
-    // each placement, so a rewritten expert that outscores a strategy on placement cannot push
-    // it out of the race (`0036` loses `OrthoTree` otherwise).
     let classic = LayoutConfig {
         classic_placement: true,
         ..config.clone()
@@ -658,7 +641,6 @@ fn place_large_race_entries(
             placed.push((p_score, strat, classic_placement, nodes));
         }
     }
-    // Entry indices each view picks: `0` the classic placements' view, `1` the rewritten one's.
     let mut view_picks: [Vec<usize>; 2] = [Vec::new(), Vec::new()];
     for (classic_view, picks) in [true, false].into_iter().zip(view_picks.iter_mut()) {
         let view: Vec<(usize, f64, StrategyKind)> = placed
@@ -712,21 +694,9 @@ fn race_small(
     candidates: [StrategyKind; 5],
     observe: &mut impl FnMut(&LayoutConfig, f64, &LayoutResult),
 ) -> Result<LayoutResult, LayoutError> {
-    // The race winner under each hierarchy handling and router (`classic_hierarchy`,
-    // `classic_routing`), with the variant that drew it, kept in two views: one without the
-    // rewritten stress experts (see [`uses_rewritten_stress`]) and one with every candidate.
-    // Branch rows and repairs are re-raced from each slot: they rebuild the outer arrangement
-    // around the incumbent's branches, so the handling that ranks second before them can rank
-    // first after (`queue_workers`), and a rewritten expert that wins a slot outright can hide
-    // the drawing those passes would have made from the slot's classic winner (`0020`).
     let mut slots: [[Option<(f64, LayoutResult, LayoutConfig)>; 4]; 2] = Default::default();
     let mut best: Option<(f64, LayoutResult)> = None;
-    // The best-ranked drawing of each router at the requested spacing and its defects, per
-    // view: the spacing race is gated against its own router's unscaled winner (structure
-    // variants included), so neither family's race can add a collinear run that family already
-    // avoids at the requested spacing, and neither is held to the other's.
     let mut baseline_floor: [[DefectFloor; 2]; 2] = Default::default();
-    // Each strategy's best eligible drawings and the variants that drew them.
     let mut finalists: Vec<(StrategyKind, f64, LayoutConfig, LayoutResult)> = Vec::new();
     let variants = config.race_variants();
     let jobs: Vec<(StrategyKind, &LayoutConfig)> = variants
@@ -800,8 +770,6 @@ fn race_small(
             }
         }
     }
-    // Compact each strategy's best drawings (Klau-Mutzel, on the routed geometry); a tighter
-    // drawing that keeps every defect count competes for its hierarchy handling's slot.
     let tight: Vec<_> = finalists
         .par_iter()
         .map(|(_, rank, variant, result)| {
@@ -827,8 +795,6 @@ fn race_small(
             }
         }
     }
-    // Each view's slots are repaired and re-raced with branch rows, a slot both views agree on
-    // once, and each view keeps its own winner.
     let mut followed: Vec<(u64, StrategyKind, LayoutResult)> = Vec::new();
     let mut winners: [Option<(LayoutResult, LayoutConfig)>; 2] = [None, None];
     for (view_slots, view_winner) in slots.into_iter().zip(winners.iter_mut()) {
@@ -896,7 +862,6 @@ fn finish_view_winners(
         .chain(full_winner.filter(|_| !same_winner).map(|w| (false, w)))
     {
         let roomy = race_roomier(doc, routing, config, roomier, winner, classic_view, observe);
-        // The follow-up passes move nodes and reroute, which can open new slack.
         let rank = roomy.portfolio_score;
         let compacted = try_klau_mutzel_compact(doc, (rank, roomy), &winning_config);
         if compacted.0 > rank {
@@ -1091,8 +1056,6 @@ fn beats_incumbent(
     }
     let cand_defects = scorer::defect_vector(&cand.1.nodes, &cand.1.edges);
     let best_defects = scorer::defect_vector(&best_layout.nodes, &best_layout.edges);
-    // Severe defects (leaf overlaps, edges through nodes) must be absent outright; softer ones
-    // (collinear pairs, label collisions) must not exceed the incumbent's.
     cand_defects[0] == 0
         && cand_defects[1] == 0
         && cand_defects[2] <= best_defects[2]
@@ -1115,9 +1078,6 @@ fn execute_single_strategy(
         return route(&gaps, true);
     }
 
-    // The repair passes widen the gaps that edges cut through, so they search on the standard
-    // routes: the hardened fallback would hide exactly the hits they need to see. Only the
-    // packing they settle on is routed with the fallback.
     let original = route(&gaps, false);
     let mut settled = compact::GapOverrides::default();
     let mut current: Option<(f64, LayoutResult)> = None;
@@ -1170,8 +1130,6 @@ fn total_distances(layout: &LayoutResult) -> (f64, f64) {
         })
 }
 
-// A single bounded post-selection trial family for small diagrams. Keep container
-// geometry fixed and move only unconstrained leaves inside their existing scope.
 fn repair_detours(
     doc: &GraphDocument,
     routing: &Routing<'_>,
@@ -1286,8 +1244,6 @@ fn race_branch_rows(
     );
     let strategy = base.winning_strategy;
     let mut incumbent = (rank, base);
-    // Compare the existing outer arrangement with a layered layout of
-    // the frames. Both use the same local branch geometry.
     for scale in std::iter::once(1.0).chain(
         config
             .spacing_scales
@@ -1310,7 +1266,6 @@ fn race_branch_rows(
             else {
                 continue;
             };
-            // Cached drawings belong to one document, and this is another.
             let trial_routing = Routing::new(routing.specs);
             for strat in [
                 Some(strategy),
@@ -1502,8 +1457,6 @@ fn finish_routing(
     fallback: bool,
 ) -> (f64, LayoutResult) {
     shift_into_outer_margin(&mut nodes, 24.0);
-    // Everything below depends only on these and the document. Floats print exactly, so equal
-    // keys mean equal inputs.
     let key = format!(
         "{:?}",
         (
@@ -2329,7 +2282,6 @@ fn append_virtual_boundary_anchors(
         }
     }
 
-    // Group external endpoints by nearest divergent ancestor below LCA (capped at top 6 by degree).
     let mut raw_links: Vec<(bool, usize, String)> = Vec::new();
     let mut counts: BTreeMap<(bool, String), usize> = BTreeMap::new();
     for edge in all_edges {
@@ -2649,8 +2601,6 @@ fn place_siblings(
         .map(|(it, p)| p.y + it.height)
         .fold(0.0_f64, f64::max);
 
-    // Try placing unpinned cluster centered inside pinned frame first; if it hits any pinned box
-    // and cannot fit comfortably inside, start cleanly below `p_max_y + gap`.
     let cx = f64::midpoint(p_min_x, p_max_x);
     let cy = f64::midpoint(p_min_y, p_max_y);
     let center_shift = Point::new(cx - uw * 0.5, cy - uh * 0.5);
@@ -2779,7 +2729,6 @@ mod tests {
             .find(|n| n.id == "outer.inner.leaf")
             .expect("leaf");
 
-        // Compact zero-border wrappers use 14px side padding rather than legacy 28px/level.
         assert!(
             inner_node.bbox.width < 132.0,
             "expected compact inner width < 132, got {:?}",
@@ -2790,7 +2739,6 @@ mod tests {
             "expected compact outer width < 162, got {:?}",
             outer_node.bbox
         );
-        // Header clearance (>= 30px) is strictly preserved above children.
         assert!(
             inner_node.bbox.y >= outer_node.bbox.y + 30.0,
             "inner clipped outer header: outer={:?}, inner={:?}",
@@ -2810,7 +2758,6 @@ mod tests {
         assert!(!passes_race_gate([1, 0, 0, 0], [0, 0, 0, 0]));
         assert!(!passes_race_gate([0, 1, 0, 0], [0, 0, 0, 0]));
         assert!(!passes_race_gate([0, 0, 3, 0], [0, 0, 2, 0]));
-        // Label collisions are priced by the ranker, not gated.
         assert!(passes_race_gate([0, 0, 1, 2], [0, 0, 1, 0]));
     }
 }

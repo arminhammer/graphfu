@@ -405,7 +405,6 @@ mod tests {
 
         let set = PreferenceSet {
             preferences: vec![
-                // Group corpus/0001: 1st agrees, 2nd disagrees -> not fully agreed
                 Preference {
                     a: "out/corpus/0001_graphfu_engine.svg".to_owned(),
                     b: "examples/svgs/0001_dagre.svg".to_owned(),
@@ -418,14 +417,12 @@ mod tests {
                     winner: Winner::B,
                     note: String::new(),
                 },
-                // Group corpus/0002: tie only -> excluded from decided group_count
                 Preference {
                     a: "out/corpus/0002_graphfu_engine.svg".to_owned(),
                     b: "examples/svgs/0002_dagre.svg".to_owned(),
                     winner: Winner::Tie,
                     note: String::new(),
                 },
-                // Group preset/demo: 1/1 agrees -> fully agreed
                 Preference {
                     a: "out/tala-real-world/demo_graphfu_engine.svg".to_owned(),
                     b: "tests/fixtures/tala-layouts/demo/tala.svg".to_owned(),

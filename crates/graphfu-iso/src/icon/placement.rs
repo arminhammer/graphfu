@@ -127,7 +127,6 @@ impl Placed {
             );
         }
         let placement = &mut self.placement;
-        // The back corner moves by (-pad, -pad) on the floor: straight up the screen.
         placement.origin[1] -= pad;
         placement.footprint = [nx, ny];
         placement.body[0] += pad;
@@ -163,7 +162,6 @@ pub fn place_icon(icon: &StackIcon, title: &str, id_prefix: &str) -> Result<Plac
     };
     let placement = Placement {
         view_box,
-        // The cell's front corner stands at (128, 239); its back corner is one cell diagonal up.
         origin: [128.0, 239.0 - CELL + lift],
         footprint: [CELL, CELL],
         body: [0.0, 0.0, CELL, CELL],
@@ -353,8 +351,6 @@ fn shelf_plan(
                 fy - 6.0
             );
             if !name.is_empty() {
-                // The front name plate folded down into a band along the front edge, under the
-                // cells (only a third row of pods covers it).
                 let band = 52.0;
                 let size = (fx * 0.9 / to_f64(name.chars().count().max(1))).clamp(10.0, 26.0);
                 let _ = write!(
@@ -368,7 +364,6 @@ fn shelf_plan(
             }
         }
     }
-    // Cells are filled bottom layer first, so the last icon in a cell is the visible one.
     for cell in 0..icons.len() {
         let (section, j) = (cell / CAPACITY, cell % CAPACITY);
         if j >= 9 {
@@ -416,7 +411,6 @@ fn write_plan_cell(
             if depth > 16 {
                 return Err(Error::Depth);
             }
-            // The module's top face, laid flat: 80 face units span one cell.
             format!(
                 r#"<defs><image id="{id}" width="{w}" height="{h}" preserveAspectRatio="xMidYMid meet" xlink:href="data:image/svg+xml;base64,{art}"/></defs>{panel}"#,
                 w = 62 - 2 * depth,
@@ -529,7 +523,6 @@ mod tests {
         let placed = place_stack(&icons, "Stack", "")?;
         assert_eq!(placed.svg, generate_mixed_stack(&icons, "Stack")?);
         let p = &placed.placement;
-        // The shelf's corners in shelf.svg, 12 units above the ground.
         let [fx, fy] = p.footprint;
         for ((x, y), (sx, sy)) in [
             ((0.0, 0.0), (128.0, 99.0)),
@@ -540,7 +533,6 @@ mod tests {
             let (px, py) = project(p, x, y, SHELF_THICKNESS);
             assert!(close(px, sx) && close(py, sy), "({x}, {y}) → ({px}, {py})");
         }
-        // The first module's floor matches the module artwork: back corner (128, 109).
         let first = p.slots.first().copied().unwrap_or(Slot {
             x: f64::NAN,
             y: f64::NAN,
@@ -551,7 +543,6 @@ mod tests {
         });
         let (bx, by) = project(p, first.x, first.y, first.z);
         assert!(close(bx, 128.0) && close(by, 109.0), "({bx}, {by})");
-        // Icon 10 sits directly above icon 1.
         assert_eq!(p.slots.get(9).map(|s| (s.x, s.y)), Some((first.x, first.y)));
         assert!(close(
             p.slots.get(9).map_or(0.0, |s| s.z),
@@ -568,7 +559,6 @@ mod tests {
         assert!(close(p.footprint[0], 2.0 * SHELF));
         let last = p.slots.last().map_or(0.0, |s| s.x);
         assert!(close(last, SHELF + INSET));
-        // The anchor is the footprint's center.
         let (cx, cy) = project(&p, p.footprint[0] / 2.0, p.footprint[1] / 2.0, 0.0);
         let [ax, ay] = p.anchor();
         assert!(close(ax, cx) && close(ay, cy));
@@ -592,7 +582,6 @@ mod tests {
             .map(str::to_owned);
         let [left, top, width, height] = placed.placement.view_box;
         assert_eq!(view_box, Some(format!("{left} {top} {width} {height}")));
-        // The chassis top's front corner, 104 units above the ground.
         let geometry = &placed.placement;
         let [fx, fy] = geometry.footprint;
         let (px, py) = project(geometry, fx, fy, CHASSIS_HEIGHT);
@@ -655,7 +644,6 @@ mod tests {
             doc.root_element().attribute("viewBox"),
             Some(format!("0 0 {fx:.2} {fy:.2}").as_str())
         );
-        // Nine cells are visible; two of them hold two icons each.
         let badges: Vec<_> = doc
             .descendants()
             .filter(|n| n.has_tag_name("text"))
@@ -678,7 +666,6 @@ mod tests {
         let (a, b) = (&placed.placement, &padded.placement);
         assert_eq!(padded.svg, placed.svg);
         assert_eq!(b.footprint, [a.footprint[0] + 40.0, a.footprint[1] + 40.0]);
-        // The front corner, where the drawing stands, stays put on screen.
         let front = |p: &Placement| {
             let [x, y] = p.origin;
             let [fx, fy] = p.footprint;

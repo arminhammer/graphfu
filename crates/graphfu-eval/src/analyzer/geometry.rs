@@ -604,11 +604,9 @@ fn detect_hop_at(points: &[Point], start: usize) -> Option<(usize, Point, (Point
     let p0 = *points.get(start)?;
     let limit = (start + HOP_MAX_VERTICES).min(points.len() - 1);
     for horizontal in [true, false] {
-        // Baseline coordinate along the run axis (`along`) and offset axis (`across`).
         let across = |p: Point| if horizontal { p.y } else { p.x };
         let along = |p: Point| if horizontal { p.x } else { p.y };
         let base = across(p0);
-        // The vertex right after the baseline run must leave the baseline.
         let mut peak = 0.0_f64;
         let mut sign = 0_i8;
         let mut prev_along = along(p0);
@@ -644,9 +642,6 @@ fn detect_hop_at(points: &[Point], start: usize) -> Option<(usize, Point, (Point
                     && (2.0..=22.0).contains(&width)
                     && (1.5..=10.0).contains(&peak)
                     && (0.28..=0.80).contains(&height_ratio);
-                // A flat-top arch as narrow as two shoulders and a short plateau still reads
-                // as a bridge: two crossings 10 px apart share a 20 px stadium (`0027`), too
-                // flat for the narrow test.
                 let is_wide_stadium = end >= start + 5
                     && (STADIUM_MIN_WIDTH_PX..=200.0).contains(&width)
                     && (3.0..=10.0).contains(&peak)
@@ -658,7 +653,6 @@ fn detect_hop_at(points: &[Point], start: usize) -> Option<(usize, Point, (Point
                 }
                 break;
             } else if end > start + 1 {
-                // Wandered along the baseline without leaving it: not a hop start.
                 break;
             }
         }
@@ -888,7 +882,6 @@ mod tests {
         assert!(orthogonality_ratio(&clean) > 0.99);
         assert!((polyline_length(&clean) - 380.0).abs() < 1.0);
 
-        // Sharp 90-degree rectangular U-jog of the same 50x6.5 dimensions must NOT collapse.
         let sharp_jog = vec![
             Point::new(0.0, 150.0),
             Point::new(175.0, 150.0),
@@ -904,7 +897,6 @@ mod tests {
 
     #[test]
     fn collapse_hops_handles_a_short_flat_top_arch_over_two_close_crossings() {
-        // Two crossings 10 px apart share one 20 px arch with 4.5 px quarter-circle shoulders.
         let mut arch = vec![Point::new(0.0, 100.0), Point::new(60.0, 100.0)];
         for k in 1..=4 {
             let t = f64::from(k) * std::f64::consts::FRAC_PI_2 / 4.0;

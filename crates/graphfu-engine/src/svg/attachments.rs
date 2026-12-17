@@ -51,7 +51,6 @@ fn contact(node: &NodeLayout, path: &BezPath, anchor: Point, side: PortSide) -> 
         .flat_map(|s| s.intersect_line(line))
         .map(|hit| hit.line_t)
         .min_by(|a, b| {
-            // An internal connection can approach its container from either side.
             if node.is_container {
                 let distance = |t| {
                     let p = line.eval(t);
@@ -66,8 +65,6 @@ fn contact(node: &NodeLayout, path: &BezPath, anchor: Point, side: PortSide) -> 
     Some(Point::new(p.x, p.y))
 }
 
-// An off-center track can miss a concave silhouette entirely. Move it toward
-// the middle of the face until it meets ink, then join it with an orthogonal jog.
 fn reachable_contact(
     node: &NodeLayout,
     path: &BezPath,
@@ -87,8 +84,6 @@ fn reachable_contact(
 
 pub(super) fn resolve(layout: &LayoutResult) -> (Vec<EdgeLayout>, Vec<PortLayout>) {
     let edges = paint_edges(&layout.nodes, &layout.edges);
-    // A logical SQL row port may be routed on either face. Paint the dot on
-    // every face actually used, including when several edges share a port.
     let mut used: BTreeMap<(&str, &str), Vec<Point>> = BTreeMap::new();
     for edge in &edges {
         for (endpoint, point) in [

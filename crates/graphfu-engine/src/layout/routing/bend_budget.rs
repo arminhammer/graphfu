@@ -175,7 +175,6 @@ pub(super) fn complete_arrow_runs(edges: &mut [EdgeLayout], nodes: &[NodeLayout]
         .map(|n| (n.id.as_str(), n.parent_id.as_deref()))
         .collect();
 
-    // Pass 1: slide penultimate run where absorbed by an earlier parallel run.
     for idx in 0..edges.len() {
         let Some(cur) = edges.get(idx).cloned() else {
             continue;
@@ -202,7 +201,6 @@ pub(super) fn complete_arrow_runs(edges: &mut [EdgeLayout], nodes: &[NodeLayout]
         }
     }
 
-    // Pass 2: reroute tight Z-edges, cramped multi-bend hooks, and 2-point stubs on unported leaves.
     let mut labeled_changed = false;
     for idx in 0..edges.len() {
         let Some(cur) = edges.get(idx).cloned() else {
@@ -870,7 +868,6 @@ mod tests {
             leaf("d", Rect::new(209.0, 350.0, 100.0, 50.0)),
         ];
         let mut edges = vec![
-            // Tight 4-point Z edge whose last run is only 4px.
             EdgeLayout {
                 id: "z".to_owned(),
                 source: EndpointRef::node("a"),
@@ -887,7 +884,6 @@ mod tests {
                 ],
                 style: EdgeVisualStyle::default(),
             },
-            // Tight 2-point horizontal stub of only 9px.
             EdgeLayout {
                 id: "stub".to_owned(),
                 source: EndpointRef::node("c"),

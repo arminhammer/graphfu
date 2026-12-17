@@ -95,7 +95,7 @@ fn minimal_mock_png(width: u32, height: u32) -> Vec<u8> {
     bytes.extend_from_slice(&width.to_be_bytes());
     bytes.extend_from_slice(&height.to_be_bytes());
     bytes.extend_from_slice(&[8, 6, 0, 0, 0]);
-    bytes.extend_from_slice(&[0, 0, 0, 0]); // placeholder CRC for mock test
+    bytes.extend_from_slice(&[0, 0, 0, 0]);
     bytes
 }
 

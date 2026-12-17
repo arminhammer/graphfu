@@ -402,8 +402,6 @@ impl Builder<'_> {
                 ..VisualStyle::default()
             },
         );
-        // Components pack into a roughly square grid, the most connected (`shared`) in the
-        // middle, rather than strung out along the flow.
         if namespace.is_some() && self.options.grouping == Grouping::Component {
             spec.grid = Some(GridSpec {
                 columns: None,
@@ -497,7 +495,6 @@ impl Builder<'_> {
         style.stroke = Some("#326ce5".to_owned());
         let label = format!("{} {}{replicas}{note}", key.kind, key.name);
         let mut spec = container(id.to_owned(), label, style);
-        // A bare pod is its own pod; anything else holds the pod it runs.
         let pod_id = if key.kind == "Pod" {
             id.to_owned()
         } else {
@@ -515,7 +512,6 @@ impl Builder<'_> {
             },
         );
         let id = pod_id.as_str();
-        // Volumes belong to the pod spec; each container lists its volume mounts.
         for c in &pod.containers {
             let child = self.fresh(id, &format!("c-{}", c.name));
             self.ids.insert(
@@ -537,7 +533,6 @@ impl Builder<'_> {
                     .push(node(child, label, NodeShape::Rectangle, style));
                 continue;
             }
-            // In 3D views a container is a thin plate its mounts stand on.
             let style = VisualStyle {
                 elevation: Some(6.0),
                 ..style
@@ -549,7 +544,6 @@ impl Builder<'_> {
                     Endpoint::Mount(key.clone(), c.name.clone(), index),
                     mount_id.clone(),
                 );
-                // In 3D views a mount is a low tile on its container.
                 let style = VisualStyle {
                     fill: Some("#fafafa".to_owned()),
                     stroke: Some("#8d6e63".to_owned()),
@@ -648,8 +642,6 @@ impl Builder<'_> {
         style.fill = Some("#ffffff".to_owned());
         style.stroke_dash = Some(5.0);
         style.font_color = Some("#757575".to_owned());
-        // In 3D views a missing object is a ghost of its icon: fainter when it is optional.
-        // What the reference names is all that is known of a missing object: no API version.
         style.icon = icon(&key.kind, "").map(str::to_owned);
         style.opacity = Some(if optional { 0.3 } else { 0.5 });
         let why = if optional {
@@ -709,7 +701,6 @@ pub fn to_document(model: &Model, options: &GraphOptions) -> Graph {
         groups: Vec::new(),
         placements: placements(model, options.grouping),
     };
-    // Bindings drawn as edges are not nodes as well.
     let bindings: BTreeSet<&ResourceKey> = model
         .relations
         .iter()
@@ -749,7 +740,6 @@ pub fn to_document(model: &Model, options: &GraphOptions) -> Graph {
             id: id.clone(),
             source: EndpointRef::node(from.clone()),
             target: EndpointRef::node(to.clone()),
-            // Volume and mount nodes say what they are, so their edges need no label.
             label: Some(relation.kind.label()).filter(|l| {
                 !l.is_empty()
                     && !matches!(
@@ -763,7 +753,6 @@ pub fn to_document(model: &Model, options: &GraphOptions) -> Graph {
         });
         edges.insert(id, relation.clone());
     }
-    // Namespaces first, then cluster scope, then what is outside the release.
     builder
         .groups
         .sort_by_key(|g| (g.id == OUTSIDE_ID, g.id == CLUSTER_ID));

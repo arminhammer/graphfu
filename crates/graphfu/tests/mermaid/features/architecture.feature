@@ -62,7 +62,6 @@ Feature: Architecture diagrams
     And the edge from "a" to "b" is undirected
     And the edge from "b" to "c" is directed
     And the edge from "b" to "c" leaves by "B" and enters by "T"
-    # `c:L <-- R:a` points at c, from a
     And the edge from "a" to "c" leaves by "R" and enters by "L"
     And the edge from "a" to "c" is directed
     And "a" has ports on right,top

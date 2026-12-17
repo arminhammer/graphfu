@@ -433,8 +433,6 @@ impl LayoutOptions {
     /// Container titles go on the front edge, so the top header reserve shrinks to padding and
     /// the bottom gains room for the title band and the labels of the blocks just above it.
     fn iso_spacing(&self, defaults: LayoutConfig) -> LayoutConfig {
-        // Below a container's last row: 1.5 × padding (60) plus this must hold a block's label
-        // (up to four 15px lines, about 65) and the 20px title band under it.
         const ISO_FOOTER: f64 = 30.0;
         if self.layout_profile() != LayoutProfile::Spatial {
             return defaults;
@@ -801,7 +799,6 @@ mod tests {
         assert!(svg.contains(r#"data-projection="isometric""#));
         assert!(svg.contains(r#"href="/icons/svg/kubernetes/resources/pod.svg""#));
         assert!(svg.contains(r#"<g data-node-id="db">"#));
-        // Text nodes are floor labels, not blocks.
         assert!(!svg.contains(r#"<g data-node-id="note">"#));
     }
 
@@ -825,7 +822,6 @@ mod tests {
         assert_eq!(flat.layout_profile(), LayoutProfile::Diagram);
         assert_eq!(iso.layout_profile(), LayoutProfile::Spatial);
 
-        // An explicit profile overrides the one the projection implies.
         let spatial_flat = LayoutOptions {
             profile: Some(LayoutProfile::Spatial),
             ..flat.clone()
@@ -835,7 +831,6 @@ mod tests {
         assert_eq!(a, b);
         assert_ne!(a.layout, layout_scene(source, &flat).unwrap().layout);
 
-        // Rendering one scene in several views reuses its layout unchanged.
         assert_eq!(render_scene(&a, &iso), layout_svg(source, &iso).unwrap());
         assert_eq!(
             render_scene(&layout_scene(source, &flat).unwrap(), &flat),
@@ -860,7 +855,6 @@ mod tests {
         assert_eq!(scene, layout_scene(source, &plan).unwrap());
         let top = render_scene(&scene, &plan);
         assert!(top.contains(r#"data-projection="plan""#));
-        // Every node's footprint is drawn exactly where the layout put it.
         for node in scene.layout.nodes.iter().filter(|n| !n.is_container) {
             let b = node.bbox;
             let corner = format!("M {:.2} {:.2} L {:.2} {:.2}", b.x, b.y, b.right(), b.y);
@@ -887,20 +881,17 @@ mod tests {
         };
         let scene = layout_scene(source, &options).unwrap();
         let keys: Vec<_> = scene.icons.keys().map(String::as_str).collect();
-        // A node with nothing on it is a block of its own, with its name on the chassis.
         assert_eq!(keys, ["compose:node", "k8s/configmap", "k8s/pod"]);
         let size = |scene: &Scene, id: &str| {
             let node = scene.layout.nodes.iter().find(|n| n.id == id).unwrap();
             (node.bbox.width, node.bbox.height)
         };
-        // Pods stand at three quarters of a module; a host chassis spans a whole shelf.
         assert_eq!(size(&scene, "web"), (60.0, 60.0));
         assert_eq!(size(&scene, "svc"), (80.0, 80.0));
         assert!(size(&scene, "node").0 > 270.0);
 
         let iso = render_scene(&scene, &options);
         assert!(iso.contains(r#"<title id="gl-k1-title">pod"#));
-        // Keys that name no kind still come from the icon pack.
         assert!(iso.contains(r#"href="/icons/svg/kubernetes/resources/svc.svg""#));
         options.projection = Projection::Plan;
         let top = render_scene(&scene, &options);
@@ -1039,7 +1030,6 @@ mod tests {
         let source =
             "classDiagram\n  class A {\n    +x int\n    +f() void\n  }\n  A <|-- B\n  B *-- C\n";
         let svg = layout_svg(source, &options).expect("layout");
-        // One marker per kind of head: the hollow triangle and the filled diamond.
         assert_eq!(svg.matches("<marker").count(), 2, "{svg}");
         let result = layout_geometry(source, &options).expect("layout");
         assert_eq!(result.nodes.iter().filter(|n| !n.is_container).count(), 3);

@@ -318,14 +318,12 @@ impl LayoutArgs {
                 &render_scene_with_icons(scene, &options, &resolve),
             ),
             OutputFormat::Png => {
-                // The still drawing, without the extras that only show while moving.
                 options.svg.animations = Some(false);
                 let svg = render_scene_frames(scene, &options, &resolve, &[None]);
                 let png = Rasterizer::new(self.scale)?.png(&svg.concat())?;
                 write_bytes(self.output.as_ref(), &png)
             }
             OutputFormat::Apng => {
-                // A whole number of frames, and the loop exactly that long.
                 let fps = u32::from(self.fps);
                 let loop_tenths = if scene.play_diff && options.svg.animations != Some(false) {
                     #[expect(
@@ -485,7 +483,6 @@ pub(crate) fn run_diff(args: &DiffArgs) -> Result<()> {
     let mut options = layout.options()?;
     let new = layout.source(layout.input.as_ref(), &mut options)?;
     let input = options.input;
-    // The old version is detected on its own path, so read it the same way as the new one.
     let old = layout.source(Some(&args.old), &mut options)?;
     ensure!(
         options.input == input,

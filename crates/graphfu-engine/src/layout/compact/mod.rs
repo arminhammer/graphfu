@@ -175,7 +175,6 @@ fn compact_axis(
                 base_gap_of(idx, j)
             };
             let (cj, cjs) = (pos(origins[j], !horizontal), size(&items[j], !horizontal));
-            // Blocks whose cross ranges (widened by half a gap) overlap constrain each other.
             let overlap = ci < cj + cjs + gap * 0.5 && cj < ci + cs + gap * 0.5;
             let connected = is_flow_axis
                 && edges

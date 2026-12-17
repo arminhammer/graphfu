@@ -142,13 +142,10 @@ fn paint(color: Rgb) -> Paint {
     Paint::new(shade(color, 1.25), color, shade(color, 0.72))
 }
 
-// ---------------------------------------------------------------- identities
-
 /// A service account is an identity that is not a person: a little robot wearing its badge.
 fn robot(svg: &mut String) -> Vec<Pt> {
     let base = circle(65.0, 65.0, 40.0);
     prism(svg, &base, 0.0, 6.0, PLINTH);
-    // Treads, body, neck and head.
     prism(
         svg,
         &rounded_rect(34.0, 38.0, 96.0, 92.0, 6.0),
@@ -220,8 +217,6 @@ fn figure(svg: &mut String, x: f32, y: f32, s: f32) {
     lid(svg, &top, 50.0 * s, FIGURE.top);
     sphere(svg, x, y, 66.0 * s, 14.0 * s, [0xe9, 0xec, 0xef]);
 }
-
-// ---------------------------------------------------------------- authorization
 
 /// The rules a role grants: a checklist on a clipboard.
 fn clipboard(svg: &mut String, board: Paint, accent: &str, title: &str) -> Vec<Pt> {
@@ -296,8 +291,6 @@ fn stamp(svg: &mut String, ink: Paint) -> Vec<Pt> {
     sheet
 }
 
-// ---------------------------------------------------------------- policy
-
 /// Mortar lines of a brick face `w` wide and `h` high.
 fn bricks(w: f32, h: f32) -> String {
     let mut art = String::from(r##"<g stroke="#f1d3c5" stroke-width="1.4">"##);
@@ -336,7 +329,6 @@ fn wall(svg: &mut String, y0: f32, y1: f32, h: f32) {
 fn firewall(svg: &mut String) -> Vec<Pt> {
     let base = plinth(svg, 5.0);
     wall(svg, 80.0, 120.0, 46.0);
-    // The boom, striped from the back post to the front one.
     let mut y: f32 = 84.0;
     let mut red = true;
     while y > 48.0 {
@@ -356,7 +348,6 @@ fn firewall(svg: &mut String) -> Vec<Pt> {
         y = next;
         red = !red;
     }
-    // The gate post, with its light.
     prism(
         svg,
         &rounded_rect(54.0, 32.0, 70.0, 48.0, 3.0),
@@ -396,8 +387,6 @@ fn coins(svg: &mut String) -> Vec<Pt> {
     }
     base
 }
-
-// ---------------------------------------------------------------- autoscaling
 
 fn pod_cube(svg: &mut String, x: f32, y: f32, z: f32, side: f32) {
     let h = z + side;
@@ -461,8 +450,6 @@ fn scale_up(svg: &mut String) -> Vec<Pt> {
     base
 }
 
-// ---------------------------------------------------------------- definitions
-
 /// A custom resource definition is the plan of a new kind: a blueprint with its roll and
 /// pencil.
 fn blueprint(svg: &mut String) -> Vec<Pt> {
@@ -480,7 +467,6 @@ fn blueprint(svg: &mut String) -> Vec<Pt> {
         r##"</g><g fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"><path d="M-18-30h40v40h-40Z"/><path d="M-18-30l-14 14v40h40l14-14M-32-16h40v40M8-16l14-14"/><path d="M-32 34h40M-32 30v8M8 30v8" stroke-width="1.4"/></g>"##,
     );
     on_top(svg, 65.0, 65.0, 10.2, &art);
-    // The pencil, lying along the front edge.
     let lead = Paint::new([0xf5, 0xde, 0xb3], [0xe6, 0xc8, 0x94], [0xb8, 0x96, 0x5c]);
     prism(
         svg,
@@ -503,7 +489,6 @@ fn blueprint(svg: &mut String) -> Vec<Pt> {
         15.0,
         lead,
     );
-    // The rolled copy, standing at the back.
     let roll = circle(100.0, 100.0, 10.0);
     prism(svg, &roll, 10.0, 74.0, BLUEPRINT);
     lid(
@@ -514,8 +499,6 @@ fn blueprint(svg: &mut String) -> Vec<Pt> {
     );
     table
 }
-
-// ---------------------------------------------------------------- volumes
 
 /// Band color and lid glyph of a pod volume backed by `source`.
 fn volume(source: &str) -> Option<(Rgb, &'static str)> {
@@ -607,8 +590,6 @@ fn plug(svg: &mut String) {
         r##"<path d="M0-12V9M-8 2l8 8 8-8" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" transform="rotate(-45)"/>"##,
     );
 }
-
-// ---------------------------------------------------------------- outside
 
 /// Any address at all: a globe on its stand.
 fn globe(svg: &mut String) -> Vec<Pt> {

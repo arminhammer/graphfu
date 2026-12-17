@@ -161,7 +161,6 @@ fn render_plan(shape: Container, color: [u8; 3], artwork_markup: Option<&str>) -
     if let Some(mark_svg) = artwork_markup {
         body.push_str(mark_svg);
     } else {
-        // The front's mark, laid on the lid.
         let _ = write!(
             body,
             r#"<g transform="translate(9 22)">{}</g>"#,

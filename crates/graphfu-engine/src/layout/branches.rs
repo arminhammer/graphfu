@@ -42,7 +42,6 @@ pub(super) fn trial_document(
             .map(|c| arrange(c, &doc.edges, &boxes, config, clear_header, doc.direction))
             .sum()
     };
-    // A single split–join or visibility hub already contributes two structural anchors.
     (count >= 2).then_some(trial)
 }
 
@@ -63,7 +62,6 @@ fn arrange(
         .iter_mut()
         .map(|c| arrange(c, edges, boxes, config, clear_header, direction))
         .sum();
-    // A rearranged child's measured extent can change. Let the parent repack it.
     if nested != 0
         || frame.nodes.iter().any(|n| n.near.is_some())
         || frame.containers.iter().any(|c| c.near.is_some())
@@ -574,8 +572,6 @@ fn fan_rows(
         for &i in adj.keys() {
             if let Some((left, y)) = pins.get_mut(&i) {
                 *left += (width - x) * 0.5;
-                // On a join, leave a vertical approach beside the nested frame's
-                // upper-left title. Keep the hub between the two outside spokes.
                 if clear_header && !outgoing && hub >= leaf_count {
                     *left += config.node_spacing;
                 }
@@ -597,7 +593,6 @@ fn fan_rows(
     Some((pins, count))
 }
 
-// Work in cross-flow and along-flow coordinates until the enclosing frame is measured.
 struct Block {
     width: f64,
     depth: f64,
@@ -946,8 +941,6 @@ fn split_join(
     direction: FlowDirection,
     config: &LayoutConfig,
 ) -> Option<Pins> {
-    // A pipeline can start upstream of its first fork. Pure chains already
-    // have a layered candidate and gain nothing from the parallel-lane trial.
     if !neighbors
         .iter()
         .any(|adj| adj.values().filter(|out| **out).nth(1).is_some())

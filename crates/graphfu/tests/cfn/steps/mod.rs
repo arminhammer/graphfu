@@ -102,8 +102,6 @@ fn is_inside(child: &str, parent: &str) -> bool {
     child.starts_with(&format!("{parent}."))
 }
 
-// ---------------------------------------------------------------- Given
-
 #[given(expr = "the CDK example {string}")]
 fn given_example(world: &mut StackWorld, example: String) {
     let dir = workspace().join("fixtures/cloudformation").join(&example);
@@ -119,8 +117,6 @@ fn given_template(world: &mut StackWorld, step: &cucumber::gherkin::Step) {
 fn given_stack_grouping(world: &mut StackWorld) {
     world.grouping = Some(Grouping::Stack);
 }
-
-// ---------------------------------------------------------------- When
 
 #[when("the stacks are drawn")]
 fn when_drawn(world: &mut StackWorld) {
@@ -147,8 +143,6 @@ fn when_composed(world: &mut StackWorld) {
     when_drawn(world);
     world.composed = Some(prepare(&world.graph().doc, &Registry::builtin(), 80.0));
 }
-
-// ---------------------------------------------------------------- Then: coverage
 
 fn drawn_ids(doc: &graphfu_engine::GraphDocument) -> BTreeSet<String> {
     fn walk(c: &ContainerSpec, ids: &mut BTreeSet<String>) {
@@ -226,13 +220,11 @@ fn references_shown(world: &mut StackWorld) {
                 || catalog::is_subnet(&other.kind)
                 || model.parents.get(&key) == Some(&target)
                 || model.parents.get(&target) == Some(&key)
-                // Policies and trust documents are the grants of the role.
                 || reference.path.starts_with("/Policies")
                 || reference.path.starts_with("/AssumeRolePolicy")
-                // A task's containers read what they read as containers.
                 || reference.path.starts_with("/ContainerDefinitions")
-                // The service's load balancers reach its containers.
-                || reference.path.ends_with("/TargetGroupArn") && resource.kind == "AWS::ECS::Service"
+                || reference.path.ends_with("/TargetGroupArn")
+                    && resource.kind == "AWS::ECS::Service"
                 || model.tasks.contains_key(&target) && resource.kind == "AWS::ECS::Service";
             if placement {
                 continue;
@@ -291,8 +283,6 @@ fn icons(world: &mut StackWorld) {
     }
     assert!(without.is_empty(), "no icon for {without:?}");
 }
-
-// ---------------------------------------------------------------- Then: structure
 
 #[then(expr = "{string} is inside {string}")]
 fn inside(world: &mut StackWorld, child: String, parent: String) {
@@ -371,8 +361,6 @@ fn stack_edge(world: &mut StackWorld, parent: String, nested: String) {
         "no edge into {nested}"
     );
 }
-
-// ---------------------------------------------------------------- Then: layout, isometric
 
 #[then("every node and edge is placed")]
 fn placed(world: &mut StackWorld) {

@@ -119,7 +119,6 @@ fn compute_node_size_with_demand(node: &NodeSpec, implicit: [usize; 4]) -> (f64,
         auto_w = side;
         auto_h = side;
     } else if node.shape == NodeShape::Cylinder {
-        // The top ellipse occupies two radii, the bottom rim one.
         auto_h = auto_h.max(label_h + 3.0 * 12.0 + 8.0);
     } else if node.shape == NodeShape::Text {
         auto_w = label_w + 20.0;

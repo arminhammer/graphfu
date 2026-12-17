@@ -69,8 +69,6 @@ pub(crate) fn scaled<T>(
     lift: f32,
     draw: impl FnOnce(&mut String) -> T,
 ) -> T {
-    // Projection is affine, so scaling the world about a floor point scales the picture about
-    // that point's projection.
     let (ax, ay) = project(center.0, center.1, 0.0);
     let (bx, by) = project(center.0, center.1, lift);
     let _ = write!(
@@ -224,7 +222,6 @@ pub(crate) fn prism(svg: &mut String, outline: &[Pt], z0: f32, z1: f32, paint: P
     walls(svg, outline, z0, z1, paint);
     let d = path(outline.iter().map(|p| project(p.0, p.1, z1)));
     let _ = write!(svg, r#"<path d="{d}" fill="{}"/>"#, hex(paint.top));
-    // From above, a solid's top is told from the floor by its edge.
     record(z1, || {
         format!(
             r#"<path d="{}" fill="{}" stroke="{}" stroke-width="2.5" stroke-linejoin="round"/>"#,
@@ -399,7 +396,6 @@ pub(crate) fn on_right(svg: &mut String, x: f32, y: f32, z: f32, art: &str) {
 pub(crate) fn on_top(svg: &mut String, x: f32, y: f32, z: f32, art: &str) {
     let m = matrix((C, S), (-C, S), project(x, y, z));
     let _ = write!(svg, r#"<g transform="{m}">{art}</g>"#);
-    // `u` runs toward the right corner and `v` toward the left: the cell's `x` and `y`.
     record(z, || {
         let (fx, fy) = floor((x, y));
         format!(r#"<g transform="translate({fx:.1} {fy:.1})">{art}</g>"#)

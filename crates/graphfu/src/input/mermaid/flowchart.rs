@@ -285,7 +285,6 @@ impl Parser {
         if cur.at_end() {
             return Ok(());
         }
-        // More statements on the header line, after `;`, are separate statements already.
         cur.fail("expected the end of the line after the diagram type")
     }
 

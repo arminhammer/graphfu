@@ -94,7 +94,6 @@ pub fn layout_hola_arcol(
     let (core_nodes, peel_children) = peel_maximal_subtrees(n, edges);
     let has_any_peeled = peel_children.iter().any(|ch| !ch.is_empty());
     if core_nodes.len() <= 1 {
-        // Pure tree graph: delegate cleanly to symmetric Reingold-Tilford tree layout.
         return crate::layout::tree::layout_ortho_tree(
             items,
             edges,
@@ -597,7 +596,6 @@ fn attach_peeled_subtrees(
             continue;
         }
 
-        // Collect all nodes belonging to the subtree rooted at `anchor`.
         let mut sub_origs = Vec::new();
         let mut q = VecDeque::new();
         sub_origs.push(anchor);
@@ -871,7 +869,6 @@ fn vpsc_separate_axis(items: &[PlaceItem], centers: &mut [Point], gap: f64, hori
             *slot = b_idx;
         }
 
-        // Check earlier items overlapping perpendicularly and merge if violated.
         for _merge_pass in 0..8 {
             let cur_b_idx = block_of.get(v).copied().unwrap_or(b_idx);
             let cur_anchor = blocks.get(cur_b_idx).map_or(dv, |b| b.anchor);

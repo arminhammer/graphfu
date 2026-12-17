@@ -225,8 +225,6 @@ fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-// ---------------------------------------------------------------- Given
-
 #[given(expr = "the {string} chart")]
 fn given_chart(world: &mut ChartWorld, name: String) {
     let path = workspace().join("fixtures/argo-helm/charts").join(&name);
@@ -237,8 +235,6 @@ fn given_chart(world: &mut ChartWorld, name: String) {
     );
     ensure_dependencies(&path);
     world.name.clone_from(&name);
-    // Released under its usual name, so resource names read as they do in a real install
-    // (`argocd-server`, `argo-workflows-server`).
     let release = if name == "argo-cd" { "argocd" } else { &name };
     world.chart = Some(Chart::new(path, release, release));
 }
@@ -269,8 +265,6 @@ fn given_grouping(world: &mut ChartWorld) {
     world.name = format!("{}-by-namespace", world.name);
 }
 
-// ---------------------------------------------------------------- When
-
 #[when("the chart is rendered")]
 fn when_rendered(world: &mut ChartWorld) {
     let chart = world.chart.as_ref().expect("no chart given");
@@ -293,7 +287,6 @@ fn when_laid_out(world: &mut ChartWorld) {
     let layout = PortfolioEngine
         .layout(&world.graph().doc, &LayoutConfig::default())
         .expect("layout succeeds");
-    // Keep the drawing for review: `out/helm/<chart>[-<values>].svg`.
     let dir = workspace().join("out/helm");
     std::fs::create_dir_all(&dir).expect("create out/helm");
     let svg = render_svg(&layout, &SvgRenderOptions::default());
@@ -301,12 +294,9 @@ fn when_laid_out(world: &mut ChartWorld) {
     world.layout = Some(layout);
 }
 
-// ---------------------------------------------------------------- Then: coverage
-
 #[then("every resource in the manifests is drawn exactly once")]
 fn every_resource_drawn(world: &mut ChartWorld) {
     let graph = world.graph();
-    // A binding with a role and subjects is drawn as edges instead of a node.
     let bindings: BTreeSet<&ResourceKey> = graph
         .edges
         .values()
@@ -332,7 +322,6 @@ fn every_resource_drawn(world: &mut ChartWorld) {
             resource.key
         );
     }
-    // A bare pod is its own pod; every other endpoint has an ID of its own.
     let drawn: Vec<&str> = graph
         .ids
         .iter()
@@ -564,8 +553,6 @@ fn kind_icon(world: &mut ChartWorld, kind: String, icon: String) {
     assert!(checked > 0, "no {kind} was checked");
 }
 
-// ---------------------------------------------------------------- Then: specific relations
-
 #[then(expr = "container {string} of {string} mounts {string} at {string}")]
 fn mounts(
     world: &mut ChartWorld,
@@ -698,7 +685,6 @@ fn ghost(world: &mut ChartWorld, spec: String, icon: String) {
         .expect("a leaf");
     assert_eq!(node.style.icon.as_deref(), Some(icon.as_str()), "{spec}");
     let opacity = node.style.opacity.expect("see-through");
-    // Something only optionally referenced is fainter than something required.
     let limit = if optional { 0.4 } else { 0.6 };
     assert!(
         opacity < limit && opacity > 0.1,
@@ -740,8 +726,6 @@ fn inside_group(world: &mut ChartWorld, spec: String, group: String) {
         group.nodes.iter().any(|n| n.id == id) || group.containers.iter().any(|c| c.id == id);
     assert!(inside, "{spec} is not in {}", group.label);
 }
-
-// ---------------------------------------------------------------- Then: layout
 
 #[then(expr = "the release spans the namespaces {string}")]
 fn spans_namespaces(world: &mut ChartWorld, expected: String) {
@@ -823,8 +807,6 @@ fn no_overlap(world: &mut ChartWorld) {
         }
     }
 }
-
-// ---------------------------------------------------------------- Isometric view
 
 #[when("the chart is composed for the isometric view")]
 fn when_composed(world: &mut ChartWorld) {

@@ -45,7 +45,6 @@ fn square_grid(count: usize, side: f64) -> GridSpec {
 fn mix(color: [u8; 3], amount: f64) -> [u8; 3] {
     color.map(|c| {
         let c = f64::from(c);
-        // In 0..=255 by construction.
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
@@ -298,7 +297,6 @@ impl Context<'_> {
         mut containers: Vec<ContainerSpec>,
     ) -> (Vec<NodeSpec>, Vec<ContainerSpec>) {
         self.copy_to_hosts(&mut nodes, &mut containers);
-        // A host with nothing on it is still a chassis with its name on it.
         for node in &mut nodes {
             if let Some(block) = self.bare_host(node) {
                 *node = block;
@@ -369,8 +367,6 @@ impl Context<'_> {
             kind.role
         };
         let color = match role {
-            // A host level is dressed as its machine's chassis, as thick as the plate allows;
-            // so is a set that is the shelf for its pod's contents.
             Role::Host => {
                 if let Some(key) = &container.style.icon {
                     let (name, accent, badge) = platform(kind.platform.as_deref().unwrap_or(""));
@@ -392,7 +388,6 @@ impl Context<'_> {
                     ..container.style.clone()
                 };
             }
-            // Sets get one color per name, so a deployment spread over nodes reads as one.
             Role::ReplicaGroup | Role::Workload => self.tint(&container.label).unwrap_or(SLATE),
             Role::Resource | Role::Network | Role::Storage | Role::Plain | Role::Zone => {
                 return container.style.clone();
@@ -420,7 +415,6 @@ impl Context<'_> {
         {
             return;
         }
-        // Hosts drawn as leaves (no workloads of their own) become containers for the copies.
         let is_host = |ctx: &Self, style: &VisualStyle| {
             role(ctx, style).is_some_and(|(r, _)| r == Role::Host)
         };
@@ -548,7 +542,6 @@ impl Context<'_> {
         let id = container.id.clone();
         match kind.role {
             Role::Host => {
-                // A host holding sets, or connected to one of its workloads, is a level.
                 if !container.containers.is_empty()
                     || container
                         .nodes
@@ -579,7 +572,6 @@ impl Context<'_> {
                     self.join(&member.id, &id, Some(slot));
                 }
                 let block = self.block(container, placed, &workloads);
-                // The chassis's name plate shows the host's name.
                 if let Some(icon) = self.icons.get_mut(&format!("compose:{id}")) {
                     icon.named = !container.label.is_empty();
                 }
@@ -635,7 +627,6 @@ impl Context<'_> {
         }
         for member in inside {
             if !self.members.contains_key(&member) {
-                // What a pod lists stands on the shelf with the pod.
                 let slot = self.members.iter().find_map(|(m, info)| {
                     (info.composite == id && member.starts_with(&format!("{m}.")))
                         .then_some(info.slot)
@@ -742,7 +733,6 @@ impl Context<'_> {
             icon: Some(key),
             ..container.style.clone()
         };
-        // In a diff, a block whose members differ is a changed block, even if the host is not.
         if matches!(style.change, None | Some(Change::Unchanged))
             && members
                 .iter()
@@ -835,7 +825,6 @@ ns: { icon: k8s/namespace; a: { icon: k8s/pod } }
         assert!(!c.members.contains_key("cluster.n2.cfg"));
         let plan = icon.plan.as_deref().unwrap();
         assert!(plan.contains("<g transform=\"translate("));
-        // The chassis shows the host's name in both views, so it needs no floor label.
         assert!(icon.named);
         assert!(plan.contains(">n2</text>"));
     }
@@ -847,12 +836,10 @@ ns: { icon: k8s/namespace; a: { icon: k8s/pod } }
         let levels: Vec<_> = cluster.containers.iter().map(|x| x.id.as_str()).collect();
         assert_eq!(levels, ["cluster.n1", "cluster.n3"]);
         let n1 = container(&c.doc.containers, "cluster.n1");
-        // Everything stays where the author put it, the config map too.
         assert_eq!(
             ids(&n1.nodes),
             ["cluster.n1.api", "cluster.n1.cm", "cluster.n1.web"]
         );
-        // A host level is dressed as its chassis.
         assert_eq!(n1.style.elevation, Some(CHASSIS_PLATE * 80.0));
         assert_eq!(n1.style.fill, None);
         let skin = &c.plates["k8s/node"];
@@ -862,12 +849,10 @@ ns: { icon: k8s/namespace; a: { icon: k8s/pod } }
         assert_eq!(shop.grid.as_ref().unwrap().columns, Some(2));
         let batch = container(&c.doc.containers, "batch");
         assert_eq!(batch.grid.as_ref().unwrap().columns, Some(2));
-        // One color per set name, the same on every node.
         let n3 = container(&c.doc.containers, "cluster.n3.shop");
         assert_eq!(n3.style.stroke, shop.style.stroke);
         assert_ne!(batch.style.stroke, shop.style.stroke);
         assert!(n3.grid.is_none());
-        // A namespace stays a plain zone.
         let ns = container(&c.doc.containers, "ns");
         assert_eq!(ns.style.elevation, None);
         assert!(c.members.keys().all(|id| id.starts_with("cluster.n2.")));
@@ -898,7 +883,6 @@ c: {
         let levels: Vec<_> = zone.containers.iter().map(|x| x.id.as_str()).collect();
         assert_eq!(levels, ["c.n1"]);
         assert!(zone.containers[0].style.elevation.is_some());
-        // A connected leaf moved out of a host does not keep the host from being combined.
         assert_eq!(ids(&zone.nodes), ["c.n3", "c.n3.cm", "c.svc"]);
         assert_eq!(c.doc.edges, doc.edges);
         assert!(!c.members.contains_key("c.n1.web"));
@@ -942,7 +926,6 @@ c: {
             ["c.n1.logs.agent", "c.n2.logs.agent"]
         );
         assert_eq!(c.copies["c.probe"], ["c.n1.probe", "c.n2.probe"]);
-        // Each host now holds a set, so it is a level with the set on it.
         let zone = &c.doc.containers[0];
         let hosts: Vec<_> = zone.containers.iter().map(|x| x.id.as_str()).collect();
         assert_eq!(hosts, ["c.n1", "c.n2"]);
@@ -955,7 +938,6 @@ c: {
         );
         assert_eq!(c.doc.edges, doc.edges);
 
-        // An edge to a daemon set becomes one edge per copy.
         let doc = parse_graph(SourceFormat::D2, &source("logs -> sink")).unwrap();
         let c = prepare(&doc, &Registry::builtin(), 80.0);
         let fanned: Vec<_> = c

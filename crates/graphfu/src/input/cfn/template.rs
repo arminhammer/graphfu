@@ -220,7 +220,6 @@ fn from_yaml(value: serde_norway::Value) -> Value {
             let (key, inner) = match tag {
                 "Ref" => ("Ref".to_owned(), inner),
                 "Condition" => ("Condition".to_owned(), inner),
-                // `!GetAtt a.b` is `["a", "b"]`; the first dot splits resource from attribute.
                 "GetAtt" => (
                     "Fn::GetAtt".to_owned(),
                     match inner {

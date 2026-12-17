@@ -202,7 +202,6 @@ impl Registry {
                 Kind::new(Role::Storage, resource(name)),
             );
         }
-        // The config map's file box is drawn larger than the other icons.
         for (name, size) in [("configmap", 0.85), ("secret", 1.0)] {
             add(
                 &format!("k8s/{name}"),
@@ -254,7 +253,6 @@ impl Registry {
                 Kind::new(Role::Storage, resource(&format!("volume_{source}"))).sized(0.8),
             );
         }
-        // Argo's own custom resources, and the brick any other custom resource is.
         for name in [
             "analysis",
             "application",
@@ -282,9 +280,6 @@ impl Registry {
                 Body::Catalog("cloud/cloud_white_side".to_owned()),
             ),
         );
-        // AWS resources that have no service icon: drawn as the closest thing to what they do,
-        // so a security group is a wall with a gate, a role a hard hat and an internet gateway
-        // a globe.
         for (key, role, shape) in [
             ("aws/security-group", Role::Network, "networkpolicy"),
             ("aws/internet-gateway", Role::Network, "anywhere"),
@@ -305,7 +300,6 @@ impl Registry {
                 },
             ),
         );
-        // What stacks, VPCs and subnets are is the floor they hold.
         for zone in ["aws/stack", "aws/vpc", "aws/subnet"] {
             add(zone, Kind::new(Role::Zone, Body::None));
         }
@@ -363,7 +357,6 @@ impl Registry {
             ));
         }
         if let Some(name) = key.strip_prefix("catalog/") {
-            // Validate the name here, so unknown shapes fall through to icon packs.
             Catalog::load(name).ok()?;
             let size = if name.starts_with("server/") {
                 1.25

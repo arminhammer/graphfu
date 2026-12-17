@@ -113,7 +113,6 @@ pub fn read_dir(dir: &Path) -> Result<String, AssemblyError> {
     for (name, file) in &stacks {
         let text = read(file)?;
         let _ = writeln!(out, "--- {name}\n{}", text.trim_end());
-        // Each nested stack is named after the construct that deploys it.
         if let Ok(Value::Object(root)) = serde_json::from_str::<Value>(&text)
             && let Some(Value::Object(resources)) = root.get("Resources")
         {

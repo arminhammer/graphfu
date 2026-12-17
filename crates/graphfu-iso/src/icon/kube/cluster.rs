@@ -31,8 +31,6 @@ pub(super) fn draw(name: &str) -> Option<(String, Vec<Pt>)> {
     Some((svg, footprint))
 }
 
-// ---------------------------------------------------------------- endpoints
-
 fn sign(text: &str, back: bool) -> String {
     let arrow = if back {
         "M10 3 3 8l7 5"
@@ -76,8 +74,6 @@ fn signpost(svg: &mut String) -> Vec<Pt> {
     on_left(svg, 62.0, 106.0, 46.0, &sign("10.0.3.9", true));
     foot
 }
-
-// ---------------------------------------------------------------- storage
 
 /// A storage class hands out volumes on request: a vending machine stocked with drums.
 fn vending(svg: &mut String) -> Vec<Pt> {
@@ -125,8 +121,6 @@ fn vending(svg: &mut String) -> Vec<Pt> {
     body
 }
 
-// ---------------------------------------------------------------- limits
-
 /// A limit range bounds what each pod may ask for: a "you must be this tall" post.
 fn height_limit(svg: &mut String) -> Vec<Pt> {
     let base = plinth(svg, 5.0);
@@ -165,7 +159,6 @@ fn height_limit(svg: &mut String) -> Vec<Pt> {
         101.0,
         paint([0xe5, 0x39, 0x35]),
     );
-    // The pod, taller than the minimum and shorter than the maximum.
     prism(
         svg,
         &rounded_rect(48.0, 14.0, 82.0, 48.0, 4.0),
@@ -247,8 +240,6 @@ fn podium(svg: &mut String) -> Vec<Pt> {
     base
 }
 
-// ---------------------------------------------------------------- monitoring
-
 /// A service monitor watches a service's metrics: a monitor showing a heartbeat.
 fn monitor(svg: &mut String) -> Vec<Pt> {
     let foot = rounded_rect(40.0, 40.0, 90.0, 92.0, 6.0);
@@ -316,8 +307,6 @@ fn beacon(svg: &mut String) -> Vec<Pt> {
     foot
 }
 
-// ---------------------------------------------------------------- admission
-
 /// A validating webhook inspects every request: a security scanner over a conveyor belt.
 fn scanner(svg: &mut String) -> Vec<Pt> {
     let base = plinth(svg, 5.0);
@@ -343,7 +332,6 @@ fn scanner(svg: &mut String) -> Vec<Pt> {
         5.3,
         "#8ee59a",
     );
-    // A request waiting its turn, behind the arch.
     prism(
         svg,
         &rounded_rect(52.0, 88.0, 78.0, 114.0, 2.0),
@@ -379,7 +367,6 @@ fn scanner(svg: &mut String) -> Vec<Pt> {
         98.0,
         r##"<rect x="10" y="4" width="42" height="6" rx="3" fill="#43a047"/>"##,
     );
-    // A request that passed.
     prism(
         svg,
         &rounded_rect(52.0, 14.0, 78.0, 42.0, 2.0),
@@ -458,8 +445,6 @@ fn anvil(svg: &mut String) -> Vec<Pt> {
     );
     base
 }
-
-// ---------------------------------------------------------------- extensions
 
 /// An API service plugs another server into the API: a puzzle piece.
 fn puzzle(svg: &mut String) -> Vec<Pt> {

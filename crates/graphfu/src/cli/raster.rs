@@ -146,7 +146,6 @@ impl Rasterizer {
         if frames.iter().all(|f| f == first) {
             return self.png(first);
         }
-        // Each distinct frame, with how many frame times it stays up.
         let mut shown: Vec<(Image, u16)> = Vec::new();
         for image in self.draw_all(frames)? {
             match shown.last_mut() {
@@ -154,13 +153,12 @@ impl Rasterizer {
                 _ => shown.push((image, 1)),
             }
         }
-        if shown.len() > 1 && shown.first().map(|(i, _)| i) == shown.last().map(|(i, _)| i) {
-            // The loop ends where it starts: show the two as one.
-            if let Some((_, n)) = shown.pop()
-                && let Some((_, first)) = shown.first_mut()
-            {
-                *first += n;
-            }
+        if shown.len() > 1
+            && shown.first().map(|(i, _)| i) == shown.last().map(|(i, _)| i)
+            && let Some((_, n)) = shown.pop()
+            && let Some((_, first)) = shown.first_mut()
+        {
+            *first += n;
         }
         if shown.len() == 1 {
             return self.png(first);
@@ -244,7 +242,6 @@ impl Patch {
             }
         }
         if x0 == usize::MAX {
-            // Nothing changed: repaint one pixel.
             (x0, y0, x1, y1) = (0, 0, 0, 0);
         }
         let (width, height) = (x1 - x0 + 1, y1 - y0 + 1);
@@ -293,7 +290,6 @@ mod tests {
     #[test]
     fn moving_frames_make_a_looping_apng_of_small_patches() {
         let raster = Rasterizer::new(1.0).unwrap();
-        // Frames 0 and 1 look alike, so they become one frame shown twice as long.
         let frames = [frame(2), frame(2), frame(10), frame(20)];
         let bytes = raster.apng(&frames, 10).unwrap();
         let reader = decode(&bytes);
@@ -303,7 +299,6 @@ mod tests {
         let first = info.frame_control.unwrap();
         assert_eq!((first.delay_num, first.delay_den), (2, 10));
         assert_eq!((first.width, first.height), (40, 20));
-        // Later frames only repaint where the square was and is.
         let mut reader = reader;
         let mut buf = vec![0; reader.output_buffer_size().unwrap()];
         reader.next_frame(&mut buf).unwrap();
@@ -319,7 +314,6 @@ mod tests {
         let raster = Rasterizer::new(1.0).unwrap();
         let bytes = raster.apng(&[frame(2), frame(2)], 10).unwrap();
         assert!(decode(&bytes).info().animation_control.is_none());
-        // A loop that ends where it started has nothing in between to show either.
         let bytes = raster.apng(&[frame(2), frame(9), frame(2)], 10).unwrap();
         assert_eq!(
             decode(&bytes).info().animation_control.unwrap().num_frames,

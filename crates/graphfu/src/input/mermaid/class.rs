@@ -743,7 +743,6 @@ pub fn to_document(chart: &ClassDiagram) -> Graph {
         .map(|(index, r)| relation_edge(index, r))
         .collect();
 
-    // A note is a flag, beside the class it is for (and in its namespace).
     for (index, note) in chart.notes.iter().enumerate() {
         let id = format!("note{}", index + 1);
         let spec = NodeSpec {

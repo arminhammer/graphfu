@@ -178,7 +178,6 @@ pub(crate) fn emit_legend(out: &mut String, layout: &LayoutResult, at: Point) {
         );
         x += 108.0;
     }
-    // Which step of the played diff is showing: see `motion::playback_style`.
     for (phase, caption) in PHASES {
         let _ = writeln!(
             out,

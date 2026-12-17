@@ -470,7 +470,6 @@ pub fn icon(written: Option<&str>) -> (NodeShape, Option<String>) {
 /// Draw `chart`.
 #[must_use]
 pub fn to_document(chart: &Architecture) -> Graph {
-    // Ports: one per side an edge uses on a node.
     let mut sides: BTreeMap<&str, Vec<Side>> = BTreeMap::new();
     for edge in &chart.edges {
         for end in [&edge.from, &edge.to] {
@@ -552,7 +551,6 @@ pub fn to_document(chart: &Architecture) -> Graph {
                 directed: edge.arrow_from || edge.arrow_to,
                 bidirectional: edge.arrow_from && edge.arrow_to,
                 style: if edge.from.group || edge.to.group {
-                    // Between groups: dashed, so it is not mistaken for a link of two services.
                     EdgeVisualStyle {
                         stroke_dash: Some(GROUP_DASH),
                         stroke_width: Some(GROUP_WIDTH),
@@ -565,7 +563,6 @@ pub fn to_document(chart: &Architecture) -> Graph {
         })
         .collect();
 
-    // Edges mostly leaving by the sides flow across; otherwise down.
     let horizontal = chart
         .edges
         .iter()

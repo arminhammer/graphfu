@@ -140,7 +140,6 @@ fn walk(
                     name: import_name(inner),
                     path: here(path),
                 }),
-                // Other intrinsics (`Fn::Join`, `Fn::If`) are not properties.
                 (intrinsic, inner) if intrinsic.starts_with("Fn::") => {
                     walk(inner, path, refs, imports);
                 }
@@ -158,7 +157,6 @@ fn walk(
                 path.pop();
             }
         }
-        // Array indices are not part of the path: a list of subnets is one property.
         Value::Array(items) => {
             for item in items {
                 walk(item, path, refs, imports);

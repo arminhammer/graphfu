@@ -21,7 +21,6 @@ pub(super) fn append_virtual_boundary_anchors(
         }
     }
 
-    // Group external endpoints by top-level external root and incoming/outgoing role (capped at 4).
     let base_len = siblings.len();
     let mut anchors: BTreeMap<(bool, String), usize> = BTreeMap::new();
     let mut extra_sibs: Vec<SiblingItem> = Vec::new();
@@ -365,7 +364,6 @@ fn affected_straight_cost(
                 && ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6))
             {
                 cross += 1;
-                // Already worse than the caller's bound, whatever the other terms are.
                 if cross > max_crossings {
                     return (cross, f64::INFINITY);
                 }
@@ -465,8 +463,6 @@ fn try_swap_container_subtrees(
             let ci = bi.center();
             let cj = bj.center();
 
-            // 1) Try exact row/column repacking when direct children share a row or column track,
-            // preserving unequal item dimensions without overlap.
             let same_row = (ci.y - cj.y).abs() <= 28.0;
             let same_col = (ci.x - cj.x).abs() <= 28.0;
             if (same_row || same_col)
@@ -475,7 +471,6 @@ fn try_swap_container_subtrees(
                 continue;
             }
 
-            // 2) Fallback: centered rigid swap for equal-sized or general diagonal pairs.
             let cand_i = Rect::new(
                 cj.x - bi.width * 0.5,
                 cj.y - bi.height * 0.5,
@@ -557,7 +552,6 @@ fn try_repack_axis_swap<F: Fn(Rect) -> bool>(
         f64::midpoint(ba.center().x, bb.center().x)
     };
 
-    // Collect every sibling sharing this same row/col band.
     let mut track: Vec<usize> = (0..direct.len())
         .filter(|&k| {
             direct.get(k).and_then(|&d| nodes.get(d)).is_some_and(|nk| {
@@ -592,7 +586,6 @@ fn try_repack_axis_swap<F: Fn(Rect) -> bool>(
         return false;
     };
 
-    // Preserve original gaps along the track axis while exchanging `idx_a` and `idx_b`.
     let orig_rects: Vec<Rect> = track
         .iter()
         .filter_map(|&k| direct.get(k).and_then(|&d| nodes.get(d)).map(|n| n.bbox))
@@ -650,7 +643,6 @@ fn try_repack_axis_swap<F: Fn(Rect) -> bool>(
         cand_moves.push((sib_i, dx, dy, cand_r));
     }
 
-    // Ensure swapped track elements don't overlap siblings outside the track.
     for (k, &dk) in direct.iter().enumerate() {
         if track.contains(&k) {
             continue;

@@ -375,11 +375,9 @@ mod tests {
             html.contains("pref:\"../../../"),
             "prefs paths relative to prefs dir"
         );
-        // Visible labels are only "A" / "B": engine names appear solely inside the data array.
         let body = html.split("const PAIRS=[").nth(1).unwrap();
         let script_after = body.split("];").nth(1).unwrap();
         assert!(!script_after.contains("graphfu_engine"));
-        // Sides are shuffled: ours is not always first.
         let ours_first = html.matches("a:{src:\"../out/").count();
         assert!(ours_first < pairs.len() || pairs.len() < 3);
     }

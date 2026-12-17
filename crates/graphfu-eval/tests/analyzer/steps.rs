@@ -429,7 +429,6 @@ fn compare_flow_consistency_svgs(world: &mut TestWorld, dir_str: String) {
         ..AnalyzeConfig::default()
     };
 
-    // Forward DAG: A -> B -> C -> D left-to-right with right-pointing triangle arrowheads.
     let forward_svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 220">
   <rect x="0" y="0" width="600" height="220" fill="#ffffff"/>
   <rect x="20" y="80" width="80" height="60" fill="#eef" stroke="#336"/>
@@ -444,7 +443,6 @@ fn compare_flow_consistency_svgs(world: &mut TestWorld, dir_str: String) {
   <polygon points="462,105 470,110 462,115" fill="#111"/>
 </svg>"##;
 
-    // Exact same node geometry, reversed directed edges D -> C -> B -> A (arrowheads at left ends).
     let reversed_svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 220">
   <rect x="0" y="0" width="600" height="220" fill="#ffffff"/>
   <rect x="20" y="80" width="80" height="60" fill="#eef" stroke="#336"/>
@@ -459,7 +457,6 @@ fn compare_flow_consistency_svgs(world: &mut TestWorld, dir_str: String) {
   <polygon points="408,105 400,110 408,115" fill="#111"/>
 </svg>"##;
 
-    // Symmetric 2-cycle A <-> B (undirected / cyclic -> dag_likeness ~ 0).
     let cycle_svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 220">
   <rect x="0" y="0" width="360" height="220" fill="#ffffff"/>
   <rect x="40" y="80" width="80" height="60" fill="#eef" stroke="#336"/>
@@ -979,10 +976,6 @@ fn assert_flawed_fulcro_penalized(world: &mut TestWorld, _rel: String) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// Line hops & compactness
-// ---------------------------------------------------------------------------
-
 fn node_rect(id: &str, x: f64, y: f64, w: f64, h: f64) -> String {
     format!(
         r##"<g data-node-id="{id}"><rect x="{x}" y="{y}" width="{w}" height="{h}" fill="#fff" stroke="#333"/></g>"##
@@ -1126,7 +1119,6 @@ fn assert_dense_beats_sprawling(world: &mut TestWorld) {
 }
 
 fn labelled_pair_svg(scale: f64) -> String {
-    // Same labels and node sizes; only the distance between the nodes (and canvas) is scaled.
     let w = 460.0 * scale;
     let bx = 300.0 * scale;
     let h = 220.0;
@@ -1196,7 +1188,6 @@ fn assert_huge_canvas_illegible(world: &mut TestWorld) {
     let small = world.analysis_report.as_ref().unwrap();
     let huge = world.comparison_report.as_ref().unwrap();
     assert!(huge.effective_text_px <= 2.0, "{}", huge.effective_text_px);
-    // Log-scaled from 1 px: 2 px text keeps ln 2 / ln 11 ~ 0.29 of full legibility.
     assert!(huge.legibility_score <= 0.3, "{}", huge.legibility_score);
     assert!(huge.overall_score < small.overall_score);
 }

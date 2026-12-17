@@ -691,13 +691,11 @@ fn populate_nodes(
         .collect();
 
     let mut assignments: Vec<Option<usize>> = Vec::with_capacity(target_nodes);
-    // Guarantee every leaf container gets at least 1 node.
     for &leaf in &leaf_indices {
         if assignments.len() < target_nodes {
             assignments.push(Some(leaf));
         }
     }
-    // Keep 0..=3 external root nodes when containers exist so cross-boundary edges appear.
     let root_quota = if slots.is_empty() {
         target_nodes
     } else {
@@ -712,7 +710,6 @@ fn populate_nodes(
     for _ in 0..root_quota {
         assignments.push(None);
     }
-    // Distribute remaining nodes across leaf containers (and occasionally parent containers).
     while assignments.len() < target_nodes {
         if leaf_indices.is_empty() {
             assignments.push(None);
@@ -1160,13 +1157,10 @@ fn build_edges(
     let mut edges = Vec::with_capacity(target_edges);
     let mut seen_pairs: BTreeSet<(usize, usize)> = BTreeSet::new();
 
-    // 1. Add FK column-to-column edges first for SQL tables.
     add_sql_column_edges(rng, nodes, &mut edges, &mut seen_pairs, palette);
 
-    // 2. Build a connected backbone tailored to the archetype.
     add_archetype_backbone(rng, archetype, nodes, &mut edges, &mut seen_pairs, palette);
 
-    // 3. Fill up to target_edges with archetype-biased modular connections.
     let mut attempts = 0_usize;
     let max_attempts = target_edges.saturating_mul(8).max(32);
     while edges.len() < target_edges && attempts < max_attempts {
@@ -1206,7 +1200,6 @@ fn build_edges(
         ));
     }
 
-    // 4. Add a small number of self-loops on leaf standard nodes.
     let self_loop_count = if archetype == Archetype::CyclicWorkflow {
         if tier >= Tier::Medium { 2 } else { 1 }
     } else {
@@ -1231,7 +1224,6 @@ fn build_edges(
         }
     }
 
-    // 5. Add 1–2 disjoint container-to-container edges on Medium+ hierarchical diagrams.
     if tier >= Tier::Medium && slots.len() >= 2 && rng.random_bool(0.6) {
         add_container_edges(rng, slots, &mut edges, palette);
     }
@@ -1398,7 +1390,6 @@ fn add_archetype_backbone(
         }
     }
 
-    // Bridge adjacent container groups via sparse gateway edges.
     for g_idx in 1..groups.len() {
         let Some(prev_group) = groups.get(g_idx - 1) else {
             continue;

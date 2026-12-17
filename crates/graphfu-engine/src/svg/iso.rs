@@ -275,7 +275,6 @@ pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions)
             Some(&plan_symbols),
             &mut Bounds::default(),
         );
-        // Both views' badges, each cross-faded with its own layer.
         emit_zone_change(&mut iso_block_svg, zone, View::Isometric);
         emit_zone_change(&mut plan_block_svg, zone, View::Plan);
     }
@@ -382,7 +381,6 @@ fn add_floor_bounds(bounds: &mut Bounds, layout: &LayoutResult, view: View) {
         });
     }
     if view == View::Isometric {
-        // Plate sides hang below their level's front edges.
         for zone in layout.nodes.iter().filter(|n| n.is_container) {
             if let Some(h) = zone.style.elevation.filter(|h| *h > 0.0) {
                 let b = zone.bbox;
@@ -594,13 +592,11 @@ fn block_order(layout: &LayoutResult) -> Vec<&NodeLayout> {
             }
         }
     }
-    // Kahn's algorithm, always taking the earliest ready node in the depth-sorted list.
     let mut placed = vec![false; n];
     let mut order = Vec::with_capacity(n);
     while order.len() < n {
         let next = (0..n)
             .find(|&i| !placed.get(i).copied().unwrap_or(true) && preds.get(i) == Some(&0))
-            // A cycle only arises from overlapping footprints; fall back to depth order.
             .or_else(|| (0..n).find(|&i| !placed.get(i).copied().unwrap_or(true)));
         let Some(i) = next else { break };
         if let Some(p) = placed.get_mut(i) {
@@ -617,10 +613,6 @@ fn block_order(layout: &LayoutResult) -> Vec<&NodeLayout> {
     }
     order
 }
-
-// ---------------------------------------------------------------------------------------------
-// Floor pass (layout coordinates; the enclosing group applies the projection).
-// ---------------------------------------------------------------------------------------------
 
 const XLINK: &str = r#" xmlns:xlink="http://www.w3.org/1999/xlink""#;
 
@@ -855,7 +847,6 @@ fn emit_floor(
         }
     }
 
-    // Pulsing blocks ripple on the floor around their footprint.
     emit_floor_ripples(out, blocks, options, motion, motions);
     if let (FloorMode::Switch { plan_attr, .. }, Some(plan_motions)) = (mode, plan_motions) {
         let has_plan_only_ripples = blocks.iter().any(|node| {
@@ -893,8 +884,6 @@ fn emit_floor(
     } else {
         Vec::new()
     };
-    // In the isometric view, an edge leaving a level over its front or right edge goes down
-    // the level's side and on along the floor below.
     let plates: Vec<(Rect, f64)> = match mode {
         FloorMode::Isometric | FloorMode::Switch { .. } => layout
             .nodes
@@ -956,7 +945,6 @@ fn emit_floor(
         }
     }
 
-    // Plain blocks carry their label on top (isometric) or inside the tile (plan).
     for node in layout.nodes.iter().filter(|n| !n.is_container) {
         let named = node_icon(node, options).is_some_and(|(_, icon)| icon.named);
         if !named && (!is_block(node) || has_icon(node, options)) {
@@ -1079,7 +1067,6 @@ fn emit_zone(out: &mut String, zone: &NodeLayout, mode: FloorMode<'_>, badge: bo
     let label = clean_display_text(NodeShape::Text, &zone.label);
     let title = label.lines().next().unwrap_or_default();
     if !title.is_empty() {
-        // The title ribbon runs along the front-left edge, where blocks never cover it.
         let band = BAND.min(b.height);
         let top = b.bottom() - band;
         let _ = writeln!(
@@ -1102,7 +1089,6 @@ fn emit_zone(out: &mut String, zone: &NodeLayout, mode: FloorMode<'_>, badge: bo
 }
 
 fn emit_plate_sides(out: &mut String, b: Rect, h: f64, fill: &str) {
-    // In floor units, a drop of `h` on screen is a step of `h` along both floor axes.
     let (x0, y0, x1, y1) = (b.x, b.y, b.right(), b.bottom());
     let edge = shade(fill, 0.55);
     for (points, tone) in [
@@ -1147,7 +1133,6 @@ fn emit_zone_badge(
         return;
     }
     let band = BAND.min(zone.bbox.height);
-    // The badge stands on the start of the ribbon, a little larger than the ribbon is wide.
     let side = band * 1.4;
     let cell = Rect::new(zone.bbox.x + 2.0, zone.bbox.bottom() - side, side, side);
     let _ = writeln!(
@@ -1204,7 +1189,6 @@ fn emit_zone_badge(
                 );
             }
         }
-        // Artwork from a file: drawn as an image, which a document of its own can be.
         None if !icon.href.is_empty() => match view {
             View::Isometric => emit_icon(out, cell, icon, None, bounds),
             View::Plan => {
@@ -1245,7 +1229,6 @@ fn emit_chassis(
         escape_xml(&skin.platform),
         escape_xml(name)
     );
-    // The chassis artwork's proportions: its 104-unit face scaled to the plate's thickness.
     let k = h / 104.0;
     match mode {
         FloorMode::Isometric => emit_chassis_iso_sides(out, b, h, k, skin, name),
@@ -1313,7 +1296,6 @@ fn emit_chassis_iso_sides(out: &mut String, b: Rect, h: f64, k: f64, skin: &Plat
         [(x0, y1), (x1, y1), (x1 + h, y1 + h), (x0 + h, y1 + h)],
         &skin.front,
     );
-    // Vents along the side: local x runs along the floor's y axis, local y down the face.
     let depth = b.height;
     let _ = writeln!(
         out,
@@ -1340,7 +1322,6 @@ fn emit_chassis_iso_sides(out: &mut String, b: Rect, h: f64, k: f64, skin: &Plat
         escape_xml(&skin.accent)
     );
     out.push_str("      </g>\n");
-    // The name plate on the front: local x along the floor's x axis, local y down the face.
     let _ = writeln!(
         out,
         r#"      <g transform="matrix(1 0 1 1 {x0:.2} {y1:.2})">"#
@@ -1351,7 +1332,6 @@ fn emit_chassis_iso_sides(out: &mut String, b: Rect, h: f64, k: f64, skin: &Plat
 
 fn emit_chassis_plan_band(out: &mut String, b: Rect, h: f64, skin: &PlateSkin, name: &str) {
     let (x0, y1) = (b.x, b.bottom());
-    // Seen from above, the front face folds down into a band along the front edge.
     let band = (h * 0.8).min(b.height);
     let _ = writeln!(
         out,
@@ -1432,7 +1412,6 @@ fn step_over_plates(
     plates: &[(Rect, f64)],
 ) -> (Vec<Point>, Vec<Vec<Hop>>) {
     let mut points = polyline.to_vec();
-    // The original segment each segment of `points` lies on.
     let mut origin: Vec<usize> = (0..points.len().saturating_sub(1)).collect();
     for &(b, h) in plates {
         let mut i = 0;
@@ -1441,7 +1420,6 @@ fn step_over_plates(
                 break;
             };
             let step = if (a.x - c.x).abs() < 0.01 && a.x > b.x && a.x < b.right() {
-                // Across the front edge, down or up the cell's y axis.
                 let (lo, hi) = (a.y.min(c.y), a.y.max(c.y));
                 (lo <= b.bottom() + 0.01 && hi >= b.bottom() + h && lo > b.y).then(|| {
                     [
@@ -1466,12 +1444,10 @@ fn step_over_plates(
                 i += 1;
                 continue;
             };
-            // Entering the plate, the edge climbs the step instead.
             let leaving = a.distance(step[0]) < a.distance(step[2]);
             if !leaving {
                 step.reverse();
             }
-            // An edge ending on the side's top edge (at the level itself) just climbs it.
             let step: Vec<Point> = step
                 .into_iter()
                 .filter(|p| p.distance(a) > 0.01 && p.distance(c) > 0.01)
@@ -1636,7 +1612,6 @@ fn emit_badge(out: &mut String, edge: &EdgeLayout, stroke: &str) {
         angle += 180.0;
     }
     let color = escape_xml(stroke);
-    // The glyph points downstream: a chevron for a plain arrow, else the edge's own head.
     let glyph = match edge.style.head {
         EdgeMarker::Arrow | EdgeMarker::Open => {
             let chevron = if edge.directed && edge.bidirectional {
@@ -1680,7 +1655,6 @@ fn emit_floor_label(out: &mut String, node: &NodeLayout) {
     if is_block(node) {
         let size = node.style.font_size.unwrap_or(12.0);
         let b = node.bbox;
-        // A label may run a little past its block, but not into the next one.
         let max_chars = ((b.width + LABEL_OVERHANG) / (size * CHAR_WIDTH)).floor();
         #[expect(
             clippy::cast_possible_truncation,
@@ -1693,7 +1667,6 @@ fn emit_floor_label(out: &mut String, node: &NodeLayout) {
             MAX_LABEL_LINES,
             MAX_LABEL_TOTAL,
         );
-        // A label cut short keeps its full text as a tooltip.
         let full = wrapped.contains('…').then_some(text.as_str());
         emit_text_lines(
             out,
@@ -1729,7 +1702,6 @@ fn wrap_label(text: &str, max_chars: usize, max_lines: usize, max_total: usize) 
         let mut lines: Vec<String> = Vec::new();
         let mut rest: Vec<char> = line.chars().collect();
         while rest.len() > max_chars {
-            // Break after the last separator that leaves a useful first part.
             let cut = (max_chars / 3..max_chars)
                 .rev()
                 .find(|&i| rest.get(i).is_some_and(|c| "/-_. ,:".contains(*c)))
@@ -1781,8 +1753,6 @@ fn emit_text_lines(
     let weight = if node.style.bold { "700" } else { "500" };
     let line_h = size * 1.25;
     let (x, mut y) = (first.x, first.y);
-    // No whitespace between the children: it would render as a trailing space on each line and
-    // push a centred or end-anchored line off its anchor.
     let _ = write!(
         out,
         r#"    <text data-label-for="{}" x="{x:.2}" font-size="{size:.1}" font-weight="{weight}" fill="{}" text-anchor="{anchor}">"#,
@@ -1827,10 +1797,6 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
     });
 }
 
-// ---------------------------------------------------------------------------------------------
-// Block pass (screen coordinates).
-// ---------------------------------------------------------------------------------------------
-
 fn node_icon<'a>(
     node: &NodeLayout,
     options: &'a IsoRenderOptions,
@@ -1860,7 +1826,6 @@ fn emit_block(
             node.style.stroke_dash,
             node.style.opacity.filter(|o| *o < 1.0),
         ) {
-            // A dashed ghost is a placeholder: outline the floor it would stand on.
             let floor = body_rect(node, icon).unwrap_or(node.bbox);
             let corners = [
                 Point::new(floor.x, floor.y),
@@ -1955,7 +1920,6 @@ fn reach_bodies(edges: &mut [EdgeLayout], layout: &LayoutResult, options: &IsoRe
             node(&edge.source.node_id),
             node(&edge.target.node_id),
         ) {
-            // What each end may stand on: the body, or the plain node's own box.
             let (sr, tr) = (source.unwrap_or(sn.bbox), target.unwrap_or(tn.bbox));
             if let Some(line) = straighten(*s, *t, sr, tr) {
                 edge.polyline = line;
@@ -1965,7 +1929,6 @@ fn reach_bodies(edges: &mut [EdgeLayout], layout: &LayoutResult, options: &IsoRe
         if n < 2 {
             continue;
         }
-        // (body, end index, the point before it, the point before that)
         let ends = [
             (body(&edge.source.node_id), 0, 1, 2),
             (body(&edge.target.node_id), n - 1, n - 2, n.wrapping_sub(3)),
@@ -1982,7 +1945,6 @@ fn reach_bodies(edges: &mut [EdgeLayout], layout: &LayoutResult, options: &IsoRe
 /// sideways so both ends meet them, or bent into a dogleg when no one line meets both.
 /// Returns `None` when the edge already meets both, or is not axis-aligned.
 fn straighten(s: Point, t: Point, sr: Rect, tr: Rect) -> Option<Vec<Point>> {
-    // Work along `x` for horizontal edges; swap coordinates for vertical ones.
     let horizontal = (s.y - t.y).abs() < 1e-9;
     if !horizontal && (s.x - t.x).abs() >= 1e-9 {
         return None;
@@ -2122,8 +2084,6 @@ fn emit_members(out: &mut String, node: &NodeLayout, icon: &IsoIcon, view: View)
     for b in &boxes {
         let r = b.rect;
         let outline: Vec<Point> = match view {
-            // The box's silhouette: top back, top right, bottom right, bottom front, bottom left,
-            // top left.
             View::Isometric => vec![
                 project(Point::new(r.x, r.y), b.top),
                 project(Point::new(r.right(), r.y), b.top),
@@ -2171,7 +2131,6 @@ fn emit_icon(
     let Some(extent) = icon.floor_extent() else {
         return;
     };
-    // Fit the icon's footprint inside the node's, centered on it.
     let scale = fit_scale(cell, extent);
     let center = project(cell.center(), 0.0);
     let x = center.x - (ax - vx) * scale;
@@ -2210,7 +2169,6 @@ fn emit_tile(
         if let Some(id) = symbols.id(key, node_motion.light.as_ref()) {
             emit_picture(out, Some(id), "", place);
         } else {
-            // No plan drawing: show the isometric artwork inside a plain footprint tile.
             emit_flat_tile(out, node, false);
             let [_, _, vw, vh] = icon.view_box;
             let fit = (w / vw).min(h / vh) * 0.9;
@@ -2354,7 +2312,6 @@ fn emit_prism(out: &mut String, node: &NodeLayout, height: f64, bounds: &mut Bou
     let round = floor.len() > 8;
     let edge_color = shade(fill, 0.55);
     let sw = node.style.stroke_width.unwrap_or(1.0);
-    // Signed area (y down): positive means the outline runs clockwise on screen.
     let area: f64 = floor
         .iter()
         .zip(floor.iter().cycle().skip(1))
@@ -2368,10 +2325,9 @@ fn emit_prism(out: &mut String, node: &NodeLayout, height: f64, bounds: &mut Bou
         if len <= f64::EPSILON {
             continue;
         }
-        // Outward normal of the edge a→b.
         let (nx, ny) = (orient * dy / len, -orient * dx / len);
         if nx + ny <= 1e-9 {
-            continue; // faces away from the viewer
+            continue;
         }
         let quad = [
             project(*a, 0.0),
@@ -2402,7 +2358,6 @@ fn emit_prism(out: &mut String, node: &NodeLayout, height: f64, bounds: &mut Bou
             .font_color
             .clone()
             .unwrap_or_else(|| contrast_text(fill).to_owned());
-        // Lift the floor projection to the top face so the label lies on it.
         let _ = writeln!(
             out,
             r#"      <g transform="matrix({COS:.6} {SIN:.6} {:.6} {SIN:.6} 0 {:.2})">"#,
@@ -2470,7 +2425,6 @@ fn shade(color: &str, factor: f64) -> String {
     };
     let scale = |c: u8| {
         let v = (f64::from(c) * factor).round().clamp(0.0, 255.0);
-        // Clamped to the u8 range above.
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
@@ -2735,13 +2689,11 @@ mod tests {
             wrap_label("/app/config/controller/tls", 12, 4, 4),
             "/app/config/\ncontroller/\ntls"
         );
-        // A long name is cut short, but the line after it stays.
         assert_eq!(
             wrap_label("argocd-application-controller-tmp\nemptyDir", 14, 2, 4),
             "argocd-\napplication-…\nemptyDir"
         );
         assert_eq!(wrap_label("abcdefghijkl", 5, 2, 4), "abcde\nfghi…");
-        // No label is taller than the room left for it.
         assert_eq!(
             wrap_label(
                 "ClusterRole\nargo-workflows-crd-install\nhook: pre-install",
@@ -2789,7 +2741,6 @@ mod tests {
 
     #[test]
     fn blocks_paint_back_to_front() {
-        // `front` is at larger x+y, so it must be painted after `back` even if listed first.
         let result = layout(vec![node("front", 100.0, 100.0), node("back", 0.0, 0.0)]);
         let order: Vec<&str> = block_order(&result).iter().map(|n| n.id.as_str()).collect();
         assert_eq!(order, ["back", "front"]);
@@ -2797,8 +2748,6 @@ mod tests {
 
     #[test]
     fn behind_relation_beats_depth_sum() {
-        // `tall` is far down the y axis but entirely left of `wide`; screen extents overlap, and
-        // since `tall` is fully left (smaller x), it is behind.
         let mut tall = node("tall", 0.0, 0.0);
         tall.bbox = Rect::new(0.0, 0.0, 40.0, 300.0);
         let mut wide = node("wide", 60.0, 0.0);
@@ -2816,7 +2765,6 @@ mod tests {
         assert!(svg.contains(r#"data-projection="isometric""#));
         assert!(svg.contains(r#"data-iso-layer="floor""#));
         assert!(svg.contains(r#"<g data-node-id="a">"#));
-        // Top face keeps the fill; the two visible sides are darker shades of it.
         assert!(svg.contains(r##"fill="#3b82f6""##));
         assert!(svg.contains(&format!(r#"fill="{}""#, shade("#3b82f6", 0.85))));
         assert!(svg.contains(&format!(r#"fill="{}""#, shade("#3b82f6", 0.68))));
@@ -2839,7 +2787,6 @@ mod tests {
         );
         let svg = render_isometric_svg(&layout(vec![a.clone()]), &options);
         assert!(svg.contains(r#"<image href="pod.svg""#));
-        // Footprint 80px square → projected width 2·80·cos30 ≈ 138.56 → scale 1.3856.
         assert!(svg.contains(r#"width="138.56""#));
 
         a.style.icon = Some("missing".to_owned());
@@ -2863,7 +2810,6 @@ mod tests {
                 ..IsoIcon::default()
             },
         );
-        // Dashed alone (a hook, an outside peer) is not a ghost.
         let svg = render_isometric_svg(&layout(vec![a.clone()]), &options);
         assert!(!svg.contains("opacity=\"0.30\""));
         assert!(!svg.contains("stroke-dasharray=\"5.0\" />"));
@@ -2873,7 +2819,6 @@ mod tests {
         let ghost = svg.find(r#"<g opacity="0.30">"#).unwrap();
         let outline = svg.find(r#"stroke-dasharray="5.0" />"#).unwrap();
         let image = svg.find(r#"<image href="pod.svg""#).unwrap();
-        // The outline stays crisp under the faded icon.
         assert!(outline < ghost && ghost < image);
     }
 
@@ -2915,8 +2860,6 @@ mod tests {
             label_pos: None,
             style: crate::ir::EdgeVisualStyle::default(),
         };
-        // Into the reserved floor on the back (left) side, and into the reserved strip along the
-        // back (top) of the right side, where no straight line reaches the body.
         result.edges.push(edge(
             "a->b",
             "a",
@@ -2930,8 +2873,6 @@ mod tests {
             vec![Point::new(400.0, 10.0), Point::new(360.0, 10.0)],
         ));
         let mut icon = host_icon();
-        // Footprint 200 × 100 fits the 160 × 80 node at scale 0.8, from its back corner (200, 0);
-        // the body leaves 25 units of reserved floor behind, so it spans x 220..360, y 20..80.
         icon.body = Some([25.0, 25.0, 175.0, 75.0]);
         icon.members.push(IconMember {
             id: "b.pod".to_owned(),
@@ -2946,11 +2887,9 @@ mod tests {
         let mut options = IsoRenderOptions::default();
         options.icons.insert("host".to_owned(), icon);
         let top = render_plan_svg(&result, &options);
-        // Carried on to the body; moved down into the body's range (with a 9-unit margin).
         assert!(top.contains("L 220.00 40.00"), "{top}");
         assert!(top.contains("M 400.00 29.00 L 360.00 29.00"), "{top}");
         assert!(top.contains(r#"<g data-node-id="b.pod" data-member-of="b"><title>pod</title><polygon points="280.00,20.00 320.00,20.00 320.00,60.00 280.00,60.00""#));
-        // Both views share the floor, so the isometric view's edges are moved the same way.
         let iso = render_isometric_svg(&result, &options);
         let floor = |svg: &str| {
             let start = svg.find(r#"data-iso-layer="floor""#).unwrap_or(0);
@@ -2977,13 +2916,10 @@ mod tests {
         let mut options = IsoRenderOptions::default();
         options.icons.insert("host".to_owned(), host_icon());
         let svg = render_isometric_svg(&layout(vec![a, b]), &options);
-        // One symbol, two uses; the document's prolog and root are stripped.
         assert_eq!(svg.matches("<symbol ").count(), 1);
         assert_eq!(svg.matches(r##"<use href="#gl-iso-icon-0""##).count(), 2);
         assert!(svg.contains(r#"<rect id="h-body""#) && !svg.contains("<?xml"));
         assert!(svg.contains("xmlns:xlink"));
-        // A 200 × 100 footprint fills a 160 × 80 node at scale 0.8: 400 × 300 → 320 × 240, with
-        // the anchor on the node's projected center.
         assert!(svg.contains(r#"width="320.00" height="240.00""#));
         let center = project(Point::new(80.0, 40.0), 0.0);
         let (left, top) = (center.x - 200.0 * 0.8, center.y - 200.0 * 0.8);
@@ -3027,20 +2963,17 @@ mod tests {
         let result = layout(nodes);
         let svg = render_isometric_svg(&result, &options);
         assert!(roxmltree::Document::parse(&svg).is_ok(), "{svg}");
-        // The artwork as drawn, and one relit copy per color, with its own IDs.
         assert_eq!(svg.matches("<symbol ").count(), 3);
         assert!(svg.contains(r##"fill="#ef4444" opacity="1""##));
         assert!(
             svg.contains(r#"<rect id="h-art-led1""#) && svg.contains(r##"href="#h-art-led1""##)
         );
         assert!(svg.contains(r#"<rect id="h-art-led2""#));
-        // Only the animated node blinks; the plain block ripples on the floor instead.
         assert_eq!(svg.matches("--gl-led-anim:").count(), 1);
         assert!(svg.contains(r#"<g data-node-id="n1" style="--gl-led-anim:gl-led-blink"#));
         assert!(
             svg.contains(r#"<g data-pulse-of="plain""#) && svg.contains(r#"class="gl-ripple""#)
         );
-        // The plan view has no lights to show, so animated nodes ripple there.
         let top_down = render_plan_svg(&result, &options);
         assert!(top_down.contains(r#"<g data-pulse-of="n1""#));
     }
@@ -3083,7 +3016,6 @@ mod tests {
         assert!(plan.contains(r#"data-projection="plan""#));
         assert!(plan.contains(r#"<g data-iso-layer="floor">"#));
 
-        // The floor layer is identical in both views; only its transform differs.
         let floor = |svg: &str| -> String {
             let start = svg.find(r#"data-iso-layer="floor""#).unwrap_or(0);
             let body = svg.get(start..).unwrap_or_default();
@@ -3093,7 +3025,6 @@ mod tests {
                 .unwrap_or(body.len());
             body.get(open..end)
                 .unwrap_or_default()
-                // The isometric view also paints floor shadows.
                 .lines()
                 .filter(|l| !l.contains("gl-iso-blur"))
                 .collect::<Vec<_>>()
@@ -3102,17 +3033,14 @@ mod tests {
         assert_eq!(floor(&iso), floor(&plan));
         assert!(floor(&plan).contains("data-edge-id"));
 
-        // Plain blocks become their footprint with the label inside.
         assert!(plan.contains(
             r##"<path d="M 0.00 0.00 L 80.00 0.00 L 80.00 80.00 L 0.00 80.00 Z" fill="#3b82f6""##
         ));
         assert!(plan.contains(r#"data-label-for="a""#));
-        // Icons with a plan drawing use it, fitted to the footprint (scale 0.8: 160 × 80).
         assert!(plan.contains(r#"<rect id="h-plan""#) && !plan.contains(r#"id="h-body""#));
         assert!(plan.contains(
             r##"<use href="#gl-iso-icon-0" x="200.00" y="0.00" width="160.00" height="80.00" />"##
         ));
-        // Icons without one show their artwork on a tile.
         assert!(plan.contains(r#"<image href="pod.svg""#));
         assert!(roxmltree::Document::parse(&plan).is_ok());
     }
@@ -3135,7 +3063,6 @@ mod tests {
             .nth(1)
             .and_then(|rest| rest.split("</g>").next())
             .unwrap_or_default();
-        // Both front sides hang one step of the elevation below the top's front edges.
         assert!(plate.contains(
             r##"<polygon points="200.00,0.00 200.00,100.00 210.00,110.00 210.00,10.00" fill="#8a8a8a""##
         ));
@@ -3152,7 +3079,6 @@ mod tests {
                 .next()
                 .is_some_and(|z| !z.contains("<polygon"))
         );
-        // Seen from above, a plate is an opaque tile.
         let plan = render_plan_svg(&result, &IsoRenderOptions::default());
         let plate = plan
             .split(r#"<g data-container-id="level">"#)
@@ -3167,7 +3093,6 @@ mod tests {
     fn edges_step_down_the_front_and_right_sides_of_levels() {
         let plate = (Rect::new(0.0, 0.0, 100.0, 80.0), 10.0);
         let p = Point::new;
-        // Leaving over the front edge: down the side, back along its foot, then on.
         let (out, _) = step_over_plates(&[p(40.0, 50.0), p(40.0, 150.0)], &[], &[plate]);
         assert_eq!(
             out,
@@ -3179,7 +3104,6 @@ mod tests {
                 p(40.0, 150.0)
             ]
         );
-        // Arriving at the right edge (the level itself): up the side to its top edge.
         let (out, _) = step_over_plates(&[p(200.0, 30.0), p(100.0, 30.0)], &[], &[plate]);
         assert_eq!(
             out,
@@ -3190,10 +3114,8 @@ mod tests {
                 p(100.0, 30.0)
             ]
         );
-        // Back edges have no side to go down, and the plan view has no plates.
         let back = [p(40.0, -50.0), p(40.0, 50.0)];
         assert_eq!(step_over_plates(&back, &[], &[plate]).0, back);
-        // Hops stay on their own piece of the segment.
         let hop = Hop {
             center: p(40.0, 120.0),
             rx: 4.0,
@@ -3208,7 +3130,6 @@ mod tests {
     #[test]
     fn direction_badges_sit_on_the_middle_corner_and_point_onward() {
         let p = Point::new;
-        // Bends at 100 and 200 along a 300-long path are equally near its middle: the first wins.
         let bent = [
             p(0.0, 0.0),
             p(100.0, 0.0),
@@ -3220,7 +3141,6 @@ mod tests {
         assert_eq!((at, dir), (p(100.0, 0.0), p(0.0, 1.0)));
         let (at, dir) = polyline_corner(&bent[1..]).unwrap_or((p(-1.0, -1.0), p(0.0, 0.0)));
         assert_eq!((at, dir), (p(100.0, 100.0), p(1.0, 0.0)));
-        // Collinear points are no corner: a straight edge keeps its badge at the midpoint.
         assert!(polyline_corner(&[p(0.0, 0.0), p(50.0, 0.0), p(80.0, 0.0)]).is_none());
     }
 

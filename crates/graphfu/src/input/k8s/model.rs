@@ -215,7 +215,6 @@ impl RelationKind {
             Self::Governs => "governs".to_owned(),
             Self::Grants => "grants".to_owned(),
             Self::Subject => "subject".to_owned(),
-            // Just the name: the edge runs from the role, which says what it grants.
             Self::Binds { binding } => binding.name.clone(),
             Self::Selects => "selects".to_owned(),
             Self::Allows { direction, ports } => {
@@ -435,7 +434,6 @@ fn local_source(volume: &Value) -> String {
 }
 
 fn selector_matches(selector: &Value, labels: &BTreeMap<String, String>) -> bool {
-    // A bare map (Service selectors) or a LabelSelector with matchLabels / matchExpressions.
     let is_label_selector =
         selector.get("matchLabels").is_some() || selector.get("matchExpressions").is_some();
     let match_labels = if is_label_selector {
@@ -569,7 +567,6 @@ impl Builder {
         };
         let pod_end = Endpoint::Pod(owner.clone());
 
-        // Every volume belongs to the pod; objects back the volumes that name them.
         for volume in array(spec, "volumes") {
             let Some(name) = str_at(volume, "/name") else {
                 continue;
@@ -923,7 +920,6 @@ impl Builder {
             }
             _ => {}
         }
-        // Every custom resource is defined by its CRD, when the chart ships it.
         let defined_by = all.iter().find(|r| {
             r.kind() == "CustomResourceDefinition"
                 && str_at(&r.body, "/spec/names/kind") == Some(resource.kind())
@@ -971,7 +967,6 @@ impl Builder {
                         Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => false,
                     })
                 });
-                // A single app container receives everything, declared or not.
                 let apps: Vec<_> = pod.containers.iter().filter(|c| !c.init).collect();
                 let container = container.or(match apps.as_slice() {
                     [only] => Some(*only),
@@ -1027,7 +1022,6 @@ impl Builder {
             })
             .collect();
         match role {
-            // A whole binding is an edge from its role to each subject.
             Some(role) if !subjects.is_empty() => {
                 for subject in subjects {
                     let kind = RelationKind::Binds {
@@ -1227,7 +1221,6 @@ spec:
             .unwrap();
         assert!(backs.optional);
         assert!(has(&model, &cm, &app, "env ×2"));
-        // One volume, mounted by two containers.
         assert!(has(&model, &volume("tmp"), &mount("app", 2), "/tmp"));
         assert!(has(&model, &volume("tmp"), &mount("init", 0), "/work"));
         let svc = Endpoint::Resource(key("Service", "web"));

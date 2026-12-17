@@ -155,7 +155,6 @@ fn find_components(graph: &UndirectedGraph, scene: &ExtractedScene) -> Vec<Compo
         });
     }
 
-    // Include internal polyline points for edges belonging to each component, matching GEG §3.3 curves promotion.
     for edge in &scene.edges {
         let comp_idx = edge
             .source_node
@@ -251,7 +250,6 @@ pub fn convex_hull_area(points: &[Point]) -> f64 {
         return area;
     }
 
-    // Collinear or rank<=1 fallback: max pairwise Euclidean distance over hull endpoints.
     max_d
 }
 
@@ -825,7 +823,6 @@ mod tests {
 
         assert!((convex_hull_area(&[Point::new(7.0, 9.0)]) - 1.0).abs() < 1e-12);
 
-        // 200 px vertical chain with 1e-4 px horizontal f32 jitter must use length fallback (~200.0).
         let jittered = [
             Point::new(100.0, 0.0),
             Point::new(100.0 + 1e-4, 100.0),
@@ -852,7 +849,6 @@ mod tests {
         let m_c4 = compute_geg_metrics(&c4, &[100.0; 4], 0);
         assert!((m_c4.kruskal_stress - 1.0).abs() < 1e-12);
 
-        // Inverted path 0 - 1 - 2 where hop(0,1)=1 is far (100) and hop(0,2)=2 is close (10).
         let inv = make_scene(
             vec![
                 node_at(0, 0.0, 0.0),
@@ -867,7 +863,6 @@ mod tests {
         let m_inv = compute_geg_metrics(&inv, &[100.0, 90.0], 0);
         assert!(m_inv.kruskal_stress < 0.7, "got {}", m_inv.kruskal_stress);
 
-        // Two perfect components plus an isolated singleton node -> singleton skipped per §3.3, score = 1.0.
         let disc = make_scene(
             vec![
                 node_at(0, 0.0, 0.0),
@@ -890,7 +885,6 @@ mod tests {
         assert!((edge_length_deviation(&[]) - 1.0).abs() < 1e-12);
         assert!((edge_length_deviation(&[0.0, 0.0]) - 1.0).abs() < 1e-12);
         assert!((edge_length_deviation(&[80.0, 80.0, 80.0]) - 1.0).abs() < 1e-12);
-        // [50, 150]: mean = 100, rel dev = 0.5 -> 1 / 1.5 = 2/3.
         assert!((edge_length_deviation(&[50.0, 150.0]) - (2.0 / 3.0)).abs() < 1e-12);
     }
 
@@ -929,7 +923,6 @@ mod tests {
         ];
         assert!(node_uniformity(&clustered) < 0.5);
 
-        // Collinear evenly spaced vertical points trigger the width == 0 1D branch cleanly.
         let vertical = [
             Point::new(50.0, 0.0),
             Point::new(50.0, 50.0),
@@ -958,9 +951,6 @@ mod tests {
         let m_planar = compute_geg_metrics(&planar, &[100.0; 4], 0);
         assert!((m_planar.neighborhood_preservation - 1.0).abs() < 1e-12);
 
-        // Connected 6-node cycle bridging two tight 3-node clusters: every vertex has k=2
-        // nearest neighbors strictly inside its own cluster, while all edges span across
-        // clusters -> zero adjacency/k-NN overlap -> NP == 0.0 exactly.
         let zero_np = make_scene(
             vec![
                 node_at(0, 0.0, 0.0),
@@ -986,7 +976,6 @@ mod tests {
             m_zero.neighborhood_preservation
         );
 
-        // Two disconnected planar edges: each component has n=2, avg_deg=1 -> k=1 -> NP=1.0 -> weighted NP=1.0.
         let disc = make_scene(
             vec![
                 node_at(0, 0.0, 0.0),
@@ -1005,11 +994,9 @@ mod tests {
 
     #[test]
     fn edge_crossings_score_matches_exact_geg_eq3() {
-        // Empty edges -> c_max = 0 -> 1.0.
         let empty = make_scene(vec![node_at(0, 0.0, 0.0)], vec![]);
         assert!((edge_crossings_score(&empty, 0) - 1.0).abs() < 1e-12);
 
-        // Star with 3 edges sharing node 0 -> c_max = 0 -> 1.0.
         let star = make_scene(
             vec![
                 node_at(0, 0.0, 0.0),
@@ -1025,7 +1012,6 @@ mod tests {
         );
         assert!((edge_crossings_score(&star, 0) - 1.0).abs() < 1e-12);
 
-        // C4 -> c_max = C(4,2) - 4*C(2,2) = 2 -> 1 crossing => 0.5; >2 crossings clamps to 0.0.
         let c4 = make_scene(
             vec![
                 node_at(0, 0.0, 0.0),
@@ -1044,7 +1030,6 @@ mod tests {
         assert!((edge_crossings_score(&c4, 1) - 0.5).abs() < 1e-12);
         assert!((edge_crossings_score(&c4, 4) - 0.0).abs() < 1e-12);
 
-        // K3,3 has 9 edges, deg=3 on all 6 vertices -> c_max = 36 - 18 = 18; 7 crossings => 11/18.
         let mut k33_edges = Vec::new();
         for a in 0..3 {
             for b in 3..6 {

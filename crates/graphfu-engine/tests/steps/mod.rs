@@ -815,10 +815,6 @@ fn verify_preset_regression_thresholds(
     );
 }
 
-// ---------------------------------------------------------------------------
-// Line hops
-// ---------------------------------------------------------------------------
-
 fn hop_edge(id: &str, polyline: Vec<Point>) -> graphfu_engine::EdgeLayout {
     graphfu_engine::EdgeLayout {
         id: id.to_owned(),
@@ -1066,10 +1062,6 @@ fn assert_arrow_marker_color(world: &mut TestWorld, color: String) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// Ranker, spacing race, arrow runs
-// ---------------------------------------------------------------------------
-
 fn rank_layout(vertical_x: f64, y0: f64, y1: f64) -> f64 {
     let horizontal = hop_edge(
         "h",
@@ -1133,8 +1125,6 @@ fn layout_with_and_without_spacing_race(world: &mut TestWorld, a: String, b: Str
         let unraced = PortfolioEngine
             .layout(
                 &doc,
-                // Only the spacing race is off: the structure and router races still run, so
-                // the comparison isolates what tighter and looser spacing adds.
                 &LayoutConfig {
                     spacing_scales: vec![1.0],
                     ..LayoutConfig::default()
@@ -1243,8 +1233,6 @@ fn lay_out_corpus_with_and_without_race(world: &mut TestWorld) {
         let unraced = PortfolioEngine
             .layout(
                 &doc,
-                // Only the spacing race is off: the structure and router races still run, so
-                // the comparison isolates what tighter and looser spacing adds.
                 &LayoutConfig {
                     spacing_scales: vec![1.0],
                     ..LayoutConfig::default()
