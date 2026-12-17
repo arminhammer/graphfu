@@ -72,6 +72,9 @@ must_use_candidate = "deny"
 # Errors must not be dropped or flattened
 unused_result_ok = "deny"
 
+cargo = { level = "deny", priority = -1 }
+multiple_crate_versions = "allow"
+
 # Pedantic extras
 needless_pass_by_ref_mut = "deny"
 as_conversions = "deny"
