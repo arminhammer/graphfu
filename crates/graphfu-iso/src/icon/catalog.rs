@@ -298,8 +298,8 @@ fn server_cube(svg: &mut String) {
             write!(
                 vents,
                 "M{} {}h3.4v3.4h-3.4Z",
-                22 + 6 * u16::from(col),
-                44 + 6 * u16::from(row)
+                (6 * u16::from(col)).saturating_add(22),
+                (6 * u16::from(row)).saturating_add(44)
             )
             .unwrap_or_default();
         }
@@ -372,14 +372,14 @@ fn vm(svg: &mut String, micro: bool) {
             write!(
                 slats,
                 r##"<rect x="{}" y="10" width="4.5" height="58" rx="1" fill="#88a6ba"/>"##,
-                10 + 9 * u16::from(i)
+                (9 * u16::from(i)).saturating_add(10)
             )
             .unwrap_or_default();
         }
         on_left(svg, lo, hi, top, &slats);
         let mut vents = String::new();
         for i in 0..6_u8 {
-            let y = 10 + 10 * u16::from(i);
+            let y = (10 * u16::from(i)).saturating_add(10);
             write!(
                 vents,
                 r##"<rect x="8" y="{y}" width="18" height="3.5" rx="1" fill="#6c8ba0"/><rect x="32" y="{y}" width="18" height="3.5" rx="1" fill="#6c8ba0"/>"##
@@ -399,7 +399,7 @@ fn vm(svg: &mut String, micro: bool) {
             write!(
                 gear,
                 r#"<rect x="-4.5" y="-25" width="9" height="12" rx="1.5" transform="rotate({})"/>"#,
-                i * 45
+                i.saturating_mul(45)
             )
             .unwrap_or_default();
         }
@@ -545,10 +545,10 @@ fn logo(label: &str, accent: &str) -> String {
             s
         }
         _ => {
-            let size = (190 / label.chars().count().max(1)).clamp(14, 30);
+            let size = 190_usize.checked_div(label.chars().count().max(1)).unwrap_or(0).clamp(14, 30);
             format!(
                 r#"<text x="86" y="{}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="{size}" fill="{accent}">{}</text>"#,
-                62 + size / 3,
+                (size / 3).saturating_add(62),
                 escape_title(label)
             )
         }

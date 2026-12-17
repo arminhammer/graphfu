@@ -568,30 +568,32 @@ impl GraphDocument {
     #[must_use]
     pub fn leaf_node_count(&self) -> usize {
         fn count_in_container(container: &ContainerSpec) -> usize {
-            container.nodes.len()
-                + container
+            container.nodes.len().saturating_add(
+                container
                     .containers
                     .iter()
                     .map(count_in_container)
-                    .sum::<usize>()
+                    .sum::<usize>(),
+            )
         }
-        self.root_nodes.len()
-            + self
-                .containers
+        self.root_nodes.len().saturating_add(
+            self.containers
                 .iter()
                 .map(count_in_container)
-                .sum::<usize>()
+                .sum::<usize>(),
+        )
     }
 
     /// Count all containers recursively.
     #[must_use]
     pub fn container_count(&self) -> usize {
         fn count_in_container(container: &ContainerSpec) -> usize {
-            1 + container
+            container
                 .containers
                 .iter()
                 .map(count_in_container)
                 .sum::<usize>()
+                .saturating_add(1)
         }
         self.containers
             .iter()
@@ -607,26 +609,31 @@ impl GraphDocument {
         }
         fn count_in_container(container: &ContainerSpec) -> usize {
             has_pin(container.pinned)
-                + container
-                    .nodes
-                    .iter()
-                    .map(|n| has_pin(n.pinned))
-                    .sum::<usize>()
-                + container
-                    .containers
-                    .iter()
-                    .map(count_in_container)
-                    .sum::<usize>()
+                .saturating_add(
+                    container
+                        .nodes
+                        .iter()
+                        .map(|n| has_pin(n.pinned))
+                        .sum::<usize>(),
+                )
+                .saturating_add(
+                    container
+                        .containers
+                        .iter()
+                        .map(count_in_container)
+                        .sum::<usize>(),
+                )
         }
         self.root_nodes
             .iter()
             .map(|n| has_pin(n.pinned))
             .sum::<usize>()
-            + self
-                .containers
-                .iter()
-                .map(count_in_container)
-                .sum::<usize>()
+            .saturating_add(
+                self.containers
+                    .iter()
+                    .map(count_in_container)
+                    .sum::<usize>(),
+            )
     }
 
     /// Collect references to all leaf nodes in deterministic traversal order.

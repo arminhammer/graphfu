@@ -199,7 +199,7 @@ pub fn convex_hull_area(points: &[Point]) -> f64 {
         };
     }
 
-    let mut hull: Vec<Point> = Vec::with_capacity(pts.len() * 2);
+    let mut hull: Vec<Point> = Vec::with_capacity(pts.len().saturating_mul(2));
     for &p in &pts {
         while let [.., o, a] = hull.as_slice() {
             if cross2(*o, *a, p) <= 0.0 {
@@ -243,7 +243,7 @@ pub fn convex_hull_area(points: &[Point]) -> f64 {
 
     let mut max_d = 0.0_f64;
     for (i, &a) in hull.iter().enumerate() {
-        for &b in hull.iter().skip(i + 1) {
+        for &b in hull.iter().skip(i.saturating_add(1)) {
             max_d = max_d.max(a.distance(b));
         }
     }
@@ -279,7 +279,7 @@ pub fn isotonic_pava(buckets: &[(f64, usize)]) -> Vec<f64> {
             sum_x,
             count,
             start: idx,
-            end: idx + 1,
+            end: idx.saturating_add(1),
         });
         while let [.., prev, last] = blocks.as_slice() {
             let prev_mean = prev.sum_x / prev.count.to_f64();
@@ -289,7 +289,7 @@ pub fn isotonic_pava(buckets: &[(f64, usize)]) -> Vec<f64> {
             }
             if let (Some(merged_last), Some(target_prev)) = (blocks.pop(), blocks.last_mut()) {
                 target_prev.sum_x += merged_last.sum_x;
-                target_prev.count += merged_last.count;
+                target_prev.count = target_prev.count.saturating_add(merged_last.count);
                 target_prev.end = merged_last.end;
             }
         }
@@ -360,7 +360,8 @@ fn connected_kruskal_stress(graph: &UndirectedGraph, comp: &Component) -> f64 {
 
     let apsp = apsp_component(graph, &comp.vertices, &global_to_local);
     let mut max_hop = 0_usize;
-    let mut pairs: Vec<(usize, f64)> = Vec::with_capacity(n * (n - 1) / 2);
+    let mut pairs: Vec<(usize, f64)> =
+        Vec::with_capacity(n.saturating_mul(n.saturating_sub(1)) / 2);
 
     for i in 0..n {
         let Some(ui) = comp.vertices.get(i).copied() else {
@@ -369,7 +370,7 @@ fn connected_kruskal_stress(graph: &UndirectedGraph, comp: &Component) -> f64 {
         let Some(&pi) = graph.node_centers.get(ui) else {
             continue;
         };
-        for j in (i + 1)..n {
+        for j in i.saturating_add(1)..n {
             let Some(vj) = comp.vertices.get(j).copied() else {
                 continue;
             };
@@ -393,13 +394,13 @@ fn connected_kruskal_stress(graph: &UndirectedGraph, comp: &Component) -> f64 {
         return 1.0;
     }
 
-    let mut buckets = vec![(0.0_f64, 0_usize); max_hop + 1];
+    let mut buckets = vec![(0.0_f64, 0_usize); max_hop.saturating_add(1)];
     let mut norm = 0.0_f64;
     for &(hop, x_ij) in &pairs {
         norm += x_ij * x_ij;
         if let Some(bucket) = buckets.get_mut(hop) {
             bucket.0 += x_ij;
-            bucket.1 += 1;
+            bucket.1 = bucket.1.saturating_add(1);
         }
     }
     if norm <= 1e-18 {
@@ -407,7 +408,7 @@ fn connected_kruskal_stress(graph: &UndirectedGraph, comp: &Component) -> f64 {
     }
 
     let mut compressed = Vec::new();
-    let mut hop_to_compressed = vec![usize::MAX; max_hop + 1];
+    let mut hop_to_compressed = vec![usize::MAX; max_hop.saturating_add(1)];
     for (hop, &(sum_x, count)) in buckets.iter().enumerate() {
         if count > 0 {
             if let Some(slot) = hop_to_compressed.get_mut(hop) {
@@ -443,28 +444,28 @@ fn connected_neighborhood_preservation(graph: &UndirectedGraph, comp: &Component
         global_to_local.insert(global, local);
     }
 
-    let mut adj_mat = vec![false; n * n];
+    let mut adj_mat = vec![false; n.saturating_mul(n)];
     let mut degree_sum = 0_usize;
     for (i, &u_global) in comp.vertices.iter().enumerate() {
         if let Some(nbrs) = graph.adj.get(u_global) {
             for &v_global in nbrs {
                 if let Some(&j) = global_to_local.get(&v_global)
                     && i != j
-                    && let Some(cell) = adj_mat.get_mut(i * n + j)
+                    && let Some(cell) = adj_mat.get_mut(i.saturating_mul(n).saturating_add(j))
                     && !*cell
                 {
                     *cell = true;
-                    degree_sum += 1;
+                    degree_sum = degree_sum.saturating_add(1);
                 }
             }
         }
     }
 
     let avg_deg = degree_sum.to_f64() / n.to_f64();
-    let k = avg_deg.floor().to_usize().clamp(1, n - 1);
+    let k = avg_deg.floor().to_usize().clamp(1, n.saturating_sub(1));
 
-    let mut knn_mat = vec![false; n * n];
-    let mut dists = Vec::with_capacity(n - 1);
+    let mut knn_mat = vec![false; n.saturating_mul(n)];
+    let mut dists = Vec::with_capacity(n.saturating_sub(1));
     for (i, &ui) in comp.vertices.iter().enumerate() {
         let Some(&pi) = graph.node_centers.get(ui) else {
             continue;
@@ -480,7 +481,7 @@ fn connected_neighborhood_preservation(graph: &UndirectedGraph, comp: &Component
         }
         dists.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
         for &(_, j) in dists.iter().take(k) {
-            if let Some(cell) = knn_mat.get_mut(i * n + j) {
+            if let Some(cell) = knn_mat.get_mut(i.saturating_mul(n).saturating_add(j)) {
                 *cell = true;
             }
         }
@@ -490,10 +491,10 @@ fn connected_neighborhood_preservation(graph: &UndirectedGraph, comp: &Component
     let mut union = 0_usize;
     for (&a, &k_flag) in adj_mat.iter().zip(&knn_mat) {
         if a && k_flag {
-            inter += 1;
+            inter = inter.saturating_add(1);
         }
         if a || k_flag {
-            union += 1;
+            union = union.saturating_add(1);
         }
     }
 
@@ -566,7 +567,7 @@ pub fn node_resolution(centers: &[Point]) -> f64 {
     let mut d_min = f64::INFINITY;
     let mut d_max = 0.0_f64;
     for (i, &a) in centers.iter().enumerate() {
-        for &b in centers.iter().skip(i + 1) {
+        for &b in centers.iter().skip(i.saturating_add(1)) {
             let d = a.distance(b);
             d_min = d_min.min(d);
             d_max = d_max.max(d);
@@ -625,7 +626,7 @@ pub fn node_uniformity(centers: &[Point]) -> f64 {
         1.0
     };
 
-    let mut grid = vec![0_usize; rows * cols];
+    let mut grid = vec![0_usize; rows.saturating_mul(cols)];
     for &p in centers {
         let mut c = if width > 1e-12 {
             ((p.x - x_min) / cell_w).floor().max(0.0).to_usize()
@@ -638,17 +639,17 @@ pub fn node_uniformity(centers: &[Point]) -> f64 {
             0
         };
         if c >= cols {
-            c = cols - 1;
+            c = cols.saturating_sub(1);
         }
         if r >= rows {
-            r = rows - 1;
+            r = rows.saturating_sub(1);
         }
-        if let Some(cell) = grid.get_mut(r * cols + c) {
-            *cell += 1;
+        if let Some(cell) = grid.get_mut(r.saturating_mul(cols).saturating_add(c)) {
+            *cell = cell.saturating_add(1);
         }
     }
 
-    let t = (rows * cols).to_f64();
+    let t = rows.saturating_mul(cols).to_f64();
     let n_f = n.to_f64();
     let mean = n_f / t;
     let dev_sum: f64 = grid.iter().map(|&cnt| (cnt.to_f64() - mean).abs()).sum();
@@ -667,14 +668,14 @@ pub fn edge_crossings_score(scene: &ExtractedScene, crossings: usize) -> f64 {
     let mut c_max = 0_usize;
     for (i, a) in scene.edges.iter().enumerate() {
         let a_eps = [a.source_node, a.target_node];
-        for b in scene.edges.iter().skip(i + 1) {
+        for b in scene.edges.iter().skip(i.saturating_add(1)) {
             let b_eps = [b.source_node, b.target_node];
             let shares = a_eps
                 .into_iter()
                 .flatten()
                 .any(|u| b_eps.into_iter().flatten().any(|v| u == v));
             if !shares {
-                c_max += 1;
+                c_max = c_max.saturating_add(1);
             }
         }
     }

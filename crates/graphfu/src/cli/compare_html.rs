@@ -202,7 +202,10 @@ fn emit_card(out: &mut String, save_dir: &Path, card: &EngineCard, is_engine: bo
     let rel = local_link(save_dir, &card.svg_path);
     let cls = if is_engine { "card is-engine" } else { "card" };
     let r = &card.report;
-    let lbl_ov = r.label_overlaps + r.label_edge_overlaps + r.label_node_overlaps;
+    let lbl_ov = r
+        .label_overlaps
+        .saturating_add(r.label_edge_overlaps)
+        .saturating_add(r.label_node_overlaps);
     writeln!(
         out,
         "      <div class=\"{cls}\">\n        <div class=\"card-top\"><strong>{}</strong><span class=\"score\">{:.1}</span></div>\n        <div class=\"stats\">cross={} colin={} edgNd={} ndOv={} lblOv={} | grid={:.2} bend={:.2} ar={:.2}</div>\n        <div class=\"frame\"><img src=\"{}\" alt=\"{}\" loading=\"lazy\" /></div>\n        <a href=\"{}\">{}</a>\n      </div>",
@@ -271,7 +274,7 @@ fn relative_link_path(from_dir: &Path, to_file: &Path) -> String {
 }
 
 fn escape_html(input: &str) -> String {
-    let mut out = String::with_capacity(input.len() + 8);
+    let mut out = String::with_capacity(input.len().saturating_add(8));
     for ch in input.chars() {
         match ch {
             '&' => out.push_str("&amp;"),

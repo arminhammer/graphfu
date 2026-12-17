@@ -158,7 +158,7 @@ pub fn play_diff(svg: &str, clock: Option<Clock>) -> String {
         .unwrap_or_default();
     }
     // Straight after the opening `<svg …>` tag.
-    let at = svg.find('>').map_or(0, |end| end + 1);
+    let at = svg.find('>').map_or(0, |end| end.saturating_add(1));
     let (head, rest) = svg.split_at(at);
     format!("{head}\n  <style>{css}</style>{rest}")
 }
@@ -254,12 +254,14 @@ impl Light {
     #[must_use]
     pub fn apply(&self, doc: &str, suffix: &str) -> String {
         let fill = self.fill.as_deref().map(|c| escape_xml(&css_value(c)));
-        let mut out = String::with_capacity(doc.len() + 64);
+        let mut out = String::with_capacity(doc.len().saturating_add(64));
         let mut rest = doc;
         while let Some(start) = rest.find('<') {
             let (before, tag_on) = rest.split_at(start);
             out.push_str(before);
-            let end = tag_on.find('>').map_or(tag_on.len(), |e| e + 1);
+            let end = tag_on
+                .find('>')
+                .map_or(tag_on.len(), |e| e.saturating_add(1));
             let (tag, after) = tag_on.split_at(end);
             if tag_classes(tag).is_some_and(|c| c.split_whitespace().any(|c| c == LED_CLASS)) {
                 let mut tag = tag.to_owned();
@@ -373,7 +375,7 @@ impl Motion {
             let light = if style.led.len() > 1 {
                 let n = style.led.len().to_f64();
                 let progress = clock.progress(CYCLE_STEP_SECS * n, phase);
-                let step = ((progress * n).to_usize()).min(style.led.len() - 1);
+                let step = ((progress * n).to_usize()).min(style.led.len().saturating_sub(1));
                 Light {
                     fill: style.led.get(step).cloned(),
                     dim: false,
@@ -396,7 +398,7 @@ impl Motion {
                 idx
             } else {
                 self.cycles.push(style.led.clone());
-                self.cycles.len() - 1
+                self.cycles.len().saturating_sub(1)
             };
             let secs = CYCLE_STEP_SECS * style.led.len().to_f64();
             format!(
@@ -582,8 +584,8 @@ fn attr_value<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
 fn attr_span<'a>(tag: &'a str, name: &str) -> Option<(usize, &'a str, usize)> {
     let mut from = 0;
     while let Some(found) = tag.get(from..)?.find(name) {
-        let at = from + found;
-        from = at + name.len();
+        let at = from.saturating_add(found);
+        from = at.saturating_add(name.len());
         let preceded = tag.get(..at)?.ends_with(|c: char| c.is_ascii_whitespace());
         let after = tag.get(from..)?;
         let Some(eq) = after.strip_prefix('=') else {
@@ -598,8 +600,12 @@ fn attr_span<'a>(tag: &'a str, name: &str) -> Option<(usize, &'a str, usize)> {
         }
         let body = eq.get(1..)?;
         let close = body.find(quote)?;
-        let value_start = from + 2;
-        return Some((at, body.get(..close)?, value_start + close + 1));
+        let value_start = from.saturating_add(2);
+        return Some((
+            at,
+            body.get(..close)?,
+            value_start.saturating_add(close).saturating_add(1),
+        ));
     }
     None
 }
@@ -612,9 +618,9 @@ fn set_attr(tag: &str, name: &str, value: &str) -> String {
         format!("{head}{name}=\"{value}\"{tail}")
     } else {
         let close = if tag.ends_with("/>") {
-            tag.len() - 2
+            tag.len().saturating_sub(2)
         } else {
-            tag.len() - 1
+            tag.len().saturating_sub(1)
         };
         let (head, tail) = tag.split_at_checked(close).unwrap_or((tag, ""));
         format!("{} {name}=\"{value}\"{tail}", head.trim_end())

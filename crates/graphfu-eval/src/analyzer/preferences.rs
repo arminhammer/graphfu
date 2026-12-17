@@ -81,12 +81,12 @@ fn infer_path_group(path: &str) -> Option<String> {
         })
         .collect();
     if let Some(pos) = parts.iter().position(|&seg| seg == "tala-layouts")
-        && let Some(&name) = parts.get(pos + 1)
+        && let Some(&name) = parts.get(pos.saturating_add(1))
     {
         return Some(format!("preset/{name}"));
     }
     if let Some(pos) = parts.iter().position(|&seg| seg == "tala-real-world")
-        && let Some(&file) = parts.get(pos + 1)
+        && let Some(&file) = parts.get(pos.saturating_add(1))
     {
         let stem = Path::new(file)
             .file_stem()
@@ -293,18 +293,18 @@ pub fn evaluate_preferences(
         };
         match agrees {
             Some(true) => {
-                decided += 1;
-                agreements += 1;
+                decided = decided.saturating_add(1);
+                agreements = agreements.saturating_add(1);
                 let entry = group_stats.entry(group.clone()).or_default();
-                entry.0 += 1;
-                entry.1 += 1;
+                entry.0 = entry.0.saturating_add(1);
+                entry.1 = entry.1.saturating_add(1);
             }
             Some(false) => {
-                decided += 1;
+                decided = decided.saturating_add(1);
                 let entry = group_stats.entry(group.clone()).or_default();
-                entry.0 += 1;
+                entry.0 = entry.0.saturating_add(1);
             }
-            None => ties += 1,
+            None => ties = ties.saturating_add(1),
         }
         outcomes.push(PairOutcome {
             a: p.a.clone(),

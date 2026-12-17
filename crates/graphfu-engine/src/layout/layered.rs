@@ -430,10 +430,10 @@ fn break_cycles_eades(n: usize, edges: &[PlaceEdge]) -> Vec<LayeredEdge> {
             r.push(edge.src);
         }
         if let Some(d) = out_deg.get_mut(edge.src) {
-            *d += 1;
+            *d = d.saturating_add(1);
         }
         if let Some(d) = in_deg.get_mut(edge.dst) {
-            *d += 1;
+            *d = d.saturating_add(1);
         }
     }
 
@@ -448,14 +448,14 @@ fn break_cycles_eades(n: usize, edges: &[PlaceEdge]) -> Vec<LayeredEdge> {
         }) {
             remove_vertex(sink, &mut active, &adj, &rev, &mut in_deg, &mut out_deg);
             right_seq.push(sink);
-            remaining -= 1;
+            remaining = remaining.saturating_sub(1);
         }
         while let Some(source) = (0..n).find(|&i| {
             active.get(i).copied().unwrap_or(false) && in_deg.get(i).copied().unwrap_or(1) == 0
         }) {
             remove_vertex(source, &mut active, &adj, &rev, &mut in_deg, &mut out_deg);
             left_seq.push(source);
-            remaining -= 1;
+            remaining = remaining.saturating_sub(1);
         }
         if remaining > 0 {
             let best = (0..n)
@@ -464,12 +464,12 @@ fn break_cycles_eades(n: usize, edges: &[PlaceEdge]) -> Vec<LayeredEdge> {
                 .max_by_key(|&i| {
                     let o = out_deg.get(i).copied().unwrap_or(0).cast_signed();
                     let d = in_deg.get(i).copied().unwrap_or(0).cast_signed();
-                    (o - d, std::cmp::Reverse(i))
+                    (o.saturating_sub(d), std::cmp::Reverse(i))
                 })
                 .unwrap_or(0);
             remove_vertex(best, &mut active, &adj, &rev, &mut in_deg, &mut out_deg);
             left_seq.push(best);
-            remaining -= 1;
+            remaining = remaining.saturating_sub(1);
         }
     }
 
@@ -552,7 +552,10 @@ fn sift_feedback_order(order: &mut Vec<usize>, adj: &[Vec<usize>], rev: &[Vec<us
                 .filter_map(|&w| pos.get(w).copied().filter(|&p| p != usize::MAX))
                 .collect();
             let cost = |k: usize| {
-                succ.iter().filter(|&&p| p < k).count() + pred.iter().filter(|&&p| p >= k).count()
+                succ.iter()
+                    .filter(|&&p| p < k)
+                    .count()
+                    .saturating_add(pred.iter().filter(|&&p| p >= k).count())
             };
             let base = cost(cur);
             let (best_k, best_cost) = (0..=order.len())
@@ -608,7 +611,7 @@ fn assign_longest_path_layers(n: usize, edges: &[LayeredEdge]) -> Vec<usize> {
             a.push(e.v);
         }
         if let Some(d) = in_deg.get_mut(e.v) {
-            *d += 1;
+            *d = d.saturating_add(1);
         }
     }
 
@@ -625,7 +628,7 @@ fn assign_longest_path_layers(n: usize, edges: &[LayeredEdge]) -> Vec<usize> {
         if let Some(nbrs) = adj.get(u) {
             for &v in nbrs {
                 if let Some(lv) = layer.get_mut(v) {
-                    *lv = (*lv).max(lu + 1);
+                    *lv = (*lv).max(lu.saturating_add(1));
                 }
                 if let Some(d) = in_deg.get_mut(v) {
                     *d = d.saturating_sub(1);
@@ -659,7 +662,7 @@ fn tighten_layers_min_span(n: usize, edges: &[LayeredEdge], layers: &mut [usize]
             let min_pred_ok = preds
                 .get(u)
                 .and_then(|p| p.iter().filter_map(|&x| layers.get(x).copied()).max())
-                .map_or(0, |m| m + 1);
+                .map_or(0, |m| m.saturating_add(1));
             let Some(max_succ_ok) = succs
                 .get(u)
                 .and_then(|s| s.iter().filter_map(|&v| layers.get(v).copied()).min())
@@ -712,7 +715,7 @@ fn minimize_crossings_with_dummies(
     is_virtual_real: &[bool],
 ) -> (Vec<Vec<usize>>, Vec<LayeredEdge>, usize, Vec<bool>) {
     let max_layer = layers.iter().copied().max().unwrap_or(0);
-    let num_layers = max_layer + 1;
+    let num_layers = max_layer.saturating_add(1);
 
     let mut base_lists: Vec<Vec<usize>> = vec![Vec::new(); num_layers];
     for (v, &l) in layers.iter().enumerate() {
@@ -741,11 +744,11 @@ fn minimize_crossings_with_dummies(
     let mut is_virtual_vert: Vec<bool> = (0..n)
         .map(|v| is_virtual_real.get(v).copied().unwrap_or(false))
         .collect();
-    let mut expanded_edges: Vec<LayeredEdge> = Vec::with_capacity(deduped.len() * 2);
+    let mut expanded_edges: Vec<LayeredEdge> = Vec::with_capacity(deduped.len().saturating_mul(2));
     for &e in &deduped {
         let lu = layers.get(e.u).copied().unwrap_or(0);
         let lv = layers.get(e.v).copied().unwrap_or(0);
-        if lv <= lu + 1 {
+        if lv <= lu.saturating_add(1) {
             expanded_edges.push(e);
             continue;
         }
@@ -753,9 +756,9 @@ fn minimize_crossings_with_dummies(
             || is_virtual_real.get(e.v).copied().unwrap_or(false);
         let mut prev = e.u;
         let mut prev_order = e.u_order;
-        for l in (lu + 1)..lv {
+        for l in lu.saturating_add(1)..lv {
             let dummy = total_verts;
-            total_verts += 1;
+            total_verts = total_verts.saturating_add(1);
             is_virtual_vert.push(edge_is_virtual);
             if let Some(list) = base_lists.get_mut(l) {
                 list.push(dummy);
@@ -851,7 +854,7 @@ fn build_bfs_layer_seed(
                 if seg.other >= layers.len() && vert_layer.get(seg.other).copied().unwrap_or(0) == 0
                 {
                     if let Some(slot) = vert_layer.get_mut(seg.other) {
-                        *slot = lu + 1;
+                        *slot = lu.saturating_add(1);
                     }
                     stack_q.push_back(seg.other);
                 }
@@ -900,11 +903,17 @@ fn run_crossing_sweeps(
 
     for sweep in 0..max_sweeps {
         for l in 1..num_layers {
-            sort_layer_by_barycenter(&mut layer_lists, l, l - 1, preds, sweep % 2 == 1);
+            sort_layer_by_barycenter(
+                &mut layer_lists,
+                l,
+                l.saturating_sub(1),
+                preds,
+                sweep % 2 == 1,
+            );
             adjacent_swap_reduce(
                 &mut layer_lists,
                 l,
-                Some(l - 1),
+                Some(l.saturating_sub(1)),
                 l.checked_add(1).filter(|&nl| nl < num_layers),
                 preds,
                 succs,
@@ -912,7 +921,7 @@ fn run_crossing_sweeps(
             two_opt_layer_reduce(
                 &mut layer_lists,
                 l,
-                Some(l - 1),
+                Some(l.saturating_sub(1)),
                 l.checked_add(1).filter(|&nl| nl < num_layers),
                 preds,
                 succs,
@@ -925,12 +934,18 @@ fn run_crossing_sweeps(
         }
 
         for l in (0..num_layers.saturating_sub(1)).rev() {
-            sort_layer_by_barycenter(&mut layer_lists, l, l + 1, succs, sweep % 2 == 1);
+            sort_layer_by_barycenter(
+                &mut layer_lists,
+                l,
+                l.saturating_add(1),
+                succs,
+                sweep % 2 == 1,
+            );
             adjacent_swap_reduce(
                 &mut layer_lists,
                 l,
                 l.checked_sub(1),
-                Some(l + 1),
+                Some(l.saturating_add(1)),
                 preds,
                 succs,
             );
@@ -938,7 +953,7 @@ fn run_crossing_sweeps(
                 &mut layer_lists,
                 l,
                 l.checked_sub(1),
-                Some(l + 1),
+                Some(l.saturating_add(1)),
                 preds,
                 succs,
             );
@@ -956,13 +971,14 @@ fn total_layered_crossings(layer_lists: &[Vec<usize>], succs: &[Vec<SegRef>]) ->
     let total_verts = succs.len();
     let mut sum = 0_usize;
     for l in 0..layer_lists.len().saturating_sub(1) {
-        let (Some(upper), Some(lower)) = (layer_lists.get(l), layer_lists.get(l + 1)) else {
+        let (Some(upper), Some(lower)) = (layer_lists.get(l), layer_lists.get(l.saturating_add(1)))
+        else {
             continue;
         };
         let lower_pos = position_map(lower, total_verts);
         for (i, &u1) in upper.iter().enumerate() {
-            for &u2 in upper.iter().skip(i + 1) {
-                sum += count_pair_crossings(u1, u2, succs, &lower_pos);
+            for &u2 in upper.iter().skip(i.saturating_add(1)) {
+                sum = sum.saturating_add(count_pair_crossings(u1, u2, succs, &lower_pos));
             }
         }
     }
@@ -1043,7 +1059,7 @@ fn weighted_barycenter(
             - seg.self_order.map_or(0.0, |o| f64::from(o) * 0.005);
         let wf = w.to_f64();
         sum += base * wf;
-        total_w += w;
+        total_w = total_w.saturating_add(w);
         vals.push((base, w));
     }
     vals.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -1052,7 +1068,7 @@ fn weighted_barycenter(
     let mut acc = 0_usize;
     let mut median = mean;
     for &(val, w) in &vals {
-        acc += w;
+        acc = acc.saturating_add(w);
         if acc > half {
             median = val;
             break;
@@ -1086,8 +1102,8 @@ fn adjacent_swap_reduce(
     let passes = if row.len() > 32 { 4 } else { 8 };
     for _pass in 0..passes {
         let mut improved = false;
-        for i in 0..(row.len() - 1) {
-            let (Some(&a), Some(&b)) = (row.get(i), row.get(i + 1)) else {
+        for i in 0..row.len().saturating_sub(1) {
+            let (Some(&a), Some(&b)) = (row.get(i), row.get(i.saturating_add(1))) else {
                 continue;
             };
             let keep =
@@ -1095,7 +1111,7 @@ fn adjacent_swap_reduce(
             let swap =
                 both_sides_crossings(b, a, preds, prev_pos.as_deref(), succs, next_pos.as_deref());
             if swap < keep {
-                row.swap(i, i + 1);
+                row.swap(i, i.saturating_add(1));
                 improved = true;
             }
         }
@@ -1131,62 +1147,68 @@ fn two_opt_layer_reduce(
     for _pass in 0..3 {
         let mut improved = false;
         for i in 0..row.len() {
-            let max_j = (i + window).min(row.len());
-            for j in (i + 2)..max_j {
+            let max_j = i.saturating_add(window).min(row.len());
+            for j in i.saturating_add(2)..max_j {
                 let Some(&vi) = row.get(i) else { continue };
                 let Some(&vj) = row.get(j) else { continue };
                 let mut before = 0_usize;
                 let mut after = 0_usize;
-                for k in (i + 1)..j {
+                for k in i.saturating_add(1)..j {
                     if let Some(&vk) = row.get(k) {
-                        before += both_sides_crossings(
-                            vi,
-                            vk,
-                            preds,
-                            prev_pos.as_deref(),
-                            succs,
-                            next_pos.as_deref(),
-                        ) + both_sides_crossings(
-                            vk,
-                            vj,
-                            preds,
-                            prev_pos.as_deref(),
-                            succs,
-                            next_pos.as_deref(),
+                        before = before.saturating_add(
+                            both_sides_crossings(
+                                vi,
+                                vk,
+                                preds,
+                                prev_pos.as_deref(),
+                                succs,
+                                next_pos.as_deref(),
+                            )
+                            .saturating_add(both_sides_crossings(
+                                vk,
+                                vj,
+                                preds,
+                                prev_pos.as_deref(),
+                                succs,
+                                next_pos.as_deref(),
+                            )),
                         );
-                        after += both_sides_crossings(
-                            vj,
-                            vk,
-                            preds,
-                            prev_pos.as_deref(),
-                            succs,
-                            next_pos.as_deref(),
-                        ) + both_sides_crossings(
-                            vk,
-                            vi,
-                            preds,
-                            prev_pos.as_deref(),
-                            succs,
-                            next_pos.as_deref(),
+                        after = after.saturating_add(
+                            both_sides_crossings(
+                                vj,
+                                vk,
+                                preds,
+                                prev_pos.as_deref(),
+                                succs,
+                                next_pos.as_deref(),
+                            )
+                            .saturating_add(both_sides_crossings(
+                                vk,
+                                vi,
+                                preds,
+                                prev_pos.as_deref(),
+                                succs,
+                                next_pos.as_deref(),
+                            )),
                         );
                     }
                 }
-                before += both_sides_crossings(
+                before = before.saturating_add(both_sides_crossings(
                     vi,
                     vj,
                     preds,
                     prev_pos.as_deref(),
                     succs,
                     next_pos.as_deref(),
-                );
-                after += both_sides_crossings(
+                ));
+                after = after.saturating_add(both_sides_crossings(
                     vj,
                     vi,
                     preds,
                     prev_pos.as_deref(),
                     succs,
                     next_pos.as_deref(),
-                );
+                ));
                 if after < before {
                     row.swap(i, j);
                     improved = true;
@@ -1209,10 +1231,10 @@ fn both_sides_crossings(
 ) -> usize {
     let mut c = 0_usize;
     if let Some(pp) = prev_pos {
-        c += count_pair_crossings(left_v, right_v, preds, pp);
+        c = c.saturating_add(count_pair_crossings(left_v, right_v, preds, pp));
     }
     if let Some(np) = next_pos {
-        c += count_pair_crossings(left_v, right_v, succs, np);
+        c = c.saturating_add(count_pair_crossings(left_v, right_v, succs, np));
     }
     c
 }
@@ -1311,7 +1333,7 @@ fn brandes_kopf_coordinates(
         if is_active.get(e.u).copied().unwrap_or(false)
             && is_active.get(e.v).copied().unwrap_or(false)
             && layer_of.get(e.v).copied().unwrap_or(0)
-                == layer_of.get(e.u).copied().unwrap_or(0) + 1
+                == layer_of.get(e.u).copied().unwrap_or(0).saturating_add(1)
         {
             let w = if e.u < n_real && e.v < n_real {
                 e.weight.max(1)
@@ -1544,7 +1566,7 @@ fn vertical_alignment(
             if total_w == 0 {
                 continue;
             }
-            let mid_lo = weighted_index(nbrs, (total_w - 1) / 2);
+            let mid_lo = weighted_index(nbrs, total_w.saturating_sub(1) / 2);
             let mid_hi = weighted_index(nbrs, total_w / 2);
             let medians: Vec<usize> = if mid_lo == mid_hi {
                 vec![mid_lo]
@@ -1644,7 +1666,7 @@ where
             lst.push((rw, sep));
         }
         if let Some(deg) = in_deg.get_mut(rw) {
-            *deg += 1;
+            *deg = deg.saturating_add(1);
         }
     }
 

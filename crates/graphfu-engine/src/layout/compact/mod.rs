@@ -74,10 +74,10 @@ pub(super) fn pack_with_min_gaps(
     for e in edges {
         if e.src != e.dst {
             if let Some(d) = degree.get_mut(e.src) {
-                *d += 1;
+                *d = d.saturating_add(1);
             }
             if let Some(d) = degree.get_mut(e.dst) {
-                *d += 1;
+                *d = d.saturating_add(1);
             }
         }
     }
@@ -156,7 +156,7 @@ fn compact_axis(
     });
 
     let base_gap_of = |a: usize, b: usize| -> f64 {
-        let d = (degree[a] + degree[b]).min(GAP_EDGE_CAP);
+        let d = degree[a].saturating_add(degree[b]).min(GAP_EDGE_CAP);
         let extra = GAP_PER_EDGE * channel * d.to_f64().sqrt();
         base_gap * BASE_GAP_FACTOR + extra
     };
@@ -275,7 +275,7 @@ pub fn channel_loads(result: &LayoutResult) -> Vec<ChannelLoad<'_>> {
                     let mut active = 0usize;
                     for (_, enter) in events {
                         if enter {
-                            active += 1;
+                            active = active.saturating_add(1);
                             peak = peak.max(active);
                         } else {
                             active = active.saturating_sub(1);

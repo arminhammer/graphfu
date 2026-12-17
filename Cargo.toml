@@ -76,6 +76,7 @@ cargo = { level = "deny", priority = -1 }
 multiple_crate_versions = "allow"
 
 # Pedantic extras
+arithmetic_side_effects = "deny"
 needless_pass_by_ref_mut = "deny"
 as_conversions = "deny"
 exhaustive_enums = "deny"

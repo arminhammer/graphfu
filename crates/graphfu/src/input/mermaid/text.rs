@@ -32,7 +32,7 @@ impl Cursor {
     }
 
     pub(crate) fn at(&self, ahead: usize) -> Option<char> {
-        self.chars.get(self.pos + ahead).copied()
+        self.chars.get(self.pos.saturating_add(ahead)).copied()
     }
 
     pub(crate) const fn at_end(&self) -> bool {
@@ -52,7 +52,7 @@ impl Cursor {
 
     pub(crate) fn skip_ws(&mut self) {
         while self.peek().is_some_and(char::is_whitespace) {
-            self.pos += 1;
+            self.pos = self.pos.saturating_add(1);
         }
     }
 
@@ -60,7 +60,7 @@ impl Cursor {
     pub(crate) fn take_while(&mut self, mut keep: impl FnMut(char) -> bool) -> String {
         let start = self.pos;
         while self.peek().is_some_and(&mut keep) {
-            self.pos += 1;
+            self.pos = self.pos.saturating_add(1);
         }
         self.slice(start, self.pos)
     }
@@ -125,10 +125,14 @@ pub(crate) fn read_statements(text: &str) -> (Option<String>, Vec<Statement>) {
         let mut quoted = false;
         let mut column = 0;
         let mut push = |from: usize, to: usize| {
-            let piece: String = line.chars().skip(from).take(to - from).collect();
+            let piece: String = line
+                .chars()
+                .skip(from)
+                .take(to.saturating_sub(from))
+                .collect();
             if !piece.trim().is_empty() {
                 out.push(Statement {
-                    line: index + 1,
+                    line: index.saturating_add(1),
                     column: from,
                     text: piece,
                 });
@@ -139,11 +143,11 @@ pub(crate) fn read_statements(text: &str) -> (Option<String>, Vec<Statement>) {
                 '"' => quoted = !quoted,
                 ';' if !quoted => {
                     push(start, column);
-                    start = column + 1;
+                    start = column.saturating_add(1);
                 }
                 _ => {}
             }
-            column += 1;
+            column = column.saturating_add(1);
         }
         push(start, column);
     }
@@ -157,7 +161,7 @@ pub(crate) fn locate(statement: &Statement, (pos, message): Fail) -> MermaidErro
     }
     MermaidError::Syntax {
         line: statement.line,
-        column: statement.column + pos + 1,
+        column: statement.column.saturating_add(pos).saturating_add(1),
         message,
     }
 }
@@ -236,7 +240,7 @@ fn decode_entities(text: &str) -> String {
                         .ok()
                         .and_then(char::from_u32)?,
                 };
-                Some((decoded, end + 2))
+                Some((decoded, end.saturating_add(2)))
             })
             .flatten();
         if let Some((decoded, length)) = entity {
@@ -259,11 +263,11 @@ pub(crate) fn split_outside(text: &str, separator: char) -> Vec<&str> {
     for (i, c) in text.char_indices() {
         match c {
             '"' => quoted = !quoted,
-            '(' if !quoted => depth += 1,
+            '(' if !quoted => depth = depth.saturating_add(1),
             ')' if !quoted => depth = depth.saturating_sub(1),
             c if c == separator && !quoted && depth == 0 => {
                 parts.push(text.get(start..i).unwrap_or_default());
-                start = i + c.len_utf8();
+                start = i.saturating_add(c.len_utf8());
             }
             _ => {}
         }

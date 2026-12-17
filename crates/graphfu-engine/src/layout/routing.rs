@@ -147,7 +147,7 @@ const fn side_index(side: PortSide) -> usize {
 }
 
 fn evenly_spaced_border_point(bbox: Rect, side: PortSide, rank: usize, count: usize) -> Point {
-    let frac = ((rank + 1).to_f64()) / ((count + 1).to_f64());
+    let frac = (rank.saturating_add(1).to_f64()) / (count.saturating_add(1).to_f64());
     match side {
         PortSide::Top => Point::new(bbox.x + bbox.width * frac, bbox.y),
         PortSide::Bottom => Point::new(bbox.x + bbox.width * frac, bbox.bottom()),
@@ -157,7 +157,7 @@ fn evenly_spaced_border_point(bbox: Rect, side: PortSide, rank: usize, count: us
 }
 
 fn sql_table_port_position(bbox: Rect, side: PortSide, row_idx: usize, total_rows: usize) -> Point {
-    let frac = ((row_idx + 1).to_f64()) / ((total_rows + 1).to_f64());
+    let frac = (row_idx.saturating_add(1).to_f64()) / (total_rows.saturating_add(1).to_f64());
     let header = 32.0_f64.min(bbox.height * 0.45);
     let body_h = (bbox.height - header).max(8.0);
     let y = (bbox.y + header + body_h * frac).clamp(bbox.y + 4.0, bbox.bottom() - 4.0);
@@ -661,7 +661,7 @@ fn compute_mixed_face_coords(
     let inner_lo = face_lo + margin;
     let inner_hi = (face_hi - margin).max(inner_lo);
 
-    let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); fixed.len() + 1];
+    let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); fixed.len().saturating_add(1)];
     for (idx, entry) in list.iter().enumerate() {
         let bucket = match entry.cyclic_band {
             b if b < 0 => 0,
@@ -682,7 +682,7 @@ fn compute_mixed_face_coords(
             inner_lo
         } else {
             fixed
-                .get(b - 1)
+                .get(b.saturating_sub(1))
                 .map_or(inner_lo, |&fc| (fc + 8.0).min(inner_hi))
         };
         let hi = if b == fixed.len() {
@@ -692,7 +692,7 @@ fn compute_mixed_face_coords(
         };
         let count = indices.len();
         for (rank, slot_idx) in indices.into_iter().enumerate() {
-            let frac = ((rank + 1).to_f64()) / ((count + 1).to_f64());
+            let frac = (rank.saturating_add(1).to_f64()) / (count.saturating_add(1).to_f64());
             let pos = lo + (hi - lo).max(0.0) * frac;
             if let Some(slot) = coords.get_mut(slot_idx) {
                 *slot = if horiz_face {
@@ -1320,8 +1320,8 @@ fn clear_frame_tracks(
             continue;
         };
         let mut context = None;
-        for i in 0..edge.polyline.len() - 3 {
-            let Some(window) = edge.polyline.get_mut(i..i + 4) else {
+        for i in 0..edge.polyline.len().saturating_sub(3) {
+            let Some(window) = edge.polyline.get_mut(i..i.saturating_add(4)) else {
                 continue;
             };
             let [start, first_bend, second_bend, end] = window else {
@@ -2128,7 +2128,7 @@ fn approx_span(
 }
 
 fn evenly_spaced_staggered(bbox: Rect, side: PortSide, slot: usize, total: usize) -> Point {
-    let raw_frac = ((slot + 1).to_f64()) / ((total + 1).to_f64());
+    let raw_frac = (slot.saturating_add(1).to_f64()) / (total.saturating_add(1).to_f64());
     let side_len = match side {
         PortSide::Top | PortSide::Bottom => bbox.width,
         PortSide::Left | PortSide::Right => bbox.height,
@@ -2230,7 +2230,7 @@ fn compute_staircase_stub_len(
         return clamp_stub_len(anchor, side, obstacles);
     }
     let open_gap = nearest_ahead_clearance(anchor, side, obstacles).min(90.0);
-    let depth_rank = slot.min(total - 1 - slot);
+    let depth_rank = slot.min(total.saturating_sub(1).saturating_sub(slot));
     let max_rank = (total.saturating_sub(1) / 2).max(1).to_f64();
     let base = 10.0_f64.min(open_gap * 0.35).max(4.0);
     let step = ((open_gap * 0.78 - base) / max_rank).clamp(4.0, 8.5);
@@ -2456,8 +2456,9 @@ fn route_in_window(
 
     let dense = local_obstacles.len() > 35 || local_prior.len() > 80;
     let hard = hardened();
-    let track_cap = (if dense { 28 } else { 42 }) * effort.min(if hard { 3 } else { 2 });
-    let max_iters = (if dense { 3500 } else { 7000 }) * effort;
+    let track_cap =
+        if dense { 28_usize } else { 42 }.saturating_mul(effort.min(if hard { 3 } else { 2 }));
+    let max_iters = if dense { 3500_usize } else { 7000 }.saturating_mul(effort);
 
     let (xs, ys) = build_corridor_tracks(
         s_stub,
@@ -2500,7 +2501,7 @@ fn route_in_window(
         max_iters,
     )
     .map(|interior| {
-        let mut pts = Vec::with_capacity(interior.len() + 2);
+        let mut pts = Vec::with_capacity(interior.len().saturating_add(2));
         pts.push(src_pt);
         pts.extend(interior);
         pts.push(dst_pt);
@@ -2724,7 +2725,8 @@ fn fallback_orthogonal_route(
     // Only a route cheaper than `bound` is of use to the caller.
     let mut best_cost = bound;
 
-    let mut cand_paths: Vec<Vec<Point>> = Vec::with_capacity(xs.len() + ys.len() + 2);
+    let mut cand_paths: Vec<Vec<Point>> =
+        Vec::with_capacity(xs.len().saturating_add(ys.len()).saturating_add(2));
     cand_paths.push(vec![
         src_pt,
         s_stub,
@@ -2892,7 +2894,7 @@ fn thin_tracks_standard(sorted: Vec<f64>, req_a: f64, req_b: f64, cap: usize) ->
         return dedup;
     }
     let step = dedup.len().to_f64() / cap.to_f64();
-    let mut out = Vec::with_capacity(cap + 2);
+    let mut out = Vec::with_capacity(cap.saturating_add(2));
     for k in 0..cap {
         let idx = (k.to_f64() * step).to_usize();
         if let Some(&v) = dedup.get(idx) {
@@ -2927,14 +2929,14 @@ fn thin_tracks(sorted: Vec<f64>, required: &[f64], cap: usize) -> Vec<f64> {
     if dedup.len() <= cap {
         return dedup;
     }
-    let mut out = Vec::with_capacity(cap + required.len() + 4);
+    let mut out = Vec::with_capacity(cap.saturating_add(required.len()).saturating_add(4));
     if cap <= 1 {
         if let Some(&first) = dedup.first() {
             out.push(first);
         }
     } else {
-        let last_idx = dedup.len() - 1;
-        let step = last_idx.to_f64() / ((cap - 1).to_f64());
+        let last_idx = dedup.len().saturating_sub(1);
+        let step = last_idx.to_f64() / (cap.saturating_sub(1).to_f64());
         for k in 0..cap {
             let idx = (k.to_f64() * step).round().to_usize();
             if let Some(&v) = dedup.get(idx.min(last_idx)) {
@@ -2960,7 +2962,7 @@ fn thin_tracks(sorted: Vec<f64>, required: &[f64], cap: usize) -> Vec<f64> {
         if let Some(&next_v) = dedup
             .get(pos)
             .filter(|&&v| (v - req).abs() >= 1e-4)
-            .or_else(|| dedup.get(pos + 1))
+            .or_else(|| dedup.get(pos.saturating_add(1)))
         {
             push_if_absent(&mut out, next_v);
         }
@@ -3011,7 +3013,7 @@ fn build_astar_edge_costs(
         }
     }
 
-    let mut h_step_cost = vec![0.0_f64; ny * nx.saturating_sub(1)];
+    let mut h_step_cost = vec![0.0_f64; ny.saturating_mul(nx.saturating_sub(1))];
     if nx >= 2 {
         for (iy, &y) in ys.iter().enumerate() {
             let row_obs: Vec<(f64, f64)> = obstacles
@@ -3031,8 +3033,8 @@ fn build_astar_edge_costs(
                 .collect();
             row_v_xs.sort_by(f64::total_cmp);
 
-            for ix in 0..(nx - 1) {
-                let (Some(&ax), Some(&bx)) = (xs.get(ix), xs.get(ix + 1)) else {
+            for ix in 0..nx.saturating_sub(1) {
+                let (Some(&ax), Some(&bx)) = (xs.get(ix), xs.get(ix.saturating_add(1))) else {
                     continue;
                 };
                 let (x0, x1) = (ax.min(bx), ax.max(bx));
@@ -3053,14 +3055,16 @@ fn build_astar_edge_costs(
                 {
                     cost += (hi.saturating_sub(lo).to_f64()) * CROSSING_PENALTY;
                 }
-                if let Some(slot) = h_step_cost.get_mut(iy * (nx - 1) + ix) {
+                if let Some(slot) =
+                    h_step_cost.get_mut(iy.saturating_mul(nx.saturating_sub(1)).saturating_add(ix))
+                {
                     *slot = cost;
                 }
             }
         }
     }
 
-    let mut v_step_cost = vec![0.0_f64; nx * ny.saturating_sub(1)];
+    let mut v_step_cost = vec![0.0_f64; nx.saturating_mul(ny.saturating_sub(1))];
     if ny >= 2 {
         for (ix, &x) in xs.iter().enumerate() {
             let col_obs: Vec<(f64, f64)> = obstacles
@@ -3080,8 +3084,8 @@ fn build_astar_edge_costs(
                 .collect();
             col_h_ys.sort_by(f64::total_cmp);
 
-            for iy in 0..(ny - 1) {
-                let (Some(&ay), Some(&by)) = (ys.get(iy), ys.get(iy + 1)) else {
+            for iy in 0..ny.saturating_sub(1) {
+                let (Some(&ay), Some(&by)) = (ys.get(iy), ys.get(iy.saturating_add(1))) else {
                     continue;
                 };
                 let (y0, y1) = (ay.min(by), ay.max(by));
@@ -3102,7 +3106,9 @@ fn build_astar_edge_costs(
                 {
                     cost += (hi.saturating_sub(lo).to_f64()) * CROSSING_PENALTY;
                 }
-                if let Some(slot) = v_step_cost.get_mut(ix * (ny - 1) + iy) {
+                if let Some(slot) =
+                    v_step_cost.get_mut(ix.saturating_mul(ny.saturating_sub(1)).saturating_add(iy))
+                {
                     *slot = cost;
                 }
             }
@@ -3130,7 +3136,7 @@ fn run_hanan_astar(
 
     let (h_step_cost, v_step_cost) = build_astar_edge_costs(xs, ys, obstacles, prior_segments);
 
-    let total_states = nx * ny * 3;
+    let total_states = nx.saturating_mul(ny).saturating_mul(3);
     let mut best_g = vec![f64::INFINITY; total_states];
     let mut parent: Vec<Option<usize>> = vec![None; total_states];
     let mut heap = BinaryHeap::new();
@@ -3151,7 +3157,7 @@ fn run_hanan_astar(
     let mut iterations = 0_usize;
 
     while let Some(cur) = heap.pop() {
-        iterations += 1;
+        iterations = iterations.saturating_add(1);
         if iterations > max_iters {
             break;
         }
@@ -3166,9 +3172,17 @@ fn run_hanan_astar(
 
         let neighbors = [
             (cur.ix.checked_sub(1), Some(cur.iy), 1_u8),
-            ((cur.ix + 1 < nx).then_some(cur.ix + 1), Some(cur.iy), 1_u8),
+            (
+                (cur.ix.saturating_add(1) < nx).then_some(cur.ix.saturating_add(1)),
+                Some(cur.iy),
+                1_u8,
+            ),
             (Some(cur.ix), cur.iy.checked_sub(1), 2_u8),
-            (Some(cur.ix), (cur.iy + 1 < ny).then_some(cur.iy + 1), 2_u8),
+            (
+                Some(cur.ix),
+                (cur.iy.saturating_add(1) < ny).then_some(cur.iy.saturating_add(1)),
+                2_u8,
+            ),
         ];
 
         for (nix_opt, niy_opt, ndir) in neighbors {
@@ -3187,13 +3201,21 @@ fn run_hanan_astar(
             let edge_cost = if ndir == 1 {
                 let min_ix = cur.ix.min(nix);
                 h_step_cost
-                    .get(cur.iy * (nx - 1) + min_ix)
+                    .get(
+                        cur.iy
+                            .saturating_mul(nx.saturating_sub(1))
+                            .saturating_add(min_ix),
+                    )
                     .copied()
                     .unwrap_or(0.0)
             } else {
                 let min_iy = cur.iy.min(niy);
                 v_step_cost
-                    .get(cur.ix * (ny - 1) + min_iy)
+                    .get(
+                        cur.ix
+                            .saturating_mul(ny.saturating_sub(1))
+                            .saturating_add(min_iy),
+                    )
                     .copied()
                     .unwrap_or(0.0)
             };
@@ -3234,13 +3256,17 @@ fn run_hanan_astar(
 }
 
 fn state_id(ix: usize, iy: usize, dir: u8, nx: usize, ny: usize) -> usize {
-    (dir.to_usize() * ny + iy) * nx + ix
+    dir.to_usize()
+        .saturating_mul(ny)
+        .saturating_add(iy)
+        .saturating_mul(nx)
+        .saturating_add(ix)
 }
 
-const fn decode_state(id: usize, nx: usize, ny: usize) -> (usize, usize) {
-    let rem = id % (nx * ny);
-    let iy = rem / nx;
-    let ix = rem % nx;
+fn decode_state(id: usize, nx: usize, ny: usize) -> (usize, usize) {
+    let rem = id.checked_rem(nx.saturating_mul(ny)).unwrap_or(0);
+    let iy = rem.checked_div(nx).unwrap_or(0);
+    let ix = rem.checked_rem(nx).unwrap_or(0);
     (ix, iy)
 }
 
@@ -3304,13 +3330,13 @@ pub(crate) fn segment_interaction_metrics(seg: Segment, prior: &[Segment]) -> (u
             let y = seg.a.y;
             let x = other.a.x;
             if x > s_min_x + 1.0 && x < s_max_x - 1.0 && y > o_min_y + 1.0 && y < o_max_y - 1.0 {
-                crossings += 1;
+                crossings = crossings.saturating_add(1);
             }
         } else {
             let x = seg.a.x;
             let y = other.a.y;
             if x > o_min_x + 1.0 && x < o_max_x - 1.0 && y > s_min_y + 1.0 && y < s_max_y - 1.0 {
-                crossings += 1;
+                crossings = crossings.saturating_add(1);
             }
         }
     }
@@ -3333,10 +3359,10 @@ pub(crate) fn simplify_orthogonal_polyline(pts: &[Point]) -> Vec<Point> {
         }
         while cleaned.len() >= 2 {
             let n = cleaned.len();
-            let Some(&a) = cleaned.get(n - 2) else {
+            let Some(&a) = cleaned.get(n.saturating_sub(2)) else {
                 break;
             };
-            let Some(&b) = cleaned.get(n - 1) else {
+            let Some(&b) = cleaned.get(n.saturating_sub(1)) else {
                 break;
             };
             let same_x = (a.x - b.x).abs() <= 1e-4 && (b.x - p.x).abs() <= 1e-4;
@@ -3349,7 +3375,7 @@ pub(crate) fn simplify_orthogonal_polyline(pts: &[Point]) -> Vec<Point> {
         }
         cleaned.push(p);
     }
-    let mut ortho: Vec<Point> = Vec::with_capacity(cleaned.len() * 2);
+    let mut ortho: Vec<Point> = Vec::with_capacity(cleaned.len().saturating_mul(2));
     for (idx, &p) in cleaned.iter().enumerate() {
         if idx > 0
             && let Some(&prev) = ortho.last()
@@ -3674,10 +3700,10 @@ fn slide_end_run_classic(
         return false;
     }
     let (Some(&p4), Some(&p3), Some(&p2), Some(&p1)) = (
-        pts.get(n - 4),
-        pts.get(n - 3),
-        pts.get(n - 2),
-        pts.get(n - 1),
+        pts.get(n.saturating_sub(4)),
+        pts.get(n.saturating_sub(3)),
+        pts.get(n.saturating_sub(2)),
+        pts.get(n.saturating_sub(1)),
     ) else {
         return false;
     };
@@ -3711,10 +3737,10 @@ fn slide_end_run_classic(
     if leaf_hits(p4, n3) || leaf_hits(n3, n2) || leaf_hits(n2, p1) {
         return false;
     }
-    if let Some(slot) = pts.get_mut(n - 3) {
+    if let Some(slot) = pts.get_mut(n.saturating_sub(3)) {
         *slot = n3;
     }
-    if let Some(slot) = pts.get_mut(n - 2) {
+    if let Some(slot) = pts.get_mut(n.saturating_sub(2)) {
         *slot = n2;
     }
     true
@@ -3779,7 +3805,7 @@ pub fn clear_header_lanes(edges: &mut [EdgeLayout], nodes: &[NodeLayout]) {
             }
             // First interior horizontal run lying in an enclosing title strip.
             let found = (1..pts.len().saturating_sub(2)).find_map(|k| {
-                let (a, b) = (*pts.get(k)?, *pts.get(k + 1)?);
+                let (a, b) = (*pts.get(k)?, *pts.get(k.saturating_add(1))?);
                 if (a.y - b.y).abs() > 1e-6 || (a.x - b.x).abs() < 12.0 {
                     return None;
                 }
@@ -3836,7 +3862,7 @@ pub fn clear_header_lanes(edges: &mut [EdgeLayout], nodes: &[NodeLayout]) {
             };
             let (x0, x1) = (
                 pts.get(k).map_or(0.0, |p| p.x),
-                pts.get(k + 1).map_or(0.0, |p| p.x),
+                pts.get(k.saturating_add(1)).map_or(0.0, |p| p.x),
             );
             if let Some(lp) = edge.label_pos.as_mut()
                 && (lp.y - old_y).abs() <= 20.0
@@ -3858,8 +3884,10 @@ fn polyline_segments(poly: &[Point]) -> impl Iterator<Item = Segment> + '_ {
 }
 
 fn edge_hits(nodes: &[NodeLayout], edge: &EdgeLayout) -> usize {
-    let mut hits = 0;
-    super::scorer::visit_edge_node_hits(nodes, std::slice::from_ref(edge), |_, _| hits += 1);
+    let mut hits = 0_usize;
+    super::scorer::visit_edge_node_hits(nodes, std::slice::from_ref(edge), |_, _| {
+        hits = hits.saturating_add(1);
+    });
     hits
 }
 
@@ -3868,10 +3896,13 @@ fn edge_hits(nodes: &[NodeLayout], edge: &EdgeLayout) -> usize {
 fn shift_run(pts: &[Point], k: usize, y: f64) -> Option<Vec<Point>> {
     let last = pts.len().checked_sub(1)?;
     let mut out = pts.to_vec();
-    for i in [k, k + 1] {
+    for i in [k, k.saturating_add(1)] {
         out.get_mut(i)?.y = y;
     }
-    for (fixed, moved) in [(k.checked_sub(1)?, k), (k + 2, k + 1)] {
+    for (fixed, moved) in [
+        (k.checked_sub(1)?, k),
+        (k.saturating_add(2), k.saturating_add(1)),
+    ] {
         let (Some(&f), Some(&old), Some(&new)) = (pts.get(fixed), pts.get(moved), out.get(moved))
         else {
             return None;

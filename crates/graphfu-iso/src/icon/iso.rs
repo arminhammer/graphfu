@@ -144,7 +144,15 @@ pub(crate) fn rounded(core: &[Pt], r: f32) -> Vec<Pt> {
         .map(|(a, b)| outward(*a, *b))
         .collect();
     for (i, p) in core.iter().enumerate() {
-        let (Some(n_in), Some(n_out)) = (edges.get((i + n - 1) % n), edges.get(i)) else {
+        let (Some(n_in), Some(n_out)) = (
+            edges.get(
+                i.saturating_add(n)
+                    .saturating_sub(1)
+                    .checked_rem(n)
+                    .unwrap_or(0),
+            ),
+            edges.get(i),
+        ) else {
             continue;
         };
         let a0 = n_in.1.atan2(n_in.0);

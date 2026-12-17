@@ -83,7 +83,7 @@ pub(crate) fn separate_parallel_channels(
                     [
                         sr.seg_idx.checked_sub(1).map(|i| (sr.edge_idx, i)),
                         Some((sr.edge_idx, sr.seg_idx)),
-                        Some((sr.edge_idx, sr.seg_idx + 1)),
+                        Some((sr.edge_idx, sr.seg_idx.saturating_add(1))),
                     ]
                     .into_iter()
                     .flatten()
@@ -123,21 +123,31 @@ fn separate_axis_channels_classic(
             continue;
         }
         // Only shift strictly interior segments (`1 .. len - 2`) so endpoints stay pinned on borders.
-        for seg_idx in 1..(len - 2) {
-            let (Some(&a), Some(&b)) = (edge.polyline.get(seg_idx), edge.polyline.get(seg_idx + 1))
-            else {
+        for seg_idx in 1..len.saturating_sub(2) {
+            let (Some(&a), Some(&b)) = (
+                edge.polyline.get(seg_idx),
+                edge.polyline.get(seg_idx.saturating_add(1)),
+            ) else {
                 continue;
             };
             let is_h = (a.y - b.y).abs() <= 1e-4;
             if is_h != horizontal || a.manhattan(b) < 2.0 {
                 continue;
             }
-            let prev_pt = edge.polyline.get(seg_idx - 1).copied().unwrap_or(a);
-            let next_pt = edge.polyline.get(seg_idx + 2).copied().unwrap_or(b);
+            let prev_pt = edge
+                .polyline
+                .get(seg_idx.saturating_sub(1))
+                .copied()
+                .unwrap_or(a);
+            let next_pt = edge
+                .polyline
+                .get(seg_idx.saturating_add(2))
+                .copied()
+                .unwrap_or(b);
             let dir_bias = if horizontal {
-                delta_sign(a.y - prev_pt.y) + delta_sign(next_pt.y - b.y)
+                delta_sign(a.y - prev_pt.y).saturating_add(delta_sign(next_pt.y - b.y))
             } else {
-                delta_sign(a.x - prev_pt.x) + delta_sign(next_pt.x - b.x)
+                delta_sign(a.x - prev_pt.x).saturating_add(delta_sign(next_pt.x - b.x))
             };
             let (coord, span_lo, span_hi) = if horizontal {
                 (a.y, a.x.min(b.x), a.x.max(b.x))
@@ -167,18 +177,18 @@ fn separate_axis_channels_classic(
     let mut i = 0_usize;
     while i < items.len() {
         let anchor_coord = items.get(i).map_or(0.0, |s| s.coord);
-        let mut j = i + 1;
+        let mut j = i.saturating_add(1);
         while j < items.len() {
-            let (Some(&prev), Some(&cur)) = (items.get(j - 1), items.get(j)) else {
+            let (Some(&prev), Some(&cur)) = (items.get(j.saturating_sub(1)), items.get(j)) else {
                 break;
             };
             if (cur.coord - prev.coord).abs() <= 12.0 && (cur.coord - anchor_coord).abs() <= 56.0 {
-                j += 1;
+                j = j.saturating_add(1);
             } else {
                 break;
             }
         }
-        if j - i >= 2
+        if j.saturating_sub(i) >= 2
             && let Some(cluster) = items.get(i..j)
         {
             apply_cluster_spacing_classic(nodes, parent_of, by_id, routed, cluster, horizontal);
@@ -275,8 +285,12 @@ fn apply_cluster_spacing_classic(
                 .checked_sub(1)
                 .and_then(|i| edge.polyline.get(i).copied()),
             edge.polyline.get(seg_ref.seg_idx).copied(),
-            edge.polyline.get(seg_ref.seg_idx + 1).copied(),
-            edge.polyline.get(seg_ref.seg_idx + 2).copied(),
+            edge.polyline
+                .get(seg_ref.seg_idx.saturating_add(1))
+                .copied(),
+            edge.polyline
+                .get(seg_ref.seg_idx.saturating_add(2))
+                .copied(),
         ) else {
             continue;
         };
@@ -303,7 +317,9 @@ fn apply_cluster_spacing_classic(
                     })
                     .count()
             };
-            let before_hits = seg_hits(p0, p1) + seg_hits(p1, p2) + seg_hits(p2, p3);
+            let before_hits = seg_hits(p0, p1)
+                .saturating_add(seg_hits(p1, p2))
+                .saturating_add(seg_hits(p2, p3));
             let (mut q1, mut q2) = (p1, p2);
             if horizontal {
                 q1.y = new_coord;
@@ -312,7 +328,9 @@ fn apply_cluster_spacing_classic(
                 q1.x = new_coord;
                 q2.x = new_coord;
             }
-            let after_hits = seg_hits(p0, q1) + seg_hits(q1, q2) + seg_hits(q2, p3);
+            let after_hits = seg_hits(p0, q1)
+                .saturating_add(seg_hits(q1, q2))
+                .saturating_add(seg_hits(q2, p3));
             if after_hits > before_hits {
                 continue;
             }
@@ -324,7 +342,7 @@ fn apply_cluster_spacing_classic(
                 p1_mut.x = new_coord;
             }
         }
-        if let Some(p2_mut) = edge.polyline.get_mut(seg_ref.seg_idx + 1) {
+        if let Some(p2_mut) = edge.polyline.get_mut(seg_ref.seg_idx.saturating_add(1)) {
             if horizontal {
                 p2_mut.y = new_coord;
             } else {
@@ -346,8 +364,8 @@ fn motif_pair_crossings_classic(
         let edge = routed.get(sr.edge_idx)?;
         let prev = edge.polyline.get(sr.seg_idx.checked_sub(1)?).copied()?;
         let a = edge.polyline.get(sr.seg_idx).copied()?;
-        let b = edge.polyline.get(sr.seg_idx + 1).copied()?;
-        let next = edge.polyline.get(sr.seg_idx + 2).copied()?;
+        let b = edge.polyline.get(sr.seg_idx.saturating_add(1)).copied()?;
+        let next = edge.polyline.get(sr.seg_idx.saturating_add(2)).copied()?;
         let (a_new, b_new) = if horizontal {
             (Point::new(a.x, coord), Point::new(b.x, coord))
         } else {
@@ -386,7 +404,7 @@ fn motif_pair_crossings_classic(
                 )
             };
             if vx > hx1 + 0.5 && vx < hx2 - 0.5 && hy > vy1 + 0.5 && hy < vy2 - 0.5 {
-                hits += 1;
+                hits = hits.saturating_add(1);
             }
         }
     }
@@ -410,11 +428,13 @@ fn optimize_bus_order_mlcm_classic(
             let (Some(ri), Some(&ci)) = (ord.get(i), tracks.get(i)) else {
                 continue;
             };
-            for j in (i + 1)..m {
+            for j in i.saturating_add(1)..m {
                 let (Some(rj), Some(&cj)) = (ord.get(j), tracks.get(j)) else {
                     continue;
                 };
-                total += motif_pair_crossings_classic(ri, ci, rj, cj, routed, horizontal);
+                total = total.saturating_add(motif_pair_crossings_classic(
+                    ri, ci, rj, cj, routed, horizontal,
+                ));
             }
         }
         total
@@ -425,14 +445,14 @@ fn optimize_bus_order_mlcm_classic(
     }
     for _pass in 0..4 {
         let mut improved = false;
-        for i in 0..(m - 1) {
-            group.swap(i, i + 1);
+        for i in 0..m.saturating_sub(1) {
+            group.swap(i, i.saturating_add(1));
             let trial = count_all(group);
             if trial < best_cross {
                 best_cross = trial;
                 improved = true;
             } else {
-                group.swap(i, i + 1);
+                group.swap(i, i.saturating_add(1));
             }
         }
         if !improved || best_cross == 0 {
@@ -447,9 +467,9 @@ fn corner_inverts_axes(poly: &[Point], s_idx: usize, adj_off: i8, horiz_s: bool)
     };
     let (Some(&a0), Some(&a1), Some(&b0), Some(&b1)) = (
         poly.get(s_idx),
-        poly.get(s_idx + 1),
+        poly.get(s_idx.saturating_add(1)),
         poly.get(next_s),
-        poly.get(next_s + 1),
+        poly.get(next_s.saturating_add(1)),
     ) else {
         return false;
     };
@@ -458,7 +478,7 @@ fn corner_inverts_axes(poly: &[Point], s_idx: usize, adj_off: i8, horiz_s: bool)
     } else {
         (delta_sign(b1.x - b0.x), delta_sign(a1.y - a0.y))
     };
-    dx_h * dy_v > 0
+    dx_h.saturating_mul(dy_v) > 0
 }
 
 fn coupled_components(
@@ -487,9 +507,9 @@ fn coupled_components(
                         corner_inverts_axes(&edge.polyline, sr.seg_idx, adj_off, plan.horizontal);
                     let entry = counts.entry(nbr).or_insert((0, 0));
                     if inv {
-                        entry.1 += 1;
+                        entry.1 = entry.1.saturating_add(1);
                     } else {
-                        entry.0 += 1;
+                        entry.0 = entry.0.saturating_add(1);
                     }
                 }
             }
@@ -514,7 +534,7 @@ fn coupled_components(
         }
         let mut head = 0_usize;
         while let Some(&(cur, flip)) = queue.get(head) {
-            head += 1;
+            head = head.saturating_add(1);
             comp.push((cur, flip));
             if let Some(nbrs) = adj.get(cur) {
                 for &(nbr, rel_inv) in nbrs {
@@ -555,7 +575,7 @@ fn component_crossings(
         };
         let others = collect_local_segments(routed, e_idx, comp_win);
         let (_, cross, _, _, _) = measure_route_defects(&edge.polyline, &[], &others);
-        total += cross;
+        total = total.saturating_add(cross);
     }
     total
 }
@@ -630,8 +650,8 @@ fn optimize_coupled_components(
         let m = edge_order.len();
         for _pass in 0..4 {
             let mut improved = false;
-            for i in 0..(m - 1) {
-                edge_order.swap(i, i + 1);
+            for i in 0..m.saturating_sub(1) {
+                edge_order.swap(i, i.saturating_add(1));
                 apply_component_order(
                     &rank_map(&edge_order),
                     &comp,
@@ -646,7 +666,7 @@ fn optimize_coupled_components(
                     best_cross = trial;
                     improved = true;
                 } else {
-                    edge_order.swap(i, i + 1);
+                    edge_order.swap(i, i.saturating_add(1));
                     apply_component_order(
                         &rank_map(&edge_order),
                         &comp,
@@ -664,7 +684,7 @@ fn optimize_coupled_components(
         }
         if best_cross > 0 && m <= 12 {
             for i in 0..m {
-                for j in (i + 2)..m {
+                for j in i.saturating_add(2)..m {
                     edge_order.swap(i, j);
                     apply_component_order(
                         &rank_map(&edge_order),
@@ -745,21 +765,31 @@ fn collect_axis_cluster_plans(
             continue;
         }
         // Only shift strictly interior segments (`1 .. len - 2`) so endpoints stay pinned on borders.
-        for seg_idx in 1..(len - 2) {
-            let (Some(&a), Some(&b)) = (edge.polyline.get(seg_idx), edge.polyline.get(seg_idx + 1))
-            else {
+        for seg_idx in 1..len.saturating_sub(2) {
+            let (Some(&a), Some(&b)) = (
+                edge.polyline.get(seg_idx),
+                edge.polyline.get(seg_idx.saturating_add(1)),
+            ) else {
                 continue;
             };
             let is_h = (a.y - b.y).abs() <= 1e-4;
             if is_h != horizontal || a.manhattan(b) < 2.0 {
                 continue;
             }
-            let prev_pt = edge.polyline.get(seg_idx - 1).copied().unwrap_or(a);
-            let next_pt = edge.polyline.get(seg_idx + 2).copied().unwrap_or(b);
+            let prev_pt = edge
+                .polyline
+                .get(seg_idx.saturating_sub(1))
+                .copied()
+                .unwrap_or(a);
+            let next_pt = edge
+                .polyline
+                .get(seg_idx.saturating_add(2))
+                .copied()
+                .unwrap_or(b);
             let dir_bias = if horizontal {
-                delta_sign(a.y - prev_pt.y) + delta_sign(next_pt.y - b.y)
+                delta_sign(a.y - prev_pt.y).saturating_add(delta_sign(next_pt.y - b.y))
             } else {
-                delta_sign(a.x - prev_pt.x) + delta_sign(next_pt.x - b.x)
+                delta_sign(a.x - prev_pt.x).saturating_add(delta_sign(next_pt.x - b.x))
             };
             let (coord, span_lo, span_hi) = if horizontal {
                 (a.y, a.x.min(b.x), a.x.max(b.x))
@@ -789,18 +819,18 @@ fn collect_axis_cluster_plans(
     let mut i = 0_usize;
     while i < items.len() {
         let anchor_coord = items.get(i).map_or(0.0, |s| s.coord);
-        let mut j = i + 1;
+        let mut j = i.saturating_add(1);
         while j < items.len() {
-            let (Some(&prev), Some(&cur)) = (items.get(j - 1), items.get(j)) else {
+            let (Some(&prev), Some(&cur)) = (items.get(j.saturating_sub(1)), items.get(j)) else {
                 break;
             };
             if (cur.coord - prev.coord).abs() <= 12.0 && (cur.coord - anchor_coord).abs() <= 56.0 {
-                j += 1;
+                j = j.saturating_add(1);
             } else {
                 break;
             }
         }
-        if j - i >= 2
+        if j.saturating_sub(i) >= 2
             && let Some(cluster) = items.get(i..j)
             && let Some(plan) =
                 build_cluster_plan(nodes, parent_of, by_id, routed, cluster, horizontal)
@@ -938,8 +968,12 @@ fn commit_cluster_tracks(
                 .checked_sub(1)
                 .and_then(|i| edge.polyline.get(i).copied()),
             edge.polyline.get(seg_ref.seg_idx).copied(),
-            edge.polyline.get(seg_ref.seg_idx + 1).copied(),
-            edge.polyline.get(seg_ref.seg_idx + 2).copied(),
+            edge.polyline
+                .get(seg_ref.seg_idx.saturating_add(1))
+                .copied(),
+            edge.polyline
+                .get(seg_ref.seg_idx.saturating_add(2))
+                .copied(),
         ) else {
             continue;
         };
@@ -966,7 +1000,9 @@ fn commit_cluster_tracks(
                     })
                     .count()
             };
-            let before_hits = seg_hits(p0, p1) + seg_hits(p1, p2) + seg_hits(p2, p3);
+            let before_hits = seg_hits(p0, p1)
+                .saturating_add(seg_hits(p1, p2))
+                .saturating_add(seg_hits(p2, p3));
             let (mut q1, mut q2) = (p1, p2);
             if horizontal {
                 q1.y = new_coord;
@@ -975,7 +1011,9 @@ fn commit_cluster_tracks(
                 q1.x = new_coord;
                 q2.x = new_coord;
             }
-            let after_hits = seg_hits(p0, q1) + seg_hits(q1, q2) + seg_hits(q2, p3);
+            let after_hits = seg_hits(p0, q1)
+                .saturating_add(seg_hits(q1, q2))
+                .saturating_add(seg_hits(q2, p3));
             if after_hits > before_hits {
                 continue;
             }
@@ -987,7 +1025,7 @@ fn commit_cluster_tracks(
                 p1_mut.x = new_coord;
             }
         }
-        if let Some(p2_mut) = edge.polyline.get_mut(seg_ref.seg_idx + 1) {
+        if let Some(p2_mut) = edge.polyline.get_mut(seg_ref.seg_idx.saturating_add(1)) {
             if horizontal {
                 p2_mut.y = new_coord;
             } else {
@@ -1006,8 +1044,8 @@ fn motif_segs(
     let edge = routed.get(sr.edge_idx)?;
     let prev = edge.polyline.get(sr.seg_idx.checked_sub(1)?).copied()?;
     let a = edge.polyline.get(sr.seg_idx).copied()?;
-    let b = edge.polyline.get(sr.seg_idx + 1).copied()?;
-    let next = edge.polyline.get(sr.seg_idx + 2).copied()?;
+    let b = edge.polyline.get(sr.seg_idx.saturating_add(1)).copied()?;
+    let next = edge.polyline.get(sr.seg_idx.saturating_add(2)).copied()?;
     let (a_new, b_new) = if horizontal {
         (Point::new(a.x, coord), Point::new(b.x, coord))
     } else {
@@ -1045,7 +1083,7 @@ fn count_orthogonal_seg_crossings(sa: &[(Point, Point); 3], sb: &[(Point, Point)
                 )
             };
             if vx > hx1 + 0.5 && vx < hx2 - 0.5 && hy > vy1 + 0.5 && hy < vy2 - 0.5 {
-                hits += 1;
+                hits = hits.saturating_add(1);
             }
         }
     }
@@ -1082,7 +1120,7 @@ fn count_seg_external_crossings(sa: &[(Point, Point); 3], others: &[Segment]) ->
                 )
             };
             if vx > hx1 + 0.5 && vx < hx2 - 0.5 && hy > vy1 + 0.5 && hy < vy2 - 0.5 {
-                hits += 1;
+                hits = hits.saturating_add(1);
             }
         }
     }
@@ -1121,9 +1159,9 @@ fn elbow_inversion_pair(
         }
         let (Some(&s_a0), Some(&s_a1), Some(&t_b0), Some(&t_b1)) = (
             ea.polyline.get(na),
-            ea.polyline.get(na + 1),
+            ea.polyline.get(na.saturating_add(1)),
             eb.polyline.get(nb),
-            eb.polyline.get(nb + 1),
+            eb.polyline.get(nb.saturating_add(1)),
         ) else {
             continue;
         };
@@ -1151,7 +1189,7 @@ fn elbow_inversion_pair(
                 let expect_same_sign = if is_exit { dir_a < 0 } else { dir_a > 0 };
                 let same_sign = (cur_diff > 0.0) == (nbr_diff > 0.0);
                 if same_sign != expect_same_sign {
-                    inv += 1;
+                    inv = inv.saturating_add(1);
                 }
             }
         }
@@ -1186,23 +1224,23 @@ fn optimize_bus_order_global_mlcm(
                 continue;
             };
             if check_ext {
-                external += count_seg_external_crossings(&si, other_segs);
+                external = external.saturating_add(count_seg_external_crossings(&si, other_segs));
             }
-            for j in (i + 1)..m {
+            for j in i.saturating_add(1)..m {
                 let (Some(rj), Some(&cj)) = (ord.get(j), tracks.get(j)) else {
                     continue;
                 };
                 if let Some(sj) = motif_segs(rj, cj, routed, horizontal) {
-                    internal += count_orthogonal_seg_crossings(&si, &sj);
+                    internal = internal.saturating_add(count_orthogonal_seg_crossings(&si, &sj));
                 }
-                elbow_inv += elbow_inversion_pair(
+                elbow_inv = elbow_inv.saturating_add(elbow_inversion_pair(
                     (ri, ci),
                     (rj, cj),
                     routed,
                     horizontal,
                     seg_to_cluster,
                     cur_cluster,
-                );
+                ));
             }
         }
         (internal, external, elbow_inv)
@@ -1216,14 +1254,14 @@ fn optimize_bus_order_global_mlcm(
 
     for _pass in 0..4 {
         let mut improved = false;
-        for i in 0..(m - 1) {
-            group.swap(i, i + 1);
+        for i in 0..m.saturating_sub(1) {
+            group.swap(i, i.saturating_add(1));
             let trial = score_order(group);
             if trial < best {
                 best = trial;
                 improved = true;
             } else {
-                group.swap(i, i + 1);
+                group.swap(i, i.saturating_add(1));
             }
         }
         if !improved || best == (0, 0, 0) {
@@ -1233,7 +1271,7 @@ fn optimize_bus_order_global_mlcm(
 
     if m <= 12 && (best.0 > 0 || best.2 > 0) {
         for i in 0..m {
-            for j in (i + 2)..m {
+            for j in i.saturating_add(2)..m {
                 group.swap(i, j);
                 let trial = score_order(group);
                 if trial < best {
@@ -1350,7 +1388,7 @@ fn clamp_endpoint_stub_margins(
         {
             clamp_stub_for_box(src.bbox, p0, horizontal, band_lo, band_hi);
         }
-        if sr.seg_idx + 2 == len - 1
+        if sr.seg_idx.saturating_add(2) == len.saturating_sub(1)
             && let Some(&p_last) = edge.polyline.last()
             && let Some(dst) = by_id.get(edge.target.node_id.as_str())
         {
@@ -1420,7 +1458,7 @@ fn collect_collinear_interior_targets(routed: &[EdgeLayout]) -> BTreeSet<(usize,
                     coord,
                     span_lo,
                     span_hi,
-                    is_interior: seg_idx >= 1 && seg_idx + 2 < len,
+                    is_interior: seg_idx >= 1 && seg_idx.saturating_add(2) < len,
                 });
             }
         }
@@ -1430,7 +1468,7 @@ fn collect_collinear_interior_targets(routed: &[EdgeLayout]) -> BTreeSet<(usize,
     for mut items in by_axis {
         items.sort_by(|a, b| a.coord.total_cmp(&b.coord));
         for (i, &first) in items.iter().enumerate() {
-            for &second in items.iter().skip(i + 1) {
+            for &second in items.iter().skip(i.saturating_add(1)) {
                 if second.coord - first.coord > PAIR_COORD_TOL {
                     break;
                 }
@@ -1482,7 +1520,7 @@ fn tri_metrics_with_collinear_tol(
     for s in segs {
         obs += segment_obstacle_penalty(s, obstacles);
         let (c, _) = segment_interaction_metrics(s, others);
-        cross += c;
+        cross = cross.saturating_add(c);
         let s_h = s.is_horizontal();
         let (s_lo, s_hi, s_c) = if s_h {
             (s.a.x.min(s.b.x), s.a.x.max(s.b.x), s.a.y)
@@ -1576,14 +1614,14 @@ fn shift_collinear_interior_segment(
         return false;
     };
     let len = edge.polyline.len();
-    if seg_idx == 0 || seg_idx + 2 >= len {
+    if seg_idx == 0 || seg_idx.saturating_add(2) >= len {
         return false;
     }
     let (Some(&p0), Some(&p1), Some(&p2), Some(&p3)) = (
-        edge.polyline.get(seg_idx - 1),
+        edge.polyline.get(seg_idx.saturating_sub(1)),
         edge.polyline.get(seg_idx),
-        edge.polyline.get(seg_idx + 1),
-        edge.polyline.get(seg_idx + 2),
+        edge.polyline.get(seg_idx.saturating_add(1)),
+        edge.polyline.get(seg_idx.saturating_add(2)),
     ) else {
         return false;
     };
@@ -1622,7 +1660,7 @@ fn shift_collinear_interior_segment(
     {
         clamp_stub_for_box(src.bbox, p0, horizontal, &mut band_lo, &mut band_hi);
     }
-    if seg_idx + 2 == len - 1
+    if seg_idx.saturating_add(2) == len.saturating_sub(1)
         && let Some(dst) = by_id.get(edge.target.node_id.as_str())
     {
         clamp_stub_for_box(dst.bbox, p3, horizontal, &mut band_lo, &mut band_hi);
@@ -1636,7 +1674,7 @@ fn shift_collinear_interior_segment(
     } else {
         4.0
     };
-    let end_floor = if seg_idx + 2 == len - 1 {
+    let end_floor = if seg_idx.saturating_add(2) == len.saturating_sub(1) {
         trail
             .abs()
             .min(if edge.directed { MIN_ARROW_RUN } else { 5.0 })
@@ -1702,7 +1740,7 @@ fn shift_collinear_interior_segment(
         if let Some(m1) = slot.polyline.get_mut(seg_idx) {
             *m1 = chosen.q1;
         }
-        if let Some(m2) = slot.polyline.get_mut(seg_idx + 1) {
+        if let Some(m2) = slot.polyline.get_mut(seg_idx.saturating_add(1)) {
             *m2 = chosen.q2;
         }
         return true;
@@ -1778,12 +1816,12 @@ pub(crate) fn collapse_redundant_jogs(
 
         let mut poly = edge_snap.polyline;
         let mut idx = 1_usize;
-        while idx + 3 < poly.len() {
+        while idx.saturating_add(3) < poly.len() {
             let (Some(&p0), Some(&p1), Some(&p2), Some(&p3)) = (
                 poly.get(idx),
-                poly.get(idx + 1),
-                poly.get(idx + 2),
-                poly.get(idx + 3),
+                poly.get(idx.saturating_add(1)),
+                poly.get(idx.saturating_add(2)),
+                poly.get(idx.saturating_add(3)),
             ) else {
                 break;
             };
@@ -1792,8 +1830,11 @@ pub(crate) fn collapse_redundant_jogs(
             let p2_h = (p2.y - p3.y).abs() <= 1e-4;
             if p0_h == p2_h && p1_h != p0_h && p1.manhattan(p2) <= 26.0 {
                 let mut candidates: Vec<Vec<Point>> = Vec::with_capacity(2);
-                if let (Some(head), Some(tail)) = (poly.get(..idx), poly.get(idx + 3..)) {
-                    let mut cand_a = Vec::with_capacity(head.len() + tail.len() + 1);
+                if let (Some(head), Some(tail)) =
+                    (poly.get(..idx), poly.get(idx.saturating_add(3)..))
+                {
+                    let mut cand_a =
+                        Vec::with_capacity(head.len().saturating_add(tail.len()).saturating_add(1));
                     cand_a.extend_from_slice(head);
                     cand_a.push(if p0_h {
                         Point::new(p0.x, p3.y)
@@ -1803,10 +1844,12 @@ pub(crate) fn collapse_redundant_jogs(
                     cand_a.extend_from_slice(tail);
                     candidates.push(cand_a);
                 }
-                if idx + 3 < poly.len() - 1
-                    && let (Some(head), Some(tail)) = (poly.get(..=idx), poly.get(idx + 4..))
+                if idx.saturating_add(3) < poly.len().saturating_sub(1)
+                    && let (Some(head), Some(tail)) =
+                        (poly.get(..=idx), poly.get(idx.saturating_add(4)..))
                 {
-                    let mut cand_b = Vec::with_capacity(head.len() + tail.len() + 1);
+                    let mut cand_b =
+                        Vec::with_capacity(head.len().saturating_add(tail.len()).saturating_add(1));
                     cand_b.extend_from_slice(head);
                     cand_b.push(if p0_h {
                         Point::new(p3.x, p0.y)
@@ -1832,7 +1875,7 @@ pub(crate) fn collapse_redundant_jogs(
                     continue;
                 }
             }
-            idx += 1;
+            idx = idx.saturating_add(1);
         }
         if let Some(slot) = routed.get_mut(edge_idx) {
             slot.polyline = poly;
@@ -1968,7 +2011,7 @@ pub(crate) fn rip_up_and_reroute(
             if cur_border_ok
                 && let Some(bp) = plan.border_plan
                 && !satisfies_border_plan(&cand_poly, bp)
-                && cand_score.1 + 1 >= cur_score.1
+                && cand_score.1.saturating_add(1) >= cur_score.1
             {
                 continue;
             }
@@ -2059,10 +2102,10 @@ pub(super) fn measure_route_defects(
             let seg = Segment { a, b };
             total_len += a.manhattan(b);
             if segment_obstacle_penalty(seg, obstacles) > 0.0 {
-                obs += 1;
+                obs = obs.saturating_add(1);
             }
             let (c, col) = segment_interaction_metrics(seg, others);
-            crossings += c;
+            crossings = crossings.saturating_add(c);
             collinear += col;
         }
     }

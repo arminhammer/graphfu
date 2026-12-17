@@ -34,13 +34,13 @@ pub(crate) fn hosts_svg(hosts: &[Host], title: &str, prefix: &str) -> Result<Str
     }
     let mut defs = ArtDefs::new(prefix);
     let mut cells = String::new();
-    let (mut x, mut y) = (0, 0);
-    let (mut width, mut height_below_origin) = (0, 0);
+    let (mut x, mut y) = (0_usize, 0_usize);
+    let (mut width, mut height_below_origin) = (0_usize, 0_usize);
     let mut top = 91;
     for host in hosts {
         let sections = host.icons.len().div_ceil(CAPACITY).max(1);
-        let run = sections * SHELF_EDGE_X;
-        let rise = sections * SHELF_EDGE_Y;
+        let run = sections.saturating_mul(SHELF_EDGE_X);
+        let rise = sections.saturating_mul(SHELF_EDGE_Y);
         let host_top = if host.icons.is_empty() {
             91
         } else {
@@ -53,11 +53,11 @@ pub(crate) fn hosts_svg(hosts: &[Host], title: &str, prefix: &str) -> Result<Str
             mixed_cell(icon, &mut defs)
         })?;
         cells.push_str("</g>\n");
-        width = x + run + 401;
-        height_below_origin = y + rise + 434;
+        width = x.saturating_add(run).saturating_add(401);
+        height_below_origin = y.saturating_add(rise).saturating_add(434);
         // Separate machines along the same 5 → 6 axis as their shelf sections.
-        x += run + 72;
-        y += rise + 42;
+        x = x.saturating_add(run.saturating_add(72));
+        y = y.saturating_add(rise.saturating_add(42));
     }
     Ok(scene(
         &defs.write_defs(),
@@ -65,7 +65,7 @@ pub(crate) fn hosts_svg(hosts: &[Host], title: &str, prefix: &str) -> Result<Str
         title,
         top,
         width,
-        height_below_origin.saturating_add_signed(-isize::from(top)),
+        height_below_origin.saturating_add_signed(isize::from(top).saturating_neg()),
         prefix,
     ))
 }
@@ -101,7 +101,10 @@ fn write_chassis(cells: &mut String, host: &Host, run: usize, rise: usize) {
     let platform = escape_title(platform);
     let name = escape_title(&host.name);
     // Keep long names inside the faceplate while retaining the full accessible title.
-    let name_size = (470 / host.name.chars().count().max(1)).clamp(8, 30);
+    let name_size = 470_usize
+        .checked_div(host.name.chars().count().max(1))
+        .unwrap_or(0)
+        .clamp(8, 30);
     writeln!(
         cells,
         include_str!("chassis.svg"),

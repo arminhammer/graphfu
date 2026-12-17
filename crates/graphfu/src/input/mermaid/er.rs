@@ -290,7 +290,7 @@ impl Parser {
             alias: None,
             attributes: Vec::new(),
         });
-        self.chart.entities.len() - 1
+        self.chart.entities.len().saturating_sub(1)
     }
 
     /// `NAME`, `NAME["Alias"]`, `NAME {`, `A ||--o{ B : label`.

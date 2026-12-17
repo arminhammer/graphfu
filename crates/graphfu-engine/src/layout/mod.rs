@@ -212,7 +212,7 @@ impl LayoutConfig {
         if !scales.iter().any(|s| (*s - 1.0).abs() < 1e-9) {
             scales.insert(0, 1.0);
         }
-        let mut out: Vec<(bool, Self)> = Vec::with_capacity(scales.len() * 4);
+        let mut out: Vec<(bool, Self)> = Vec::with_capacity(scales.len().saturating_mul(4));
         for scale in scales {
             let is_unit = (scale - 1.0).abs() < 1e-9;
             let base = self.with_spacing_scale(scale);
@@ -1386,16 +1386,19 @@ fn short_arrow_runs(edges: &[EdgeLayout]) -> usize {
             continue;
         }
         if edge.directed
-            && let (Some(&a), Some(&b)) = (edge.polyline.get(n - 2), edge.polyline.get(n - 1))
+            && let (Some(&a), Some(&b)) = (
+                edge.polyline.get(n.saturating_sub(2)),
+                edge.polyline.get(n.saturating_sub(1)),
+            )
             && seg_len(a, b) < routing::MIN_ARROW_RUN
         {
-            short += 1;
+            short = short.saturating_add(1);
         }
         if edge.bidirectional
             && let (Some(&a), Some(&b)) = (edge.polyline.first(), edge.polyline.get(1))
             && seg_len(a, b) < routing::MIN_ARROW_RUN
         {
-            short += 1;
+            short = short.saturating_add(1);
         }
     }
     short
@@ -1862,7 +1865,10 @@ fn container_box(
         config.container_footer_height <= 1e-6 && config.container_header_height > 1e-6;
     let clean_label = sizing::clean_display_text(crate::ir::NodeShape::Text, &container.label);
     let (label_w, label_h) = sizing::estimate_text_box(&clean_label, 14.0);
-    let child_count = container.nodes.len() + container.containers.len();
+    let child_count = container
+        .nodes
+        .len()
+        .saturating_add(container.containers.len());
     let border_edges = if is_diagram_mode && child_count <= 1 {
         count_container_border_edges(container, all_edges)
     } else {
@@ -1957,7 +1963,7 @@ fn solve_container(
         node.bbox.y += room.header + room.top_pad;
     }
 
-    let mut out = Vec::with_capacity(solved.nodes.len() + 1);
+    let mut out = Vec::with_capacity(solved.nodes.len().saturating_add(1));
     out.push(NodeLayout {
         id: container.id.clone(),
         parent_id: parent_id.map(str::to_owned),
@@ -2005,7 +2011,12 @@ fn solve_scope_with_2d(
     node_specs: &BTreeMap<String, &NodeSpec>,
     allow_2d_flip: bool,
 ) -> SolvedScope {
-    let mut siblings = Vec::with_capacity(leaf_nodes.len() + child_containers.len() + 2);
+    let mut siblings = Vec::with_capacity(
+        leaf_nodes
+            .len()
+            .saturating_add(child_containers.len())
+            .saturating_add(2),
+    );
 
     for leaf in leaf_nodes {
         let (w, h) = if config.classic_routing {
@@ -2290,7 +2301,7 @@ fn score_container_orientation(
         let (Some(pa), Some(pb)) = (origins.get(edge.src), origins.get(edge.dst)) else {
             continue;
         };
-        internal_dir += 1;
+        internal_dir = internal_dir.saturating_add(1);
         let ax = pa.x + sa.width * 0.5;
         let ay = pa.y + sa.height * 0.5;
         let bx = pb.x + sb.width * 0.5;
@@ -2302,7 +2313,7 @@ fn score_container_orientation(
             FlowDirection::Left => bx < ax - 4.0,
         };
         if ok {
-            aligned += 1;
+            aligned = aligned.saturating_add(1);
         }
     }
     let misalign_cost = if internal_dir == 0 {
@@ -2320,7 +2331,7 @@ fn external_peer_key(scope_parent: &str, ext_id: &str) -> String {
     let ext_segs: Vec<&str> = ext_id.split('.').collect();
     let mut k = 0_usize;
     while k < scope_segs.len() && k < ext_segs.len() && scope_segs.get(k) == ext_segs.get(k) {
-        k += 1;
+        k = k.saturating_add(1);
     }
     ext_segs
         .get(..=k)
@@ -2354,7 +2365,10 @@ fn append_virtual_boundary_anchors(
                     continue;
                 }
                 let peer = external_peer_key(scope_parent, &edge.source.node_id);
-                *counts.entry((true, peer.clone())).or_insert(0) += 1;
+                {
+                    let slot = &mut *counts.entry((true, peer.clone())).or_insert(0);
+                    *slot = slot.saturating_add(1);
+                };
                 raw_links.push((true, dst_idx, peer));
             }
             (Some(src_idx), None) => {
@@ -2362,7 +2376,10 @@ fn append_virtual_boundary_anchors(
                     continue;
                 }
                 let peer = external_peer_key(scope_parent, &edge.target.node_id);
-                *counts.entry((false, peer.clone())).or_insert(0) += 1;
+                {
+                    let slot = &mut *counts.entry((false, peer.clone())).or_insert(0);
+                    *slot = slot.saturating_add(1);
+                };
                 raw_links.push((false, src_idx, peer));
             }
             _ => {}
@@ -2382,7 +2399,7 @@ fn append_virtual_boundary_anchors(
     let base_len = siblings.len();
     let mut anchors: BTreeMap<(bool, String), usize> = BTreeMap::new();
     for (_, is_in, peer) in ranked.into_iter().take(6) {
-        let idx = base_len + anchors.len();
+        let idx = base_len.saturating_add(anchors.len());
         let prefix = if is_in { "__virt_in_" } else { "__virt_out_" };
         siblings.push(SiblingItem {
             id: format!("{prefix}{peer}"),

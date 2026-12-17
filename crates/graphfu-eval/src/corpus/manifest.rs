@@ -185,7 +185,7 @@ fn build_render_entries(
         }
     }
 
-    let mut entries = Vec::with_capacity(ordered_formats.len() * variants.len());
+    let mut entries = Vec::with_capacity(ordered_formats.len().saturating_mul(variants.len()));
     for format in ordered_formats {
         for &variant in variants {
             let mut args = variant.d2_args();
@@ -234,7 +234,7 @@ pub fn generate_corpus(config: &GenerateConfig) -> Result<Manifest, CorpusError>
     let mut diagrams = Vec::with_capacity(config.count);
 
     for index in 0..config.count {
-        let id = format!("{:0>width$}", index + 1, width = id_width);
+        let id = format!("{:0>width$}", index.saturating_add(1), width = id_width);
         let tier = tier_for_slot(index, config.count, &config.tiers);
         let archetype = archetype_for_slot(config.seed, index, config.structured_shapes);
         let spec = generate_diagram(config, index, id.clone(), tier, archetype)?;

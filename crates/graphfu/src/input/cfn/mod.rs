@@ -64,7 +64,7 @@ fn stack_name(template: &Template, index: usize, count: usize) -> String {
         if count == 1 {
             "template".to_owned()
         } else {
-            format!("template-{}", index + 1)
+            format!("template-{}", index.saturating_add(1))
         }
     })
 }
@@ -83,10 +83,10 @@ pub fn parse_stacks(text: &str) -> Result<Vec<Stack>, TemplateError> {
         let template = Template::parse(&body)?;
         let mut name = name.unwrap_or_else(|| stack_name(&template, index, count));
         let base = name.clone();
-        let mut n = 2;
+        let mut n = 2_usize;
         while stacks.iter().any(|s| s.name == name) {
             name = format!("{base}-{n}");
-            n += 1;
+            n = n.saturating_add(1);
         }
         stacks.push(Stack { name, template });
     }

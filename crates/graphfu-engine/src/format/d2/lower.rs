@@ -724,7 +724,7 @@ fn resolve_endpoint(
         candidate.extend(endpoint.iter().cloned());
 
         if candidate.len() >= 2
-            && let Some(parent_path) = candidate.get(..candidate.len() - 1)
+            && let Some(parent_path) = candidate.get(..candidate.len().saturating_sub(1))
             && let Some(col_name) = candidate.last()
             && let Some(parent) = root.lookup_path(parent_path)
             && parent.props.shape == Some(NodeShape::SqlTable)

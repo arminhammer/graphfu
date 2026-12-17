@@ -133,8 +133,8 @@ fn collect_segments(edges: &[EdgeLayout]) -> Vec<Seg> {
                     bend: i > 0,
                 },
                 end_b: End {
-                    arrow: i + 2 == n && (edge.directed || edge.bidirectional),
-                    bend: i + 2 < n,
+                    arrow: i.saturating_add(2) == n && (edge.directed || edge.bidirectional),
+                    bend: i.saturating_add(2) < n,
                 },
             });
         }

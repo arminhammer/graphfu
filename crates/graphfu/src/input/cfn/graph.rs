@@ -223,10 +223,10 @@ impl Builder<'_> {
             format!("{parent}.{}", segment(local))
         };
         let mut id = base.clone();
-        let mut n = 2;
+        let mut n = 2_usize;
         while self.used.contains(&id) {
             id = format!("{base}-{n}");
-            n += 1;
+            n = n.saturating_add(1);
         }
         self.used.insert(id.clone());
         id
@@ -271,7 +271,7 @@ impl Builder<'_> {
                 ..VisualStyle::default()
             },
         ));
-        let path = vec![self.groups.len() - 1];
+        let path = vec![self.groups.len().saturating_sub(1)];
         self.prefixes.insert(path.clone(), stack.to_owned());
         path
     }
@@ -301,7 +301,7 @@ impl Builder<'_> {
                 return parent.to_vec();
             };
             parent.containers.push(spec);
-            parent.containers.len() - 1
+            parent.containers.len().saturating_sub(1)
         };
         let mut path = parent.to_vec();
         path.push(index);
@@ -451,7 +451,7 @@ impl Builder<'_> {
             let mut spec = spec;
             spec.nodes.extend(own);
             holder.containers.push(spec);
-            let index = holder.containers.len() - 1;
+            let index = holder.containers.len().saturating_sub(1);
             let mut path = parent;
             path.push(index);
             if let Some(prefix) = container_prefix(resource) {
@@ -521,7 +521,7 @@ impl Builder<'_> {
             return;
         };
         holder.containers.push(spec);
-        let index = holder.containers.len() - 1;
+        let index = holder.containers.len().saturating_sub(1);
         let mut path = parent.to_vec();
         path.push(index);
         self.paths.insert(key.clone(), path);
@@ -619,10 +619,10 @@ pub fn to_document(model: &Model, options: &GraphOptions) -> Graph {
     }
     // Zones first, then owners before their members, then the rest.
     let depth = |key: &ResourceKey| {
-        let mut depth = 0;
+        let mut depth = 0_usize;
         let mut at = key;
         while let Some(parent) = model.parents.get(at) {
-            depth += 1;
+            depth = depth.saturating_add(1);
             at = parent;
         }
         depth

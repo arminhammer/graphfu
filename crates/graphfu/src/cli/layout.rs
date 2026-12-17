@@ -335,7 +335,7 @@ impl LayoutArgs {
                 } else {
                     LOOP_TENTHS
                 };
-                let frames = ((fps * loop_tenths + 5) / 10).max(1);
+                let frames = (fps.saturating_mul(loop_tenths).saturating_add(5) / 10).max(1);
                 let loop_secs = f64::from(frames) / f64::from(fps);
                 let clocks: Vec<_> = (0..frames)
                     .map(|i| {

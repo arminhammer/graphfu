@@ -970,7 +970,12 @@ fn load_all_preset_entries(root: &Path) -> Vec<PresetFixtureEntry> {
     let pos_json = std::fs::read_to_string(&pos_path).unwrap();
     let pos_manifest: UpstreamManifest = serde_json::from_str(&pos_json).unwrap();
 
-    let mut entries = Vec::with_capacity(rw_manifest.renders.len() + pos_manifest.renders.len());
+    let mut entries = Vec::with_capacity(
+        rw_manifest
+            .renders
+            .len()
+            .saturating_add(pos_manifest.renders.len()),
+    );
     for item in rw_manifest.renders {
         entries.push(PresetFixtureEntry {
             is_positioning: false,
@@ -1261,11 +1266,11 @@ fn assert_classed_presets_detected(
     for (label, report) in &world.preset_reports {
         let fixture_name = label.split(':').next().unwrap_or(label);
         if fixture_name == fix_a {
-            matched_a += 1;
+            matched_a = matched_a.saturating_add(1);
         } else if fixture_name == fix_b {
-            matched_b += 1;
+            matched_b = matched_b.saturating_add(1);
         } else if fixture_name == fix_c {
-            matched_c += 1;
+            matched_c = matched_c.saturating_add(1);
         } else {
             continue;
         }

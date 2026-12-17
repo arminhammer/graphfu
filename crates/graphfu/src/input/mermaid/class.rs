@@ -318,8 +318,9 @@ impl Parser {
             return cur.fail("expected the end of the line after `{`");
         }
         self.chart.namespaces.push(Namespace { name });
-        self.open
-            .push(Open::Namespace(self.chart.namespaces.len() - 1));
+        self.open.push(Open::Namespace(
+            self.chart.namespaces.len().saturating_sub(1),
+        ));
         Ok(())
     }
 
@@ -372,7 +373,7 @@ impl Parser {
                 namespace: None,
                 classes: Vec::new(),
             });
-            self.chart.classes.len() - 1
+            self.chart.classes.len().saturating_sub(1)
         };
         if let Some(class) = self.chart.classes.get_mut(index) {
             if class.namespace.is_none() {
@@ -750,7 +751,7 @@ pub fn to_document(chart: &ClassDiagram) -> Graph {
 
     // A note is a flag, beside the class it is for (and in its namespace).
     for (index, note) in chart.notes.iter().enumerate() {
-        let id = format!("note{}", index + 1);
+        let id = format!("note{}", index.saturating_add(1));
         let spec = NodeSpec {
             id: id.clone(),
             label: note.text.clone(),

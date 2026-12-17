@@ -27,7 +27,9 @@ pub fn clean_display_text(_shape: NodeShape, raw: &str) -> String {
         let hash_count = trimmed.bytes().take_while(|&b| b == b'#').count();
         let without_heading =
             if (1..=6).contains(&hash_count) && trimmed.as_bytes().get(hash_count) == Some(&b' ') {
-                trimmed.get(hash_count + 1..).unwrap_or(trimmed)
+                trimmed
+                    .get(hash_count.saturating_add(1)..)
+                    .unwrap_or(trimmed)
             } else {
                 line
             };
@@ -48,7 +50,7 @@ pub fn estimate_text_box(text: &str, font_size: f64) -> (f64, f64) {
     let mut max_chars = 0_usize;
     let mut line_count = 0_usize;
     for line in text.lines() {
-        line_count += 1;
+        line_count = line_count.saturating_add(1);
         max_chars = max_chars.max(line.chars().count());
     }
     if line_count == 0 {
@@ -143,12 +145,13 @@ fn compute_node_size_with_demand(node: &NodeSpec, implicit: [usize; 4]) -> (f64,
                 0
             };
             let explicit_span = if e > 0 {
-                ((e + 1).to_f64()) * 20.0
+                (e.saturating_add(1).to_f64()) * 20.0
             } else {
                 0.0
             };
             let implicit_span = if i >= 4 {
-                (((e + i + 1).to_f64()) * IMPLICIT_PORT_PITCH_PX).min(MAX_IMPLICIT_FACE_SPAN_PX)
+                ((e.saturating_add(i).saturating_add(1).to_f64()) * IMPLICIT_PORT_PITCH_PX)
+                    .min(MAX_IMPLICIT_FACE_SPAN_PX)
             } else {
                 0.0
             };
@@ -198,25 +201,25 @@ fn implicit_ports_per_side(
             continue;
         }
         if !edge.directed && !edge.bidirectional {
-            undirected += 1;
+            undirected = undirected.saturating_add(1);
         } else {
             if touches_dst {
-                implicit_in += 1;
+                implicit_in = implicit_in.saturating_add(1);
             }
             if touches_src {
-                implicit_out += 1;
+                implicit_out = implicit_out.saturating_add(1);
             }
         }
     }
     if undirected > 0 {
         let low = undirected / 2;
-        let high = undirected - low;
+        let high = undirected.saturating_sub(low);
         if implicit_in <= implicit_out {
-            implicit_in += high;
-            implicit_out += low;
+            implicit_in = implicit_in.saturating_add(high);
+            implicit_out = implicit_out.saturating_add(low);
         } else {
-            implicit_in += low;
-            implicit_out += high;
+            implicit_in = implicit_in.saturating_add(low);
+            implicit_out = implicit_out.saturating_add(high);
         }
     }
     match direction {
@@ -237,7 +240,7 @@ fn ports_per_side(node: &NodeSpec) -> [usize; 4] {
             PortSide::Right => 3,
         };
         if let Some(c) = counts.get_mut(slot) {
-            *c += 1;
+            *c = c.saturating_add(1);
         }
     }
     counts

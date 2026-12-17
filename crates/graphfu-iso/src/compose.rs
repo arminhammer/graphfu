@@ -30,9 +30,9 @@ fn kind_role(ctx: &Context<'_>, style: &VisualStyle) -> Option<Role> {
 
 /// Nearly square rows for the pods of a set.
 fn square_grid(count: usize, side: f64) -> GridSpec {
-    let mut columns = 1;
-    while columns * columns < count {
-        columns += 1;
+    let mut columns = 1_usize;
+    while columns.saturating_mul(columns) < count {
+        columns = columns.saturating_add(1);
     }
     GridSpec {
         columns: Some(columns),
@@ -249,12 +249,12 @@ fn fan_out(edges: &[EdgeSpec], copies: &BTreeMap<String, Vec<String>>) -> Vec<Ed
         }
         let n = source.map_or(1, Vec::len).max(target.map_or(1, Vec::len));
         let pick = |list: Option<&Vec<String>>, i: usize, own: &str| {
-            list.and_then(|l| l.get(i % l.len().max(1)))
+            list.and_then(|l| l.get(i.checked_rem(l.len().max(1)).unwrap_or(0)))
                 .map_or_else(|| own.to_owned(), Clone::clone)
         };
         for i in 0..n {
             let mut copy = edge.clone();
-            copy.id = format!("{}#{}", edge.id, i + 1);
+            copy.id = format!("{}#{}", edge.id, i.saturating_add(1));
             copy.source.node_id = pick(source, i, &edge.source.node_id);
             copy.target.node_id = pick(target, i, &edge.target.node_id);
             out.push(copy);
@@ -437,7 +437,7 @@ impl Context<'_> {
                     containers: Vec::new(),
                 });
             } else {
-                i += 1;
+                i = i.saturating_add(1);
             }
         }
         let hosts: Vec<bool> = containers.iter().map(|c| is_host(self, &c.style)).collect();
@@ -685,7 +685,7 @@ impl Context<'_> {
             return Some(*tint);
         }
         let tone = GROUP_TONES
-            .get(self.tints.len() % GROUP_TONES.len())
+            .get(self.tints.len().checked_rem(GROUP_TONES.len()).unwrap_or(0))
             .and_then(|name| tone(name))?;
         self.tints.insert(name.to_owned(), tone);
         Some(tone)

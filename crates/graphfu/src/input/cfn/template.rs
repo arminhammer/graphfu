@@ -176,7 +176,10 @@ impl Template {
     pub fn type_counts(&self) -> BTreeMap<&str, usize> {
         let mut counts = BTreeMap::new();
         for resource in &self.resources {
-            *counts.entry(resource.kind.as_str()).or_default() += 1;
+            {
+                let slot: &mut usize = counts.entry(resource.kind.as_str()).or_default();
+                *slot = slot.saturating_add(1);
+            };
         }
         counts
     }

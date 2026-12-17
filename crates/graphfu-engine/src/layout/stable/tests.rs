@@ -70,7 +70,7 @@ fn close(a: f64, b: f64) -> bool {
 fn assert_well_formed(placement: &Placement) {
     let all = by_id(placement);
     for (i, a) in placement.nodes.iter().enumerate() {
-        for b in &placement.nodes[i + 1..] {
+        for b in &placement.nodes[i.saturating_add(1)..] {
             if a.parent_id == b.parent_id {
                 assert!(
                     !a.bbox.overlaps_with_margin(b.bbox, -0.01),

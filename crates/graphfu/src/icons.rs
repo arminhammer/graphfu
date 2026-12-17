@@ -298,10 +298,10 @@ pub fn measure_svg(data: &[u8]) -> Result<IconGeometry, String> {
     Ok(IconGeometry {
         view_box,
         anchor: [
-            vx + f64::from(lx + rx) / 2.0 * sx,
-            vy + f64::from(ly + ry) / 2.0 * sy,
+            vx + f64::from(lx.saturating_add(rx)) / 2.0 * sx,
+            vy + f64::from(ly.saturating_add(ry)) / 2.0 * sy,
         ],
-        footprint_width: f64::from(rx - lx) * sx,
+        footprint_width: f64::from(rx.saturating_sub(lx)) * sx,
     })
 }
 
@@ -319,7 +319,7 @@ impl<'a> Outline<'a> {
         let mut columns =
             (0..pixmap.width()).filter(|&x| (0..pixmap.height()).any(|y| opaque(pixmap, x, y)));
         let left = columns.next()?;
-        let right = columns.next_back().unwrap_or(left) + 1;
+        let right = columns.next_back().unwrap_or(left).saturating_add(1);
         Some(Self {
             pixmap,
             left,
@@ -331,7 +331,7 @@ impl<'a> Outline<'a> {
     /// when `from_left`, else one past one). The returned x is `edge` itself.
     fn lowest_near(&self, edge: u32, from_left: bool) -> (u32, u32) {
         let columns: Vec<u32> = if from_left {
-            (edge..edge + EDGE_BAND).collect()
+            (edge..edge.saturating_add(EDGE_BAND)).collect()
         } else {
             (edge.saturating_sub(EDGE_BAND)..edge).collect()
         };

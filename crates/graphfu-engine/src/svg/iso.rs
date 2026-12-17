@@ -222,6 +222,20 @@ pub fn render_plan_svg(layout: &LayoutResult, options: &IsoRenderOptions) -> Str
     render_view(layout, options, View::Plan)
 }
 
+/// The view box, widened and lengthened for the change legend, and where the legend goes.
+fn view_box_with_legend(
+    bounds: &Bounds,
+    layout: &LayoutResult,
+) -> (f64, f64, f64, f64, Option<Point>) {
+    let (x, y, mut w, mut h) = bounds.view_box();
+    let legend = diff::has_legend(layout).then(|| Point::new(x, y + h));
+    if legend.is_some() {
+        w = w.max(diff::LEGEND_WIDTH);
+        h += diff::LEGEND_HEIGHT;
+    }
+    (x, y, w, h, legend)
+}
+
 /// Render a single SVG containing both the isometric and top-down plan views of the same floor.
 ///
 /// When `options.base.clock` is `None`, the document includes CSS keyframes and transitions that
@@ -319,12 +333,7 @@ pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions)
         (&mut motion, &iso_motions, Some(&plan_motions)),
     );
 
-    let (x, y, mut w, mut h) = bounds.view_box();
-    let legend = diff::has_legend(layout).then(|| Point::new(x, y + h));
-    if legend.is_some() {
-        w = w.max(diff::LEGEND_WIDTH);
-        h += diff::LEGEND_HEIGHT;
-    }
+    let (x, y, w, h, legend) = view_box_with_legend(&bounds, layout);
     let xlink = if iso_symbols.is_empty() && plan_symbols.is_empty() {
         ""
     } else {
@@ -335,8 +344,13 @@ pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions)
         None if options.base.animations => r#" data-view="auto""#.to_owned(),
         None => r#" data-view="isometric""#.to_owned(),
     };
-    let mut out =
-        String::with_capacity(floor.len() + iso_block_svg.len() + plan_block_svg.len() + 2048);
+    let mut out = String::with_capacity(
+        floor
+            .len()
+            .saturating_add(iso_block_svg.len())
+            .saturating_add(plan_block_svg.len())
+            .saturating_add(2048),
+    );
     writeln!(
         out,
         r#"<svg xmlns="http://www.w3.org/2000/svg"{xlink} data-layout-engine="graphfu-engine" data-projection="switch"{root_state} viewBox="{x:.2} {y:.2} {w:.2} {h:.2}" width="{w:.2}" height="{h:.2}" font-family="{}">"#,
@@ -491,7 +505,12 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
         w = w.max(diff::LEGEND_WIDTH);
         h += diff::LEGEND_HEIGHT;
     }
-    let mut out = String::with_capacity(floor.len() + block_svg.len() + 1024);
+    let mut out = String::with_capacity(
+        floor
+            .len()
+            .saturating_add(block_svg.len())
+            .saturating_add(1024),
+    );
     let (projection, xlink) = match (view, symbols.is_empty()) {
         (View::Isometric, true) => ("isometric", ""),
         (View::Isometric, false) => ("isometric", XLINK),
@@ -596,7 +615,7 @@ fn block_order(layout: &LayoutResult) -> Vec<&NodeLayout> {
     let mut preds = vec![0_usize; n];
     let mut succs: Vec<Vec<usize>> = vec![Vec::new(); n];
     for (i, a) in nodes.iter().enumerate() {
-        for (j, b) in nodes.iter().enumerate().skip(i + 1) {
+        for (j, b) in nodes.iter().enumerate().skip(i.saturating_add(1)) {
             let (a0, a1) = screen_span(a.bbox);
             let (b0, b1) = screen_span(b.bbox);
             if a1 <= b0 + 0.01 || b1 <= a0 + 0.01 {
@@ -612,7 +631,7 @@ fn block_order(layout: &LayoutResult) -> Vec<&NodeLayout> {
             };
             if let (Some(list), Some(count)) = (succs.get_mut(from), preds.get_mut(to)) {
                 list.push(to);
-                *count += 1;
+                *count = count.saturating_add(1);
             }
         }
     }
@@ -795,7 +814,7 @@ fn svg_children(doc: &str) -> &str {
     let (Some(open), Some(close)) = (rest.find('>'), rest.rfind("</svg>")) else {
         return "";
     };
-    rest.get(open + 1..close).unwrap_or_default()
+    rest.get(open.saturating_add(1)..close).unwrap_or_default()
 }
 
 /// A drawing of `href` or of an inline symbol, stretched over `x, y, w, h`.
@@ -1468,9 +1487,9 @@ fn step_over_plates(
     // The original segment each segment of `points` lies on.
     let mut origin: Vec<usize> = (0..points.len().saturating_sub(1)).collect();
     for &(b, h) in plates {
-        let mut i = 0;
-        while i + 1 < points.len() {
-            let (Some(&a), Some(&c)) = (points.get(i), points.get(i + 1)) else {
+        let mut i = 0_usize;
+        while i.saturating_add(1) < points.len() {
+            let (Some(&a), Some(&c)) = (points.get(i), points.get(i.saturating_add(1))) else {
                 break;
             };
             let step = if (a.x - c.x).abs() < 0.01 && a.x > b.x && a.x < b.right() {
@@ -1496,7 +1515,7 @@ fn step_over_plates(
                 None
             };
             let Some(mut step) = step else {
-                i += 1;
+                i = i.saturating_add(1);
                 continue;
             };
             // Entering the plate, the edge climbs the step instead.
@@ -1511,9 +1530,9 @@ fn step_over_plates(
                 .collect();
             let o = origin.get(i).copied().unwrap_or(0);
             let added = step.len();
-            points.splice((i + 1)..=i, step);
-            origin.splice(i..=i, std::iter::repeat_n(o, added + 1));
-            i += added + 1;
+            points.splice(i.saturating_add(1)..=i, step);
+            origin.splice(i..=i, std::iter::repeat_n(o, added.saturating_add(1)));
+            i = i.saturating_add(added.saturating_add(1));
         }
     }
     if points.len() == polyline.len() {
@@ -1524,7 +1543,7 @@ fn step_over_plates(
         for hop in list {
             let piece = origin.iter().enumerate().position(|(j, &oj)| {
                 oj == o
-                    && match (points.get(j), points.get(j + 1)) {
+                    && match (points.get(j), points.get(j.saturating_add(1))) {
                         (Some(&p), Some(&q)) => {
                             (p.distance(hop.center) + hop.center.distance(q) - p.distance(q)).abs()
                                 < 0.01
@@ -1762,7 +1781,7 @@ fn wrap_label(text: &str, max_chars: usize, max_lines: usize, max_total: usize) 
             let cut = (max_chars / 3..max_chars)
                 .rev()
                 .find(|&i| rest.get(i).is_some_and(|c| "/-_. ,:".contains(*c)))
-                .map_or(max_chars, |i| i + 1);
+                .map_or(max_chars, |i| i.saturating_add(1));
             let tail = rest.split_off(cut);
             lines.push(rest.iter().collect::<String>().trim_end().to_owned());
             rest = tail;
@@ -1997,7 +2016,12 @@ fn reach_bodies(edges: &mut [EdgeLayout], layout: &LayoutResult, options: &IsoRe
         // (body, end index, the point before it, the point before that)
         let ends = [
             (body(&edge.source.node_id), 0, 1, 2),
-            (body(&edge.target.node_id), n - 1, n - 2, n.wrapping_sub(3)),
+            (
+                body(&edge.target.node_id),
+                n.saturating_sub(1),
+                n.saturating_sub(2),
+                n.wrapping_sub(3),
+            ),
         ];
         for (rect, end, before, corner) in ends {
             if let Some(rect) = rect {
@@ -2448,7 +2472,7 @@ fn emit_prism(out: &mut String, node: &NodeLayout, height: f64, bounds: &mut Bou
 fn contrast_text(fill: &str) -> &'static str {
     let hex = shade(fill, 1.0);
     let channel = |i: usize| {
-        hex.get(i..i + 2)
+        hex.get(i..i.saturating_add(2))
             .and_then(|s| u8::from_str_radix(s, 16).ok())
             .map_or(0.0, f64::from)
     };
@@ -2494,7 +2518,7 @@ fn shade(color: &str, factor: f64) -> String {
     }
     let channel = |i: usize| {
         expanded
-            .get(i..i + 2)
+            .get(i..i.saturating_add(2))
             .and_then(|s| u8::from_str_radix(s, 16).ok())
     };
     let (Some(r), Some(g), Some(b)) = (channel(0), channel(2), channel(4)) else {

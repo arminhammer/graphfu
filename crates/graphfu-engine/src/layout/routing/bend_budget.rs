@@ -330,10 +330,10 @@ fn slide_end_run_checked(
         return false;
     }
     let (Some(&p4), Some(&p3), Some(&p2), Some(&p1)) = (
-        pts.get(n - 4),
-        pts.get(n - 3),
-        pts.get(n - 2),
-        pts.get(n - 1),
+        pts.get(n.saturating_sub(4)),
+        pts.get(n.saturating_sub(3)),
+        pts.get(n.saturating_sub(2)),
+        pts.get(n.saturating_sub(1)),
     ) else {
         return false;
     };
@@ -395,10 +395,10 @@ fn slide_end_run_checked(
     if col_after > col_before + 0.5 {
         return false;
     }
-    if let Some(slot) = pts.get_mut(n - 3) {
+    if let Some(slot) = pts.get_mut(n.saturating_sub(3)) {
         *slot = n3;
     }
-    if let Some(slot) = pts.get_mut(n - 2) {
+    if let Some(slot) = pts.get_mut(n.saturating_sub(2)) {
         *slot = n2;
     }
     true

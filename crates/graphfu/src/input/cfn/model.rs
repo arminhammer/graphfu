@@ -472,10 +472,10 @@ impl<'a> Builder<'a> {
         let keys: Vec<ResourceKey> = self.parents.keys().cloned().collect();
         for key in keys {
             let mut at = key.clone();
-            let mut steps = 0;
+            let mut steps = 0_usize;
             while let Some(next) = self.parents.get(&at) {
                 at = next.clone();
-                steps += 1;
+                steps = steps.saturating_add(1);
                 if at == key || steps > 16 {
                     self.parents.remove(&key);
                     break;
@@ -649,7 +649,10 @@ impl<'a> Builder<'a> {
             if let (Some(c), Some(v)) = (component(self, key), vpc.get(key))
                 && !self.is_folded(key)
             {
-                *networks.entry(c).or_default().entry(v.clone()).or_default() += 1;
+                {
+                    let slot = &mut *networks.entry(c).or_default().entry(v.clone()).or_default();
+                    *slot = slot.saturating_add(1);
+                };
             }
         }
         for key in &keys {
@@ -682,14 +685,17 @@ impl<'a> Builder<'a> {
                 component: own,
             };
             if let Some(c) = &home.component {
-                *sizes
-                    .entry((
-                        key.stack.clone(),
-                        home.vpc.clone(),
-                        home.subnet.clone(),
-                        c.clone(),
-                    ))
-                    .or_default() += 1;
+                {
+                    let slot = &mut *sizes
+                        .entry((
+                            key.stack.clone(),
+                            home.vpc.clone(),
+                            home.subnet.clone(),
+                            c.clone(),
+                        ))
+                        .or_default();
+                    *slot = slot.saturating_add(1);
+                };
             }
             homes.insert(key.clone(), home);
         }

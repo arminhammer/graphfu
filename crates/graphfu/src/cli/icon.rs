@@ -170,7 +170,7 @@ fn load_icons(entries: Vec<Entry>, dir: &Path, output: Option<&Path>) -> Result<
         .map(|(i, entry)| {
             entry
                 .load(dir, output)
-                .with_context(|| format!("icon {}", i + 1))
+                .with_context(|| format!("icon {}", i.saturating_add(1)))
         })
         .collect()
 }

@@ -66,7 +66,11 @@ impl CliWorld {
 
     fn printed(&self) -> String {
         let out = self.output();
-        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr)
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
     }
 
     fn read(&self, name: &str) -> Vec<u8> {

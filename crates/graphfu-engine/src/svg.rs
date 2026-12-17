@@ -264,7 +264,7 @@ fn compute_container_depths(nodes: &[NodeLayout]) -> BTreeMap<&str, usize> {
         let mut depth = 0_usize;
         let mut cur = node.parent_id.as_deref();
         while let Some(pid) = cur {
-            depth += 1;
+            depth = depth.saturating_add(1);
             cur = parent_of.get(pid).copied().flatten();
             if depth > nodes.len() {
                 break;
@@ -1091,15 +1091,18 @@ fn polyline_path_d(edge: &EdgeLayout, corner_radius: f64, hops: &[Vec<Hop>]) -> 
 
     if corner_radius <= 0.5 || pts.len() < 3 {
         for (i, pt) in pts.iter().enumerate().skip(1) {
-            line_with_hops(&mut d, cursor, *pt, seg_hops(i - 1));
+            line_with_hops(&mut d, cursor, *pt, seg_hops(i.saturating_sub(1)));
             cursor = *pt;
         }
         return d;
     }
 
-    for i in 1..(pts.len() - 1) {
-        let (Some(&prev), Some(&curr), Some(&next)) = (pts.get(i - 1), pts.get(i), pts.get(i + 1))
-        else {
+    for i in 1..pts.len().saturating_sub(1) {
+        let (Some(&prev), Some(&curr), Some(&next)) = (
+            pts.get(i.saturating_sub(1)),
+            pts.get(i),
+            pts.get(i.saturating_add(1)),
+        ) else {
             continue;
         };
         let dx1 = curr.x - prev.x;
@@ -1112,7 +1115,7 @@ fn polyline_path_d(edge: &EdgeLayout, corner_radius: f64, hops: &[Vec<Hop>]) -> 
         if i == 1 && edge.bidirectional {
             r = r.min((len1 - 12.0).max(0.0));
         }
-        if i + 2 == pts.len() && edge.directed {
+        if i.saturating_add(2) == pts.len() && edge.directed {
             r = r.min((len2 - 12.0).max(0.0));
         }
         let orthogonal_turn = len1 > 1.0
@@ -1128,7 +1131,7 @@ fn polyline_path_d(edge: &EdgeLayout, corner_radius: f64, hops: &[Vec<Hop>]) -> 
                 x: curr.x + (dx2 / len2) * r,
                 y: curr.y + (dy2 / len2) * r,
             };
-            line_with_hops(&mut d, cursor, entry, seg_hops(i - 1));
+            line_with_hops(&mut d, cursor, entry, seg_hops(i.saturating_sub(1)));
             write!(
                 d,
                 " Q {:.2} {:.2} {:.2} {:.2}",
@@ -1137,18 +1140,18 @@ fn polyline_path_d(edge: &EdgeLayout, corner_radius: f64, hops: &[Vec<Hop>]) -> 
             .unwrap_or_default();
             cursor = exit;
         } else {
-            line_with_hops(&mut d, cursor, curr, seg_hops(i - 1));
+            line_with_hops(&mut d, cursor, curr, seg_hops(i.saturating_sub(1)));
             cursor = curr;
         }
     }
     if let Some(&last) = pts.last() {
-        line_with_hops(&mut d, cursor, last, seg_hops(pts.len() - 2));
+        line_with_hops(&mut d, cursor, last, seg_hops(pts.len().saturating_sub(2)));
     }
     d
 }
 
 fn escape_xml(input: &str) -> String {
-    let mut out = String::with_capacity(input.len() + 8);
+    let mut out = String::with_capacity(input.len().saturating_add(8));
     for ch in input.chars() {
         match ch {
             '&' => out.push_str("&amp;"),

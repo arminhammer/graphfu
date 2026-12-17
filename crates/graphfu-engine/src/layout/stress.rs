@@ -253,7 +253,7 @@ fn find_feedback_edges(n: usize, edges: &[PlaceEdge]) -> Vec<bool> {
     for (idx, e) in edges.iter().enumerate() {
         if e.directed && e.src < n && e.dst < n && e.src != e.dst {
             if let Some(d) = in_deg.get_mut(e.dst) {
-                *d += 1;
+                *d = d.saturating_add(1);
             }
             if let Some(adj) = out_adj.get_mut(e.src) {
                 adj.push((e.dst, idx));
@@ -268,10 +268,16 @@ fn find_feedback_edges(n: usize, edges: &[PlaceEdge]) -> Vec<bool> {
     seeds.sort_by(|&a, &b| {
         let a_zero = in_deg.get(a).copied().unwrap_or(0) == 0;
         let b_zero = in_deg.get(b).copied().unwrap_or(0) == 0;
-        let net_a = (out_adj.get(a).map_or(0, Vec::len).to_isize())
-            - (in_deg.get(a).copied().unwrap_or(0).to_isize());
-        let net_b = (out_adj.get(b).map_or(0, Vec::len).to_isize())
-            - (in_deg.get(b).copied().unwrap_or(0).to_isize());
+        let net_a = out_adj
+            .get(a)
+            .map_or(0, Vec::len)
+            .to_isize()
+            .saturating_sub(in_deg.get(a).copied().unwrap_or(0).to_isize());
+        let net_b = out_adj
+            .get(b)
+            .map_or(0, Vec::len)
+            .to_isize()
+            .saturating_sub(in_deg.get(b).copied().unwrap_or(0).to_isize());
         b_zero
             .cmp(&a_zero)
             .then_with(|| net_b.cmp(&net_a))
@@ -297,7 +303,7 @@ fn find_feedback_edges(n: usize, edges: &[PlaceEdge]) -> Vec<bool> {
                 }
                 continue;
             };
-            stack.push((u, pos + 1));
+            stack.push((u, pos.saturating_add(1)));
             match state.get(v).copied().unwrap_or(2) {
                 0 => {
                     if let Some(slot) = state.get_mut(v) {
@@ -349,7 +355,11 @@ fn run_stress_sweeps(
                 if i == j {
                     continue;
                 }
-                let d_hop = dist.get(i * n + j).copied().unwrap_or(1).max(1);
+                let d_hop = dist
+                    .get(i.saturating_mul(n).saturating_add(j))
+                    .copied()
+                    .unwrap_or(1)
+                    .max(1);
                 let d_f = d_hop.to_f64();
                 let ideal = if size_aware_ideal {
                     let edge_ideal = match (it_i, items.get(j)) {
@@ -381,7 +391,7 @@ fn run_stress_sweeps(
             }
         }
         apply_flow_and_ar_pull(edges, feedback, direction, target_ar, unit_len, &mut next);
-        if soft_project && sweep + 2 >= sweeps {
+        if soft_project && sweep.saturating_add(2) >= sweeps {
             push_overlaps_soft(items, &mut next, gap * 0.15, 1);
         }
         *centers = next;
@@ -550,7 +560,7 @@ fn bfs_discovery_ranks(n: usize, edges: &[PlaceEdge]) -> Vec<usize> {
         }
         if let Some(r) = ranks.get_mut(start) {
             *r = next_rank;
-            next_rank += 1;
+            next_rank = next_rank.saturating_add(1);
         }
         q.push_back(start);
         while let Some(u) = q.pop_front() {
@@ -559,7 +569,7 @@ fn bfs_discovery_ranks(n: usize, edges: &[PlaceEdge]) -> Vec<usize> {
                     if ranks.get(v).copied().unwrap_or(0) == usize::MAX {
                         if let Some(r) = ranks.get_mut(v) {
                             *r = next_rank;
-                            next_rank += 1;
+                            next_rank = next_rank.saturating_add(1);
                         }
                         q.push_back(v);
                     }
@@ -585,7 +595,7 @@ fn seed_grid_classic(
             if e.directed && e.src < n && e.dst < n {
                 let d_src = depth.get(e.src).copied().unwrap_or(0);
                 if let Some(d_dst) = depth.get_mut(e.dst) {
-                    *d_dst = (*d_dst).max(d_src + 1);
+                    *d_dst = (*d_dst).max(d_src.saturating_add(1));
                 }
             }
         }
@@ -594,8 +604,9 @@ fn seed_grid_classic(
     let mut out = Vec::with_capacity(n);
     for (idx, _) in items.iter().enumerate() {
         let d = depth.get(idx).copied().unwrap_or(0);
-        let col_x = ((idx % cols).to_f64()) * unit_len * 0.9;
-        let row_y = (d.to_f64() + ((idx / cols).to_f64()) * 0.25) * unit_len * 0.9;
+        let col_x = (idx.checked_rem(cols).unwrap_or(0).to_f64()) * unit_len * 0.9;
+        let row_y =
+            (d.to_f64() + (idx.checked_div(cols).unwrap_or(0).to_f64()) * 0.25) * unit_len * 0.9;
         let pt = match direction {
             FlowDirection::Down => Point::new(col_x, row_y),
             FlowDirection::Up => Point::new(col_x, -row_y),
@@ -628,9 +639,9 @@ fn seed_feedback_bfs(
             {
                 let d_src = depth.get(e.src).copied().unwrap_or(0);
                 if let Some(d_dst) = depth.get_mut(e.dst)
-                    && *d_dst < d_src + 1
+                    && *d_dst < d_src.saturating_add(1)
                 {
-                    *d_dst = d_src + 1;
+                    *d_dst = d_src.saturating_add(1);
                     changed = true;
                 }
             }
@@ -641,7 +652,7 @@ fn seed_feedback_bfs(
     }
 
     let max_depth = depth.iter().copied().max().unwrap_or(0);
-    let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); max_depth + 1];
+    let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); max_depth.saturating_add(1)];
     for (idx, &d) in depth.iter().enumerate() {
         if let Some(b) = buckets.get_mut(d) {
             b.push(idx);
@@ -670,10 +681,14 @@ fn seed_feedback_bfs(
         let row_cols = len.min(cols);
         let half = (row_cols.saturating_sub(1).to_f64()) * 0.5;
         for (pos, &idx) in bucket.iter().enumerate() {
-            let sub_col = pos % cols;
-            let sub_row = pos / cols;
+            let sub_col = pos.checked_rem(cols).unwrap_or(0);
+            let sub_row = pos.checked_div(cols).unwrap_or(0);
             let arc_off = ((d.to_f64() / depth_f) * std::f64::consts::PI).sin() * unit_len * 0.45;
-            let sign = if (pos + d) % 2 == 0 { 1.0 } else { -1.0 };
+            let sign = if pos.saturating_add(d) % 2 == 0 {
+                1.0
+            } else {
+                -1.0
+            };
             // Non-zero lateral offset prevents pure collinear cycles from trapping majorization.
             let col_x = if len <= 1 {
                 sign * arc_off.max(unit_len * 0.28)
@@ -751,22 +766,25 @@ fn all_pairs_shortest_paths(n: usize, edges: &[PlaceEdge]) -> Vec<usize> {
         }
     }
 
-    let mut dist = vec![n; n * n];
+    let mut dist = vec![n; n.saturating_mul(n)];
     let mut queue = VecDeque::new();
     for src in 0..n {
-        if let Some(d) = dist.get_mut(src * n + src) {
+        if let Some(d) = dist.get_mut(src.saturating_mul(n).saturating_add(src)) {
             *d = 0;
         }
         queue.clear();
         queue.push_back(src);
         while let Some(u) = queue.pop_front() {
-            let du = dist.get(src * n + u).copied().unwrap_or(n);
+            let du = dist
+                .get(src.saturating_mul(n).saturating_add(u))
+                .copied()
+                .unwrap_or(n);
             if let Some(nbrs) = adj.get(u) {
                 for &v in nbrs {
-                    if let Some(dv) = dist.get_mut(src * n + v)
-                        && *dv > du + 1
+                    if let Some(dv) = dist.get_mut(src.saturating_mul(n).saturating_add(v))
+                        && *dv > du.saturating_add(1)
                     {
-                        *dv = du + 1;
+                        *dv = du.saturating_add(1);
                         queue.push_back(v);
                     }
                 }
@@ -1020,7 +1038,7 @@ fn attach_peeled_subtrees(
                     };
                     for &(cu, cv) in &core_segments {
                         if proper_segments_cross(pa, pb, cu, cv) {
-                            core_crossings += 1;
+                            core_crossings = core_crossings.saturating_add(1);
                         }
                     }
                 }
@@ -1293,7 +1311,7 @@ fn push_overlaps_soft(items: &[PlaceItem], centers: &mut [Point], gap: f64, pass
     for _pass in 0..passes {
         let mut moved = false;
         for i in 0..n {
-            for j in (i + 1)..n {
+            for j in i.saturating_add(1)..n {
                 let (Some(it_i), Some(it_j)) = (items.get(i), items.get(j)) else {
                     continue;
                 };
@@ -1343,10 +1361,10 @@ fn apply_aca_orthogonal_snapping(items: &[PlaceItem], edges: &[PlaceEdge], cente
     let mut deg = vec![0_usize; items.len()];
     for e in edges {
         if let Some(d) = deg.get_mut(e.src) {
-            *d += 1;
+            *d = d.saturating_add(1);
         }
         if let Some(d) = deg.get_mut(e.dst) {
-            *d += 1;
+            *d = d.saturating_add(1);
         }
     }
 
@@ -1417,7 +1435,7 @@ fn snap_near_tracks_safely(items: &[PlaceItem], centers: &mut [Point], threshold
             let anchor_val = centers
                 .get(anchor_idx)
                 .map_or(0.0, |p| if axis_x { p.x } else { p.y });
-            let mut j = i + 1;
+            let mut j = i.saturating_add(1);
             while j < order.len() {
                 let candidate_idx = order.get(j).copied().unwrap_or(0);
                 let val = centers
@@ -1437,7 +1455,7 @@ fn snap_near_tracks_safely(items: &[PlaceItem], centers: &mut [Point], threshold
                     {
                         *p = old_pt;
                     }
-                    j += 1;
+                    j = j.saturating_add(1);
                 } else {
                     break;
                 }

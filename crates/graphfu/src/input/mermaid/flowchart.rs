@@ -569,23 +569,23 @@ impl Parser {
             if !cur.starts_with(open) {
                 continue;
             }
-            let from = cur.pos() + open.chars().count();
+            let from = cur.pos().saturating_add(open.chars().count());
             let mut quoted = false;
             let mut at = from;
             loop {
-                let Some(c) = cur.at(at - cur.pos()) else {
+                let Some(c) = cur.at(at.saturating_sub(cur.pos())) else {
                     return cur.fail(format!("`{open}` is not closed"));
                 };
                 if c == '"' {
                     quoted = !quoted;
                 }
                 if !quoted {
-                    let here = cur.slice(at, at + 3);
+                    let here = cur.slice(at, at.saturating_add(3));
                     if let Some((close, shape, double_border)) =
                         closers.iter().find(|(close, _, _)| here.starts_with(close))
                     {
                         let label = clean_label(&cur.slice(from, at));
-                        cur.set_pos(at + close.chars().count());
+                        cur.set_pos(at.saturating_add(close.chars().count()));
                         return Ok(Some(Written {
                             label,
                             shape: *shape,
@@ -594,7 +594,7 @@ impl Parser {
                         }));
                     }
                 }
-                at += 1;
+                at = at.saturating_add(1);
             }
         }
         Ok(None)
@@ -621,7 +621,7 @@ impl Parser {
                 explicit: false,
                 removed: false,
             });
-            self.chart.nodes.len() - 1
+            self.chart.nodes.len().saturating_sub(1)
         });
         let Some(node) = self.chart.nodes.get_mut(index) else {
             return;

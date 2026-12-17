@@ -258,7 +258,11 @@ fn layout_single_stress_component(
                 if i == j {
                     continue;
                 }
-                let d_hop = dist.get(i * n + j).copied().unwrap_or(1).max(1);
+                let d_hop = dist
+                    .get(i.saturating_mul(n).saturating_add(j))
+                    .copied()
+                    .unwrap_or(1)
+                    .max(1);
                 let ideal = d_hop.to_f64() * unit_len;
                 let w = 1.0 / (ideal * ideal);
                 let cj = centers.get(j).copied().unwrap_or_default();
@@ -390,7 +394,7 @@ fn seed_stress_positions(
             if e.directed && e.src < n && e.dst < n {
                 let d_src = depth.get(e.src).copied().unwrap_or(0);
                 if let Some(d_dst) = depth.get_mut(e.dst) {
-                    *d_dst = (*d_dst).max(d_src + 1);
+                    *d_dst = (*d_dst).max(d_src.saturating_add(1));
                 }
             }
         }
@@ -399,8 +403,9 @@ fn seed_stress_positions(
     let mut out = Vec::with_capacity(n);
     for (idx, _) in items.iter().enumerate() {
         let d = depth.get(idx).copied().unwrap_or(0);
-        let col_x = ((idx % cols).to_f64()) * unit_len * 0.9;
-        let row_y = (d.to_f64() + ((idx / cols).to_f64()) * 0.25) * unit_len * 0.9;
+        let col_x = (idx.checked_rem(cols).unwrap_or(0).to_f64()) * unit_len * 0.9;
+        let row_y =
+            (d.to_f64() + (idx.checked_div(cols).unwrap_or(0).to_f64()) * 0.25) * unit_len * 0.9;
         let pt = match direction {
             FlowDirection::Down => Point::new(col_x, row_y),
             FlowDirection::Up => Point::new(col_x, -row_y),
@@ -468,22 +473,25 @@ fn all_pairs_shortest_paths(n: usize, edges: &[PlaceEdge]) -> Vec<usize> {
         }
     }
 
-    let mut dist = vec![n; n * n];
+    let mut dist = vec![n; n.saturating_mul(n)];
     let mut queue = VecDeque::new();
     for src in 0..n {
-        if let Some(d) = dist.get_mut(src * n + src) {
+        if let Some(d) = dist.get_mut(src.saturating_mul(n).saturating_add(src)) {
             *d = 0;
         }
         queue.clear();
         queue.push_back(src);
         while let Some(u) = queue.pop_front() {
-            let du = dist.get(src * n + u).copied().unwrap_or(n);
+            let du = dist
+                .get(src.saturating_mul(n).saturating_add(u))
+                .copied()
+                .unwrap_or(n);
             if let Some(nbrs) = adj.get(u) {
                 for &v in nbrs {
-                    if let Some(dv) = dist.get_mut(src * n + v)
-                        && *dv > du + 1
+                    if let Some(dv) = dist.get_mut(src.saturating_mul(n).saturating_add(v))
+                        && *dv > du.saturating_add(1)
                     {
-                        *dv = du + 1;
+                        *dv = du.saturating_add(1);
                         queue.push_back(v);
                     }
                 }
@@ -948,7 +956,7 @@ fn ensure_strict_2d_non_overlap(items: &[PlaceItem], centers: &mut [Point], gap:
     for _pass in 0..14 {
         let mut moved = false;
         for i in 0..n {
-            for j in (i + 1)..n {
+            for j in i.saturating_add(1)..n {
                 let (Some(it_i), Some(it_j)) = (items.get(i), items.get(j)) else {
                     continue;
                 };
@@ -998,10 +1006,10 @@ fn apply_aca_orthogonal_snapping(items: &[PlaceItem], edges: &[PlaceEdge], cente
     let mut deg = vec![0_usize; items.len()];
     for e in edges {
         if let Some(d) = deg.get_mut(e.src) {
-            *d += 1;
+            *d = d.saturating_add(1);
         }
         if let Some(d) = deg.get_mut(e.dst) {
-            *d += 1;
+            *d = d.saturating_add(1);
         }
     }
 
@@ -1072,7 +1080,7 @@ fn snap_near_tracks_safely(items: &[PlaceItem], centers: &mut [Point], threshold
             let anchor_val = centers
                 .get(anchor_idx)
                 .map_or(0.0, |p| if axis_x { p.x } else { p.y });
-            let mut j = i + 1;
+            let mut j = i.saturating_add(1);
             while j < order.len() {
                 let candidate_idx = order.get(j).copied().unwrap_or(0);
                 let val = centers
@@ -1092,7 +1100,7 @@ fn snap_near_tracks_safely(items: &[PlaceItem], centers: &mut [Point], threshold
                     {
                         *p = old_pt;
                     }
-                    j += 1;
+                    j = j.saturating_add(1);
                 } else {
                     break;
                 }

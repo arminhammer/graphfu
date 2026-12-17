@@ -253,9 +253,9 @@ pub fn parse_svg_viewbox(svg: &str) -> Option<[f64; 4]> {
     let attr_pos = opening_tag
         .find("viewBox")
         .or_else(|| opening_tag.find("viewbox"))?;
-    let after_name = opening_tag.get(attr_pos + "viewBox".len()..)?;
+    let after_name = opening_tag.get(attr_pos.saturating_add("viewBox".len())..)?;
     let eq_pos = after_name.find('=')?;
-    let after_eq = after_name.get(eq_pos + 1..)?.trim_start();
+    let after_eq = after_name.get(eq_pos.saturating_add(1)..)?.trim_start();
     let quote = after_eq
         .chars()
         .next()
@@ -302,7 +302,7 @@ pub fn parse_png_dimensions(bytes: &[u8]) -> Option<[u32; 2]> {
 #[must_use]
 pub fn parse_d2raster_exceeded_dimension(error: &str) -> Option<(u32, u32)> {
     let idx = error.find("d2raster: frame ")?;
-    let rest = error.get(idx + "d2raster: frame ".len()..)?;
+    let rest = error.get(idx.saturating_add("d2raster: frame ".len())..)?;
     let mut tokens = rest.split_whitespace();
     let axis = tokens.next()?;
     if axis != "width" && axis != "height" {
@@ -471,9 +471,9 @@ fn execute_jobs(
                 entry.error = None;
             }
             Ok(RenderOutcome::Failed { duration_ms, error }) => {
-                total_failed += 1;
+                total_failed = total_failed.saturating_add(1);
                 if !entry.variant.is_tree_only() {
-                    core_failed += 1;
+                    core_failed = core_failed.saturating_add(1);
                 }
                 entry.status = RenderStatus::Failed;
                 entry.duration_ms = Some(duration_ms);
@@ -484,9 +484,9 @@ fn execute_jobs(
                 entry.error = Some(error);
             }
             Err(err) => {
-                total_failed += 1;
+                total_failed = total_failed.saturating_add(1);
                 if !entry.variant.is_tree_only() {
-                    core_failed += 1;
+                    core_failed = core_failed.saturating_add(1);
                 }
                 entry.status = RenderStatus::Failed;
                 entry.duration_ms = None;
@@ -602,9 +602,9 @@ pub fn render_manifest(
 
     manifest.save(&config.manifest_path)?;
 
-    let total_jobs = svg_total + png_total;
-    let total_failed = svg_failed + png_failed;
-    let core_failed = svg_core_failed + png_core_failed;
+    let total_jobs = svg_total.saturating_add(png_total);
+    let total_failed = svg_failed.saturating_add(png_failed);
+    let core_failed = svg_core_failed.saturating_add(png_core_failed);
 
     match config.error_policy {
         ErrorPolicy::FailAny if total_failed > 0 => Err(CorpusError::RenderFailures {

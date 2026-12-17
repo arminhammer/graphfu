@@ -192,7 +192,7 @@ fn container_pattern_similarity(
 
     let mut sims = Vec::new();
     for (i, a) in normalized.iter().enumerate() {
-        for b in normalized.iter().skip(i + 1) {
+        for b in normalized.iter().skip(i.saturating_add(1)) {
             if a.len() != b.len() {
                 continue;
             }
@@ -444,13 +444,13 @@ fn order_preservation_score(
         });
 
         for (i, &(_, ri)) in items.iter().enumerate() {
-            for &(_, rj) in items.iter().skip(i + 1) {
+            for &(_, rj) in items.iter().skip(i.saturating_add(1)) {
                 if ri == rj {
                     continue;
                 }
-                total_pairs += 1;
+                total_pairs = total_pairs.saturating_add(1);
                 if ri < rj {
-                    concordant += 1;
+                    concordant = concordant.saturating_add(1);
                 }
             }
         }

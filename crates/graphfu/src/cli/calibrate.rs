@@ -120,7 +120,7 @@ pub(super) fn select_pairs(
         if *n >= per_group {
             continue;
         }
-        *n += 1;
+        *n = n.saturating_add(1);
         out.push(c);
     }
     out
@@ -139,7 +139,7 @@ fn pathdiff(target: &Path, base: &Path) -> Option<String> {
     if common == 0 {
         return None;
     }
-    let mut parts: Vec<String> = vec!["..".to_owned(); b.len() - common];
+    let mut parts: Vec<String> = vec!["..".to_owned(); b.len().saturating_sub(common)];
     parts.extend(
         t.iter()
             .skip(common)

@@ -289,7 +289,7 @@ impl Tree {
         let siblings = self.children.entry(parent.clone()).or_default();
         let at = after
             .and_then(|after| siblings.iter().position(|s| s == after))
-            .map_or(0, |i| i + 1);
+            .map_or(0, |i| i.saturating_add(1));
         siblings.insert(at, id.clone());
         self.parents.insert(id.clone(), parent);
         self.elements.insert(id, element);
@@ -401,10 +401,10 @@ fn free_id(tree: &Tree, parent: Option<&str>, id: &str) -> String {
     let local = id.rsplit('.').next().unwrap_or(id);
     let base = parent.map_or_else(|| local.to_owned(), |p| format!("{p}.{local}"));
     let mut free = base.clone();
-    let mut n = 2;
+    let mut n = 2_usize;
     while tree.elements.contains_key(&free) {
         free = format!("{base}-old{n}");
-        n += 1;
+        n = n.saturating_add(1);
     }
     free
 }
@@ -601,7 +601,7 @@ fn edge_keys(version: &Version) -> Vec<(String, &EdgeSpec)> {
                 version.relations.get(&edge.id).map_or("", String::as_str)
             );
             let n = seen.entry(base.clone()).or_default();
-            *n += 1;
+            *n = n.saturating_add(1);
             (format!("{base}\u{2}{n}"), edge)
         })
         .collect()

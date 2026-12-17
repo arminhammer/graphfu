@@ -90,8 +90,8 @@ fn module(source: &str, title: &str, options: IconOptions, prefix: &str) -> Resu
             .replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;"),
-        width = 62 - 2 * options.recess_depth,
-        height = 60 - 2 * options.recess_depth,
+        width = 62_u8.saturating_sub(options.recess_depth.saturating_mul(2)),
+        height = 60_u8.saturating_sub(options.recess_depth.saturating_mul(2)),
         art = STANDARD.encode(source),
         faces = faces(options, &format!("{prefix}art"))
     ))
@@ -164,8 +164,8 @@ fn faces(options: IconOptions, id: &str) -> String {
 
 fn shade(rgb: [u8; 3], percent: u16) -> String {
     let [r, g, b] = rgb.map(|c| {
-        let value = u16::from(c) * percent;
-        (value + 49 + (value / 100) % 2) / 100
+        let value = u16::from(c).saturating_mul(percent);
+        value.saturating_add(49).saturating_add((value / 100) % 2) / 100
     });
     format!("#{r:02x}{g:02x}{b:02x}")
 }
@@ -178,11 +178,17 @@ fn panel(
     depth: u8,
     art: Option<&str>,
 ) -> String {
-    let x = 5 + depth;
-    let y = 6 + depth;
-    let w = 70 - 2 * depth;
-    let h = 68 - 2 * depth;
-    let used = art.map(|id| format!(r##"<use xlink:href="#{id}" x="{}" y="{}"/>"##, x + 4, y + 4));
+    let x = depth.saturating_add(5);
+    let y = depth.saturating_add(6);
+    let w = 70_u8.saturating_sub(depth.saturating_mul(2));
+    let h = 68_u8.saturating_sub(depth.saturating_mul(2));
+    let used = art.map(|id| {
+        format!(
+            r##"<use xlink:href="#{id}" x="{}" y="{}"/>"##,
+            x.saturating_add(4),
+            y.saturating_add(4)
+        )
+    });
     let insert = used.unwrap_or_else(|| {
         format!(
             r##"<svg x="{x}" y="{y}" width="{w}" height="{h}" viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -202,8 +208,8 @@ fn panel(
         y = y,
         w = w,
         h = h,
-        right = x + w,
-        bottom = y + h,
+        right = x.saturating_add(w),
+        bottom = y.saturating_add(h),
         base = base,
         wall = wall,
         shadow = shadow,
@@ -344,7 +350,7 @@ impl ArtDefs {
                 out.push_str(after_start);
                 return out;
             };
-            rest = after_start.get(gt + 1..).unwrap_or_default();
+            rest = after_start.get(gt.saturating_add(1)..).unwrap_or_default();
             if let Some(replacement) = self.try_intern_image_tag(tag) {
                 out.push_str(&replacement);
             } else {
@@ -427,8 +433,12 @@ fn compute_cell(source: &str, options: IconOptions, defs: &mut ArtDefs) -> Resul
     if options.recess_depth > 16 {
         return Err(Error::Depth);
     }
-    let w = (62 - 2 * options.recess_depth).to_string();
-    let h = (60 - 2 * options.recess_depth).to_string();
+    let w = 62_u8
+        .saturating_sub(options.recess_depth.saturating_mul(2))
+        .to_string();
+    let h = 60_u8
+        .saturating_sub(options.recess_depth.saturating_mul(2))
+        .to_string();
     let id = defs.intern_svg(source, &w, &h, Some("xMidYMid meet"))?;
     Ok(format!("\n  {}\n", faces(options, &id)))
 }
@@ -509,10 +519,11 @@ fn stack<S>(
     let mut defs = ArtDefs::new(prefix);
     let mut cells = String::new();
     append_stacks(&mut cells, sources, false, |source| cell(source, &mut defs))?;
-    let last_group = (sources.len() - 1) / CAPACITY;
-    let width = 786 + last_group * SHELF_EDGE_X;
+    let last_group = sources.len().saturating_sub(1) / CAPACITY;
+    let width = last_group.saturating_mul(SHELF_EDGE_X).saturating_add(786);
     let top = stack_top(sources.len());
-    let height = usize::from((565 - top).unsigned_abs()) + last_group * SHELF_EDGE_Y;
+    let height = usize::from(565_i16.saturating_sub(top).unsigned_abs())
+        .saturating_add(last_group.saturating_mul(SHELF_EDGE_Y));
     Ok(scene(
         &defs.write_defs(),
         &cells,
@@ -531,11 +542,11 @@ const SHELF_EDGE_Y: usize = 223;
 
 const fn stack_top(count: usize) -> i16 {
     let layer = match count {
-        0..=9 => 0,
+        0..=9 => 0_i16,
         10..=18 => 1,
         _ => 2,
     };
-    -29 - layer * LAYER_PITCH
+    (-29_i16).saturating_sub(layer.saturating_mul(LAYER_PITCH))
 }
 
 fn append_stacks<S>(
@@ -545,22 +556,25 @@ fn append_stacks<S>(
     mut cell: impl FnMut(&S) -> Result<String, Error>,
 ) -> Result<(), Error> {
     for (group, members) in sources.chunks(CAPACITY).enumerate() {
-        let x = group * SHELF_EDGE_X;
-        let y = group * SHELF_EDGE_Y;
+        let x = group.saturating_mul(SHELF_EDGE_X);
+        let y = group.saturating_mul(SHELF_EDGE_Y);
         writeln!(cells, r#"<g class="stack" transform="translate({x} {y})">"#).unwrap_or_default();
         // Draw lower shelves and far rows first for correct occlusion.
         for (i, source) in (0_u8..).zip(members) {
             let col = i16::from(i % 3);
             let row = i16::from(i / 3 % 3);
             let layer = i16::from(i / 9);
-            let x = (col - row) * 128;
-            let offset = -layer * LAYER_PITCH;
-            let y = (col + row) * 74 + offset;
+            let x = col.saturating_sub(row).saturating_mul(128);
+            let offset = layer.saturating_neg().saturating_mul(LAYER_PITCH);
+            let y = col
+                .saturating_add(row)
+                .saturating_mul(74)
+                .saturating_add(offset);
             if i % 9 == 0 {
                 if layer > 0 {
                     // Posts sit on the outer rim of the lower shelf, clear of the modules.
-                    for (post_x, surface_y) in [(-249, 322), (505, 322), (128, 540)] {
-                        let post_y = surface_y + offset + 12;
+                    for (post_x, surface_y) in [(-249, 322_i16), (505, 322), (128, 540)] {
+                        let post_y = surface_y.saturating_add(offset).saturating_add(12);
                         let height = LAYER_PITCH - 12;
                         write!(
                             cells,

@@ -213,10 +213,13 @@ fn render_shape(shape: Container, color: [u8; 3], mark: &str) -> String {
     let front = shade(color, 100);
     let side = shade(color, 80);
     let inside = shade(color, 68);
-    let top = shade(color.map(|c| c + (255 - c) / 3), 100);
+    let top = shade(
+        color.map(|c| c.saturating_add(255_u8.saturating_sub(c) / 3)),
+        100,
+    );
     match shape {
         Container::SoftwarePackage => {
-            let rim = color.map(|v| v + (255 - v) / 2);
+            let rim = color.map(|v| v.saturating_add(255_u8.saturating_sub(v) / 2));
             format!(
                 include_str!("software-package.svg"),
                 front = front,

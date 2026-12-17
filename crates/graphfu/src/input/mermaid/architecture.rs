@@ -582,7 +582,7 @@ pub fn to_document(chart: &Architecture) -> Graph {
         .iter()
         .filter(|e| e.from.side.horizontal() && e.to.side.horizontal())
         .count();
-    let direction = if horizontal * 2 > chart.edges.len() {
+    let direction = if horizontal.saturating_mul(2) > chart.edges.len() {
         FlowDirection::Right
     } else {
         FlowDirection::Down

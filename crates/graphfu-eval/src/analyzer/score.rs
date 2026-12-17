@@ -141,8 +141,13 @@ fn directed_segments_from_end(pts: &[Point], from_start: bool) -> Vec<DirectedSe
     let n_segs = pts.len().saturating_sub(1);
     let mut out = Vec::with_capacity(n_segs);
     for k in 0..n_segs {
-        let orig_idx = if from_start { k } else { n_segs - 1 - k };
-        let (Some(&raw_a), Some(&raw_b)) = (pts.get(orig_idx), pts.get(orig_idx + 1)) else {
+        let orig_idx = if from_start {
+            k
+        } else {
+            n_segs.saturating_sub(1).saturating_sub(k)
+        };
+        let (Some(&raw_a), Some(&raw_b)) = (pts.get(orig_idx), pts.get(orig_idx.saturating_add(1)))
+        else {
             continue;
         };
         let (p0, p1) = if from_start {
@@ -209,11 +214,11 @@ fn shared_bus_trunk_bounds(
 
         if trunk_points.is_empty() {
             if a1 <= b0 + 0.5 && (b0 - a1).abs() <= 10.0 && sa.p1.distance(sb.p0) <= 12.0 {
-                ka += 1;
+                ka = ka.saturating_add(1);
                 continue;
             }
             if b1 <= a0 + 0.5 && (a0 - b1).abs() <= 10.0 && sb.p1.distance(sa.p0) <= 12.0 {
-                kb += 1;
+                kb = kb.saturating_add(1);
                 continue;
             }
         }
@@ -246,12 +251,12 @@ fn shared_bus_trunk_bounds(
         max_b = max_b.max(sb.orig_idx);
 
         if (a1 - b1).abs() <= 1.0 {
-            ka += 1;
-            kb += 1;
+            ka = ka.saturating_add(1);
+            kb = kb.saturating_add(1);
         } else if a1 < b1 {
-            ka += 1;
+            ka = ka.saturating_add(1);
         } else {
-            kb += 1;
+            kb = kb.saturating_add(1);
         }
     }
 
@@ -278,7 +283,7 @@ fn measure_edge_crossings(
             continue;
         };
         let expanded_a = box_a.expanded(4.0);
-        for j in (i + 1)..edges.len() {
+        for j in i.saturating_add(1)..edges.len() {
             let (Some(edge_b), Some(Some(box_b))) = (edges.get(j), raw_boxes.get(j)) else {
                 continue;
             };
@@ -338,9 +343,9 @@ fn measure_edge_crossings(
                                 <= HOP_MATCH_RADIUS_PX
                         });
                 if is_bridged {
-                    bridged += 1;
+                    bridged = bridged.saturating_add(1);
                 } else {
-                    crossings += 1;
+                    crossings = crossings.saturating_add(1);
                     crossing_angles.push(angle);
                 }
             }
@@ -366,7 +371,7 @@ fn measure_collinear_and_crowding(
             continue;
         };
         let expanded_a = box_a.expanded(NEAR_PARALLEL_WIDTH_TOL_PX + 1.0);
-        for j in (i + 1)..trimmed.len() {
+        for j in i.saturating_add(1)..trimmed.len() {
             let (Some(edge_b), Some(pts_b), Some(Some(box_b))) =
                 (edges.get(j), trimmed.get(j), trimmed_boxes.get(j))
             else {
@@ -403,10 +408,10 @@ fn measure_collinear_and_crowding(
                 }
             }
             if pair_collinear > 0.0 {
-                collinear_overlaps += 1;
+                collinear_overlaps = collinear_overlaps.saturating_add(1);
                 collinear_length += pair_collinear;
             } else if pair_crowded >= NEAR_PARALLEL_MIN_LEN_PX {
-                near_parallel_overlaps += 1;
+                near_parallel_overlaps = near_parallel_overlaps.saturating_add(1);
             }
         }
     }
@@ -546,7 +551,7 @@ fn measure_edge_node_overlaps(
             if node.is_container {
                 if edge_related_to_container(nodes, edge, node) {
                     if container_header_cut(pts, node, labels) {
-                        overlaps += 1;
+                        overlaps = overlaps.saturating_add(1);
                     }
                     continue;
                 }
@@ -555,7 +560,7 @@ fn measure_edge_node_overlaps(
                         .windows(2)
                         .any(|w| matches!(*w, [a, b] if segment_intersects_rect(a, b, inner)))
                 {
-                    overlaps += 1;
+                    overlaps = overlaps.saturating_add(1);
                 }
                 continue;
             }
@@ -568,7 +573,7 @@ fn measure_edge_node_overlaps(
                         .windows(2)
                         .any(|w| matches!(*w, [a, b] if segment_intersects_rect(a, b, inner) && enters_contour(a,b,&node.outline)))
                     {
-                        overlaps += 1;
+                        overlaps = overlaps.saturating_add(1);
                     }
                 }
                 continue;
@@ -594,7 +599,7 @@ fn measure_edge_node_overlaps(
                         && enters_contour(a, b, &node.outline))
                 })
             {
-                overlaps += 1;
+                overlaps = overlaps.saturating_add(1);
             }
         }
     }
@@ -607,7 +612,7 @@ fn measure_node_overlaps(nodes: &[ExtractedNode]) -> usize {
         let Some(a) = nodes.get(i) else {
             continue;
         };
-        for j in (i + 1)..nodes.len() {
+        for j in i.saturating_add(1)..nodes.len() {
             let Some(b) = nodes.get(j) else {
                 continue;
             };
@@ -617,7 +622,7 @@ fn measure_node_overlaps(nodes: &[ExtractedNode]) -> usize {
             if let Some(inter) = a.bbox.intersection_rect(b.bbox) {
                 let min_area = a.bbox.area().min(b.bbox.area());
                 if inter.width() > 2.0 && inter.height() > 2.0 && inter.area() > 0.04 * min_area {
-                    overlaps += 1;
+                    overlaps = overlaps.saturating_add(1);
                 }
             }
         }
@@ -638,14 +643,14 @@ fn count_label_pair_overlaps(scene: &ExtractedScene) -> usize {
         let Some(a) = scene.labels.get(i) else {
             continue;
         };
-        for j in (i + 1)..scene.labels.len() {
+        for j in i.saturating_add(1)..scene.labels.len() {
             let Some(b) = scene.labels.get(j) else {
                 continue;
             };
             if let Some(inter) = a.bbox.intersection_rect(b.bbox) {
                 let min_area = a.bbox.area().min(b.bbox.area());
                 if inter.width() > 2.0 && inter.height() > 2.0 && inter.area() > 0.05 * min_area {
-                    label_overlaps += 1;
+                    label_overlaps = label_overlaps.saturating_add(1);
                 }
             }
         }
@@ -669,7 +674,7 @@ fn count_label_edge_overlaps(scene: &ExtractedScene, trimmed: &[Vec<Point>]) -> 
                     .windows(2)
                     .any(|w| matches!(*w, [a, b] if segment_intersects_rect(a, b, inner_owner)))
                 {
-                    overlaps += 1;
+                    overlaps = overlaps.saturating_add(1);
                 }
                 continue;
             }
@@ -677,7 +682,7 @@ fn count_label_edge_overlaps(scene: &ExtractedScene, trimmed: &[Vec<Point>]) -> 
                 .windows(2)
                 .any(|w| matches!(*w, [a, b] if segment_intersects_rect(a, b, inner_non_owner)))
             {
-                overlaps += 1;
+                overlaps = overlaps.saturating_add(1);
             }
         }
     }
@@ -703,7 +708,7 @@ fn count_label_node_overlaps(scene: &ExtractedScene) -> usize {
             || label.bbox.max_x > cw + 2.0
             || label.bbox.max_y > ch + 2.0
         {
-            overlaps += 1;
+            overlaps = overlaps.saturating_add(1);
         }
 
         if let Some(owner_id) = label.owner_node
@@ -717,7 +722,7 @@ fn count_label_node_overlaps(scene: &ExtractedScene) -> usize {
                         || label.bbox.min_y < allowed.min_y
                         || label.bbox.max_y > allowed.max_y
                     {
-                        overlaps += 1;
+                        overlaps = overlaps.saturating_add(1);
                     }
                 }
                 if let Some(inner_lbl) = label.bbox.shrunk(1.5) {
@@ -734,7 +739,7 @@ fn count_label_node_overlaps(scene: &ExtractedScene) -> usize {
                         if let Some(inner_node) = node.bbox.shrunk(1.0)
                             && inner_lbl.intersection_rect(inner_node).is_some()
                         {
-                            overlaps += 1;
+                            overlaps = overlaps.saturating_add(1);
                         }
                     }
                 }
@@ -748,7 +753,7 @@ fn count_label_node_overlaps(scene: &ExtractedScene) -> usize {
                     || label.bbox.min_y < allowed.min_y
                     || label.bbox.max_y > allowed.max_y
                 {
-                    overlaps += 1;
+                    overlaps = overlaps.saturating_add(1);
                 }
             }
             if let Some(inner_lbl) = label.bbox.shrunk(1.5) {
@@ -758,7 +763,7 @@ fn count_label_node_overlaps(scene: &ExtractedScene) -> usize {
                         && let Some(inner_node) = node.bbox.shrunk(1.0)
                         && inner_lbl.intersection_rect(inner_node).is_some()
                     {
-                        overlaps += 1;
+                        overlaps = overlaps.saturating_add(1);
                     }
                 }
             }
@@ -773,7 +778,7 @@ fn count_label_node_overlaps(scene: &ExtractedScene) -> usize {
                 if let Some(inner_node) = node.bbox.shrunk(1.0)
                     && inner_lbl.intersection_rect(inner_node).is_some()
                 {
-                    overlaps += 1;
+                    overlaps = overlaps.saturating_add(1);
                 }
                 continue;
             }
@@ -783,7 +788,7 @@ fn count_label_node_overlaps(scene: &ExtractedScene) -> usize {
                 && let Some(inner_node) = node.bbox.shrunk(1.0)
                 && inner_lbl.intersection_rect(inner_node).is_some()
             {
-                overlaps += 1;
+                overlaps = overlaps.saturating_add(1);
             }
         }
     }
@@ -898,8 +903,10 @@ fn compute_rank_terms(inputs: &ScoreInputs<'_>) -> RankTerms {
     let node_pen = (23.0 * (inputs.node_overlaps.to_f64() / denom_nodes)
         + 4.5 * (inputs.node_overlaps.min(3).to_f64()))
     .min(28.0);
-    let total_label_defects =
-        inputs.label_overlaps + inputs.label_edge_overlaps + inputs.label_node_overlaps;
+    let total_label_defects = inputs
+        .label_overlaps
+        .saturating_add(inputs.label_edge_overlaps)
+        .saturating_add(inputs.label_node_overlaps);
     let label_pen = (14.0 * (total_label_defects.to_f64() / denom_labels)
         + 2.5 * (total_label_defects.min(6).to_f64()))
     .min(22.0);
@@ -1101,7 +1108,7 @@ pub(crate) fn score_scene_with_terms(
         edge_lengths.push(len);
         total_edge_length += len;
         ortho_weighted += len * orthogonality_ratio(&edge.points);
-        total_edge_bends += count_bends(&edge.points);
+        total_edge_bends = total_edge_bends.saturating_add(count_bends(&edge.points));
     }
 
     let geg = compute_geg_metrics(scene, &edge_lengths, pair_stats.crossings);

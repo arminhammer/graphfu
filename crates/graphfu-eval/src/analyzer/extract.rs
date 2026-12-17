@@ -319,7 +319,7 @@ fn parse_d2_edge_keys(decoded: &str) -> Option<(String, String, bool, bool)> {
         return None;
     }
     let prefix = normalized.get(..open_paren)?.trim_end_matches('.');
-    let inner = normalized.get(open_paren + 1..close_paren)?;
+    let inner = normalized.get(open_paren.saturating_add(1)..close_paren)?;
 
     let op = ["<->", "->", "<-", "--"]
         .into_iter()
@@ -496,7 +496,7 @@ fn id_insert_offset(svg: &str, node: XmlNode<'_, '_>) -> Option<usize> {
     let rel = slice
         .get(1..)?
         .find(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/')?;
-    Some(range.start + 1 + rel)
+    Some(range.start.saturating_add(1).saturating_add(rel))
 }
 
 fn element_has_halo(node: XmlNode<'_, '_>) -> bool {
@@ -559,7 +559,7 @@ fn prepare_tagged_svg(
         if sem_tag.is_none() && !is_masked && !is_halo {
             continue;
         }
-        counter += 1;
+        counter = counter.saturating_add(1);
         let id_str = if let Some(existing) = node.attribute("id").filter(|id| !id.is_empty()) {
             existing.to_owned()
         } else if let Some(offset) = id_insert_offset(svg, node) {

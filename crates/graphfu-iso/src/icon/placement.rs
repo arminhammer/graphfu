@@ -123,8 +123,10 @@ impl Placed {
         let old = format!(r#"width="{fx:.2}" height="{fy:.2}" viewBox="0 0 {fx:.2} {fy:.2}""#);
         let new = format!(r#"width="{nx:.2}" height="{ny:.2}" viewBox="0 0 {nx:.2} {ny:.2}""#);
         if let (Some(open), Some(close)) = (self.plan.find(">\n"), self.plan.rfind("</svg>"))
-            && let (Some(head), Some(body)) =
-                (self.plan.get(..open + 2), self.plan.get(open + 2..close))
+            && let (Some(head), Some(body)) = (
+                self.plan.get(..open.saturating_add(2)),
+                self.plan.get(open.saturating_add(2)..close),
+            )
         {
             self.plan = format!(
                 "{}<g transform=\"translate({pad:.2} {pad:.2})\">\n{body}</g>\n</svg>\n",
@@ -205,8 +207,9 @@ pub fn place_stack(icons: &[StackIcon], title: &str, id_prefix: &str) -> Result<
     let svg = mixed_stack(icons, title, id_prefix)?;
     let groups = icons.len().div_ceil(CAPACITY);
     let top = f64::from(stack_top(icons.len()));
-    let width = 786.0 + to_f64(groups.saturating_sub(1) * SHELF_EDGE_X);
-    let height = (565.0 - top).abs() + to_f64(groups.saturating_sub(1) * SHELF_EDGE_Y);
+    let width = 786.0 + to_f64(groups.saturating_sub(1).saturating_mul(SHELF_EDGE_X));
+    let height =
+        (565.0 - top).abs() + to_f64(groups.saturating_sub(1).saturating_mul(SHELF_EDGE_Y));
     let placement = Placement {
         view_box: [-265.0, top, width, height],
         origin: [128.0, 99.0 + SHELF_THICKNESS],
@@ -242,8 +245,8 @@ pub fn place_host(host: &Host, title: &str, id_prefix: &str) -> Result<Placed, E
         view_box: [
             -265.0,
             top,
-            to_f64(sections * SHELF_EDGE_X + 401),
-            to_f64(sections * SHELF_EDGE_Y + 434) - top,
+            to_f64(sections.saturating_mul(SHELF_EDGE_X).saturating_add(401)),
+            to_f64(sections.saturating_mul(SHELF_EDGE_Y).saturating_add(434)) - top,
         ],
         origin: [128.0, 99.0 + CHASSIS_HEIGHT],
         footprint: [to_f64(sections) * SHELF, SHELF],
@@ -282,7 +285,7 @@ fn to_f64(value: usize) -> f64 {
 /// Height of the fullest (first) section: `base` plus its layers of modules.
 fn stacked_height(count: usize, base: f64) -> f64 {
     let layers = count.min(CAPACITY).div_ceil(9).max(1);
-    base + to_f64(layers - 1) * f64::from(LAYER_PITCH) + MODULE_HEIGHT
+    base + to_f64(layers.saturating_sub(1)) * f64::from(LAYER_PITCH) + MODULE_HEIGHT
 }
 
 /// Slots in the order [`crate::icon::generate_mixed_stack`] fills them: three by three per layer,
@@ -373,8 +376,13 @@ fn shelf_plan(
         if j >= 9 {
             continue;
         }
-        let stacked: Vec<usize> = (0..3)
-            .map(|layer| section * CAPACITY + layer * 9 + j)
+        let stacked: Vec<usize> = (0_usize..3)
+            .map(|layer| {
+                section
+                    .saturating_mul(CAPACITY)
+                    .saturating_add(layer.saturating_mul(9))
+                    .saturating_add(j)
+            })
             .filter(|&i| i < icons.len())
             .collect();
         let (Some(&top), Some(slot)) = (stacked.last(), placement.slots.get(cell)) else {
@@ -418,8 +426,8 @@ fn write_plan_cell(
             // The module's top face, laid flat: 80 face units span one cell.
             format!(
                 r#"<defs><image id="{id}" width="{w}" height="{h}" preserveAspectRatio="xMidYMid meet" xlink:href="data:image/svg+xml;base64,{art}"/></defs>{panel}"#,
-                w = 62 - 2 * depth,
-                h = 60 - 2 * depth,
+                w = 62_u8.saturating_sub(depth.saturating_mul(2)),
+                h = 60_u8.saturating_sub(depth.saturating_mul(2)),
                 art = STANDARD.encode(artwork),
                 panel = panel(
                     "1.625 0 0 1.625 0 0",
@@ -455,8 +463,8 @@ fn write_plan_cell_dedup(
             if depth > 16 {
                 return Err(Error::Depth);
             }
-            let w = (62 - 2 * depth).to_string();
-            let h = (60 - 2 * depth).to_string();
+            let w = 62_u8.saturating_sub(depth.saturating_mul(2)).to_string();
+            let h = 60_u8.saturating_sub(depth.saturating_mul(2)).to_string();
             let id = defs.intern_svg(artwork, &w, &h, Some("xMidYMid meet"))?;
             panel(
                 "1.625 0 0 1.625 0 0",

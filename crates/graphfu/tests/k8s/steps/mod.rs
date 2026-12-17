@@ -406,7 +406,7 @@ fn containers_inside(world: &mut ChartWorld) {
 #[then("every volume mount is a node of its container, mounting its pod volume")]
 fn every_mount(world: &mut ChartWorld) {
     let doc = &world.graph().doc;
-    let mut checked = 0;
+    let mut checked = 0_usize;
     for resource in &world.model().resources {
         let Some(spec) = raw_pod_spec(resource) else {
             continue;
@@ -438,7 +438,7 @@ fn every_mount(world: &mut ChartWorld) {
                         let from = Endpoint::Volume(resource.key.clone(), volume.to_owned());
                         world.assert_linked(&from, &at);
                     }
-                    checked += 1;
+                    checked = checked.saturating_add(1);
                 }
             }
         }
@@ -448,7 +448,7 @@ fn every_mount(world: &mut ChartWorld) {
 
 #[then("every volume backed by a config map, secret or claim is fed by it")]
 fn every_backed_volume(world: &mut ChartWorld) {
-    let mut checked = 0;
+    let mut checked = 0_usize;
     for resource in &world.model().resources {
         let Some(spec) = raw_pod_spec(resource) else {
             continue;
@@ -482,7 +482,7 @@ fn every_backed_volume(world: &mut ChartWorld) {
             }
             for source in sources {
                 world.assert_linked(&Endpoint::Resource(source), &to);
-                checked += 1;
+                checked = checked.saturating_add(1);
             }
         }
     }
@@ -563,7 +563,7 @@ fn kind_count(world: &mut ChartWorld, count: usize, kind: String) {
 #[then(expr = "every {string} is drawn as {string}")]
 fn kind_icon(world: &mut ChartWorld, kind: String, icon: String) {
     let doc = &world.graph().doc;
-    let mut checked = 0;
+    let mut checked = 0_usize;
     for resource in world.model().resources.iter().filter(|r| r.kind() == kind) {
         let id = world.id(&Endpoint::Resource(resource.key.clone()));
         let drawn = find_container(doc, &id)
@@ -576,7 +576,7 @@ fn kind_icon(world: &mut ChartWorld, kind: String, icon: String) {
             })
             .expect("drawn");
         assert_eq!(drawn.as_deref(), Some(icon.as_str()), "{}", resource.key);
-        checked += 1;
+        checked = checked.saturating_add(1);
     }
     assert!(checked > 0, "no {kind} was checked");
 }
@@ -853,7 +853,7 @@ fn no_overlap(world: &mut ChartWorld) {
     let layout = world.layout.as_ref().expect("not laid out");
     let leaves: Vec<_> = layout.nodes.iter().filter(|n| !n.is_container).collect();
     for (i, a) in leaves.iter().enumerate() {
-        for b in leaves.iter().skip(i + 1) {
+        for b in leaves.iter().skip(i.saturating_add(1)) {
             assert!(
                 !a.bbox.overlaps_with_margin(b.bbox, -0.5),
                 "{} overlaps {}",

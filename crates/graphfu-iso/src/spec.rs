@@ -92,7 +92,7 @@ impl Role {
 /// Parse `#rrggbb` or a palette name.
 fn color(value: &str) -> Option<[u8; 3]> {
     if let Some(hex) = value.strip_prefix('#').filter(|h| h.len() == 6) {
-        let channel = |i: usize| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok();
+        let channel = |i: usize| u8::from_str_radix(hex.get(i..i.saturating_add(2))?, 16).ok();
         return Some([channel(0)?, channel(2)?, channel(4)?]);
     }
     tone(value)

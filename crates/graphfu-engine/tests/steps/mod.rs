@@ -98,11 +98,12 @@ fn collect_source_d2_files(root: &Path) -> Vec<PathBuf> {
 }
 
 fn count_containers_recursive(container: &ContainerSpec) -> usize {
-    1 + container
+    container
         .containers
         .iter()
         .map(count_containers_recursive)
         .sum::<usize>()
+        .saturating_add(1)
 }
 
 fn total_containers(doc: &GraphDocument) -> usize {
@@ -296,19 +297,19 @@ fn verify_parsed_corpus(world: &mut TestWorld) {
         }
         for node in all_leaf_nodes(doc) {
             if node.shape == NodeShape::SqlTable {
-                total_sql_tables += 1;
+                total_sql_tables = total_sql_tables.saturating_add(1);
                 assert!(
                     !node.ports.is_empty(),
                     "sql-table node {} should declare column ports",
                     node.id
                 );
             } else if node.shape == NodeShape::Class {
-                total_class_nodes += 1;
+                total_class_nodes = total_class_nodes.saturating_add(1);
             }
         }
         for edge in &doc.edges {
             if edge.source.port_id.is_some() || edge.target.port_id.is_some() {
-                total_port_refs += 1;
+                total_port_refs = total_port_refs.saturating_add(1);
             }
         }
     }
@@ -516,7 +517,7 @@ fn verify_no_leaf_overlaps(world: &mut TestWorld) {
     let leaves: Vec<&NodeLayout> = result.nodes.iter().filter(|n| !n.is_container).collect();
     assert!(!leaves.is_empty(), "expected non-empty laid-out leaf nodes");
     for (i, a) in leaves.iter().enumerate() {
-        for b in leaves.iter().skip(i + 1) {
+        for b in leaves.iter().skip(i.saturating_add(1)) {
             assert!(
                 !rects_overlap_strict(a.bbox, b.bbox),
                 "leaf nodes {} {:?} and {} {:?} overlap",
@@ -537,7 +538,7 @@ fn verify_children_inside_parents(world: &mut TestWorld) {
     let mut checked = 0_usize;
     for node in &result.nodes {
         if let Some(parent_id) = node.parent_id.as_deref() {
-            checked += 1;
+            checked = checked.saturating_add(1);
             let parent = by_id
                 .get(parent_id)
                 .unwrap_or_else(|| panic!("missing parent container {parent_id}"));
@@ -797,7 +798,10 @@ fn verify_preset_regression_thresholds(
     let report = analyze_svg_str(svg, &AnalyzeConfig::default())
         .unwrap_or_else(|e| panic!("analyze failed for {target_rel}: {e}"));
     assert_report_sane(&target_rel, &report);
-    let total_lbl = report.label_overlaps + report.label_edge_overlaps + report.label_node_overlaps;
+    let total_lbl = report
+        .label_overlaps
+        .saturating_add(report.label_edge_overlaps)
+        .saturating_add(report.label_node_overlaps);
     assert!(
         report.edge_crossings <= max_cross,
         "{target_rel}: edge_crossings {} > {max_cross} ({report:?})",
@@ -1174,8 +1178,11 @@ fn assert_spacing_race_denser(world: &mut TestWorld) {
         100.0 * raced / unraced
     );
     for (rel, _, _, rr, ur) in &world.spacing_runs {
-        let defects =
-            |r: &LayoutQualityReport| r.edge_node_overlaps + r.node_overlaps + r.label_overlaps;
+        let defects = |r: &LayoutQualityReport| {
+            r.edge_node_overlaps
+                .saturating_add(r.node_overlaps)
+                .saturating_add(r.label_overlaps)
+        };
         assert!(
             defects(rr) <= defects(ur),
             "{rel}: raced defects {} > unraced {}",
@@ -1210,7 +1217,12 @@ fn assert_arrow_runs(world: &mut TestWorld, min_px: i32) {
                 continue;
             }
             let run = |a: Point, b: Point| (a.x - b.x).abs() + (a.y - b.y).abs();
-            if edge.directed && run(edge.polyline[n - 2], edge.polyline[n - 1]) < min_px {
+            if edge.directed
+                && run(
+                    edge.polyline[n.saturating_sub(2)],
+                    edge.polyline[n.saturating_sub(1)],
+                ) < min_px
+            {
                 offenders.push(format!("{rel}:{} (end)", edge.id));
             }
             if edge.bidirectional && run(edge.polyline[0], edge.polyline[1]) < min_px {
@@ -1346,13 +1358,13 @@ fn assert_ranker_agrees_with_analyzer(world: &mut TestWorld, min_pct: f64, margi
     let mut worst: Vec<(f64, String)> = Vec::new();
     for (name, ranks) in &world.corpus_candidate_ranks {
         for (i, &(ra, aa)) in ranks.iter().enumerate() {
-            for &(rb, ab) in ranks.iter().skip(i + 1) {
+            for &(rb, ab) in ranks.iter().skip(i.saturating_add(1)) {
                 if (aa - ab).abs() <= margin {
                     continue;
                 }
-                total += 1;
+                total = total.saturating_add(1);
                 if (aa > ab) == (ra > rb) {
-                    agree += 1;
+                    agree = agree.saturating_add(1);
                 } else {
                     worst.push((
                         (aa - ab).abs(),
@@ -1925,7 +1937,7 @@ fn check_store_channel(world: &mut TestWorld) {
             .unwrap();
         assert!(
             edge.polyline.len() >= 4
-                && edge.polyline[1..edge.polyline.len() - 1]
+                && edge.polyline[1..edge.polyline.len().saturating_sub(1)]
                     .iter()
                     .all(|p| p.x > left && p.x < right),
             "{dst}: {:?}",
@@ -2056,7 +2068,7 @@ fn selected_bend_budget(world: &mut TestWorld, bends: usize) {
         .find(|p| p.node_id == "orders" && p.port_id == "id")
         .unwrap();
     assert_eq!(points[0], Point::new(orders.right(), port.position.y));
-    assert_eq!(points.len() - 2, bends, "route {points:?}");
+    assert_eq!(points.len().saturating_sub(2), bends, "route {points:?}");
     let &[before, end] = points.last_chunk().unwrap();
     assert!(before.manhattan(end) >= 14.0);
     if bends == 1 {
@@ -2447,7 +2459,10 @@ fn metro_corner(world: &mut TestWorld) {
     }));
     assert!(
         terminal(points[0], points[1])
-            && terminal(points[points.len() - 1], points[points.len() - 2])
+            && terminal(
+                points[points.len().saturating_sub(1)],
+                points[points.len().saturating_sub(2)]
+            )
     );
 }
 
@@ -2817,7 +2832,11 @@ fn assert_multi_obstacle_metro_route(world: &mut TestWorld) {
         ((a.x - b.x).abs() < 0.01 || (a.y - b.y).abs() < 0.01) && a.manhattan(b) >= 14.0
     };
     assert!(
-        valid_terminal(pts[0], pts[1]) && valid_terminal(pts[pts.len() - 2], pts[pts.len() - 1]),
+        valid_terminal(pts[0], pts[1])
+            && valid_terminal(
+                pts[pts.len().saturating_sub(2)],
+                pts[pts.len().saturating_sub(1)]
+            ),
         "invalid terminal runs in metro route: {pts:?}"
     );
     assert!(
@@ -2894,11 +2913,14 @@ fn exited_side(poly: &[Point], box_r: Rect, outgoing: bool) -> Option<PortSide> 
             && p.y >= box_r.y - 0.5
             && p.y <= box_r.bottom() + 0.5
     };
-    for step in 0..(n - 1) {
+    for step in 0..n.saturating_sub(1) {
         let (from, to) = if outgoing {
-            (poly[step], poly[step + 1])
+            (poly[step], poly[step.saturating_add(1)])
         } else {
-            (poly[n - 1 - step], poly[n - 2 - step])
+            (
+                poly[n.saturating_sub(1).saturating_sub(step)],
+                poly[n.saturating_sub(2).saturating_sub(step)],
+            )
         };
         if !in_box(from) || in_box(to) {
             continue;
@@ -2974,7 +2996,7 @@ fn assert_placer_facing_border_ports(world: &mut TestWorld) {
         if !crosses {
             continue;
         }
-        inter_count += 1;
+        inter_count = inter_count.saturating_add(1);
         let sb = plan
             .src_border
             .as_ref()

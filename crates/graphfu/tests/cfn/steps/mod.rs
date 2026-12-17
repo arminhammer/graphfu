@@ -404,7 +404,7 @@ fn no_overlap(world: &mut StackWorld) {
     let layout = world.layout.as_ref().expect("not laid out");
     let leaves: Vec<_> = layout.nodes.iter().filter(|n| !n.is_container).collect();
     for (i, a) in leaves.iter().enumerate() {
-        for b in leaves.iter().skip(i + 1) {
+        for b in leaves.iter().skip(i.saturating_add(1)) {
             assert!(
                 !a.bbox.overlaps_with_margin(b.bbox, -0.5),
                 "{} overlaps {}",

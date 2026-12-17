@@ -101,18 +101,18 @@ impl<'a> Cursor<'a> {
 
     fn advance_byte(&mut self) -> Option<u8> {
         let b = self.peek()?;
-        self.pos += 1;
+        self.pos = self.pos.saturating_add(1);
         if b == b'\n' {
-            self.line += 1;
+            self.line = self.line.saturating_add(1);
         }
         Some(b)
     }
 
     fn advance_char(&mut self) -> Option<char> {
         let ch = self.rest().chars().next()?;
-        self.pos += ch.len_utf8();
+        self.pos = self.pos.saturating_add(ch.len_utf8());
         if ch == '\n' {
-            self.line += 1;
+            self.line = self.line.saturating_add(1);
         }
         Some(ch)
     }
@@ -195,7 +195,7 @@ impl<'a> Cursor<'a> {
         let mut delim_len = 0_usize;
         while self.peek() == Some(b'|') {
             self.advance_byte();
-            delim_len += 1;
+            delim_len = delim_len.saturating_add(1);
         }
         // Skip optional language/tag identifier (`|md`, `|ts`, etc.) up to whitespace/newline.
         while let Some(b) = self.peek() {
@@ -379,7 +379,7 @@ fn read_head_until_colon_brace_or_end(cur: &mut Cursor<'_>) -> Result<Vec<HeadCh
                 chunks.push(HeadChunk::Group(group));
             }
             Some(b'[') => {
-                bracket_depth += 1;
+                bracket_depth = bracket_depth.saturating_add(1);
                 if let Some(ch) = cur.advance_char() {
                     buf.push(ch);
                 }
@@ -434,7 +434,7 @@ fn read_balanced_group(cur: &mut Cursor<'_>, open: u8, close: u8) -> Result<Stri
         };
         out.push(ch);
         if b == open {
-            depth += 1;
+            depth = depth.saturating_add(1);
         } else if b == close {
             depth = depth.saturating_sub(1);
             if depth == 0 {
@@ -653,10 +653,10 @@ fn split_text_by_edge_ops(
             }
             hops.push((*current_op, std::mem::take(current_chunks)));
             *current_op = Some(op);
-            i += len;
+            i = i.saturating_add(len);
             start = i;
         } else {
-            i += 1;
+            i = i.saturating_add(1);
         }
     }
     if let Some(tail) = text.get(start..)

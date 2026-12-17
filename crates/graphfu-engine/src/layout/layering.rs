@@ -31,7 +31,7 @@ pub fn network_simplex_layers(n: usize, edges: &[(usize, usize)], initial: &[usi
     }
     let min = rank.iter().copied().min().unwrap_or(0);
     rank.iter()
-        .map(|&r| usize::try_from(r - min).unwrap_or(0))
+        .map(|&r| usize::try_from(r.saturating_sub(min)).unwrap_or(0))
         .collect()
 }
 
@@ -86,7 +86,9 @@ fn rank_of(rank: &[i64], i: usize) -> i64 {
 }
 
 fn slack(rank: &[i64], (u, v): (usize, usize)) -> i64 {
-    rank_of(rank, v) - rank_of(rank, u) - 1
+    rank_of(rank, v)
+        .saturating_sub(rank_of(rank, u))
+        .saturating_sub(1)
 }
 
 fn optimise_component(component: &[usize], all_edges: &[(usize, usize)], rank: &mut [i64]) {
@@ -125,7 +127,7 @@ fn optimise_component(component: &[usize], all_edges: &[(usize, usize)], rank: &
             if !tail_side.contains(&node)
                 && let Some(r) = rank.get_mut(node)
             {
-                *r += delta;
+                *r = r.saturating_add(delta);
             }
         }
         if let Some(slot) = tree.iter_mut().find(|i| **i == leave_pos) {
@@ -171,10 +173,14 @@ fn feasible_tight_tree(
             .min_by_key(|(_, e)| slack(rank, **e))?;
         let s = slack(rank, (u, v));
         // Moving the tree later by `s` closes the gap when `u` is in the tree; earlier when `v` is.
-        let shift = if in_tree.contains(&u) { s } else { -s };
+        let shift = if in_tree.contains(&u) {
+            s
+        } else {
+            s.saturating_neg()
+        };
         for &node in &in_tree {
             if let Some(r) = rank.get_mut(node) {
-                *r += shift;
+                *r = r.saturating_add(shift);
             }
         }
     }
@@ -209,8 +215,8 @@ fn find_negative_cut(
         let mut cut = 0_i64;
         for &(u, v) in edges {
             match (side.contains(&u), side.contains(&v)) {
-                (true, false) => cut += 1,
-                (false, true) => cut -= 1,
+                (true, false) => cut = cut.saturating_add(1),
+                (false, true) => cut = cut.saturating_sub(1),
                 _ => {}
             }
         }
@@ -229,7 +235,11 @@ mod tests {
         edges
             .iter()
             .map(|&(u, v)| {
-                layers.get(v).copied().unwrap_or(0) - layers.get(u).copied().unwrap_or(0)
+                layers
+                    .get(v)
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_sub(layers.get(u).copied().unwrap_or(0))
             })
             .sum()
     }
@@ -238,7 +248,7 @@ mod tests {
         let mut l = vec![0_usize; n];
         for _ in 0..n {
             for &(u, v) in edges {
-                l[v] = l[v].max(l[u] + 1);
+                l[v] = l[v].max(l[u].saturating_add(1));
             }
         }
         l

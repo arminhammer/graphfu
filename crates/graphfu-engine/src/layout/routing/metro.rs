@@ -162,11 +162,11 @@ fn polyline_length(pts: &[Point]) -> f64 {
 fn polyline_self_intersects(pts: &[Point]) -> bool {
     let seg_count = pts.len().saturating_sub(1);
     for i in 0..seg_count {
-        let (Some(&a0), Some(&a1)) = (pts.get(i), pts.get(i + 1)) else {
+        let (Some(&a0), Some(&a1)) = (pts.get(i), pts.get(i.saturating_add(1))) else {
             continue;
         };
-        for j in (i + 2)..seg_count {
-            let (Some(&b0), Some(&b1)) = (pts.get(j), pts.get(j + 1)) else {
+        for j in i.saturating_add(2)..seg_count {
+            let (Some(&b0), Some(&b1)) = (pts.get(j), pts.get(j.saturating_add(1))) else {
                 continue;
             };
             if segments_cross(a0, a1, b0, b1) {
@@ -194,7 +194,7 @@ fn obstacles_for_edge(
     let related = is_ancestor_or_same(parent_of, src_id, dst_id)
         || is_ancestor_or_same(parent_of, dst_id, src_id);
 
-    let mut obstacles = Vec::with_capacity(nodes.len() + edges.len());
+    let mut obstacles = Vec::with_capacity(nodes.len().saturating_add(edges.len()));
     for node in nodes {
         if node.id == src_id || node.id == dst_id {
             continue;
@@ -391,7 +391,7 @@ fn validate_octolinear_route(
     let (Some(&p0), Some(&p1), Some(&p_prev), Some(&p_end)) = (
         candidate.first(),
         candidate.get(1),
-        candidate.get(n - 2),
+        candidate.get(n.saturating_sub(2)),
         candidate.last(),
     ) else {
         return None;
@@ -566,7 +566,7 @@ fn try_octolinear_route(
     let (Some(&p_start), Some(&p1), Some(&p_prev), Some(&p_end)) = (
         polyline.first(),
         polyline.get(1),
-        polyline.get(n - 2),
+        polyline.get(n.saturating_sub(2)),
         polyline.last(),
     ) else {
         return None;
@@ -604,7 +604,7 @@ fn try_octolinear_route(
         {
             continue;
         }
-        let mut route = Vec::with_capacity(bridge.len() + 2);
+        let mut route = Vec::with_capacity(bridge.len().saturating_add(2));
         route.push(p_start);
         route.extend(bridge);
         route.push(p_end);
@@ -654,7 +654,7 @@ fn chamfer_corners(
         if turn == 0 {
             cut = cut.min(before - MIN_ARROW_RUN);
         }
-        if turn + 3 == polyline.len() {
+        if turn.saturating_add(3) == polyline.len() {
             cut = cut.min(after - MIN_ARROW_RUN);
         }
         if before <= 1e-6 || after <= 1e-6 || (ax * cx + ay * cy).abs() > 0.001 {
@@ -671,7 +671,7 @@ fn chamfer_corners(
                     obstacles,
                     wire_segments,
                     edge_index,
-                    Some((turn, turn + 1)),
+                    Some((turn, turn.saturating_add(1))),
                 )
                 .then_some([start, end])
             });

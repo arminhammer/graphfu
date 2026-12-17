@@ -116,10 +116,10 @@ fn eades_lin_smyth_forward_count(directed_pairs: &[(EndpointId, EndpointId)]) ->
             list.push(u);
         }
         if let Some(deg) = out_deg.get_mut(u) {
-            *deg += 1;
+            *deg = deg.saturating_add(1);
         }
         if let Some(deg) = in_deg.get_mut(v) {
-            *deg += 1;
+            *deg = deg.saturating_add(1);
         }
     }
 
@@ -142,7 +142,7 @@ fn eades_lin_smyth_forward_count(directed_pairs: &[(EndpointId, EndpointId)]) ->
                     if let Some(slot) = active.get_mut(v) {
                         *slot = false;
                     }
-                    remaining -= 1;
+                    remaining = remaining.saturating_sub(1);
                     right_seq.push(v);
                     if let Some(preds) = in_adj.get(v) {
                         for &u in preds {
@@ -158,7 +158,7 @@ fn eades_lin_smyth_forward_count(directed_pairs: &[(EndpointId, EndpointId)]) ->
                     if let Some(slot) = active.get_mut(v) {
                         *slot = false;
                     }
-                    remaining -= 1;
+                    remaining = remaining.saturating_sub(1);
                     left_seq.push(v);
                     if let Some(succs) = out_adj.get(v) {
                         for &w in succs {
@@ -186,7 +186,7 @@ fn eades_lin_smyth_forward_count(directed_pairs: &[(EndpointId, EndpointId)]) ->
             }
             let out_d = out_deg.get(v).copied().unwrap_or(0).cast_signed();
             let in_d = in_deg.get(v).copied().unwrap_or(0).cast_signed();
-            let delta = out_d - in_d;
+            let delta = out_d.saturating_sub(in_d);
             if best_v.is_none() || delta > best_delta {
                 best_delta = delta;
                 best_v = Some(v);
@@ -197,7 +197,7 @@ fn eades_lin_smyth_forward_count(directed_pairs: &[(EndpointId, EndpointId)]) ->
             if let Some(slot) = active.get_mut(v) {
                 *slot = false;
             }
-            remaining -= 1;
+            remaining = remaining.saturating_sub(1);
             left_seq.push(v);
             if let Some(succs) = out_adj.get(v) {
                 for &w in succs {
@@ -306,7 +306,7 @@ fn compute_flow_consistency(
             continue;
         }
 
-        total_non_self_edges += 1;
+        total_non_self_edges = total_non_self_edges.saturating_add(1);
         if edge.is_directed {
             directed_pairs.push((src_ep, dst_ep));
             let scope = lca_container(&scene.nodes, edge.source_node, edge.target_node);
@@ -372,7 +372,7 @@ fn compute_flow_consistency(
                 root_fallback_dir.map_or_else(|| best_aligned(vecs), |d| aligned_for(vecs, d))
             }
         };
-        total_aligned += scope_aligned;
+        total_aligned = total_aligned.saturating_add(scope_aligned);
     }
 
     let raw_flow_consistency = (total_aligned.to_f64() / dir_count.to_f64()).clamp(0.0, 1.0);
@@ -405,7 +405,7 @@ fn compute_bend_and_length_scores(
             let straight = first.distance(last);
             if straight > 1.0 {
                 detour_sum += (len / straight - 1.0).max(0.0);
-                detour_count += 1;
+                detour_count = detour_count.saturating_add(1);
             }
         }
     }
@@ -435,9 +435,9 @@ fn cluster_tracks_1d(mut coords: Vec<f64>, tol: f64) -> usize {
         let mean = sum / count.to_f64();
         if (val - mean).abs() <= tol {
             sum += val;
-            count += 1;
+            count = count.saturating_add(1);
         } else {
-            tracks += 1;
+            tracks = tracks.saturating_add(1);
             sum = val;
             count = 1;
         }
@@ -463,9 +463,15 @@ fn compute_grid_alignment(scene: &ExtractedScene, char_size: f64) -> (usize, usi
     let tx = cluster_tracks_1d(xs, tol);
     let ty = cluster_tracks_1d(ys, tol);
 
-    let t_min = (1..=n).map(|r| r + n.div_ceil(r)).min().unwrap_or(2);
-    let denom = (2 * n).saturating_sub(t_min).max(1).to_f64();
-    let numer = (2 * n).saturating_sub(tx + ty).to_f64();
+    let t_min = (1..=n)
+        .map(|r| r.saturating_add(n.div_ceil(r)))
+        .min()
+        .unwrap_or(2);
+    let denom = n.saturating_mul(2).saturating_sub(t_min).max(1).to_f64();
+    let numer = n
+        .saturating_mul(2)
+        .saturating_sub(tx.saturating_add(ty))
+        .to_f64();
     let score = (numer / denom).clamp(0.0, 1.0);
     (tx, ty, score)
 }

@@ -369,10 +369,10 @@ impl Builder<'_> {
     fn fresh(&mut self, parent: &str, local: &str) -> String {
         let base = format!("{parent}.{}", segment(local));
         let mut id = base.clone();
-        let mut n = 2;
+        let mut n = 2_usize;
         while self.used.contains(&id) {
             id = format!("{base}-{n}");
-            n += 1;
+            n = n.saturating_add(1);
         }
         self.used.insert(id.clone());
         id
@@ -418,7 +418,7 @@ impl Builder<'_> {
             });
         }
         self.groups.push(spec);
-        self.groups.len() - 1
+        self.groups.len().saturating_sub(1)
     }
 
     /// Where a resource of `namespace` with `component` goes: a top-level group, and a
@@ -439,7 +439,7 @@ impl Builder<'_> {
         group
             .containers
             .push(container(id.clone(), component, VisualStyle::default()));
-        let position = group.containers.len() - 1;
+        let position = group.containers.len().saturating_sub(1);
         self.used.insert(id);
         (index, Some(position))
     }

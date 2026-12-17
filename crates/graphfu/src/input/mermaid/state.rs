@@ -232,7 +232,11 @@ impl Parser {
     fn scope(&self) -> Scope {
         self.open.last().map_or_else(Scope::default, |&i| Scope {
             composite: Some(i),
-            region: self.chart.composites.get(i).map_or(0, |c| c.regions - 1),
+            region: self
+                .chart
+                .composites
+                .get(i)
+                .map_or(0, |c| c.regions.saturating_sub(1)),
         })
     }
 
@@ -317,7 +321,7 @@ impl Parser {
                 "`--` is only for the regions of a composite state".to_owned(),
             ));
         };
-        composite.regions += 1;
+        composite.regions = composite.regions.saturating_add(1);
         Ok(())
     }
 
@@ -893,7 +897,7 @@ impl Drawing<'_> {
             .collect();
         // A note is a flag next to its state, in the state's own container.
         for (index, note) in chart.notes.iter().enumerate() {
-            let id = format!("note{}", index + 1);
+            let id = format!("note{}", index.saturating_add(1));
             // A note on a composite state sits beside the composite, in its parent.
             let scope = chart
                 .composites

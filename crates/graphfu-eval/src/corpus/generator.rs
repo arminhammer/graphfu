@@ -298,14 +298,20 @@ pub fn tier_for_slot(index: usize, count: usize, tiers: &[Tier]) -> Tier {
     tiers.get(tier_idx).copied().unwrap_or(Tier::Tiny)
 }
 
-const fn tier_index_for_slot(index: usize, count: usize, num_tiers: usize) -> usize {
+fn tier_index_for_slot(index: usize, count: usize, num_tiers: usize) -> usize {
     if count <= 1 || num_tiers <= 1 {
         return 0;
     }
     if count <= num_tiers {
-        (index * (num_tiers - 1)) / (count - 1)
+        index
+            .saturating_mul(num_tiers.saturating_sub(1))
+            .checked_div(count.saturating_sub(1))
+            .unwrap_or(0)
     } else {
-        (index * num_tiers) / count
+        index
+            .saturating_mul(num_tiers)
+            .checked_div(count)
+            .unwrap_or(0)
     }
 }
 
@@ -329,7 +335,7 @@ pub fn archetype_for_slot(
     }
     let mut rng = ChaCha8Rng::seed_from_u64(master_seed ^ 0xA5A5_5A5A_1234_5678);
     pool.shuffle(&mut rng);
-    let slot = index % pool.len();
+    let slot = index.checked_rem(pool.len()).unwrap_or(0);
     pool.get(slot).copied().unwrap_or(Archetype::LayeredDag)
 }
 
@@ -355,18 +361,32 @@ fn node_budget_for_slot(
     for i in 0..config.count {
         if tier_index_for_slot(i, config.count, config.tiers.len()) == scheduled_idx {
             if i < clamped_index {
-                tier_pos += 1;
+                tier_pos = tier_pos.saturating_add(1);
             }
-            tier_total += 1;
+            tier_total = tier_total.saturating_add(1);
         }
     }
     if tier_total <= 1 {
         return rng.random_range(bounds.min_nodes..=bounds.max_nodes);
     }
 
-    let span = bounds.max_nodes - bounds.min_nodes + 1;
-    let band_lo = bounds.min_nodes + (tier_pos * span) / tier_total;
-    let raw_hi = bounds.min_nodes + ((tier_pos + 1) * span) / tier_total;
+    let span = bounds
+        .max_nodes
+        .saturating_sub(bounds.min_nodes)
+        .saturating_add(1);
+    let band_lo = bounds.min_nodes.saturating_add(
+        tier_pos
+            .saturating_mul(span)
+            .checked_div(tier_total)
+            .unwrap_or(0),
+    );
+    let raw_hi = bounds.min_nodes.saturating_add(
+        tier_pos
+            .saturating_add(1)
+            .saturating_mul(span)
+            .checked_div(tier_total)
+            .unwrap_or(0),
+    );
     let band_hi = raw_hi.saturating_sub(1).max(band_lo).min(bounds.max_nodes);
     rng.random_range(band_lo..=band_hi)
 }
@@ -451,7 +471,8 @@ pub fn generate_diagram(
     let bounds = tier.bounds();
     let target_nodes = node_budget_for_slot(&mut rng, config, index, tier);
     let edge_pct = rng.random_range(bounds.min_edge_ratio_pct..=bounds.max_edge_ratio_pct);
-    let target_edges = ((target_nodes * edge_pct) / 100).max(target_nodes.saturating_sub(1));
+    let target_edges =
+        (target_nodes.saturating_mul(edge_pct) / 100).max(target_nodes.saturating_sub(1));
 
     let direction = pick_direction(&mut rng, archetype);
     let (theme_id, palette) = pick_theme_and_palette(&mut rng, index, config.theme_mode);
@@ -581,7 +602,7 @@ fn build_container_skeleton(
         let parent = if idx == 0 {
             None
         } else if idx < target_depth {
-            Some(idx - 1)
+            Some(idx.saturating_sub(1))
         } else {
             let candidates: Vec<usize> = slots
                 .iter()
@@ -596,13 +617,13 @@ fn build_container_skeleton(
             }
         };
 
-        let depth = parent.map_or(1, |p| slots.get(p).map_or(1, |s| s.depth + 1));
+        let depth = parent.map_or(1, |p| slots.get(p).map_or(1, |s| s.depth.saturating_add(1)));
         let id = format!("c{idx}");
         let full_path = parent
             .and_then(|p| slots.get(p))
             .map_or_else(|| id.clone(), |p_slot| format!("{}.{id}", p_slot.full_path));
         let prefix = CONTAINER_PREFIXES
-            .get(idx % CONTAINER_PREFIXES.len())
+            .get(idx.checked_rem(CONTAINER_PREFIXES.len()).unwrap_or(0))
             .copied()
             .unwrap_or("Cluster");
         let label = if rng.random_bool(0.25) {
@@ -650,7 +671,10 @@ fn make_container_style(rng: &mut ChaCha8Rng, palette: &Palette, depth: usize) -
         ..ContainerStyle::default()
     };
     if palette.name != "theme_only" {
-        let fill_idx = (depth.saturating_sub(1)) % palette.container_fills.len();
+        let fill_idx = depth
+            .saturating_sub(1)
+            .checked_rem(palette.container_fills.len())
+            .unwrap_or(0);
         if let Some(fill) = palette.container_fills.get(fill_idx) {
             style.fill = Some((*fill).to_owned());
         }
@@ -768,7 +792,10 @@ fn populate_nodes(
             }
         };
 
-        let layer_hint = (idx * total_layers) / target_nodes.max(1);
+        let layer_hint = idx
+            .saturating_mul(total_layers)
+            .checked_div(target_nodes.max(1))
+            .unwrap_or(0);
         node_refs.push(NodeRef {
             full_path,
             container_path,
@@ -913,7 +940,7 @@ fn build_standard_node(
     palette: &Palette,
 ) -> Node {
     let role = NODE_ROLES
-        .get(idx % NODE_ROLES.len())
+        .get(idx.checked_rem(NODE_ROLES.len()).unwrap_or(0))
         .copied()
         .unwrap_or("Node");
     let label = match rng.random_range(0_u8..10_u8) {
@@ -955,7 +982,7 @@ fn build_sql_table_node(
     palette: &Palette,
 ) -> (Node, String, Vec<String>) {
     let base = TABLE_NAMES
-        .get(idx % TABLE_NAMES.len())
+        .get(idx.checked_rem(TABLE_NAMES.len()).unwrap_or(0))
         .copied()
         .unwrap_or("records");
     let label = format!("{base}_{idx}");
@@ -1005,7 +1032,7 @@ fn build_sql_table_node(
 
 fn build_class_node(rng: &mut ChaCha8Rng, idx: usize, id: &str, palette: &Palette) -> Node {
     let base = CLASS_NAMES
-        .get(idx % CLASS_NAMES.len())
+        .get(idx.checked_rem(CLASS_NAMES.len()).unwrap_or(0))
         .copied()
         .unwrap_or("Component");
     let label = format!("{base}{idx}");
@@ -1045,7 +1072,7 @@ fn make_node_style(
 ) -> NodeStyle {
     let mut style = NodeStyle::default();
     if palette.name != "theme_only" {
-        let role_idx = idx % palette.node_roles.len();
+        let role_idx = idx.checked_rem(palette.node_roles.len()).unwrap_or(0);
         if let Some(role) = palette.node_roles.get(role_idx) {
             style.fill = Some(role.fill.to_owned());
             style.stroke = Some(role.stroke.to_owned());
@@ -1133,7 +1160,7 @@ fn apply_grid_containers(rng: &mut ChaCha8Rng, slots: &mut [ContainerSlot], tier
                 rows: None,
                 gap: if rng.random_bool(0.5) { 12 } else { 16 },
             });
-            converted += 1;
+            converted = converted.saturating_add(1);
         }
     }
 }
@@ -1170,7 +1197,7 @@ fn build_edges(
     let mut attempts = 0_usize;
     let max_attempts = target_edges.saturating_mul(8).max(32);
     while edges.len() < target_edges && attempts < max_attempts {
-        attempts += 1;
+        attempts = attempts.saturating_add(1);
         let Some((src_idx, dst_idx)) = pick_edge_pair(rng, archetype, tier, nodes) else {
             continue;
         };
@@ -1370,7 +1397,7 @@ fn add_archetype_backbone(
     for group in &groups {
         for pos in 1..group.len() {
             let parent_pos = match archetype {
-                Archetype::TreeHierarchy => (pos - 1) / 2,
+                Archetype::TreeHierarchy => pos.saturating_sub(1) / 2,
                 Archetype::HubAndSpoke => {
                     if pos <= 2 || rng.random_bool(0.75) {
                         0
@@ -1382,7 +1409,7 @@ fn add_archetype_backbone(
                 | Archetype::MultiTier
                 | Archetype::CyclicWorkflow
                 | Archetype::ClusteredMesh
-                | Archetype::DataSchema => pos - 1,
+                | Archetype::DataSchema => pos.saturating_sub(1),
             };
             if let (Some(&src_idx), Some(&dst_idx)) = (group.get(parent_pos), group.get(pos)) {
                 add_backbone_edge(
@@ -1400,7 +1427,7 @@ fn add_archetype_backbone(
 
     // Bridge adjacent container groups via sparse gateway edges.
     for g_idx in 1..groups.len() {
-        let Some(prev_group) = groups.get(g_idx - 1) else {
+        let Some(prev_group) = groups.get(g_idx.saturating_sub(1)) else {
             continue;
         };
         let Some(curr_group) = groups.get(g_idx) else {
@@ -1460,7 +1487,10 @@ fn pick_edge_pair(
             let pos_a = rng.random_range(0..group.len());
             let mut pos_b = rng.random_range(0..group.len());
             if pos_a == pos_b {
-                pos_b = (pos_a + 1) % group.len();
+                pos_b = pos_a
+                    .saturating_add(1)
+                    .checked_rem(group.len())
+                    .unwrap_or(0);
             }
             if let (Some(&a), Some(&b)) = (group.get(pos_a), group.get(pos_b)) {
                 return Some(orient_pair(archetype, nodes, a, b));
@@ -1607,7 +1637,7 @@ fn add_container_edges(
 ) {
     let mut pairs: Vec<(&ContainerSlot, &ContainerSlot)> = Vec::new();
     for (i, a) in slots.iter().enumerate() {
-        for b in slots.iter().skip(i + 1) {
+        for b in slots.iter().skip(i.saturating_add(1)) {
             if !is_ancestor_or_same(&a.full_path, &b.full_path) {
                 pairs.push((a, b));
             }
@@ -1661,6 +1691,15 @@ fn assemble_containers(slots: &mut [ContainerSlot]) -> Vec<Container> {
     out
 }
 
+/// `id` qualified by its enclosing `scope`.
+fn join_path(scope: &str, id: &str) -> String {
+    if scope.is_empty() {
+        id.to_owned()
+    } else {
+        format!("{scope}.{id}")
+    }
+}
+
 /// Compute structural graph metrics for a generated [`DiagramSpec`].
 #[must_use]
 pub fn compute_metrics(spec: &DiagramSpec) -> DiagramMetrics {
@@ -1679,22 +1718,18 @@ pub fn compute_metrics(spec: &DiagramSpec) -> DiagramMetrics {
     }
 
     fn record_node(node: &Node, scope: &str, state: &mut WalkState) {
-        let full_path = if scope.is_empty() {
-            node.id.clone()
-        } else {
-            format!("{scope}.{}", node.id)
-        };
-        state.nodes += 1;
+        let full_path = join_path(scope, &node.id);
+        state.nodes = state.nodes.saturating_add(1);
         state
             .parent_scope
             .insert(full_path.clone(), scope.to_owned());
         match &node.kind {
             NodeKind::Standard(shape) => {
-                state.standard_nodes += 1;
+                state.standard_nodes = state.standard_nodes.saturating_add(1);
                 state.shapes.insert(shape.d2_name());
             }
             NodeKind::SqlTable(cols) => {
-                state.sql_tables += 1;
+                state.sql_tables = state.sql_tables.saturating_add(1);
                 state.shapes.insert("sql-table");
                 for col in cols {
                     state
@@ -1703,21 +1738,17 @@ pub fn compute_metrics(spec: &DiagramSpec) -> DiagramMetrics {
                 }
             }
             NodeKind::Class(_) => {
-                state.classes += 1;
+                state.classes = state.classes.saturating_add(1);
                 state.shapes.insert("class");
             }
         }
     }
 
     fn walk_container(c: &Container, parent_scope: &str, depth: usize, state: &mut WalkState) {
-        let full_path = if parent_scope.is_empty() {
-            c.id.clone()
-        } else {
-            format!("{parent_scope}.{}", c.id)
-        };
-        state.containers += 1;
+        let full_path = join_path(parent_scope, &c.id);
+        state.containers = state.containers.saturating_add(1);
         if c.grid.is_some() {
-            state.grid_containers += 1;
+            state.grid_containers = state.grid_containers.saturating_add(1);
         }
         state.max_depth = state.max_depth.max(depth);
         state.container_paths.insert(full_path.clone());
@@ -1729,7 +1760,7 @@ pub fn compute_metrics(spec: &DiagramSpec) -> DiagramMetrics {
             record_node(node, &full_path, state);
         }
         for child in &c.children {
-            walk_container(child, &full_path, depth + 1, state);
+            walk_container(child, &full_path, depth.saturating_add(1), state);
         }
     }
 
@@ -1776,28 +1807,31 @@ pub fn compute_metrics(spec: &DiagramSpec) -> DiagramMetrics {
 
     for edge in &spec.edges {
         if edge.label.is_some() {
-            labeled_edges += 1;
+            labeled_edges = labeled_edges.saturating_add(1);
         }
         if edge.source == edge.target {
-            self_loops += 1;
+            self_loops = self_loops.saturating_add(1);
         }
         if state.column_paths.contains(&edge.source) || state.column_paths.contains(&edge.target) {
-            column_edges += 1;
+            column_edges = column_edges.saturating_add(1);
         }
         if state.container_paths.contains(&edge.source)
             || state.container_paths.contains(&edge.target)
         {
-            container_edges += 1;
+            container_edges = container_edges.saturating_add(1);
         }
         if scope_of(&edge.source) != scope_of(&edge.target) {
-            cross_container_edges += 1;
+            cross_container_edges = cross_container_edges.saturating_add(1);
         }
         let pair = if edge.source <= edge.target {
             (edge.source.clone(), edge.target.clone())
         } else {
             (edge.target.clone(), edge.source.clone())
         };
-        *pair_counts.entry(pair).or_insert(0) += 1;
+        {
+            let slot = &mut *pair_counts.entry(pair).or_insert(0);
+            *slot = slot.saturating_add(1);
+        };
     }
 
     let multi_edges: usize = pair_counts

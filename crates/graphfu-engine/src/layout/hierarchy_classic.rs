@@ -40,7 +40,7 @@ pub(super) fn append_virtual_boundary_anchors(
                 let anchor_idx = if let Some(&existing) = anchors.get(&(true, ext_root.clone())) {
                     existing
                 } else if anchors.len() < 4 {
-                    let idx = base_len + extra_sibs.len();
+                    let idx = base_len.saturating_add(extra_sibs.len());
                     extra_sibs.push(SiblingItem {
                         id: format!("__virt_in_{ext_root}"),
                         width: 1.0,
@@ -67,7 +67,7 @@ pub(super) fn append_virtual_boundary_anchors(
                 let anchor_idx = if let Some(&existing) = anchors.get(&(false, ext_root.clone())) {
                     existing
                 } else if anchors.len() < 4 {
-                    let idx = base_len + extra_sibs.len();
+                    let idx = base_len.saturating_add(extra_sibs.len());
                     extra_sibs.push(SiblingItem {
                         id: format!("__virt_out_{ext_root}"),
                         width: 1.0,
@@ -239,7 +239,7 @@ fn sorted_containers_shallow_first(nodes: &[NodeLayout]) -> Vec<usize> {
             let mut d = 0_usize;
             let mut cur = n.parent_id.as_deref();
             while let Some(pid) = cur {
-                d += 1;
+                d = d.saturating_add(1);
                 cur = parent_map.get(pid).copied().flatten();
                 if d > nodes.len() {
                     break;
@@ -364,7 +364,7 @@ fn affected_straight_cost(
             if ((o1 > 1e-6 && o2 < -1e-6) || (o1 < -1e-6 && o2 > 1e-6))
                 && ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6))
             {
-                cross += 1;
+                cross = cross.saturating_add(1);
                 // Already worse than the caller's bound, whatever the other terms are.
                 if cross > max_crossings {
                     return (cross, f64::INFINITY);
@@ -451,11 +451,11 @@ fn try_swap_container_subtrees(
 
     for i in 0..direct.len() {
         let j_end = if direct.len() > 16 {
-            (i + 6).min(direct.len())
+            i.saturating_add(6).min(direct.len())
         } else {
             direct.len()
         };
-        for j in (i + 1)..j_end {
+        for j in i.saturating_add(1)..j_end {
             let (Some(bi), Some(bj)) = (
                 direct.get(i).and_then(|&d| nodes.get(d)).map(|n| n.bbox),
                 direct.get(j).and_then(|&d| nodes.get(d)).map(|n| n.bbox),
@@ -507,7 +507,7 @@ fn try_swap_container_subtrees(
             let (Some(ti), Some(tj)) = (subtrees.get(i), subtrees.get(j)) else {
                 continue;
             };
-            let mut moved_pair = Vec::with_capacity(ti.len() + tj.len());
+            let mut moved_pair = Vec::with_capacity(ti.len().saturating_add(tj.len()));
             moved_pair.extend_from_slice(ti);
             moved_pair.extend_from_slice(tj);
 

@@ -52,16 +52,18 @@ struct Accumulator {
 
 impl Accumulator {
     fn push(&mut self, report: &LayoutQualityReport, duration_ms: f64) {
-        self.count += 1;
+        self.count = self.count.saturating_add(1);
         self.score_sum += report.overall_score;
         {
             self.cross_sum += report.edge_crossings.to_f64();
             self.colin_sum += report.collinear_edge_overlaps.to_f64();
             self.edg_nd_sum += report.edge_node_overlaps.to_f64();
             self.nd_ov_sum += report.node_overlaps.to_f64();
-            self.lbl_ov_sum +=
-                (report.label_overlaps + report.label_edge_overlaps + report.label_node_overlaps)
-                    .to_f64();
+            self.lbl_ov_sum += report
+                .label_overlaps
+                .saturating_add(report.label_edge_overlaps)
+                .saturating_add(report.label_node_overlaps)
+                .to_f64();
         }
         self.flow_sum += report.directed_flow_consistency;
         self.bend_sum += report.bend_score;
