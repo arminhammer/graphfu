@@ -3950,6 +3950,7 @@ mod face_slot_order_tests {
         }
         let mut sorted = entries;
         sorted.sort_by(face_slot_order);
+        assert!(sorted.is_sorted_by(|a, b| face_slot_order(a, b).is_le()));
     }
 
     #[test]
