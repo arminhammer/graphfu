@@ -30,6 +30,7 @@ pub enum ManifestError {
 
 /// Identifies one resource: its kind, namespace (`None` when cluster-scoped) and name.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub struct ResourceKey {
     /// Resource kind, e.g. `Deployment`.
     pub kind: String,
@@ -62,6 +63,7 @@ impl fmt::Display for ResourceKey {
 
 /// One Kubernetes object.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Resource {
     /// Where it is.
     pub key: ResourceKey,

@@ -16,6 +16,7 @@ use crate::analyzer::geometry::Point;
 
 /// Bundle of normalized GEG layout quality metrics, each in `0.0..=1.0` (`1.0` = best).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct GegMetrics {
     /// Kruskal Stress Metric (`KSM`): `1 - normalized isotonic stress` over undirected shortest paths.
     pub kruskal_stress: f64,

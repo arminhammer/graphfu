@@ -809,6 +809,7 @@ struct ScoreInputs<'a> {
 /// The rank penalties the analyzer subtracts from `100`, one per readability criterion. The
 /// engine's ranker (`graphfu_engine::layout::scorer::RankTerms`) mirrors these field by field.
 #[derive(Debug, Clone, Copy, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[non_exhaustive]
 pub struct RankTerms {
     /// Edge crossings (hop-bridged ones at [`crate::analyzer::BRIDGED_CROSSING_WEIGHT`]).
     pub crossings: f64,

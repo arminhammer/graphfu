@@ -74,6 +74,7 @@ const SERVERS: &[&str] = &[
 
 /// Built-in shape library; requires no icon-pack directory.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct Catalog;
 
 impl Catalog {

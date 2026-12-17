@@ -12,6 +12,7 @@ const CHANNEL_ORTHO_TAN: f64 = 0.087_488_663_5;
 
 /// Scores in `[0, 1]`. Missing observations serialize as `null`.
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct LayoutPatterns {
     /// Mean fraction of matching leaf centers across horizontal and vertical scope axes.
     pub reflection_symmetry: Option<f64>,

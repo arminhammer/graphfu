@@ -30,6 +30,7 @@ use crate::input::mermaid::text::{Cursor, Fail, Statement, clean_label, locate, 
 
 /// A side of a service an edge attaches to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[non_exhaustive]
 pub enum Side {
     /// `L`
     Left,
@@ -67,6 +68,7 @@ impl Side {
 
 /// A group of services.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Group {
     /// ID in the source.
     pub id: String,
@@ -80,6 +82,7 @@ pub struct Group {
 
 /// A service.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Service {
     /// ID in the source.
     pub id: String,
@@ -93,6 +96,7 @@ pub struct Service {
 
 /// A junction: a point edges meet at.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Junction {
     /// ID in the source.
     pub id: String,
@@ -102,6 +106,7 @@ pub struct Junction {
 
 /// One end of an edge.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct End {
     /// The service, junction or group.
     pub id: String,
@@ -113,6 +118,7 @@ pub struct End {
 
 /// An edge.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Edge {
     /// Where it starts.
     pub from: End,
@@ -126,6 +132,7 @@ pub struct Edge {
 
 /// An architecture diagram as written.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct Architecture {
     /// `title` of the front matter.
     pub title: Option<String>,

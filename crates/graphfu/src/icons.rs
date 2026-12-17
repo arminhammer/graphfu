@@ -61,6 +61,7 @@ pub enum IconError {
 /// Hand corrections for one icon; set fields replace the measured values.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct IconOverride {
     /// Replacement `viewBox`.
     pub view_box: Option<[f64; 4]>,
@@ -72,6 +73,7 @@ pub struct IconOverride {
 
 /// Where an icon's footprint lies inside its SVG, in `viewBox` units.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct IconGeometry {
     /// The SVG's `viewBox` as `[x, y, width, height]`.
     pub view_box: [f64; 4],

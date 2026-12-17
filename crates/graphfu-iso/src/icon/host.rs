@@ -7,6 +7,10 @@ use std::fmt::Write as _;
 
 /// A named runtime host with an explicitly assigned, ordered workload list.
 #[derive(Debug)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct Host {
     /// Runtime platform, e.g. "kubernetes" or "ecs".
     pub kind: String,

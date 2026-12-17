@@ -34,6 +34,7 @@ const fn default_output_format() -> OutputFormat {
 
 /// Single engine/algorithm render specification and recorded outcome.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct RenderEntry {
     /// Layout engine and algorithm variant.
     pub variant: LayoutVariant,
@@ -69,6 +70,7 @@ pub struct RenderEntry {
 
 /// Ground-truth structural metrics computed directly from a generated diagram.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct DiagramMetrics {
     /// Total node count (standard + `sql-table` + `class`).
     pub nodes: usize,
@@ -106,6 +108,7 @@ pub struct DiagramMetrics {
 
 /// Metadata and render plan for one generated `.d2` file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct DiagramEntry {
     /// Zero-padded diagram ID (e.g. `"0001"`).
     pub id: String,
@@ -131,6 +134,7 @@ pub struct DiagramEntry {
 
 /// Top-level `manifest.json` index linking `.d2` sources, metrics, CLI args, and SVGs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Manifest {
     /// Schema revision (`1`).
     pub schema_version: u32,

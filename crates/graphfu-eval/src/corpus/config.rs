@@ -27,6 +27,7 @@ pub enum Tier {
 
 /// Numeric bounds governing diagram generation for a [`Tier`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TierBounds {
     /// Minimum number of nodes in the diagram.
     pub min_nodes: usize,
@@ -400,6 +401,7 @@ pub enum ErrorPolicy {
 
 /// Configuration for generating a deterministic corpus of `.d2` files and `manifest.json`.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct GenerateConfig {
     /// Root output directory where `diagrams/` and `manifest.json` are written.
     pub output_dir: PathBuf,
@@ -486,6 +488,7 @@ impl GenerateConfig {
 
 /// Configuration for rendering SVGs and PNGs from an existing `manifest.json`.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RenderConfig {
     /// Path to `manifest.json` describing diagrams and planned renders.
     pub manifest_path: PathBuf,

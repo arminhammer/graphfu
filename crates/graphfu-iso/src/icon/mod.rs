@@ -32,6 +32,7 @@ use thiserror::Error;
 
 /// Appearance of the three isometric faces.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct IconOptions {
     /// Top panel's sRGB color. The side panels use darker shades.
     pub panel_color: [u8; 3],
@@ -50,6 +51,7 @@ impl Default for IconOptions {
 
 /// Errors encountered while wrapping artwork.
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum Error {
     /// Input is malformed XML.
     #[error("invalid SVG: {0}")]
@@ -433,6 +435,7 @@ fn compute_cell(source: &str, options: IconOptions, defs: &mut ArtDefs) -> Resul
 
 /// A single entry in a heterogeneous icon stack.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum StackIcon {
     /// An inline procedural shape placed directly on its footprint.
     Catalog(CatalogIcon),

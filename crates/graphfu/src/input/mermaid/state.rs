@@ -36,6 +36,7 @@ use crate::input::mermaid::text::{
 
 /// What a state is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Kind {
     /// A state with a name.
     Normal,
@@ -55,6 +56,7 @@ pub enum Kind {
 
 /// Where something is: the composite state it is in (none at the top) and its region.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[non_exhaustive]
 pub struct Scope {
     /// The composite state, by index.
     pub composite: Option<usize>,
@@ -64,6 +66,7 @@ pub struct Scope {
 
 /// A state.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct State {
     /// ID the state is drawn with.
     pub id: String,
@@ -83,6 +86,7 @@ pub struct State {
 
 /// A composite state.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Composite {
     /// ID in the source.
     pub id: String,
@@ -98,6 +102,7 @@ pub struct Composite {
 
 /// A transition.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Transition {
     /// Source: a state or composite state ID.
     pub from: String,
@@ -109,6 +114,7 @@ pub struct Transition {
 
 /// A note.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Note {
     /// The state it is next to.
     pub state: String,
@@ -120,6 +126,7 @@ pub struct Note {
 
 /// A state diagram as written.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct StateDiagram {
     /// `title` of the front matter.
     pub title: Option<String>,

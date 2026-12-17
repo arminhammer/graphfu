@@ -67,6 +67,7 @@ const GROUP_TONES: [&str; 6] = [
 /// Where a node of the source document went when it was combined into a host block.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Member {
     /// ID of the composite block (the host container's ID).
     pub composite: String,
@@ -77,6 +78,7 @@ pub struct Member {
 
 /// A document rewritten for a spatial layout.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Composition {
     /// The rewritten document: blocks are leaf nodes with their size set, levels are
     /// containers with `style.elevation`.

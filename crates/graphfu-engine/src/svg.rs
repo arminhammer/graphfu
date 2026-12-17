@@ -17,6 +17,10 @@ use crate::layout::{EdgeLayout, LayoutResult, NodeLayout, PortLayout};
 
 /// Options controlling SVG styling and metadata emission.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct SvgRenderOptions {
     /// Background canvas fill color.
     pub background: String,

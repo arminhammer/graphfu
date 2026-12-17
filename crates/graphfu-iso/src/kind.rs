@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 /// What a kind does in a scene. Composition (stacking workloads on hosts) is driven by it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Role {
     /// A machine that runs workloads: a Kubernetes node, an EC2 or ECS instance.
     Host,
@@ -25,6 +26,7 @@ pub enum Role {
 
 /// The isometric body a kind is drawn as.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Body {
     /// Embedded artwork (see [`Artwork::builtin`]) on its default body or on `mount`, in
     /// its own color or `color`.
@@ -60,6 +62,7 @@ pub enum Body {
 
 /// A kind of node: its role, how it is drawn, and how large it stands on the floor.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Kind {
     /// Role in composition.
     pub role: Role,

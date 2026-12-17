@@ -28,6 +28,7 @@ const EPSILON: f64 = 1e-6;
 
 /// Where one node or container is.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct PlacedNode {
     /// Hierarchical node/container identifier.
     pub id: String,
@@ -41,6 +42,7 @@ pub struct PlacedNode {
 
 /// Rectangles for every node and container of a graph, without edge routes.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Placement {
     /// Total bounding box (`x = 0, y = 0`).
     pub canvas: Rect,

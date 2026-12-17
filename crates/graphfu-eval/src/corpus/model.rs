@@ -206,6 +206,7 @@ impl SqlConstraint {
 
 /// Column definition inside a D2 `sql-table` node.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SqlColumn {
     /// Column identifier.
     pub name: String,
@@ -238,6 +239,7 @@ impl ClassVisibility {
 
 /// Field or method signature inside a D2 `class` node.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ClassMember {
     /// Member visibility (`+` or `-`).
     pub visibility: ClassVisibility,
@@ -313,6 +315,7 @@ pub enum TextWeight {
 
 /// Visual styling properties applied to a node.
 #[derive(Debug, Clone, PartialEq, Default)]
+#[non_exhaustive]
 pub struct NodeStyle {
     /// Optional hex fill color.
     pub fill: Option<String>,
@@ -340,6 +343,7 @@ pub struct NodeStyle {
 
 /// Grid layout configuration for a container.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ContainerGrid {
     /// Fixed number of columns (`grid-columns`), if set.
     pub columns: Option<u32>,
@@ -351,6 +355,7 @@ pub struct ContainerGrid {
 
 /// Visual styling properties applied to a container.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct ContainerStyle {
     /// Optional hex fill color.
     pub fill: Option<String>,
@@ -370,6 +375,7 @@ pub struct ContainerStyle {
 
 /// A leaf node inside a container or at the diagram root.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Node {
     /// Local D2 identifier within its enclosing scope.
     pub id: String,
@@ -387,6 +393,7 @@ pub struct Node {
 
 /// A hierarchical container holding nodes and optional nested containers.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Container {
     /// Local D2 identifier within its parent scope.
     pub id: String,
@@ -508,6 +515,7 @@ impl ArrowheadShape {
 
 /// Optional arrowhead customization on one end of an edge.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ArrowheadSpec {
     /// Optional arrowhead shape (only valid on marked arrow ends).
     pub shape: Option<ArrowheadShape>,
@@ -519,6 +527,7 @@ pub struct ArrowheadSpec {
 
 /// Visual styling properties applied to an edge.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct EdgeStyle {
     /// Optional hex stroke color.
     pub stroke: Option<String>,
@@ -532,6 +541,7 @@ pub struct EdgeStyle {
 
 /// Connection between two qualified D2 endpoints.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Edge {
     /// Fully-qualified source path (node, container, or `table.column`).
     pub source: String,
@@ -551,6 +561,7 @@ pub struct Edge {
 
 /// Floating annotation placed with a constant `near:` anchor.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FloatingNote {
     /// Root-level identifier.
     pub id: String,
@@ -564,6 +575,7 @@ pub struct FloatingNote {
 
 /// Complete intermediate representation for one generated D2 diagram.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct DiagramSpec {
     /// Zero-padded corpus identifier (e.g. `"0001"`).
     pub id: String,

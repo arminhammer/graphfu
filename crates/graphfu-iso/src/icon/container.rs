@@ -5,6 +5,10 @@ use std::fmt::Write as _;
 
 /// Container shapes available on the shelf.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::exhaustive_enums,
+    reason = "sibling crates match every variant"
+)]
 pub enum Container {
     /// An open package containing manuals and a gear.
     SoftwarePackage,

@@ -73,6 +73,8 @@ must_use_candidate = "deny"
 unused_result_ok = "deny"
 
 # Pedantic extras
+exhaustive_enums = "deny"
+exhaustive_structs = "deny"
 let_underscore_must_use = "deny"
 option_if_let_else = "deny"
 string_slice = "deny"

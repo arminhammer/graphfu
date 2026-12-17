@@ -8,6 +8,7 @@ use crate::layout::{LayoutConfig, NodeLayout};
 
 /// A placer-assigned attachment point on a container's facing border.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ContainerBorderPort {
     /// Container node ID whose border this port sits on.
     pub container_id: String,
@@ -21,6 +22,7 @@ pub struct ContainerBorderPort {
 
 /// Placer-assigned container border ports for one edge.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct EdgeBorderPlan {
     /// Outgoing border port on the outermost exited container (if any).
     pub src_border: Option<ContainerBorderPort>,

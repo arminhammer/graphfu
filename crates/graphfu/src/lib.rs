@@ -73,6 +73,7 @@ pub enum ClientError {
 /// What the source text is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum InputFormat {
     /// A D2 diagram.
     #[default]
@@ -98,6 +99,7 @@ pub enum InputFormat {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum StackGrouping {
     /// Only the network and what belongs together group resources.
     Stack,
@@ -109,6 +111,10 @@ pub enum StackGrouping {
 /// Options for [`InputFormat::CloudFormation`] sources.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct CloudFormationOptions {
     /// How resources are grouped inside their stack.
     pub grouping: StackGrouping,
@@ -118,6 +124,7 @@ pub struct CloudFormationOptions {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Grouping {
     /// All of a namespace's resources side by side.
     Namespace,
@@ -130,6 +137,10 @@ pub enum Grouping {
 /// Options for [`InputFormat::Kubernetes`] sources.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct KubernetesOptions {
     /// Namespace of resources that do not name one (Helm's release namespace); `default` if
     /// unset.
@@ -160,6 +171,7 @@ impl From<StackGrouping> for input::cfn::Grouping {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Strategy {
     /// Race every strategy and keep the best-scoring drawing.
     #[default]
@@ -192,6 +204,10 @@ impl From<Strategy> for StrategyKind {
 /// SVG styling overrides. Unset fields keep the engine defaults.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct SvgOptions {
     /// Background canvas fill color.
     pub background: Option<String>,
@@ -230,6 +246,10 @@ impl SvgOptions {
 /// Options for [`layout_svg`] and [`layout_geometry`]. Unset fields keep the engine defaults.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct LayoutOptions {
     /// What the source text is.
     pub input: InputFormat,
@@ -258,6 +278,7 @@ pub struct LayoutOptions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum LayoutProfile {
     /// Classic diagram: nodes are sized to fit their labels.
     Diagram,
@@ -271,6 +292,7 @@ pub enum LayoutProfile {
 /// Compute it once with [`layout_scene`], then draw it in any view with [`render_scene`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Scene {
     /// Profile the layout was computed with.
     pub profile: LayoutProfile,
@@ -296,6 +318,7 @@ pub struct Scene {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Projection {
     /// Flat 2D diagram.
     #[default]
@@ -316,6 +339,10 @@ pub const DEFAULT_FOOTPRINT: f64 = 80.0;
 /// Isometric rendering settings. Unset fields keep the defaults.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct IsoOptions {
     /// Side length in px of the square footprint given to nodes without an explicit size.
     pub footprint: Option<f64>,
@@ -339,6 +366,7 @@ pub struct IsoOptions {
 /// An isometric icon pack manifest, as written by `graphfu layout --write-icon-pack`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[non_exhaustive]
 pub struct IconPack {
     /// Pack name.
     pub name: String,
@@ -351,6 +379,7 @@ pub struct IconPack {
 /// One icon in an [`IconPack`].
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct IconEntry {
     /// File path relative to the icon pack directory.
     pub file: String,

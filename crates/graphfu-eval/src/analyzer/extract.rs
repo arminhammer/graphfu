@@ -128,6 +128,7 @@ fn font_env() -> &'static FontEnv {
 
 /// Extracted graph node or container bounding box.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ExtractedNode {
     /// Index in `ExtractedScene::nodes`.
     pub id: usize,
@@ -145,6 +146,7 @@ pub struct ExtractedNode {
 
 /// Extracted routed graph edge polyline.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ExtractedEdge {
     /// World-space polyline vertices along the edge curve (ordered source -> target).
     pub points: Vec<Point>,
@@ -165,6 +167,7 @@ pub struct ExtractedEdge {
 
 /// Deduplicated world-space text label bounding box.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ExtractedLabel {
     /// World-space label bounding box.
     pub bbox: Rect,
@@ -178,6 +181,7 @@ pub struct ExtractedLabel {
 
 /// Unified extracted graph representation ready for geometric scoring.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ExtractedScene {
     /// Detected origin dialect of the SVG.
     pub dialect: SvgDialect,

@@ -32,7 +32,10 @@ pub use preferences::{
 /// Expected primary flow axis for directed graph layouts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[non_exhaustive]
+#[expect(
+    clippy::exhaustive_enums,
+    reason = "sibling crates match every variant"
+)]
 pub enum FlowDirection {
     /// Top-to-bottom (`+y`).
     Down,
@@ -171,6 +174,10 @@ impl FromStr for AnalysisMode {
 
 /// Configuration options for SVG layout analysis.
 #[derive(Debug, Clone, PartialEq)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct AnalyzeConfig {
     /// Extraction mode (`Auto` detects known dialects; `Generic` forces heuristics).
     pub mode: AnalysisMode,
@@ -200,6 +207,7 @@ impl Default for AnalyzeConfig {
 
 /// Quantitative graph layout quality metrics extracted purely from an SVG.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct LayoutQualityReport {
     /// Geometric observations for preference calibration.
     #[serde(default)]

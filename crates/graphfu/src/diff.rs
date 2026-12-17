@@ -24,6 +24,7 @@ use crate::{ClientError, InputFormat, LayoutOptions, Scene, parse_source};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum DiffView {
     /// Both versions, with what changed marked.
     #[default]
@@ -40,6 +41,7 @@ pub enum DiffView {
 /// One thing that differs between the versions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct DiffEntry {
     /// What happened to it.
     pub change: Change,

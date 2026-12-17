@@ -39,6 +39,7 @@ const MAX_HEIGHT: f64 = 8.0;
 
 /// A planned hop along one polyline segment.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Hop {
     /// Centre of the hop on the segment baseline.
     pub center: Point,

@@ -52,6 +52,10 @@ const ROUND_FACETS: u32 = 32;
 /// on its front, instead of a plain slab.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct PlateSkin {
     /// Top face color.
     pub top: String,
@@ -73,6 +77,10 @@ pub struct PlateSkin {
 /// An isometric icon and where its footprint sits inside its own `viewBox`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct IsoIcon {
     /// Image reference: a URL, a path, or a `data:` URI. Ignored when `inline` is set.
     pub href: String,
@@ -115,6 +123,10 @@ pub struct IsoIcon {
 /// offsets from the footprint's back corner along `x` and `y`, and heights above the floor.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct IconMember {
     /// Node ID the part stands for.
     pub id: String,
@@ -149,6 +161,10 @@ impl IsoIcon {
 /// Options for [`render_isometric_svg`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct IsoRenderOptions {
     /// Background, font, edge corner radius and line-hop settings shared with the flat renderer.
     pub base: SvgRenderOptions,

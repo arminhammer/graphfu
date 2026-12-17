@@ -164,6 +164,10 @@ pub fn play_diff(svg: &str, clock: Option<Clock>) -> String {
 
 /// A moment of an animation loop, to draw a still frame of it.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct Clock {
     /// Seconds into the loop.
     pub at: f64,
@@ -189,6 +193,7 @@ impl Clock {
 
 /// How an animated edge is drawn moving.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Flow {
     /// The edge's own dashes march: add `attrs` to its path.
     Dashes {
@@ -218,6 +223,7 @@ pub struct NodeMotion {
 
 /// How a node's status lights look.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Light {
     /// Color they are lit in, or `None` for the artwork's own.
     pub fill: Option<String>,

@@ -122,6 +122,7 @@ fn segments_cross_strict(a1: Point, a2: Point, b1: Point, b2: Point) -> bool {
 /// field the same criteria as the analyzer's `graphfu_eval::analyzer::score::RankTerms`, computed
 /// from the engine's own geometry instead of a rendered SVG.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub struct RankTerms {
     /// Edge crossings (hop-bridged ones at a fraction).
     pub crossings: f64,

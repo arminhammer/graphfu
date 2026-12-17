@@ -14,6 +14,10 @@ use crate::layout::layering;
 
 /// Lightweight local item placed by layout experts.
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct PlaceItem {
     /// Width in pixels.
     pub width: f64,
@@ -23,6 +27,7 @@ pub struct PlaceItem {
 
 /// Local edge between two indices in `&[PlaceItem]`.
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct PlaceEdge {
     /// Source item index.
     pub src: usize,

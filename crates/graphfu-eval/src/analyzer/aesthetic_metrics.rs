@@ -13,6 +13,7 @@ const OCCUPANCY_GRID_DIM: usize = 32;
 ///
 /// Normalized scores are bounded to `0.0..=1.0` where `1.0` represents the cleanest layout.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct DiagramAestheticMetrics {
     /// Degree (`0.0..=1.0`) to which the graph is a directed acyclic graph (`1.0` = pure DAG).
     pub dag_likeness: f64,

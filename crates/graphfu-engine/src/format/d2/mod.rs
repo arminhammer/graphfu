@@ -9,6 +9,7 @@ use crate::ir::GraphDocument;
 
 /// Parser for D2 diagram sources targeting [`GraphDocument`].
 #[derive(Debug, Default, Clone, Copy)]
+#[non_exhaustive]
 pub struct D2Parser;
 
 impl GraphParser for D2Parser {

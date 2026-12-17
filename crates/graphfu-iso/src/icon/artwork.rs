@@ -7,6 +7,7 @@ const ARTWORK: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/artwork.rs"
 
 /// Flat SVG artwork ready to place on an icon face.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Artwork {
     /// Self-contained SVG source.
     pub svg: String,
@@ -20,6 +21,7 @@ pub struct Artwork {
 
 /// Isometric body that carries a piece of artwork.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Mount {
     /// A recessed compute cube with the artwork on its top and front panels.
     Compute,

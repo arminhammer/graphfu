@@ -42,6 +42,7 @@ const FEET: f64 = 7.0;
 
 /// Where one stacked icon stands, in floor coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Slot {
     /// Offset of the cell's back corner along the floor's `x` axis.
     pub x: f64,
@@ -59,6 +60,7 @@ pub struct Slot {
 
 /// How a drawing stands on the ground.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Placement {
     /// The isometric drawing's `viewBox` as `[x, y, width, height]`.
     pub view_box: [f64; 4],
@@ -93,6 +95,7 @@ impl Placement {
 
 /// A generated drawing with its geometry and its top-down rendering.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Placed {
     /// Standalone isometric SVG document.
     pub svg: String,

@@ -43,6 +43,10 @@ pub enum Grouping {
 
 /// Options for [`to_document`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct GraphOptions {
     /// How the resources of a stack are grouped.
     pub grouping: Grouping,
@@ -50,6 +54,7 @@ pub struct GraphOptions {
 
 /// The drawn graph, and where each part of the model went.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Graph {
     /// The document to lay out.
     pub doc: GraphDocument,

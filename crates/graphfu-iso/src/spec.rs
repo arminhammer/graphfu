@@ -13,6 +13,10 @@ use thiserror::Error;
 /// ```
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct KindSpec {
     /// Start from the kind of this key, e.g. `k8s/pod`.
     pub like: Option<String>,
@@ -37,6 +41,7 @@ pub struct KindSpec {
 
 /// A [`KindSpec`] that does not describe a kind.
 #[derive(Debug, Error, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SpecError {
     /// `like` names no kind.
     #[error("kind '{key}': `like` names no kind: {like}")]

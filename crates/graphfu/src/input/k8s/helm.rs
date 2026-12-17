@@ -31,6 +31,10 @@ pub enum HelmError {
 
 /// A chart to render, and the values to render it with.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct Chart {
     /// Chart directory, packaged `.tgz`, or `repo/name` reference.
     pub path: PathBuf,

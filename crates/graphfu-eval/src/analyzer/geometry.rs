@@ -10,6 +10,10 @@ const MIN_COLLINEAR_OVERLAP_PX: f64 = 6.0;
 
 /// 2D Cartesian point in SVG user-space coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct Point {
     /// Horizontal coordinate.
     pub x: f64,
@@ -61,6 +65,7 @@ impl Point {
 
 /// Axis-aligned bounding rectangle in SVG user-space coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Rect {
     /// Left edge.
     pub min_x: f64,
@@ -236,6 +241,7 @@ impl Rect {
 
 /// Flattened subpath polyline extracted from a vector path.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct FlattenedSubpath {
     /// World-space vertices along the subpath.
     pub points: Vec<Point>,

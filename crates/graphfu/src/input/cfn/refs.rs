@@ -4,6 +4,7 @@ use serde_json::Value;
 
 /// How a property refers to something.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum Via {
     /// `Ref`.
     Ref,
@@ -17,6 +18,7 @@ pub enum Via {
 
 /// One reference found in a resource.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub struct Reference {
     /// Logical ID of a resource or parameter in the template.
     pub target: String,
@@ -31,6 +33,7 @@ pub struct Reference {
 
 /// What a resource imports from another stack (`Fn::ImportValue`).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub struct Import {
     /// The export name, as far as it can be read without evaluating the template.
     pub name: String,

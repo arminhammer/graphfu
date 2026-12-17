@@ -13,6 +13,7 @@ use crate::analyzer::{AnalyzeConfig, AnalyzeError, analyze_svg_file_with_rank};
 /// Which side a human preferred.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum Winner {
     /// The first SVG (`a`) is better.
     A,
@@ -24,6 +25,7 @@ pub enum Winner {
 
 /// One human judgment between two SVG renders of the same graph.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Preference {
     /// First SVG path, relative to the preference file's directory.
     pub a: String,
@@ -158,6 +160,7 @@ pub fn diagram_group(path_a: &str, path_b: &str) -> String {
 
 /// A set of pairwise preferences (`preferences.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct PreferenceSet {
     /// All recorded judgments.
     pub preferences: Vec<Preference>,
@@ -187,6 +190,7 @@ impl PreferenceSet {
 
 /// Scorer verdict for one preference.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct PairOutcome {
     /// First SVG path (as recorded).
     pub a: String,
@@ -242,6 +246,7 @@ impl PairOutcome {
 
 /// Agreement between the scorer and human preferences.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CalibrationReport {
     /// Pairs with a human winner (ties excluded).
     pub decided: usize,

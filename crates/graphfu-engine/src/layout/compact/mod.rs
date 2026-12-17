@@ -203,6 +203,7 @@ fn compact_axis(
 
 /// Peak number of simultaneous parallel tracks in an open gap between siblings.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ChannelLoad<'a> {
     /// First block in geometric order.
     pub first: &'a str,

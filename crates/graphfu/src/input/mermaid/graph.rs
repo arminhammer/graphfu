@@ -18,6 +18,7 @@ use crate::input::mermaid::flowchart::{Flowchart, Node as FlowNode, Props, Strok
 
 /// The drawn graph.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Graph {
     /// The document to lay out.
     pub doc: GraphDocument,

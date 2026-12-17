@@ -42,6 +42,7 @@ use crate::input::mermaid::text::{
 
 /// What is at the end of a relationship line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Head {
     /// Nothing.
     None,
@@ -71,6 +72,7 @@ impl Head {
 
 /// A class.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Class {
     /// ID the class is drawn with.
     pub id: String,
@@ -90,6 +92,7 @@ pub struct Class {
 
 /// A namespace.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Namespace {
     /// Its name, also its ID.
     pub name: String,
@@ -97,6 +100,7 @@ pub struct Namespace {
 
 /// A relationship.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Relation {
     /// The class written first.
     pub from: String,
@@ -118,6 +122,7 @@ pub struct Relation {
 
 /// A note, free or attached to a class.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Note {
     /// Its text.
     pub text: String,
@@ -127,6 +132,7 @@ pub struct Note {
 
 /// A class diagram as written.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct ClassDiagram {
     /// `title` of the front matter.
     pub title: Option<String>,

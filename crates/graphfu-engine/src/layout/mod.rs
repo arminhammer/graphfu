@@ -33,6 +33,7 @@ use crate::layout::route_cache::Routing;
 
 /// Placement strategy executed by [`PortfolioEngine`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum StrategyKind {
     /// Race all five strategies and pick the highest multi-objective score.
     #[default]
@@ -51,6 +52,7 @@ pub enum StrategyKind {
 
 /// Directions available for the final routed edges.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum RoutingStyle {
     /// Horizontal and vertical runs.
     #[default]
@@ -64,6 +66,10 @@ pub enum RoutingStyle {
 #[expect(
     clippy::struct_excessive_bools,
     reason = "each bool is an independent, serialized layout switch the portfolio races"
+)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
 )]
 pub struct LayoutConfig {
     /// Shorten unobstructed orthogonal corners with 45-degree tracks after selection.
@@ -297,6 +303,10 @@ impl LayoutConfig {
 
 /// Positioned node or container in global layout coordinates.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct NodeLayout {
     /// Hierarchical node/container identifier.
     pub id: String,
@@ -318,6 +328,10 @@ pub struct NodeLayout {
 
 /// Positioned border port attached to an owner node.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct PortLayout {
     /// Owner node ID.
     pub node_id: String,
@@ -331,6 +345,10 @@ pub struct PortLayout {
 
 /// Routed orthogonal edge geometry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct EdgeLayout {
     /// Unique edge ID.
     pub id: String,
@@ -354,6 +372,10 @@ pub struct EdgeLayout {
 
 /// Complete laid-out diagram geometry ready for SVG rendering or scoring.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct LayoutResult {
     /// Strategy that won the portfolio selection (or explicit strategy requested).
     pub winning_strategy: StrategyKind,
@@ -385,6 +407,10 @@ pub trait LayoutEngine {
 
 /// Pure-Rust Mixture-of-Experts portfolio layout engine.
 #[derive(Debug, Default, Clone, Copy)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct PortfolioEngine;
 
 impl LayoutEngine for PortfolioEngine {

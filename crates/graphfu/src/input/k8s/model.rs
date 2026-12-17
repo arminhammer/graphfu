@@ -9,6 +9,7 @@ use crate::input::k8s::manifest::{Resource, ResourceKey, str_at, string_map};
 
 /// A pod a workload runs (its pod template), or a bare `Pod`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct Pod {
     /// Labels of the pods (what selectors match).
     pub labels: BTreeMap<String, String>,
@@ -25,6 +26,7 @@ pub struct Pod {
 
 /// One container of a pod.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct Container {
     /// Container name.
     pub name: String,
@@ -40,6 +42,7 @@ pub struct Container {
 
 /// A volume mounted into a container.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct Mount {
     /// The pod volume mounted.
     pub volume: String,
@@ -68,6 +71,7 @@ impl Mount {
 
 /// A volume of a pod.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Volume {
     /// Volume name.
     pub name: String,
@@ -78,6 +82,7 @@ pub struct Volume {
 
 /// One end of a relation.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum Endpoint {
     /// A resource (or a referenced resource the manifests do not contain).
     Resource(ResourceKey),
@@ -100,6 +105,7 @@ pub enum Endpoint {
 
 /// Something outside the release.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub struct Outside {
     /// What it is: `User`, `Group`, `Namespaces`, `Pods`, `IPBlock` or `Anywhere`.
     pub kind: String,
@@ -120,6 +126,7 @@ impl Outside {
 
 /// Which way a network policy rule lets traffic through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum Direction {
     /// Traffic into the selected pods.
     Ingress,
@@ -129,6 +136,7 @@ pub enum Direction {
 
 /// How one end relates to the other.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum RelationKind {
     /// A config map, secret or claim backs a pod volume.
     Backs {
@@ -242,6 +250,7 @@ impl RelationKind {
 
 /// A directed relation between two endpoints.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub struct Relation {
     /// Where the edge starts: what is provided, or who acts.
     pub from: Endpoint,
@@ -255,6 +264,7 @@ pub struct Relation {
 
 /// A resource that is referenced but not part of the manifests.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Missing {
     /// Every reference to it is `optional: true`.
     pub optional: bool,
@@ -262,6 +272,7 @@ pub struct Missing {
 
 /// The resources of a release and what they are to each other.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct Model {
     /// Every resource, in manifest order.
     pub resources: Vec<Resource>,
