@@ -71,6 +71,7 @@ must_use_candidate = "deny"
 unused_result_ok = "deny"
 
 # Pedantic extras
+unreachable = "deny"
 get_unwrap = "deny"
 useless_let_if_seq = "deny"
 use_self = "deny"

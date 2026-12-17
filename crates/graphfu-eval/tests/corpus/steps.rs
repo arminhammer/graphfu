@@ -146,7 +146,7 @@ impl D2Runner for MockD2Runner {
                     png_dimensions: Some([320, 240]),
                 })
             }
-            _ => unreachable!("unsupported OutputFormat in mock runner"),
+            _ => panic!("unsupported OutputFormat in mock runner"),
         }
     }
 }
@@ -528,7 +528,7 @@ fn assert_all_ok_format_metadata(world: &mut TestWorld, expected: usize, _status
                     r.output_path
                 );
             }
-            _ => unreachable!("unsupported OutputFormat"),
+            _ => panic!("unsupported OutputFormat"),
         }
     }
 }

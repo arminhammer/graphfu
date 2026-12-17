@@ -619,15 +619,18 @@ fn reads_env(
 ) {
     let to = Endpoint::Container(world.key(&workload), container);
     let from = Endpoint::Resource(world.key(&source));
-    let relation = world
+    let vars = world
         .model()
         .relations
         .iter()
-        .find(|r| r.from == from && r.to == to && matches!(r.kind, RelationKind::Env { .. }))
+        .filter(|r| r.from == from && r.to == to)
+        .find_map(|r| {
+            let RelationKind::Env { vars } = &r.kind else {
+                return None;
+            };
+            Some(vars)
+        })
         .unwrap_or_else(|| panic!("no env relation {from:?} -> {to:?}"));
-    let RelationKind::Env { vars } = &relation.kind else {
-        unreachable!()
-    };
     assert_eq!(vars.len(), count, "{vars:?}");
 }
 
