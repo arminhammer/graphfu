@@ -3553,7 +3553,6 @@ fn build_label_candidates(segs: &[Segment], box_w: f64, box_h: f64) -> Vec<(Poin
                     Point::new(anchor.x, anchor.y + (offset_y + 14.0)),
                     len_pref + t_pref + 28.0,
                 ));
-                out.push((anchor, len_pref + t_pref + 900.0));
             } else {
                 out.push((Point::new(anchor.x + offset_x, anchor.y), len_pref + t_pref));
                 out.push((
@@ -3568,8 +3567,8 @@ fn build_label_candidates(segs: &[Segment], box_w: f64, box_h: f64) -> Vec<(Poin
                     Point::new(anchor.x - (offset_x + 14.0), anchor.y),
                     len_pref + t_pref + 28.0,
                 ));
-                out.push((anchor, len_pref + t_pref + 900.0));
             }
+            out.push((anchor, len_pref + t_pref + 900.0));
         }
     }
     out
