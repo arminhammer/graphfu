@@ -10,6 +10,7 @@
 //! the same footprint can be drawn from above without moving anything.
 
 use std::fmt::Write as _;
+use std::iter::successors;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
@@ -332,13 +333,11 @@ fn shelf_plan(
     let [fx, fy] = placement.footprint;
     match style {
         ShelfStyle::Stack => {
-            let mut x = 0.0;
-            while x < fx - 1.0 {
+            for x in successors(Some(0.0), |x| Some(x + SHELF)).take_while(|&x| x < fx - 1.0) {
                 let _ = write!(
                     out,
                     r##"<rect x="{x:.2}" y="0" width="{SHELF:.2}" height="{SHELF:.2}" rx="6" fill="#e9eff2" stroke="#95aab6" stroke-width="3"/>"##
                 );
-                x += SHELF;
             }
         }
         ShelfStyle::Chassis {

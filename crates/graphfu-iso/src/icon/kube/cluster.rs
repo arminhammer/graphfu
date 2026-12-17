@@ -6,6 +6,7 @@ use crate::icon::iso::{
     sphere, walls,
 };
 use std::fmt::Write as _;
+use std::iter::successors;
 
 const DARK: Paint = Paint::new([0x5a, 0x63, 0x6f], [0x45, 0x4d, 0x58], [0x2c, 0x32, 0x3a]);
 const GLASS: Paint = Paint::new([0xe3, 0xf2, 0xfd], [0xc6, 0xe3, 0xf7], [0x8c, 0xc3, 0xe8]);
@@ -138,15 +139,13 @@ fn height_limit(svg: &mut String) -> Vec<Pt> {
         PAPER,
     );
     let mut ticks = String::from(r##"<g stroke="#7d8287" stroke-width="1.3">"##);
-    let mut v = 4.0;
     let mut long = true;
-    while v < 112.0 {
+    for v in successors(Some(4.0), |v| Some(v + 6.0)).take_while(|&v| v < 112.0) {
         let _ = write!(
             ticks,
             r#"<path d="M0 {v:.1}h{}"/>"#,
             if long { 10 } else { 5 }
         );
-        v += 6.0;
         long = !long;
     }
     ticks.push_str("</g>");
@@ -327,15 +326,13 @@ fn scanner(svg: &mut String) -> Vec<Pt> {
         5.1,
         "#3a424e",
     );
-    let mut y = 14.0;
-    while y < 120.0 {
+    for y in successors(Some(14.0), |y| Some(y + 12.0)).take_while(|&y| y < 120.0) {
         flat(
             svg,
             &rounded_rect(46.0, y, 84.0, y + 2.0, 0.5),
             5.2,
             "#56606d",
         );
-        y += 12.0;
     }
     flat(
         svg,

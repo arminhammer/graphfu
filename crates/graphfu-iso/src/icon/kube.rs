@@ -8,6 +8,7 @@ use crate::icon::iso::{
     prism, project, rounded_rect, scaled, shade, sphere, walls,
 };
 use std::fmt::Write as _;
+use std::iter::successors;
 
 mod argo;
 mod cluster;
@@ -301,25 +302,24 @@ fn stamp(svg: &mut String, ink: Paint) -> Vec<Pt> {
 /// Mortar lines of a brick face `w` wide and `h` high.
 fn bricks(w: f32, h: f32) -> String {
     let mut art = String::from(r##"<g stroke="#f1d3c5" stroke-width="1.4">"##);
-    let mut v = 10.0;
-    while v < h {
+    for v in successors(Some(10.0), |v| Some(v + 10.0)).take_while(|&v| v < h) {
         let _ = write!(art, r#"<path d="M0 {v:.1}H{w:.1}"/>"#);
-        v += 10.0;
     }
-    let mut top = 0.0;
-    let mut row = 0_u8;
-    while top < h {
-        let mut u = if row.is_multiple_of(2) { 7.0 } else { 14.0 };
-        while u < w {
+    for (row, top) in successors(Some(0.0), |top| Some(top + 10.0))
+        .take_while(|&top| top < h)
+        .enumerate()
+    {
+        for u in successors(Some(if row.is_multiple_of(2) { 7.0 } else { 14.0 }), |u| {
+            Some(u + 14.0)
+        })
+        .take_while(|&u| u < w)
+        {
             let _ = write!(
                 art,
                 r#"<path d="M{u:.1} {top:.1}v{:.1}"/>"#,
                 (h - top).min(10.0)
             );
-            u += 14.0;
         }
-        top += 10.0;
-        row += 1;
     }
     art.push_str("</g>");
     art
@@ -337,9 +337,8 @@ fn firewall(svg: &mut String) -> Vec<Pt> {
     let base = plinth(svg, 5.0);
     wall(svg, 80.0, 120.0, 46.0);
     // The boom, striped from the back post to the front one.
-    let mut y: f32 = 84.0;
     let mut red = true;
-    while y > 48.0 {
+    for y in successors(Some(84.0_f32), |y| Some((y - 7.0).max(48.0))).take_while(|&y| y > 48.0) {
         let next = (y - 7.0).max(48.0);
         let stripe = if red {
             paint([0xe5, 0x39, 0x35])
@@ -353,7 +352,6 @@ fn firewall(svg: &mut String) -> Vec<Pt> {
             38.0,
             stripe,
         );
-        y = next;
         red = !red;
     }
     // The gate post, with its light.
@@ -471,10 +469,8 @@ fn blueprint(svg: &mut String) -> Vec<Pt> {
     let sheet = rounded_rect(14.0, 14.0, 116.0, 116.0, 1.0);
     flat(svg, &sheet, 10.2, "#2563b8");
     let mut art = String::from(r##"<g stroke="#fff" stroke-opacity=".22" stroke-width="1">"##);
-    let mut g = -48.0;
-    while g <= 48.0 {
+    for g in successors(Some(-48.0), |g| Some(g + 12.0)).take_while(|&g| g <= 48.0) {
         let _ = write!(art, r#"<path d="M{g} -50V50M-50 {g}H50"/>"#);
-        g += 12.0;
     }
     art.push_str(
         r##"</g><g fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"><path d="M-18-30h40v40h-40Z"/><path d="M-18-30l-14 14v40h40l14-14M-32-16h40v40M8-16l14-14"/><path d="M-32 34h40M-32 30v8M8 30v8" stroke-width="1.4"/></g>"##,

@@ -663,23 +663,21 @@ fn chamfer_corners(
         if before <= 1e-6 || after <= 1e-6 || (ax * cx + ay * cy).abs() > 0.001 {
             cut = 0.0;
         }
-        let mut diagonal = None;
-        while cut >= 8.0 {
-            let start = Point::new(b.x + ax / before * cut, b.y + ay / before * cut);
-            let end = Point::new(b.x + cx / after * cut, b.y + cy / after * cut);
-            if segment_clear(
-                start,
-                end,
-                obstacles,
-                wire_segments,
-                edge_index,
-                Some((turn, turn + 1)),
-            ) {
-                diagonal = Some([start, end]);
-                break;
-            }
-            cut *= 0.5;
-        }
+        let diagonal = std::iter::successors(Some(cut), |cut| Some(cut * 0.5))
+            .take_while(|&cut| cut >= 8.0)
+            .find_map(|cut| {
+                let start = Point::new(b.x + ax / before * cut, b.y + ay / before * cut);
+                let end = Point::new(b.x + cx / after * cut, b.y + cy / after * cut);
+                segment_clear(
+                    start,
+                    end,
+                    obstacles,
+                    wire_segments,
+                    edge_index,
+                    Some((turn, turn + 1)),
+                )
+                .then_some([start, end])
+            });
         if let Some(pair) = diagonal {
             changed = true;
             route.extend(pair);
