@@ -326,10 +326,11 @@ impl Builder<'_> {
         };
         let prefix = self.prefixes.get(&parent).cloned();
         let mut name = display_name(resource, prefix.as_deref());
-        if catalog::is_subnet(&resource.kind)
-            && let Some(stem) = name.strip_suffix("/Subnet")
-        {
-            name = stem.to_owned();
+        if catalog::is_subnet(&resource.kind) {
+            // `PublicSubnet1/Subnet` is the subnet `PublicSubnet1`.
+            if let Some(stem) = name.strip_suffix("/Subnet") {
+                name = stem.to_owned();
+            }
         }
         let name = if name.eq_ignore_ascii_case(word) {
             String::new()
@@ -424,6 +425,8 @@ impl Builder<'_> {
             return;
         }
         if model.has_members(key) {
+            // A service is a set: a container its task stands in. Any other owner is a node
+            // standing on the floor of the container that holds what belongs to it.
             let (spec, own) = if resource.kind == "AWS::ECS::Service" {
                 (container(id, label(detail(resource)), style), None)
             } else {
@@ -609,6 +612,7 @@ pub fn to_document(model: &Model, options: &GraphOptions) -> Graph {
     for stack in &model.stacks {
         builder.stack(&stack.name);
     }
+    // Zones first, then owners before their members, then the rest.
     let depth = |key: &ResourceKey| {
         let mut depth = 0;
         let mut at = key;
@@ -623,6 +627,7 @@ pub fn to_document(model: &Model, options: &GraphOptions) -> Graph {
     for (key, resource) in &order {
         builder.add_resource(key, resource);
     }
+    // Relations between the same two ends and of one color are one edge, their labels joined.
     let mut merged: Vec<(String, String, EdgeVisualStyle, Vec<Relation>)> = Vec::new();
     for relation in &model.relations {
         for end in [&relation.from, &relation.to] {
@@ -671,6 +676,7 @@ pub fn to_document(model: &Model, options: &GraphOptions) -> Graph {
         });
         edges.insert(id, relations);
     }
+    // Stacks first, then what is outside them.
     builder.groups.sort_by_key(|g| g.id == OUTSIDE_ID);
     for group in &mut builder.groups {
         pack(group);

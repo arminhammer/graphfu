@@ -984,6 +984,7 @@ fn extract_semantic(
         });
     }
 
+    // Also infer containment if an outer semantic shape strictly encloses >=2 inner shapes.
     let node_snapshot: Vec<Rect> = nodes.iter().map(|n| n.bbox).collect();
     for (i, node) in nodes.iter_mut().enumerate() {
         if node.is_container {
@@ -1157,6 +1158,7 @@ fn extract_generic(
 
     let (candidate_boxes, arrowhead_boxes) = partition_generic_boxes(raw_closed, &edge_endpoints);
 
+    // Merge near-duplicate overlapping boxes (shadows, sketch borders, double borders).
     let mut merged: Vec<Rect> = Vec::new();
     for box_r in candidate_boxes {
         if let Some(existing) = merged.iter_mut().find(|m| m.iou(box_r) >= 0.65) {
@@ -1166,6 +1168,7 @@ fn extract_generic(
         }
     }
 
+    // Absorb tiny interior icons/badges enclosed inside larger shapes.
     let snapshot = merged.clone();
     merged.retain(|&b| {
         let max_dim = b.width().max(b.height());
@@ -1176,6 +1179,7 @@ fn extract_generic(
         !absorbed
     });
 
+    // Sort largest-first for deterministic parent container inference.
     merged.sort_by(|a, b| b.area().total_cmp(&a.area()));
     let mut nodes: Vec<ExtractedNode> = merged
         .iter()

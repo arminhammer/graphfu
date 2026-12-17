@@ -432,6 +432,7 @@ fn affected_hierarchy_cost(
                 && ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6))
             {
                 cross += 1;
+                // Already worse than the caller's bound, whatever the other terms are.
                 if cross > max_crossings {
                     return (cross, usize::MAX, f64::INFINITY);
                 }
@@ -694,6 +695,8 @@ fn try_swap_container_subtrees(
             let ci = bi.center();
             let cj = bj.center();
 
+            // 1) Try exact row/column repacking when direct children share a row or column track,
+            // preserving unequal item dimensions without overlap.
             let same_row = (ci.y - cj.y).abs() <= 28.0;
             let same_col = (ci.x - cj.x).abs() <= 28.0;
             if same_row || same_col {
@@ -718,6 +721,7 @@ fn try_swap_container_subtrees(
                 continue;
             }
 
+            // 2) Fallback: centered rigid swap for general diagonal pairs.
             let cand_i = Rect::new(
                 cj.x - bi.width * 0.5,
                 cj.y - bi.height * 0.5,
@@ -1332,6 +1336,8 @@ mod tests {
 
     #[test]
     fn barycenter_refinement_untangles_inverted_inter_container_order() {
+        // Two side-by-side containers with three vertically stacked children each whose edges
+        // are inverted (`a1->b3`, `a2->b2`, `a3->b1`).
         let mut nodes = vec![
             test_node(
                 "left",

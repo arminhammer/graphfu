@@ -216,6 +216,7 @@ fn build_node_vars(
         })
         .collect();
 
+    // Outermost grid container enclosing each node (or itself if it is an authored grid container).
     let mut grid_root = vec![None; nodes.len()];
     for i in 0..nodes.len() {
         let mut cur = Some(i);
@@ -855,6 +856,7 @@ impl DagBuilder {
         if cur_gap < -1e-4 {
             return;
         }
+        // Negative cur_gap (up to -1e-4) keeps exact original slack; non-negative clamps down to min_gap.
         let clamped_gap = if cur_gap < 0.0 {
             cur_gap
         } else {
@@ -1609,6 +1611,8 @@ fn solve_dag(gi: &GroupInfo, dag: DagBuilder) -> Option<Vec<f64>> {
             .total_cmp(&gi.group_orig.get(b).copied().unwrap_or(0.0))
     });
 
+    // Solve longest paths over the difference-constraint system via SPFA; orig potential proves
+    // zero positive-weight cycles exist even with negative backward endpoint upper bounds.
     let mut lo = vec![0.0_f64; n];
     let mut queue: VecDeque<usize> = order.iter().copied().collect();
     let mut in_queue = vec![true; n];
@@ -1790,6 +1794,7 @@ fn apply_axis_solution(
         Some(gv + off)
     };
 
+    // Shift origin back to match existing outer origin so canvas remains tight without jumps.
     let old_min = nodes
         .iter()
         .map(|n| axis_span(n.bbox, horizontal).0)
@@ -2113,6 +2118,8 @@ mod tests {
 
     #[test]
     fn klau_mutzel_compacts_both_axes_with_rectangular_face_runs() {
+        // Rectangular nodes with BOTH vertical runs leaving bottom faces and horizontal runs
+        // leaving right faces produce 2-cycles in the constraint graph; SPFA must still compact both axes.
         let (sa, la) = mk_leaf("a", 24.0, 24.0, 100.0, 60.0);
         let (sb, lb) = mk_leaf("b", 480.0, 320.0, 100.0, 60.0);
         let doc = GraphDocument {
@@ -2143,6 +2150,7 @@ mod tests {
         };
         let nodes = vec![la, lb];
         let edges = vec![
+            // Leaves right face of a, turns down at x=300, enters top face of b (creating Y 2-cycle on a/b faces).
             EdgeLayout {
                 id: "e1".to_owned(),
                 source: EndpointRef::node("a"),
@@ -2159,6 +2167,7 @@ mod tests {
                 ],
                 style: EdgeVisualStyle::default(),
             },
+            // Leaves bottom face of a, turns right at y=220, enters left face of b (creating X 2-cycle on a/b faces).
             EdgeLayout {
                 id: "e2".to_owned(),
                 source: EndpointRef::node("a"),
@@ -2264,6 +2273,7 @@ mod tests {
     fn klau_mutzel_preserves_edge_label_clearance_on_perpendicular_runs() {
         let (sa, la) = mk_leaf("a", 24.0, 24.0, 90.0, 50.0);
         let (sb, lb) = mk_leaf("b", 260.0, 24.0, 90.0, 50.0);
+        // Anchor node at bottom-left keeps c aligned under the labeled edge midpoint during X pass.
         let (sd, ld) = mk_leaf("d", 24.0, 300.0, 90.0, 50.0);
         let (sc, lc) = mk_leaf("c", 150.0, 300.0, 120.0, 50.0);
         let doc = GraphDocument {
@@ -2300,6 +2310,7 @@ mod tests {
         let e1 = &c_edges[0];
         let lp = e1.label_pos.expect("label_pos");
         let (_, lh) = estimate_text_box("authenticated request", 11.5);
+        // Node c compacts upward cleanly while keeping vertical clearance below the label box.
         assert!(
             cc.bbox.y < 250.0,
             "expected c to compact upward: {:?}",

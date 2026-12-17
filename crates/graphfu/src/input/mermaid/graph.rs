@@ -201,6 +201,7 @@ impl<'a> Drawing<'a> {
                     apply_edge(&mut style, &link_style.props);
                 }
             }
+            // `<--` points back: the arrowhead is at the source.
             let (source, target) = if link.head_start && !link.head_end {
                 (to, from)
             } else {

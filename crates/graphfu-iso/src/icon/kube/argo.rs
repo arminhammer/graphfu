@@ -91,6 +91,7 @@ impl Family {
                 face: "#fce4ec",
                 badge: "#ad1457",
             },
+            // Argo CD, and anything else from the project.
             _ => Self {
                 shape: Shape::Card,
                 foot: ARGO,
@@ -104,37 +105,49 @@ impl Family {
 /// The badge of an Argo kind: a white glyph in a 20-unit box centred on the origin.
 fn badge(kind: &str) -> Option<&'static str> {
     match kind {
+        // The many applications one set generates.
         "applicationset" => Some(
             r##"<g fill="#fff"><rect x="-8" y="-8" width="7" height="7" rx="1.5"/><rect x="1" y="-8" width="7" height="7" rx="1.5"/><rect x="-8" y="1" width="7" height="7" rx="1.5"/><rect x="1" y="1" width="7" height="7" rx="1.5"/></g>"##,
         ),
+        // A folder.
         "appproject" => Some(r##"<path d="M-8-6h6l2 2h8v10h-16Z" fill="#fff"/>"##),
+        // Traffic shifted step by step.
         "rollout" => Some(
             r##"<path d="M-9 7h5V2h5v-5h5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M4-9l5 5-5 5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>"##,
         ),
+        // A magnifier.
         "analysis" => Some(
             r##"<circle cx="-2" cy="-2" r="5.5" fill="none" stroke="#fff" stroke-width="2.6"/><path d="M2 2l6 6" stroke="#fff" stroke-width="3" stroke-linecap="round"/>"##,
         ),
+        // A flask.
         "experiment" => Some(
             r##"<path d="M-4-8h8M-2-8v6l-6 10h16L2-2v-6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>"##,
         ),
+        // Steps joined in a flow.
         "workflow" => Some(
             r##"<g fill="#fff"><rect x="-9" y="-3" width="6" height="6" rx="1"/><rect x="3" y="-9" width="6" height="6" rx="1"/><rect x="3" y="3" width="6" height="6" rx="1"/></g><path d="M-3 0h3v-6h3M0 0v6h3" fill="none" stroke="#fff" stroke-width="1.8"/>"##,
         ),
+        // A clock.
         "cronworkflow" => Some(
             r##"<circle r="8" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M0-5V0l4 3" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>"##,
         ),
+        // Waves going out.
         "eventsource" => Some(
             r##"<circle cx="-6" r="2.5" fill="#fff"/><path d="M-1-6a8 8 0 0 1 0 12M4-9a12 12 0 0 1 0 18" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>"##,
         ),
+        // The target events trigger.
         "sensor" => Some(
             r##"<circle r="8" fill="none" stroke="#fff" stroke-width="2.2"/><circle r="3.5" fill="#fff"/>"##,
         ),
+        // Events carried both ways.
         "eventbus" => Some(
             r##"<path d="M-8-3h14M2-7l4 4-4 4M8 4H-6M-2 0l-4 4 4 4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>"##,
         ),
+        // Refresh arrows.
         "imageupdater" => Some(
             r##"<g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M-7-1a7 7 0 0 1 13-3"/><path d="M7 1a7 7 0 0 1-13 3"/></g><path d="M7-9v6H1ZM-7 9V3h6Z" fill="#fff"/>"##,
         ),
+        // An application is the plain logo.
         _ => None,
     }
 }
@@ -231,6 +244,7 @@ fn card(svg: &mut String, family: Family, badge: Option<&str>) {
 fn steps(svg: &mut String, family: Family, badge: Option<&str>) {
     let (x0, x1, floor) = (40.0, 92.0, 5.0);
     let body = paint(family.foot);
+    // Lowest first: it is the farthest back.
     for (y0, y1, top) in [(92.0, 112.0, 36.0), (72.0, 92.0, 62.0), (20.0, 72.0, 98.0)] {
         prism(svg, &rounded_rect(x0, y0, x1, y1, 2.0), floor, top, body);
     }
@@ -277,6 +291,7 @@ fn button(svg: &mut String, family: Family, badge: Option<&str>) {
     prism(svg, &circle(65.0, 65.0, 38.0), rim, cap, paint(family.foot));
     let lw = 46.0;
     let lh = lw * 747.0 / 581.0;
+    // The logo turned to stand upright on the screen.
     let face = format!(
         r#"<circle r="34" fill="{}"/><g transform="rotate(-45) translate({:.1} {:.1})">{}</g>"#,
         family.face,
@@ -287,6 +302,8 @@ fn button(svg: &mut String, family: Family, badge: Option<&str>) {
     on_top(svg, 65.0, 65.0, cap, &face);
     pin(svg, (100.0, 30.0, cap + 4.0), family, badge);
 }
+
+// ---------------------------------------------------------------- any custom resource
 
 /// A custom resource extends Kubernetes with a kind of its own: a toy building brick, marked
 /// with a plus.

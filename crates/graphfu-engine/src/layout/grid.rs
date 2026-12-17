@@ -24,6 +24,7 @@ pub fn layout_grid_pack(
     }
 
     let gap = grid.map_or(default_gap, |g| g.gap.max(12.0));
+    // Without flow, edges only pull their ends together.
     let unflowed: Vec<PlaceEdge>;
     let edges = if grid.is_some_and(|g| !g.flow) {
         unflowed = edges
@@ -113,6 +114,7 @@ fn topo_flow_order(n: usize, edges: &[PlaceEdge]) -> Vec<usize> {
     let mut order = Vec::with_capacity(n);
     let mut queue = VecDeque::new();
 
+    // Seed source vertices (in_deg == 0) ordered by highest out-degree first.
     let mut starts: Vec<usize> = (0..n).collect();
     starts.sort_by(|&a, &b| {
         let ia = in_deg.get(a).copied().unwrap_or(0);
@@ -295,6 +297,7 @@ fn optimize_cell_assignment(
         return;
     }
 
+    // Large graphs (`n > 28`): bounded local swaps over top-24 highest-edge-cost nodes (`< 3 ms`).
     let mut ranked_slots: Vec<(f64, usize)> = (0..order.len())
         .filter_map(|pos| {
             let &node = order.get(pos)?;

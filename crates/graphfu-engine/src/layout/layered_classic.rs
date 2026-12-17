@@ -121,6 +121,7 @@ fn layout_components_shelf(
         blocks.push((comp.clone(), sub_pos, bw, bh));
     }
 
+    // Sort larger multi-node blocks first for tighter skyline & gap-tucking packing.
     blocks.sort_by(|a, b| {
         b.0.len()
             .cmp(&a.0.len())
@@ -285,6 +286,7 @@ fn break_cycles_eades(n: usize, edges: &[PlaceEdge]) -> Vec<LayeredEdge> {
         if remaining > 0 {
             let best = (0..n)
                 .filter(|&i| active.get(i).copied().unwrap_or(false))
+                // Ties go to the earliest declared vertex so authored order survives.
                 .max_by_key(|&i| {
                     let o = out_deg.get(i).copied().unwrap_or(0).cast_signed();
                     let d = in_deg.get(i).copied().unwrap_or(0).cast_signed();
@@ -359,6 +361,8 @@ fn sift_feedback_order(order: &mut Vec<usize>, adj: &[Vec<usize>], rev: &[Vec<us
                     *slot = i;
                 }
             }
+            // Inserting at k puts v before order[k]. Backward edges incident to v: successors
+            // placed before k plus predecessors placed at or after k.
             let succ: Vec<usize> = adj
                 .get(v)
                 .into_iter()
@@ -473,6 +477,7 @@ fn tighten_layers_min_span(n: usize, edges: &[LayeredEdge], layers: &mut [usize]
 
     for _pass in 0..6 {
         let mut changed = false;
+        // Pull sources/high-slack nodes down close to their successors.
         for u in (0..n).rev() {
             let cur = layers.get(u).copied().unwrap_or(0);
             let min_pred_ok = preds
@@ -628,6 +633,7 @@ fn build_bfs_layer_seed(
         }
     }
 
+    // Build vertex -> layer map including dummies.
     let mut vert_layer = vec![0_usize; total_verts];
     for (v, &l) in layers.iter().enumerate() {
         if let Some(slot) = vert_layer.get_mut(v) {
@@ -1120,6 +1126,7 @@ fn brandes_kopf_coordinates(
         }
     }
 
+    // Align all 4 biases relative to the narrowest bias width, then average median pair.
     let min_span = all_biases
         .iter()
         .map(|(_, s)| *s)
@@ -1169,6 +1176,7 @@ fn find_type1_conflicts(
     pos_in_layer: &[usize],
     layer_of: &[usize],
 ) -> Vec<(usize, usize)> {
+    // Store sorted conflicting `(u, v)` pairs where a non-inner edge crosses an inner segment.
     let mut inner_by_layer: Vec<Vec<(usize, usize)>> = vec![Vec::new(); layer_lists.len()];
     for &e in expanded_edges {
         if e.u >= n_real && e.v >= n_real {
@@ -1303,6 +1311,7 @@ fn horizontal_compaction<F: Fn(usize) -> f64>(
     node_gap: f64,
     left_to_right: bool,
 ) -> Vec<f64> {
+    // Build predecessor-on-same-layer map according to sweep orientation.
     let mut layer_pred: Vec<Option<usize>> = vec![None; total_verts];
     for row in layer_lists {
         if left_to_right {

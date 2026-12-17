@@ -109,6 +109,8 @@ impl Catalog {
     /// Returns an error for unknown shapes.
     pub fn load(name: &str) -> Result<CatalogIcon, crate::icon::Error> {
         let mut tile = "#eef3f6".to_owned();
+        // Shapes standing on their own footprint are seen from above as their top faces;
+        // the others say what they look like from above.
         let mut plan = None;
         let (drawn, top) = top_down(|| -> Result<_, crate::icon::Error> {
             Ok(
@@ -205,6 +207,8 @@ impl CatalogIcon {
         )
     }
 }
+
+// ---------------------------------------------------------------- servers
 
 const SLAB: Paint = Paint::new([0xee, 0xf3, 0xf6], [0xd7, 0xe1, 0xe8], [0x8e, 0xa5, 0xb4]);
 const GREEN: Paint = Paint::new([0x9f, 0xc8, 0x6a], [0x8c, 0xb9, 0x52], [0x5c, 0x8a, 0x2f]);
@@ -409,6 +413,8 @@ fn vm(svg: &mut String, micro: bool) {
     );
 }
 
+// ---------------------------------------------------------------- clouds
+
 const WHITE_CLOUD: Rgb = [0xf7, 0xf8, 0xf9];
 /// Bumps (u, v, r) and flat base in face-local units, v pointing down.
 const BUMPS: [(f32, f32, f32); 4] = [
@@ -426,6 +432,7 @@ fn cloud(side_view: bool, front: Rgb, art: &str) -> (String, String) {
     let side = shade(front, 0.88);
     let rim = shade(front, 0.82);
     let z0 = BASE.3 * K + LIFT;
+    // Face plane and extrusion: front clouds face the right-hand plane, side clouds the left.
     let to_world = |u: f32, v: f32, d: f32| -> (f32, f32, f32) {
         if side_view {
             (65.0 - DEPTH / 2.0 + d, 65.0 + 85.0 * K - u * K, z0 - v * K)
@@ -541,6 +548,8 @@ fn logo(label: &str, accent: &str) -> String {
     }
 }
 
+// ---------------------------------------------------------------- kubernetes
+
 const CHASSIS: Paint = Paint::new([0xf3, 0xf4, 0xf5], [0xdb, 0xdd, 0xe0], [0x98, 0x9d, 0xa2]);
 const CHASSIS_HI: Paint = Paint::new([0xf7, 0xf8, 0xf9], [0xe6, 0xe8, 0xea], [0xa9, 0xae, 0xb2]);
 const RING: Paint = Paint::new([0xf8, 0xf9, 0xfa], [0xe6, 0xe8, 0xea], [0xae, 0xb3, 0xb8]);
@@ -624,7 +633,10 @@ impl Catalog {
         let mut svg = String::new();
         let disk = circle(65.0, 65.0, 58.0);
         prism(&mut svg, &disk, 0.0, 46.0, APPLIANCE);
+        // A faint bevel where the top meets the wall.
         flat(&mut svg, &circle(65.0, 65.0, 54.0), 46.0, "#f4f7f9");
+        // Lay the glyph as the reference icons do: its x-axis runs toward the top
+        // face's far-right edge (2 o'clock) and its y-axis toward the near-right edge.
         on_top(&mut svg, 65.0, 65.0, 46.0, &top_glyph(&art));
         Ok(CatalogIcon {
             body: svg,
@@ -671,6 +683,8 @@ impl Catalog {
                 hoop,
             );
         }
+        // Rolled rim, then the inside: dark under the far rim, which shades it, and
+        // lighter toward the front, so the opening reads as a hole rather than a lid.
         let mouth = circle(65.0, 65.0, BUCKET_MOUTH);
         flat(&mut svg, &mouth, BUCKET_HEIGHT, "#f4f7f9");
         let inside = circle(65.0, 65.0, BUCKET_MOUTH - 5.0);
@@ -690,6 +704,7 @@ impl Catalog {
                 path(clip(&raised, &opening))
             );
         }
+        // The artwork faces the viewer on the bucket's front, between the hoops.
         let z = BUCKET_HEIGHT * 0.52;
         let r = radius(z) / std::f32::consts::SQRT_2;
         on_front(
@@ -839,6 +854,7 @@ fn projected_fit(art: &str) -> Option<(f32, f32, f32, f32)> {
     let tree = usvg::Tree::from_str(art, &usvg::Options::default()).ok()?;
     let mut points = Vec::new();
     outline_points(tree.root(), &mut points);
+    // rotate(-90) followed by on_top's matrix: x → (C, −S), y → (C, S).
     let project = |(x, y): Pt| (ISO_C * (x + y), ISO_S * (y - x));
     let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
     for &p in &points {
@@ -847,6 +863,7 @@ fn projected_fit(art: &str) -> Option<(f32, f32, f32, f32)> {
         hi = (hi.0.max(sx), hi.1.max(sy));
     }
     let (qx, qy) = (f32::midpoint(lo.0, hi.0), f32::midpoint(lo.1, hi.1));
+    // The art point that projects onto the outline's center.
     let det = 2.0 * ISO_C * ISO_S;
     let center = (
         (ISO_S * qx - ISO_C * qy) / det,
@@ -1070,6 +1087,7 @@ mod tests {
 
     #[test]
     fn network_glyphs_span_the_reference_size_whatever_their_margins() {
+        // The same 10-unit square drawn with a tight and with a generous viewport.
         for (min, extent) in [(0.0_f32, 10.0_f32), (-20.0, 50.0)] {
             let art = format!(
                 r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="{min} {min} {extent} {extent}"><rect width="10" height="10"/></svg>"#
@@ -1077,10 +1095,13 @@ mod tests {
             let fit = projected_fit(&art);
             assert!(fit.is_some(), "{extent}");
             let (x, y, width, _) = fit.unwrap_or_default();
+            // Image units per viewBox unit. A square projects to 2·C·side wide and
+            // 2·S·side tall; it fills whichever limit binds first.
             let unit = width / extent;
             let fill = (2.0 * ISO_C * 10.0 * unit / GLYPH_WIDTH)
                 .max(2.0 * ISO_S * 10.0 * unit / GLYPH_HEIGHT);
             assert!((fill - 1.0).abs() < 0.01, "{extent}: {fill}");
+            // The square's center lands on the appliance's center.
             let center = (x + (5.0 - min) * unit, y + (5.0 - min) * unit);
             assert!(
                 center.0.abs() < 0.5 && center.1.abs() < 0.5,

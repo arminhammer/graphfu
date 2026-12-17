@@ -266,6 +266,7 @@ impl Tree {
     /// Put `element` under `parent`, after the sibling `after` (at the front without one).
     fn insert(&mut self, parent: Option<String>, element: Element, after: Option<&str>) {
         let id = element.id().to_owned();
+        // A leaf that had children in the old version holds them as a container.
         if let Some(parent) = &parent
             && let Some(Element::Node(leaf)) = self.elements.get(parent)
         {
@@ -433,6 +434,7 @@ fn merge(old: &Version, new: &Version) -> Merged {
     let mut entries = Vec::new();
     let mut before = BTreeMap::new();
     let mut after = BTreeMap::new();
+    // The merged ID of every identity.
     let mut ids: BTreeMap<String, String> = BTreeMap::new();
     let mut last: BTreeMap<Option<String>, String> = BTreeMap::new();
     for (parent, mut element) in elements(&new.doc) {
@@ -489,6 +491,7 @@ fn merge(old: &Version, new: &Version) -> Merged {
         tree.insert(parent, element, after_sibling.as_deref());
     }
 
+    // What only the old version has goes back where it was.
     let mut previous: BTreeMap<Option<&str>, String> = BTreeMap::new();
     for (parent, was) in &old_elements {
         let key = old.key(was.id());
@@ -516,6 +519,8 @@ fn merge(old: &Version, new: &Version) -> Merged {
         tree.insert(parent_id, element, after_sibling.as_deref());
     }
 
+    // Parts of a resource that came or went whole. Only resources have source content of their
+    // own, so a new group does not swallow the resources in it.
     let resources: BTreeSet<&str> = new
         .prints
         .keys()
@@ -658,6 +663,7 @@ fn merge_edges(
         }
         edges.push(edge);
     }
+    // Removed edges, in the old version's order.
     for (key, was) in edge_keys(old) {
         if !old_edges.contains_key(&key) {
             continue;
@@ -737,6 +743,7 @@ fn kubernetes_version(source: &str, options: &LayoutOptions) -> Result<Version, 
         ..Version::default()
     };
     for (endpoint, id) in &graph.ids {
+        // A mount is known by what is mounted where, not by its place in the list.
         let key = match endpoint {
             Endpoint::Mount(owner, container, index) => {
                 let mount = model
@@ -763,6 +770,8 @@ fn kubernetes_version(source: &str, options: &LayoutOptions) -> Result<Version, 
             let mut body = without_noise(&resource.body);
             if let Some(metadata) = body.get_mut("metadata").and_then(Value::as_object_mut) {
                 metadata.remove("namespace");
+                // The component label is where the resource is drawn: changing it is a move,
+                // which the drawing shows as one.
                 if options.kubernetes.grouping == crate::Grouping::Component
                     && let Some(labels) = metadata.get_mut("labels").and_then(Value::as_object_mut)
                 {
@@ -982,6 +991,7 @@ mod tests {
             let played = svg(DiffView::Animation, &options);
             assert!(played.contains("@keyframes gl-diff-removed"));
             assert!(!svg(DiffView::Diff, &options).contains("@keyframes gl-diff"));
+            // Still, it is the diff drawing.
             options.svg.animations = Some(false);
             assert_eq!(
                 svg(DiffView::Animation, &options),

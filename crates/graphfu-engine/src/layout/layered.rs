@@ -159,6 +159,7 @@ fn layout_components_shelf(
         blocks.push((comp.clone(), sub_pos, bw, bh));
     }
 
+    // Sort larger multi-node blocks first for tighter skyline & gap-tucking packing.
     blocks.sort_by(|a, b| {
         b.0.len()
             .cmp(&a.0.len())
@@ -211,6 +212,7 @@ pub(crate) fn pack_component_blocks(
 
         let mut rows: Vec<PackRow> = Vec::new();
         for (b_idx, (_, _, bw, bh)) in blocks.iter().enumerate() {
+            // Try best-fit open row first to tuck companion components beside shorter rows.
             let existing = rows
                 .iter()
                 .enumerate()
@@ -453,6 +455,7 @@ fn break_cycles_eades(n: usize, edges: &[PlaceEdge]) -> Vec<LayeredEdge> {
         if remaining > 0 {
             let best = (0..n)
                 .filter(|&i| active.get(i).copied().unwrap_or(false))
+                // Ties go to the earliest declared vertex so authored order survives.
                 .max_by_key(|&i| {
                     let o = out_deg.get(i).copied().unwrap_or(0).cast_signed();
                     let d = in_deg.get(i).copied().unwrap_or(0).cast_signed();
@@ -529,6 +532,8 @@ fn sift_feedback_order(order: &mut Vec<usize>, adj: &[Vec<usize>], rev: &[Vec<us
                     *slot = i;
                 }
             }
+            // Inserting at k puts v before order[k]. Backward edges incident to v: successors
+            // placed before k plus predecessors placed at or after k.
             let succ: Vec<usize> = adj
                 .get(v)
                 .into_iter()
@@ -643,6 +648,7 @@ fn tighten_layers_min_span(n: usize, edges: &[LayeredEdge], layers: &mut [usize]
 
     for _pass in 0..6 {
         let mut changed = false;
+        // Pull sources/high-slack nodes down close to their successors.
         for u in (0..n).rev() {
             let cur = layers.get(u).copied().unwrap_or(0);
             let min_pred_ok = preds
@@ -825,6 +831,7 @@ fn build_bfs_layer_seed(
         }
     }
 
+    // Build vertex -> layer map including dummies.
     let mut vert_layer = vec![0_usize; total_verts];
     for (v, &l) in layers.iter().enumerate() {
         if let Some(slot) = vert_layer.get_mut(v) {
@@ -1386,6 +1393,7 @@ fn merge_four_biases(
     is_active: &[bool],
     all_biases: &mut [(Vec<f64>, f64)],
 ) -> Vec<f64> {
+    // Align all 4 biases relative to the narrowest bias width, then average median pair.
     let min_span = all_biases
         .iter()
         .map(|(_, s)| *s)
@@ -1430,6 +1438,7 @@ fn find_type1_conflicts(
     pos_in_layer: &[usize],
     layer_of: &[usize],
 ) -> Vec<(usize, usize)> {
+    // Store sorted conflicting `(u, v)` pairs where a non-inner edge crosses an inner segment.
     let mut inner_by_layer: Vec<Vec<(usize, usize)>> = vec![Vec::new(); layer_lists.len()];
     for &e in expanded_edges {
         if e.u >= n_real && e.v >= n_real {
@@ -1873,6 +1882,7 @@ mod tests {
 
     #[test]
     fn duplicate_parallel_long_edges_do_not_inflate_width_or_staircase() {
+        // Two vertically connected containers plus a long-span neighbor & a 1x1 virtual anchor.
         let items = vec![
             box_item(180.0, 80.0),
             box_item(180.0, 80.0),
@@ -1886,6 +1896,7 @@ mod tests {
             PlaceEdge::new(2, 3, true),
             PlaceEdge::new(4, 3, true),
         ];
+        // Push 20 duplicate lifted edges between root 0 and deep leaf 3.
         for _ in 0..20 {
             edges.push(PlaceEdge::new(0, 3, true));
         }
@@ -1900,6 +1911,7 @@ mod tests {
 
     #[test]
     fn brandes_kopf_multi_class_compaction_has_no_negative_shift_blowup_or_overlaps() {
+        // Construct intersecting skip/cross classes that force multiple BK sinks.
         let items = vec![box_item(100.0, 40.0); 10];
         let edges = vec![
             PlaceEdge::new(0, 2, true),
@@ -1924,6 +1936,7 @@ mod tests {
                 "invalid non-normalized coordinate {pt:?}"
             );
         }
+        // Strictly non-overlapping across every pair.
         for i in 0..items.len() {
             for j in (i + 1)..items.len() {
                 let overlap_x = origins[i].x < origins[j].x + items[j].width - 1e-3
@@ -1958,6 +1971,7 @@ mod tests {
 
         let origins = layout_layered(&items, &edges, FlowDirection::Down, 44.0, 64.0, None, true);
         let (w, _) = bounding_size(&items, &origins);
+        // Before the Brandes-Koepf audit this spread to 1111 px.
         assert!(
             w < 1050.0,
             "30-node chain with 20 skip edges spread too wide: {w}"

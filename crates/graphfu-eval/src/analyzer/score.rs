@@ -909,6 +909,7 @@ fn compute_rank_terms(inputs: &ScoreInputs<'_>) -> RankTerms {
     let angle_pen = inputs
         .min_crossing_angle_deg
         .map_or(0.0, |a| if a < 45.0 { (45.0 - a) * 0.18 } else { 0.0 });
+    // Ordered parallel "metro line" bundles are intentional: crowding is only a mild nudge.
     let crowding_pen = (4.0 * (inputs.pair_stats.near_parallel_overlaps as f64 / denom_edges)
         + 1.0 * (inputs.pair_stats.near_parallel_overlaps.min(4) as f64))
         .min(5.0);
@@ -1293,6 +1294,8 @@ mod tests {
         assert_eq!(report.edge_crossings, 0);
         assert_eq!(report.node_overlaps, 0);
         assert_eq!(report.edge_node_overlaps, 0);
+        // Sparse 3-node scene on a large canvas: compactness legitimately costs its full weight
+        // (`COMPACTNESS_WEIGHT`, the edges are too long for any economy credit), nothing else.
         assert!(report.overall_score >= 75.0, "{report:?}");
     }
 
@@ -1312,6 +1315,8 @@ mod tests {
 
     #[test]
     fn near_endpoint_transverse_crossings_are_counted_without_false_incident_hits() {
+        // Non-incident edge (2 -> 3) crosses (0 -> 1) 2.0 px before (0 -> 1)'s end,
+        // while (0 -> 1) and (0 -> 4) share source node 0 cleanly at their origin.
         let scene = ExtractedScene {
             dialect: SvgDialect::Generic,
             mode_used: AnalysisMode::Generic,
@@ -1421,6 +1426,7 @@ mod tests {
     #[test]
     fn container_header_overflow_and_edge_header_cut_are_penalized_while_external_captions_and_masks_pass()
      {
+        // 1) Overflowing container header + edge cutting container header strip (stays inside canvas)
         let header_defect_svg = r##"<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphfu-engine" viewBox="0 0 600 240" width="600" height="240">
   <rect width="600" height="240" fill="#ffffff" />
   <g data-container-id="c0">
@@ -1447,6 +1453,7 @@ mod tests {
             "expected edge slicing through c0 header bar to flag edge_node_overlaps: {bad:?}"
         );
 
+        // 2) Clean D2-style external caption above person node + masked own edge label
         let d2_clean_svg = r##"<svg class="d2-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200">
   <rect width="320" height="200" fill="#ffffff" />
   <mask id="d2-mask-1" maskUnits="userSpaceOnUse" x="0" y="0" width="320" height="200">
@@ -1508,6 +1515,7 @@ mod tests {
             hop_spans: Vec::new(),
         };
 
+        // 1) Shared source fork that diverges and then re-overlaps downstream must still flag.
         let reoverlap = ExtractedScene {
             dialect: SvgDialect::Graphfu,
             mode_used: AnalysisMode::Auto,
@@ -1550,6 +1558,7 @@ mod tests {
         let rep_reov = score_scene(&reoverlap, &AnalyzeConfig::default());
         assert_eq!(rep_reov.collinear_edge_overlaps, 1, "{rep_reov:?}");
 
+        // 2) Parallel edges between same endpoints (A -> B and B -> A) are never exempted.
         let opposite = ExtractedScene {
             dialect: SvgDialect::Graphfu,
             mode_used: AnalysisMode::Auto,
@@ -1586,6 +1595,7 @@ mod tests {
 
         assert!(compact.legibility_score >= 0.99, "{compact:?}");
         assert!(wide.legibility_score <= 0.3, "{wide:?}");
+        // Below the readable range, a drawing half as long is still more legible.
         let half = analyze_svg_str(&mk_svg(4600.0, 460.0, 40.0, 4440.0), &cfg).unwrap();
         assert!(
             half.legibility_score > wide.legibility_score + 0.2,

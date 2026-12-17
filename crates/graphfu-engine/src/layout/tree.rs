@@ -217,6 +217,7 @@ fn choose_tree_root(n: usize, edges: &[PlaceEdge]) -> usize {
         }
     }
 
+    // Prefer source roots (in_deg == 0) with highest out-degree/total-degree, else max hub degree.
     let zero_in = (0..n)
         .filter(|&i| in_deg.get(i).copied().unwrap_or(1) == 0)
         .max_by(|&a, &b| {
@@ -354,6 +355,7 @@ fn build_subtree_box(
         };
     }
 
+    // Special compact star/hub grid wrapping when `root` fans out into `>= 6` direct leaf nodes.
     let all_direct_leaves = root_children.len() >= 6
         && root_children
             .iter()

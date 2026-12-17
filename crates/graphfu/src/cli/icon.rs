@@ -276,6 +276,7 @@ pub(crate) fn run(args: IconArgs) -> Result<()> {
             args.panel_color.unwrap_or_else(|| shape.default_color()),
         )?
     } else {
+        // Built-in artwork brings its own body and panel color unless one is given.
         let icons = artworks
             .into_iter()
             .map(|art| {

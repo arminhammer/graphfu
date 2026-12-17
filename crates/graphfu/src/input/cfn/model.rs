@@ -413,6 +413,7 @@ impl<'a> Builder<'a> {
                 .find(|t| catalog::fold(self.kind(t)).is_none() && !self.kind(t).is_empty());
             self.folded.insert(key.clone(), Folded { fold, into });
         }
+        // An address used only by a NAT gateway is a detail of it.
         for key in &keys {
             if self.kind(key) != "AWS::EC2::EIP" {
                 continue;
@@ -456,6 +457,7 @@ impl<'a> Builder<'a> {
                 self.parents.insert(key, parent);
             }
         }
+        // No cycles: a parent chain that returns to its start is cut where it began.
         let keys: Vec<ResourceKey> = self.parents.keys().cloned().collect();
         for key in keys {
             let mut at = key.clone();
@@ -511,6 +513,7 @@ impl<'a> Builder<'a> {
                 },
             );
         }
+        // A service runs the task definition it names, by reference or by family.
         for key in &keys {
             let Some(resource) = self.resources.get(key) else {
                 continue;
@@ -583,6 +586,7 @@ impl<'a> Builder<'a> {
                 vpc.insert(key.clone(), network);
             }
         }
+        // A gateway belongs to the VPC it is attached to.
         for key in &keys {
             if self.kind(key) != "AWS::EC2::VPCGatewayAttachment" {
                 continue;
@@ -598,6 +602,7 @@ impl<'a> Builder<'a> {
                 }
             }
         }
+        // What uses a security group or subnet group lives in its network.
         for key in &keys {
             if vpc.contains_key(key) || self.is_folded(key) {
                 continue;
@@ -611,6 +616,7 @@ impl<'a> Builder<'a> {
                 vpc.insert(key.clone(), network);
             }
         }
+        // A parent is where its members are.
         for (child, parent) in self.parents.clone() {
             if let Some(network) = vpc.get(&child).cloned()
                 && !vpc.contains_key(&parent)
@@ -618,6 +624,8 @@ impl<'a> Builder<'a> {
                 vpc.insert(parent, network);
             }
         }
+        // Resources made together stand together: a construct with something in a network is in
+        // it, however its other resources refer to it.
         let component = |ctx: &Self, key: &ResourceKey| {
             ctx.resources
                 .get(key)
@@ -648,6 +656,7 @@ impl<'a> Builder<'a> {
                 vpc.insert(key.clone(), v);
             }
         }
+        // Components that hold a single resource are not drawn.
         let mut sizes: BTreeMap<(String, Option<ResourceKey>, Option<ResourceKey>, String), usize> =
             BTreeMap::new();
         let mut homes: BTreeMap<ResourceKey, Home> = BTreeMap::new();
@@ -685,6 +694,7 @@ impl<'a> Builder<'a> {
                     c.clone(),
                 ))
                 .is_none_or(|n| *n < 2);
+            // The VPC construct is the VPC container itself.
             let is_vpc_construct = home.vpc.as_ref().is_some_and(|v| {
                 self.resources
                     .get(v)
@@ -743,6 +753,7 @@ impl<'a> Builder<'a> {
                 continue;
             }
             let target_kind = self.kind(target).to_owned();
+            // Placement and membership are layering, not edges.
             if catalog::is_vpc(&target_kind)
                 || (catalog::is_subnet(&target_kind) && catalog::is_subnet_property(path))
                 || catalog::is_member(&resource.kind, path)
@@ -773,6 +784,7 @@ impl<'a> Builder<'a> {
                     },
                 );
             } else if resource.kind == "AWS::ECS::Service" && path.ends_with("/TargetGroupArn") {
+                // Drawn from the target group to the container it reaches, below.
             } else {
                 self.relate_with(
                     from,
@@ -1081,6 +1093,7 @@ impl<'a> Builder<'a> {
                     .iter()
                     .flat_map(|suffix| self.targets(key, suffix))
                     .collect();
+                // The policy scales its group; metrics it watches are drawn as what they are.
                 let _ = targets;
             }
             _ => {}
@@ -1170,6 +1183,7 @@ impl<'a> Builder<'a> {
             }
         }
         for (table, (subnets, routes)) in tables {
+            // A table nothing is associated with is its VPC's main table.
             let sources = if subnets.is_empty() {
                 self.vpcs_of(&table)
                     .into_iter()
@@ -1200,6 +1214,7 @@ fn component_of(resource: &Resource) -> Option<String> {
     let mut segments = path.split('/');
     segments.next()?;
     let construct = segments.next()?;
+    // `Stack/Construct/Resource` is a single resource's own construct.
     let nested = segments.count();
     (nested >= 1 && !construct.is_empty()).then(|| construct.to_owned())
 }
@@ -1335,6 +1350,7 @@ fn image_of(value: &Value) -> String {
                             .iter()
                             .map(|item| match item {
                                 Value::String(s) => s.clone(),
+                                // A reference to a repository is the repository.
                                 Value::Object(o) if o.contains_key("Ref") => "…".to_owned(),
                                 Value::Null
                                 | Value::Bool(_)

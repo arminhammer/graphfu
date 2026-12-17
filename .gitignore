@@ -1,6 +1,8 @@
 /target
 
+# Generated renders and reports (regenerate with `graphfu run` / `graphfu benchmark`).
 /examples/pngs/
 /out/
 
+# Local duplicate of tests/fixtures/preferences/preferences.json.
 /preferences.json

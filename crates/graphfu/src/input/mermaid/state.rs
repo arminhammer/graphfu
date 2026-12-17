@@ -533,6 +533,7 @@ impl Parser {
         }
         cur.advance(3);
         cur.skip_ws();
+        // A source written `[*]` was a start; the target is rewritten if it is `[*]` too.
         let to = self.endpoint(cur, true)?;
         cur.skip_ws();
         let mut label = None;
@@ -824,6 +825,7 @@ impl Drawing<'_> {
                 region: 0,
             })
         } else {
+            // Concurrent regions: one dashed container each.
             let regions = (0..composite.regions)
                 .map(|region| {
                     let (nodes, containers) = self.contents(Scope {
@@ -879,8 +881,10 @@ impl Drawing<'_> {
                 style: EdgeVisualStyle::default(),
             })
             .collect();
+        // A note is a flag next to its state, in the state's own container.
         for (index, note) in chart.notes.iter().enumerate() {
             let id = format!("note{}", index + 1);
+            // A note on a composite state sits beside the composite, in its parent.
             let scope = chart
                 .composites
                 .iter()

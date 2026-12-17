@@ -20,7 +20,7 @@
    - **Mixture-of-Experts / Portfolio Engine** (`PortfolioEngine`): runs 5 distinct placement strategies (`Layered`, `OrthoTree`, `GridPack`, `ConstrainedStress`, `HolaArcol`), routes orthogonally with port assignment + corridor obstacle avoidance + nudging, ranks candidates deterministically, and picks the best layout.
 6. **Engineering Discipline**:
    - **Red -> Green -> Refactor** Cucumber BDD tests (`.fail_on_skipped()` enabled) + focused `#[cfg(test)]` unit tests + executable doc tests.
-   - Keep doc comments and their code examples; other comments are one line at most, and only when they link an external issue.
+   - Keep doc comments and their code examples; other comments are two lines at most.
    - Workspace-wide Clippy `pedantic` (denied) + panic-free lints (`unwrap_used`, `expect_used`, `panic`, `indexing_slicing` denied outside tests via `clippy.toml`; `missing_docs` and `unsafe_code` denied; exceptions only as `#[expect(..., reason = "...")]`; `RUSTDOCFLAGS="-D warnings"`).
    - Data-driven benchmarking against D2 (`dagre`, `elk_layered`, `elk_force`, `elk_stress`, `tala`) across 50 synthetic diagrams in `examples/` and 18 vendored upstream presets in `tests/fixtures/tala-layouts/`.
 

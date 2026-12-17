@@ -210,6 +210,8 @@ fn panel(
     )
 }
 
+// Module faces project 113 × 65 per grid axis. A 128 × 74 pitch leaves
+// a gutter; the vertical pitch fits the 130-unit body, 12-unit shelf and 46 units of headroom.
 const LAYER_PITCH: i16 = 188;
 
 /// Compose flat SVG marks into side-by-side isometric stacks of up to 27 modules each.
@@ -520,6 +522,7 @@ fn stack<S>(
 }
 
 const CAPACITY: usize = 27;
+// One projected shelf edge, from the back corner to the right corner in shelf.svg.
 const SHELF_EDGE_X: usize = 385;
 const SHELF_EDGE_Y: usize = 223;
 
@@ -542,6 +545,7 @@ fn append_stacks<S>(
         let x = group * SHELF_EDGE_X;
         let y = group * SHELF_EDGE_Y;
         let _ = writeln!(cells, r#"<g class="stack" transform="translate({x} {y})">"#);
+        // Draw lower shelves and far rows first for correct occlusion.
         for (i, source) in (0_u8..).zip(members) {
             let col = i16::from(i % 3);
             let row = i16::from(i / 3 % 3);
@@ -551,6 +555,7 @@ fn append_stacks<S>(
             let y = (col + row) * 74 + offset;
             if i % 9 == 0 {
                 if layer > 0 {
+                    // Posts sit on the outer rim of the lower shelf, clear of the modules.
                     for (post_x, surface_y) in [(-249, 322), (505, 322), (128, 540)] {
                         let post_y = surface_y + offset + 12;
                         let height = LAYER_PITCH - 12;
@@ -709,6 +714,7 @@ mod tests {
         );
         assert!(svg.contains(r#"<image id="art-0""#));
 
+        // Mixed stack sharing identical container artwork across containers stays deduplicated.
         let icons = vec![
             StackIcon::Compute {
                 artwork: MARK.to_owned(),
@@ -742,6 +748,7 @@ mod tests {
             6
         );
 
+        // Multi-host scenes share artwork definitions across hosts.
         let host = |name: &str| Host {
             kind: "kubernetes".into(),
             name: name.into(),
@@ -797,6 +804,7 @@ mod tests {
             1
         );
 
+        // Catalog mount with embedded base64 artwork (S3 bucket).
         let bucket_icon = Artwork::builtin("aws/simple-storage-service")
             .ok_or(Error::Count)?
             .into_icon(Mount::Bucket, None, 8)?;
@@ -828,6 +836,7 @@ mod tests {
             bdoc.descendants().filter(|n| n.has_tag_name("use")).count(),
             9
         );
+        // Heavy embedded artwork stack achieves >5x size reduction vs repeating artwork per cell.
         let heavy_mark = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><desc>{}</desc></svg>"#,
             "x".repeat(8_000)

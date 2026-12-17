@@ -205,6 +205,7 @@ pub fn rank_terms(
     direction: FlowDirection,
     target_ar: Option<f64>,
 ) -> RankTerms {
+    // A `shape: text` node renders as bare text: the analyzer sees a label, not a node.
     let leaves: Vec<&NodeLayout> = nodes
         .iter()
         .filter(|n| !n.is_container && n.shape != NodeShape::Text)
@@ -216,11 +217,15 @@ pub fn rank_terms(
         terms.node_overlap = (count_leaf_overlaps(&leaves) as f64) * 30.0;
     }
 
+    // Judge edge pairs as painted, ending on shape outlines rather than routing anchors (`0045`).
     let painted = crate::svg::attachments::paint_edges(nodes, edges);
     let pair_metrics = count_edge_crossings_and_collinear(&painted);
+    // Crossings that the renderer will bridge with a line hop cost a fraction of a real crossing.
     let (real_crossings, bridged) = measure_crossings(nodes, &painted);
     let edge_node_hits = count_edge_node_hits(nodes, edges);
     let label_hits = count_label_defects(nodes, edges);
+    // Every text element the renderer emits, as the analyzer counts them: edge labels, node and
+    // container titles, and detail rows.
     let label_count = edges
         .iter()
         .filter(|e| e.label.is_some() && e.label_pos.is_some())
@@ -239,6 +244,7 @@ pub fn rank_terms(
         let denom_labels = label_count.max(1) as f64;
         let effective_crossings =
             real_crossings as f64 + BRIDGED_CROSSING_WEIGHT * (bridged as f64);
+        // The analyzer's formulas and caps (`graphfu_eval::analyzer::score::compute_rank_terms`).
         let cross_pen = (35.0 * (effective_crossings / denom_edges)).min(35.0);
         let col_pen = (18.0 * (pair_metrics.col_pairs as f64 / denom_edges)
             + 3.5 * (pair_metrics.col_pairs.min(3) as f64))
@@ -381,6 +387,7 @@ fn canvas_extent(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> (f64, f64) {
     if x0 > x1 || y0 > y1 {
         return (160.0, 120.0);
     }
+    // The renderer's canvas: content plus a 24px margin each side, at least 160x120.
     (((x1 - x0) + 48.0).max(160.0), ((y1 - y0) + 48.0).max(120.0))
 }
 
@@ -576,6 +583,8 @@ fn scope_aware_flow_consistency(
             continue;
         }
         non_self += 1;
+        // The analyzer reads any arrowhead as direction, source to target, so a two-headed edge
+        // counts as directed there too.
         if !edge.directed && !edge.bidirectional {
             continue;
         }
@@ -1126,6 +1135,8 @@ fn point_segment_distance(p: Point, a: Point, b: Point) -> f64 {
 /// shallow grazes against a shared bus trunk. A crossing within [`HOP_MATCH_RADIUS_PX`] of a hop
 /// the renderer will draw is bridged.
 fn measure_crossings(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> (usize, usize) {
+    // Each hop's baseline span: a merged hop bridges every crossing under its arch, as the
+    // analyzer reads it (`collapse_hops_with_spans`), not only the one at its centre.
     let hop_spans: Vec<Vec<(Point, Point)>> =
         crate::hops::plan_hops_for(nodes, edges, HOP_RADIUS, 0.0)
             .iter()
@@ -1443,6 +1454,7 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
         .iter()
         .map(|n| (n.id.as_str(), n.parent_id.as_deref()))
         .collect();
+    // (box, owning edge, owning container)
     let mut labels: Vec<(Rect, Option<usize>, Option<&NodeLayout>)> = Vec::new();
     for (idx, edge) in edges.iter().enumerate() {
         if let (Some(text), Some(pos)) = (edge.label.as_deref(), edge.label_pos) {
@@ -1460,6 +1472,7 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
     {
         let text = super::sizing::clean_display_text(NodeShape::Text, &c.label);
         let (tw, th) = rendered_text_box(&text, 13.0, true, 15.5);
+        // The renderer sets the first baseline 20px below the frame's top edge.
         labels.push((
             Rect::new(
                 c.bbox.x + 12.0,
@@ -1474,6 +1487,8 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
 
     let captions = leaf_caption_boxes(nodes);
 
+    // The analyzer tests labels against the painted edges trimmed 6px at both ends (arrowheads
+    // and ports).
     let trimmed: Vec<Vec<Point>> = crate::svg::attachments::paint_edges(nodes, edges)
         .iter()
         .map(|e| trim_polyline_ends(&e.polyline, 6.0))
@@ -1508,6 +1523,7 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
     }
     for &(bbox, owner_edge, owner_node) in &labels {
         if let Some(inner) = shrink(bbox, 1.5) {
+            // The renderer haloes edge labels, so only other edges count against them.
             hits += trimmed
                 .iter()
                 .enumerate()
@@ -1609,6 +1625,8 @@ pub(super) fn visit_edge_node_hits<'a>(
                 if related || node.bbox.width <= 12.0 || node.bbox.height <= 12.0 {
                     continue;
                 }
+                // `segment_hits_rect` adds a 1px interior margin, so a 5px inset gives the analyzer's
+                // 6px own-leaf margin.
                 Rect::new(
                     node.bbox.x + 5.0,
                     node.bbox.y + 5.0,
@@ -1651,6 +1669,8 @@ pub(super) fn visit_edge_node_hits<'a>(
 fn container_header_cut(container: &NodeLayout, edge: &EdgeLayout) -> bool {
     let text = crate::layout::sizing::clean_display_text(NodeShape::Text, &container.label);
     let (tw, _) = crate::layout::sizing::estimate_text_box(&text, 13.0);
+    // Matches the analyzer's `min_y + 1 ..= min_y + 28` strip; `segment_hits_rect` insets by 1px,
+    // so `title_zone` is expanded by >1px on all sides to strictly cover `dx >= container.x + 10`.
     let h_strip = 28.0_f64.min((container.bbox.height - 2.0).max(1.0));
     let header_strip = Rect::new(
         container.bbox.x + 2.0,
@@ -1922,6 +1942,7 @@ mod tests {
     #[test]
     #[expect(clippy::too_many_lines, reason = "one scenario per defect class")]
     fn scorer_penalizes_near_parallel_crowding_and_header_defects_and_allows_2d_subflow() {
+        // 1) Near-parallel crowding (4.5px vs 14px)
         let n_base = vec![
             make_node("a", None, false, Rect::new(20.0, 40.0, 60.0, 50.0), "A"),
             make_node("b", None, false, Rect::new(280.0, 40.0, 60.0, 50.0), "B"),
@@ -1978,6 +1999,7 @@ mod tests {
             "expected crowded ({s_crowded}) + 3 < spaced ({s_spaced})"
         );
 
+        // 2) Container header overflow + edge header cut vs clean vertical exit
         let n_bad_hdr = vec![
             make_node(
                 "c0",
@@ -2032,6 +2054,7 @@ mod tests {
             "expected header defects ({s_bad_hdr}) + 5 < clean ({s_clean_hdr})"
         );
 
+        // 3) Scope-aware 2D sub-container horizontal flow inside vertical diagram
         let n_2d = vec![
             make_node(
                 "top",
@@ -2097,11 +2120,13 @@ mod tests {
             ),
         ];
         let s_2d = score_routed_candidate(&n_2d, &e_2d, FlowDirection::Down, Some(1.35));
+        // Compactness is scored separately; this test is about the flow penalty only.
         let compactness = compactness_penalty(
             &n_2d,
             &e_2d,
             &n_2d.iter().filter(|n| !n.is_container).collect::<Vec<_>>(),
         );
+        // If horizontal sub-flow were penalized globally at 14 pts * 0.5 = 7 pts, it would score < 90.
         assert!(
             s_2d + compactness >= 90.0,
             "expected scope-aware 2D container flow to score >= 90 before compactness, got {}",
@@ -2111,6 +2136,7 @@ mod tests {
 
     #[test]
     fn scorer_prefers_balanced_ar_over_tall_narrow() {
+        // Balanced aspect ratio (~1.44) beats tall/narrow (~4.28) with identical edge lengths.
         let balanced_nodes = vec![
             make_node("a", None, false, Rect::new(0.0, 0.0, 80.0, 50.0), "A"),
             make_node("b", None, false, Rect::new(0.0, 150.0, 80.0, 50.0), "B"),
@@ -2162,6 +2188,7 @@ mod tests {
 
     #[test]
     fn scorer_prioritizes_large_graph_labels_over_minor_crossings() {
+        // On a large graph (40+ edges), avoiding 5 label overlaps outweighs 2 extra crossings.
         let mut lg_nodes = Vec::new();
         for idx in 0..42_u32 {
             let row = f64::from(idx / 6);
@@ -2201,6 +2228,7 @@ mod tests {
                     Point::new(x1, lg_nodes[b].bbox.center().y + 10.0),
                 ],
             );
+            // Cross the first two pairs only in `clean_lbl_edges`.
             if i < 2 {
                 let cx = f64::midpoint(x0, x1);
                 e_hi.polyline = vec![
@@ -2221,6 +2249,7 @@ mod tests {
         }
         let mut dirty_lbl_edges = clean_lbl_edges.clone();
         for i in 0..2_usize {
+            // Undo the 2 crossings in `dirty_lbl_edges`.
             let a = i * 2;
             let b = a + 1;
             dirty_lbl_edges[i * 2].polyline = vec![
@@ -2229,6 +2258,7 @@ mod tests {
             ];
         }
         for i in 0..5_usize {
+            // Slide those 5 labels directly over target nodes.
             let b = i * 2 + 1;
             dirty_lbl_edges[i * 2].label_pos = Some(lg_nodes[b].bbox.center());
         }
@@ -2244,6 +2274,7 @@ mod tests {
 
     #[test]
     fn scorer_does_not_trade_many_crossings_for_one_label_on_large_graph() {
+        // On a large graph (120+ edges), eliminating 18+ crossings must outweigh 1 minor label hit.
         let mut nodes = Vec::new();
         for idx in 0..128_u32 {
             let row = f64::from(idx / 8);
@@ -2299,9 +2330,12 @@ mod tests {
             base_edges.push(e_lo);
         }
 
+        // Candidate A: 0 crossings, 1 label overlap (single label overlaps target node).
         let mut one_lbl_edges = base_edges.clone();
         one_lbl_edges[0].label_pos = Some(nodes[1].bbox.center());
 
+        // Candidate B: 18 orthogonal unbridged crossings (3px from corner so hops don't mask them),
+        // 0 label overlaps.
         let mut many_cross_edges = base_edges;
         for i in 0..18_usize {
             let a = i * 2;
@@ -2335,6 +2369,7 @@ mod tests {
 
     #[test]
     fn scorer_penalizes_sprawling_unreadable_canvas() {
+        // Legible compact canvas (cw <= 1200) beats sprawling unreadable canvas (cw > 4000).
         let leg_nodes = vec![
             make_node("a", None, false, Rect::new(0.0, 0.0, 100.0, 50.0), "Alpha"),
             make_node("b", None, false, Rect::new(220.0, 0.0, 100.0, 50.0), "Beta"),
@@ -2372,6 +2407,8 @@ mod tests {
 
     #[test]
     fn scorer_penalizes_tall_narrow_vertical_sprawl() {
+        // Symmetrical 2D legibility: a tall narrow vertical tower (`cw=700, ch=3800`) gets
+        // penalized for legibility and loses cleanly to a balanced 2D layout (`cw=1560, ch=1690`).
         let balanced_nodes = vec![
             make_node("a", None, false, Rect::new(0.0, 0.0, 160.0, 80.0), "Alpha"),
             make_node(
@@ -2463,6 +2500,8 @@ mod tests {
 
     #[test]
     fn defect_vector_checks_edge_labels_and_shared_bus_forks() {
+        // 1) Edge labels follow the analyzer: straddling the border of a container the edge
+        // leaves is fine, covering an unrelated node is a collision.
         let frame_nodes = vec![
             make_node(
                 "c0",
@@ -2498,6 +2537,7 @@ mod tests {
 
         let mut e_on_node = e_border.clone();
         e_on_node.label_pos = Some(Point::new(320.0, 100.0));
+        // On the node and on its "Out" caption: one label-node and one label-label overlap.
         assert_eq!(defect_vector(&frame_nodes, &[e_on_node])[3], 2);
 
         let mut e_inside = e_border.clone();
@@ -2508,6 +2548,7 @@ mod tests {
         e_outside.label_pos = Some(Point::new(265.0, 150.0));
         assert_eq!(defect_vector(&frame_nodes, &[e_outside])[3], 0);
 
+        // 2) Shared-endpoint bus fork does not inflate defect_vector[2], whereas a re-overlap does.
         let fork_nodes = vec![
             make_node("s", None, false, Rect::new(0.0, 80.0, 40.0, 40.0), "S"),
             make_node("t1", None, false, Rect::new(260.0, 20.0, 40.0, 40.0), "T1"),
@@ -2569,6 +2610,7 @@ mod tests {
         ];
         assert_eq!(defect_vector(&fork_nodes, &reoverlap_edges)[2], 1);
 
+        // 3) Vertical wire at container.x + 10.0 across container title header is flagged.
         let hdr_nodes = vec![
             make_node(
                 "c0",
@@ -2601,6 +2643,8 @@ mod tests {
 
     #[test]
     fn defect_vector_detects_own_endpoint_interior_cut_at_six_px() {
+        // Reproduces the 0018.d2 pattern where an orthogonal detour cuts ~6.2px into its own
+        // SqlTable endpoint bbox and must register as an edge-node overlap.
         let mut src = make_node(
             "c2.n16",
             None,
@@ -2636,6 +2680,8 @@ mod tests {
 
     #[test]
     fn edge_label_on_a_leaf_caption_counts_on_the_node_and_on_the_caption() {
+        // 0021.d2: an edge label parked on "API Gateway 16" is a label-node overlap and a
+        // label-label overlap for the analyzer, so the ranker must count both.
         let gateway = make_node(
             "gw",
             None,

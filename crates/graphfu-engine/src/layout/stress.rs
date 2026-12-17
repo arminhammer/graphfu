@@ -100,6 +100,7 @@ pub fn layout_hola_arcol(
     let (core_nodes, peel_children) = peel_maximal_subtrees(n, edges);
     let has_any_peeled = peel_children.iter().any(|ch| !ch.is_empty());
     if core_nodes.len() <= 1 {
+        // Pure tree graph: delegate cleanly to symmetric Reingold-Tilford tree layout.
         return crate::layout::tree::layout_ortho_tree(
             items,
             edges,
@@ -284,6 +285,7 @@ fn find_feedback_edges(n: usize, edges: &[PlaceEdge]) -> Vec<bool> {
             .then_with(|| a.cmp(&b))
     });
 
+    // Iterative DFS marks any edge targeting an active ancestor as a feedback edge.
     let mut state = vec![0_u8; n];
     let mut stack: Vec<(usize, usize)> = Vec::new();
     for seed in seeds {
@@ -698,6 +700,7 @@ fn seed_feedback_bfs(
             #[expect(clippy::cast_precision_loss, reason = "pos and depth fit in f64")]
             let arc_off = ((d as f64 / depth_f) * std::f64::consts::PI).sin() * unit_len * 0.45;
             let sign = if (pos + d) % 2 == 0 { 1.0 } else { -1.0 };
+            // Non-zero lateral offset prevents pure collinear cycles from trapping majorization.
             #[expect(clippy::cast_precision_loss, reason = "bucket pos fits in f64")]
             let col_x = if len <= 1 {
                 sign * arc_off.max(unit_len * 0.28)
@@ -1229,6 +1232,7 @@ fn vpsc_separate_axis(items: &[PlaceItem], centers: &mut [Point], gap: f64, hori
             *slot = b_idx;
         }
 
+        // Check earlier items overlapping perpendicularly and merge if violated.
         for _merge_pass in 0..8 {
             let cur_b_idx = block_of.get(v).copied().unwrap_or(b_idx);
             let cur_anchor = blocks.get(cur_b_idx).map_or(dv, |b| b.anchor);
@@ -1551,6 +1555,7 @@ mod tests {
     #[test]
     fn hola_attaches_large_peeled_subtrees_outside_core_without_core_crossings() {
         let items = make_items(10);
+        // Core 0->1->2->3->0 with peeled subtrees rooted at 0 (4,5,6) and 2 (7,8,9).
         let edges = make_edges(&[
             (0, 1),
             (1, 2),

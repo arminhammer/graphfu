@@ -79,6 +79,8 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/mermaid")
 }
 
+// ---------------------------------------------------------------- Given / When
+
 #[given("the diagram:")]
 fn given_diagram(world: &mut DiagramWorld, step: &Step) {
     let text = step.docstring.as_deref().expect("a doc string");
@@ -107,6 +109,8 @@ fn laid_out(world: &mut DiagramWorld) {
         .expect("layout succeeds");
     world.layout = Some(layout);
 }
+
+// ---------------------------------------------------------------- Then: nodes
 
 #[then(expr = "there are {int} nodes, {int} subgraphs and {int} edges")]
 fn counts(world: &mut DiagramWorld, nodes: usize, subgraphs: usize, edges: usize) {
@@ -180,6 +184,8 @@ fn subgraph_styled(world: &mut DiagramWorld, id: String, property: String, value
         "{property} of {id}"
     );
 }
+
+// ---------------------------------------------------------------- Then: edges, flow
 
 fn edge<'a>(doc: &'a GraphDocument, from: &str, to: &str) -> &'a graphfu_engine::EdgeSpec {
     doc.edges
@@ -278,6 +284,8 @@ fn warning(world: &mut DiagramWorld, text: String) {
     );
 }
 
+// ---------------------------------------------------------------- Then: errors
+
 #[then(expr = "reading fails at line {int}, column {int}")]
 fn fails_at(world: &mut DiagramWorld, line: usize, column: usize) {
     match &world.error {
@@ -295,6 +303,8 @@ fn fails_because(world: &mut DiagramWorld, text: String) {
     let message = world.error.as_ref().expect("reading failed").to_string();
     assert!(message.contains(&text), "{message}");
 }
+
+// ---------------------------------------------------------------- Then: layout
 
 #[then("every node and edge is placed")]
 fn placed(world: &mut DiagramWorld) {
@@ -334,6 +344,8 @@ fn drawn_outlines(world: &mut DiagramWorld, id: String, count: usize) {
     assert_eq!(outlines(world, &id), count, "outlines of {id}");
 }
 
+// ---------------------------------------------------------------- Then: architecture
+
 #[then(expr = "{string} is drawn as {string}")]
 fn has_icon(world: &mut DiagramWorld, id: String, icon: String) {
     assert_eq!(world.node(&id).style.icon.as_deref(), Some(icon.as_str()));
@@ -369,6 +381,8 @@ fn edge_without_ports(world: &mut DiagramWorld, from: String, to: String) {
     );
 }
 
+// ---------------------------------------------------------------- Then: entities
+
 #[then(expr = "{string} has {int} rows")]
 fn has_rows(world: &mut DiagramWorld, id: String, count: usize) {
     assert_eq!(world.node(&id).detail_lines.len(), count, "rows of {id}");
@@ -382,6 +396,7 @@ fn has_row(world: &mut DiagramWorld, id: String, row: String) {
 
 #[then("no edge label overlaps a node")]
 fn labels_clear(world: &mut DiagramWorld) {
+    // Judge glyph bounds against shapes as the analyzer does; padded boxes flag empty diamond corners.
     use graphfu_eval::analyzer::{AnalyzeConfig, analyze_svg_str};
     let layout = world.layout.as_ref().expect("not laid out");
     let svg = render_svg(layout, &SvgRenderOptions::default());
@@ -392,6 +407,8 @@ fn labels_clear(world: &mut DiagramWorld) {
         report.label_node_overlaps
     );
 }
+
+// ---------------------------------------------------------------- Then: classes
 
 #[then(expr = "the edge from {string} to {string} ends in a {word}")]
 fn edge_head(world: &mut DiagramWorld, from: String, to: String, head: String) {

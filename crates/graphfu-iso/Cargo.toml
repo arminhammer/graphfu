@@ -9,6 +9,8 @@ publish = false
 
 [features]
 default = ["artwork"]
+# Embed the AWS and CNCF artwork (about 2.4 MB of SVG), so `aws/*` and `cncf/*` keys resolve.
+# Without it, `icon::Artwork::names` is empty; Kubernetes kinds and catalog shapes still draw.
 artwork = []
 
 [dependencies]

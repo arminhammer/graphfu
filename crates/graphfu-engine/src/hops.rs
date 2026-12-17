@@ -202,6 +202,7 @@ pub fn plan_hops_for(
             if left_is_a { (ma, mb) } else { (mb, ma) }
         };
 
+        // 1. Crossing candidates with vertical segments of *other* edges.
         let mut cands: Vec<Candidate> = Vec::new();
         for (v_i, v) in segs.iter().enumerate() {
             if v.edge == h.edge || !v.is_vertical() {
@@ -225,6 +226,7 @@ pub fn plan_hops_for(
         }
         cands.sort_by(|a, b| a.x.total_cmp(&b.x));
 
+        // 2. Cluster crossings that cannot each get their own hop.
         let min_gap = 2.0 * (radius + SIDE_PAD);
         let mut groups: Vec<Vec<&Candidate>> = Vec::new();
         for c in &cands {
@@ -267,6 +269,7 @@ pub fn plan_hops_for(
                 {
                     return false;
                 }
+                // Keep clear of container borders (all four sides, 2px band).
                 for c in &container_rects {
                     let outer = Rect::new(c.x - 2.0, c.y - 2.0, c.width + 4.0, c.height + 4.0);
                     let inner = Rect::new(c.x + 2.0, c.y + 2.0, c.width - 4.0, c.height - 4.0);

@@ -48,6 +48,7 @@ pub(crate) fn separate_parallel_channels(
         return;
     }
 
+    // Prioritize larger shared bundles first, deterministic tiebreak by axis and span.
     plans.sort_by(|a, b| {
         b.group
             .len()
@@ -56,6 +57,8 @@ pub(crate) fn separate_parallel_channels(
     });
 
     let seg_to_cluster = index_cluster_segments(&plans);
+    // Commit initial uniform track coordinates so coupled perpendicular clusters start separated,
+    // then jointly unwind coupled multi-corridor components before local MLCM polish sweeps.
     for plan in &plans {
         commit_cluster_tracks(nodes, parent_of, &by_id, routed, plan);
     }
@@ -118,6 +121,7 @@ fn separate_axis_channels_classic(
         if len < 4 {
             continue;
         }
+        // Only shift strictly interior segments (`1 .. len - 2`) so endpoints stay pinned on borders.
         for seg_idx in 1..(len - 2) {
             let (Some(&a), Some(&b)) = (edge.polyline.get(seg_idx), edge.polyline.get(seg_idx + 1))
             else {
@@ -277,6 +281,7 @@ fn apply_cluster_spacing_classic(
         ) else {
             continue;
         };
+        // Hardened routing refuses a nudge that would push the segment into more obstacles.
         if crate::layout::routing::hardened()
             && let (Some(src_n), Some(dst_n)) = (
                 by_id.get(edge.source.node_id.as_str()),
@@ -743,6 +748,7 @@ fn collect_axis_cluster_plans(
         if len < 4 {
             continue;
         }
+        // Only shift strictly interior segments (`1 .. len - 2`) so endpoints stay pinned on borders.
         for seg_idx in 1..(len - 2) {
             let (Some(&a), Some(&b)) = (edge.polyline.get(seg_idx), edge.polyline.get(seg_idx + 1))
             else {
@@ -943,6 +949,7 @@ fn commit_cluster_tracks(
         ) else {
             continue;
         };
+        // Hardened routing refuses a nudge that would push the segment into more obstacles.
         if crate::layout::routing::hardened()
             && let (Some(src_n), Some(dst_n)) = (
                 by_id.get(edge.source.node_id.as_str()),
@@ -1146,6 +1153,7 @@ fn elbow_inversion_pair(
             let nbr_diff = nbr_coord_b - nbr_coord_a;
             if cur_diff.abs() > 0.5 && nbr_diff.abs() > 0.5 {
                 let is_exit = adj_off > 0;
+                // Concentric elbow: turning in positive perp direction matches opposite track order on exit.
                 let expect_same_sign = if is_exit { dir_a < 0 } else { dir_a > 0 };
                 let same_sign = (cur_diff > 0.0) == (nbr_diff > 0.0);
                 if same_sign != expect_same_sign {
@@ -1285,6 +1293,7 @@ fn compute_clearance_band(
                     .get(sr.edge_idx)
                     .is_some_and(|e| node.id == e.source.node_id || node.id == e.target.node_id)
             };
+            // Hardened routing still clears a node the group only partly ends at.
             let endpoint_of_all = if hard {
                 group.iter().all(endpoint_of)
             } else {
@@ -1311,6 +1320,7 @@ fn compute_clearance_band(
             (b.x, b.right())
         };
         if crate::layout::routing::hardened() {
+            // Clamp away from an obstacle straddling the mean on whichever side it mostly lies.
             if obs_max <= mean_coord
                 || (obs_min < mean_coord && obs_max - mean_coord < mean_coord - obs_min)
             {
@@ -1672,6 +1682,8 @@ fn shift_collinear_interior_segment(
         }
         let full_clear = colin_after <= 0.5;
         let extra_cross = cross_after.saturating_sub(cross_before);
+        // Allow either strictly less collinearity without adding crossings, or full elimination
+        // at the cost of at most one clean perpendicular crossing (degenerate Z/U crossing).
         let allowed = (extra_cross == 0 && colin_after + 0.5 < colin_before)
             || (full_clear && extra_cross <= 1);
         if !allowed {
@@ -1873,6 +1885,7 @@ pub(crate) fn rip_up_and_reroute(
     });
 
     let max_reroutes = if routed.len() > 140 { 16 } else { 24 };
+    // Hardened routing keeps rerouting past the cap while edges still cut nodes.
     let hard = crate::layout::routing::hardened();
     for (_, _, _, idx) in defect_rank
         .into_iter()
@@ -2298,6 +2311,7 @@ mod tests {
 
     #[test]
     fn global_mlcm_unwinds_coupled_two_corridor_bundle() {
+        // 4 parallel edges run through H1 -> V1 -> H2 in a twisted initial order.
         let nodes = vec![
             leaf("s0", Rect::new(0.0, 20.0, 40.0, 20.0)),
             leaf("s1", Rect::new(0.0, 60.0, 40.0, 20.0)),

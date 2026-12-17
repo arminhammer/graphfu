@@ -508,6 +508,7 @@ fn prepare_endpoint_plans<'a>(
         })
         .collect();
 
+    // Group unported attachments by `(node_id, side)` and sort angularly to prevent fan-out crossings.
     let mut groups: BTreeMap<(&'a str, usize), Vec<FaceSlotEntry>> = BTreeMap::new();
     for (p_idx, plan) in plans.iter().enumerate() {
         let src_bbox = node_map
@@ -565,6 +566,8 @@ fn prepare_endpoint_plans<'a>(
 
     let mut face_totals: BTreeMap<(&'a str, usize), usize> = BTreeMap::new();
     for ((node_id, s_idx), mut list) in groups {
+        // A fan can keep straight parallel sight lines when every occupied track
+        // on this face has its own coordinate. Named ports retain their slots.
         let clear_fan_lane = list.len() == 1
             || (list.len() >= 3 && {
                 let mut coords: Vec<_> = list
@@ -714,6 +717,7 @@ fn short_connection_face(
     preferred: PortSide,
     obstacles: &[Rect],
 ) -> PortSide {
+    // Limit the preference to local wires. Long links share routing corridors.
     const LOCAL_SPAN: f64 = 240.0;
     if anchor.manhattan(free.center()) > LOCAL_SPAN {
         return preferred;
@@ -781,6 +785,7 @@ fn choose_best_sides(
             _ => (ds, dd, None, false),
         };
     }
+    // Facing anchors on touching boxes can coincide, erasing the entire edge.
     let touches_y = (src.y - dst.bottom())
         .abs()
         .min((dst.y - src.bottom()).abs())
@@ -796,6 +801,7 @@ fn choose_best_sides(
     let sc = src.center();
     let dc = dst.center();
 
+    // 1) Try obstacle-free 0-bend vertical or horizontal alignment.
     let x_lo = src.x.max(dst.x) + 6.0;
     let x_hi = src.right().min(dst.right()) - 6.0;
     if x_hi > x_lo + 4.0 && (src.bottom() <= dst.y || dst.bottom() <= src.y) {
@@ -834,6 +840,7 @@ fn choose_best_sides(
         }
     }
 
+    // 2) Try clean obstacle-free 1-bend L-corner paths when boxes separate cleanly on both axes.
     if let Some(res) = choose_l_corner_sides(src, dst, obstacles) {
         return res;
     }
@@ -867,6 +874,7 @@ fn choose_best_sides_classic(
             _ => (ds, dd, None, false),
         };
     }
+    // Facing anchors on touching boxes can coincide, erasing the entire edge.
     let touches_y = (src.y - dst.bottom())
         .abs()
         .min((dst.y - src.bottom()).abs())
@@ -882,6 +890,7 @@ fn choose_best_sides_classic(
     let sc = src.center();
     let dc = dst.center();
 
+    // 1) Try obstacle-free 0-bend vertical or horizontal alignment.
     let x_lo = src.x.max(dst.x) + 6.0;
     let x_hi = src.right().min(dst.right()) - 6.0;
     if x_hi > x_lo + 4.0 && (src.bottom() <= dst.y || dst.bottom() <= src.y) {
@@ -920,6 +929,7 @@ fn choose_best_sides_classic(
         }
     }
 
+    // 2) Try clean obstacle-free 1-bend L-corner paths when boxes separate cleanly on both axes.
     let sep_x = dst.x > src.right() || src.x > dst.right();
     let sep_y = dst.y > src.bottom() || src.y > dst.bottom();
     if sep_x && sep_y {
@@ -965,6 +975,7 @@ fn choose_best_sides_classic(
             dst.bottom()
         };
 
+        // H-then-V corner `(dc.x, sc.y)`.
         let corner_hv = Point::new(dc.x, sc.y);
         if segment_obstacle_penalty(
             Segment {
@@ -984,6 +995,7 @@ fn choose_best_sides_classic(
             return (horiz_s, vert_d, None, true);
         }
 
+        // V-then-H corner `(sc.x, dc.y)`.
         let corner_vh = Point::new(sc.x, dc.y);
         if segment_obstacle_penalty(
             Segment {
@@ -1062,6 +1074,7 @@ fn choose_l_corner_sides(
         dst.bottom()
     };
 
+    // H-then-V corner `(dc.x, sc.y)`.
     let corner_hv = Point::new(dc.x, sc.y);
     if segment_obstacle_penalty(
         Segment {
@@ -1081,6 +1094,7 @@ fn choose_l_corner_sides(
         return Some((horiz_s, vert_d, None, true));
     }
 
+    // V-then-H corner `(sc.x, dc.y)`.
     let corner_vh = Point::new(sc.x, dc.y);
     if segment_obstacle_penalty(
         Segment {
@@ -1100,6 +1114,7 @@ fn choose_l_corner_sides(
         return Some((vert_s, horiz_d, None, true));
     }
 
+    // Probe offset L-corners on local implicit neighbor pairs when center-to-center L hits.
     if sc.manhattan(dc) <= 300.0
         && let Some((ls, ld)) = probe_offset_l_corner(
             src,
@@ -1283,6 +1298,8 @@ pub fn route_edges_with_border_ports(
     routed
 }
 
+// A frame must be permeable for edges entering it. Move an interior track
+// running along its border without moving the two ports or turning a corner back on itself.
 fn clear_frame_tracks(
     nodes: &[NodeLayout],
     node_map: &BTreeMap<&str, usize>,
@@ -2343,6 +2360,8 @@ pub(crate) fn route_single_edge_with_stubs(
     let s_stub = step_outward(src_pt, src_side, src_stub_len);
     let d_stub = step_outward(dst_pt, dst_side, dst_stub_len);
 
+    // Escalate the search when the best route still cuts through a node: a wider window, more
+    // grid tracks and a larger A* budget let tight, dense layouts find the long way round.
     let mut best: Option<(Vec<Point>, f64, f64)> = None;
     for (pad, effort) in ROUTE_ESCALATION {
         let (pts, cost) = route_in_window(
@@ -2366,6 +2385,8 @@ pub(crate) fn route_single_edge_with_stubs(
                 _ => None,
             })
             .sum();
+        // Hardened mode ranks escalation steps by how much they still cut nodes, so a clean
+        // wide detour beats a cheaper route that hits something outside the narrow window.
         let better = best.as_ref().is_none_or(|(_, best_obs, best_cost)| {
             if hardened() {
                 full_obs_pen + 1e-6 < *best_obs
@@ -2458,6 +2479,7 @@ fn route_in_window(
         }
         _ => win,
     };
+    // Hardened mode checks every obstacle the track grid reaches, not just those in the window.
     let grid_obstacles: Vec<Rect> = if hard {
         obstacles
             .iter()
@@ -2545,6 +2567,7 @@ fn try_fast_direct_route(
         cands.push(vec![src_pt, Point::new(dst_pt.x, src_pt.y)]);
     }
 
+    // 1-bend L candidate when source & target exit on perpendicular sides.
     let s_horiz = matches!(src_side, PortSide::Left | PortSide::Right);
     let d_horiz = matches!(dst_side, PortSide::Left | PortSide::Right);
     if s_horiz != d_horiz {
@@ -2704,6 +2727,7 @@ fn fallback_orthogonal_route(
         d_stub,
         dst_pt,
     ];
+    // Only a route cheaper than `bound` is of use to the caller.
     let mut best_cost = bound;
 
     let mut cand_paths: Vec<Vec<Point>> = Vec::with_capacity(xs.len() + ys.len() + 2);
@@ -2788,6 +2812,8 @@ fn build_corridor_tracks(
         ys.push(nudge_away(obs.y - 16.0, used_y, -10.0));
         ys.push(nudge_away(obs.bottom() + 16.0, used_y, 10.0));
     }
+    // Hardened mode always keeps a perimeter track around the local obstacles, so the search can
+    // take the long way round instead of cutting through.
     let hard = hardened();
     if hard && !local_obs.is_empty() {
         let outer_lo_x = nudge_away(obs_min_x - 18.0, used_x, -10.0);
@@ -2804,6 +2830,7 @@ fn build_corridor_tracks(
         req_y.push(outer_hi_y);
     }
 
+    // Add open-corridor midpoints between adjacent obstacle faces for cleaner channels.
     local_obs.sort_by(|a, b| a.x.total_cmp(&b.x));
     for win in local_obs.windows(2) {
         if let [oa, ob] = *win {
@@ -3439,6 +3466,8 @@ pub(crate) fn place_edge_labels(
                 best_center = center;
             }
         }
+        // A short segment between boxes may have no room directly beside it.
+        // Search just beyond its corners before letting the caption cross a frame.
         let overlaps_box = |p: Point| {
             let label = Rect::new(p.x - box_w * 0.5, p.y - box_h * 0.5, box_w, box_h);
             nodes.iter().any(|node| {
@@ -3686,6 +3715,7 @@ fn slide_end_run_classic(
         return false;
     }
     let delta = min_run - run;
+    // Unit step from the end point toward the bend (away from the arrowhead).
     let (ux, uy) = if horizontal {
         ((p2.x - p1.x).signum(), 0.0)
     } else {
@@ -3696,6 +3726,7 @@ fn slide_end_run_classic(
         y: p.y + uy * delta,
     };
     let (n3, n2) = (shift(p3), shift(p2));
+    // The run P4 -> P3 must stay a positive-length run in its original direction.
     let before = (p3.x - p4.x) * ux + (p3.y - p4.y) * uy;
     let after = (n3.x - p4.x) * ux + (n3.y - p4.y) * uy;
     if after * before <= 0.0 || after.abs() < 6.0 {
@@ -3770,6 +3801,7 @@ pub fn clear_header_lanes(edges: &mut [EdgeLayout], nodes: &[NodeLayout]) {
             if hits_before == 0 || pts.len() < 4 {
                 break;
             }
+            // First interior horizontal run lying in an enclosing title strip.
             let found = (1..pts.len().saturating_sub(2)).find_map(|k| {
                 let (a, b) = (*pts.get(k)?, *pts.get(k + 1)?);
                 if (a.y - b.y).abs() > 1e-6 || (a.x - b.x).abs() < 12.0 {
@@ -3888,6 +3920,8 @@ mod face_slot_order_tests {
 
     #[test]
     fn face_slot_order_is_a_total_order_for_near_equal_angle_keys() {
+        // Keys 0.7e-3 apart: neighbours compare "equal" but the ends do not (non-transitive
+        // with a raw epsilon test), which makes `sort_by` panic on large inputs.
         let entries: Vec<FaceSlotEntry> = (0..400_usize)
             .map(|i| FaceSlotEntry {
                 angle_key: (i as f64) * 0.0007 - 0.14,
@@ -3986,6 +4020,8 @@ mod face_slot_order_tests {
     fn route_single_edge_prefers_clean_escalated_route_over_out_of_window_hit() {
         let src_pt = Point::new(0.0, 100.0);
         let dst_pt = Point::new(0.0, 200.0);
+        // Obstacle 1 straddles x=140 so the first window sees it; obstacle 2 sits at
+        // `obs1.right() + 16.0` right outside `pad = 140` on its outer escape lane.
         let obs1 = Rect::new(80.0, 80.0, 100.0, 140.0);
         let obs2 = Rect::new(186.0, 60.0, 120.0, 180.0);
         let obstacles = [obs1, obs2];
@@ -4015,6 +4051,7 @@ mod face_slot_order_tests {
 
         let nodes = vec![src.clone(), blocker, dst.clone()];
         let parents = BTreeMap::from([("src", None), ("blk", None), ("dst", None)]);
+        // Simulate a reversed initial approach into `src` (going left inside src.bbox).
         let mut edge = EdgeLayout {
             id: "e0".to_owned(),
             label: None,
@@ -4082,6 +4119,7 @@ mod face_slot_order_tests {
 
     #[test]
     fn planar_cyclic_order_preserves_unequal_parallel_branches_and_explicit_port_intervals() {
+        // 1) Unequal-length parallel branches feeding a tall collector keep ascending y order.
         let nodes = vec![
             test_node("upper", false, Rect::new(195.0, 111.0, 90.0, 44.0), "upper"),
             test_node(
@@ -4121,6 +4159,7 @@ mod face_slot_order_tests {
         };
         assert!(y_for("upper") < y_for("middle") && y_for("middle") < y_for("lower"));
 
+        // 2) Mixed explicit + implicit ports partition implicit slots on matching intervals.
         let mut mixed_edges = edges;
         mixed_edges[2].target.port_id = Some("in_mid".to_owned());
         let ports = vec![PortLayout {

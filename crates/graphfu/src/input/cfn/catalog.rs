@@ -172,6 +172,7 @@ pub fn kind_label(kind: &str) -> String {
         return format!("Custom {custom}");
     }
     let plain = kind.strip_prefix("AWS::").unwrap_or(kind);
+    // `Route53Resolver::ResolverEndpoint` is a resolver endpoint of Route53Resolver.
     let (service, resource) = plain.split_once("::").unwrap_or(("", plain));
     let mut words = String::new();
     for (i, c) in resource.chars().enumerate() {

@@ -9,6 +9,7 @@ autoexamples = false
 publish = false
 
 [lib]
+# `cdylib` produces the `.wasm` module for wasm-pack; `rlib` lets the CLI binary link the library.
 crate-type = ["cdylib", "rlib"]
 
 [[bin]]
@@ -17,6 +18,8 @@ path = "src/main.rs"
 
 [features]
 default = ["artwork"]
+# Generate `aws/*` and `cncf/*` icons from embedded artwork (adds about 2.4 MB to the wasm
+# module). Kubernetes kinds and catalog shapes are generated without it.
 artwork = ["graphfu-iso/artwork"]
 
 [dependencies]
@@ -44,8 +47,10 @@ wasm-bindgen.workspace = true
 cucumber.workspace = true
 tokio.workspace = true
 tempfile.workspace = true
+# Scenes cached as JSON must come back bit-for-bit.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 
+# BDD suites for the input formats (`src/input/`), one runner each.
 [[test]]
 name = "mermaid"
 harness = false
@@ -57,6 +62,7 @@ harness = false
 [[test]]
 name = "cfn"
 harness = false
+# The scenarios draw `aws/*` icons.
 required-features = ["artwork"]
 
 [lints]

@@ -270,6 +270,7 @@ mod tests {
             Body::Catalog("server/server-cube".to_owned())
         );
         assert!(registry.kind("container/cargo").is_some());
+        // Unknown keys, bare names and icon-pack paths are left for icon packs.
         for key in [
             "pod",
             "kubernetes/resources/svc",
@@ -314,6 +315,7 @@ mod tests {
         );
         let icons = generate_icons(&doc, &Registry::builtin());
         let keys: Vec<_> = icons.keys().map(String::as_str).collect();
+        // Bare `pod` is an icon-pack key; the namespace is a container, not a leaf.
         assert_eq!(keys, ["k8s/configmap", "k8s/node", "k8s/pod"]);
         let prefixes: Vec<_> = icons
             .values()
@@ -350,6 +352,7 @@ mod tests {
         assert_eq!(size("box"), (Some(100.0), Some(100.0)));
         let (w, h) = size("node");
         let (w, h) = (w.unwrap(), h.unwrap());
+        // One shelf: 385 / cos 30° floor units.
         let shelf = 385.0 / 30_f64.to_radians().cos() * 80.0 / CELL;
         assert!(
             (w - shelf).abs() < 1e-9 && (h - shelf).abs() < 1e-9,

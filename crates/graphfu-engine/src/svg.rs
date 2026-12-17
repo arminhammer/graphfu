@@ -159,6 +159,7 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
         }
     }
 
+    // Paint edge labels last so adjacent boxes never cover them, with a white halo.
     for edge in &layout.edges {
         if edge.style.change != Some(Change::Absent) {
             emit_edge_label(&mut out, edge);
@@ -215,6 +216,8 @@ fn emit_defs(out: &mut String, palette: &[(&str, f64, EdgeMarker)]) {
     out.push_str("  <defs>\n");
     for (i, (color, size, head)) in palette.iter().enumerate() {
         let color = escape_xml(color);
+        // Every head is drawn in a 12x12 box with its tip at the right middle, over the line's
+        // end; hollow ones are filled white so the line does not show through.
         let shape = match head {
             EdgeMarker::Arrow => {
                 format!(r#"<path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="{color}" />"#)
@@ -396,6 +399,7 @@ fn emit_node(
             &dash_attr,
         );
         if node.style.double_border {
+            // The second outline, inside the first and without a fill of its own.
             let inner = b.expand(-DOUBLE_BORDER_GAP);
             if inner.width > 0.0 && inner.height > 0.0 {
                 emit_node_shape(
@@ -766,6 +770,7 @@ fn emit_structured_node_text(
             break;
         }
         if node.shape == NodeShape::Class && line == CLASS_DIVIDER {
+            // A line between the compartments of a class (attributes, methods).
             let y = row_y - 13.0;
             let _ = writeln!(
                 out,
@@ -985,6 +990,8 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
             escape_xml(line)
         );
     } else {
+        // No whitespace between the lines: it renders as a trailing space on every line but the
+        // last, widening the caption and pulling it half a space off its anchor.
         let _ = write!(
             out,
             r##"    <text x="{:.2}" y="{first_y:.2}" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="{}">"##,
@@ -1026,10 +1033,12 @@ fn line_with_hops(d: &mut String, from: Point, to: Point, hops: &[Hop]) {
         .collect();
     run.sort_by(|a, b| (dir * a.center.x).total_cmp(&(dir * b.center.x)));
     for hop in run {
+        // Moving +x, a clockwise (sweep=1) arc bulges up (toward smaller y) on screen.
         let sweep = u8::from((dir > 0.0) == hop.up);
         let x0 = hop.center.x - dir * hop.rx;
         let x3 = hop.center.x + dir * hop.rx;
         if hop.rx > hop.ry + 1.5 {
+            // Wide multi-track bundle: flat-top C1 stadium bridge deck between two quarter-arcs.
             let r = hop.ry.min(hop.rx * 0.45);
             let dy = if hop.up { -r } else { r };
             let y_top = hop.center.y + dy;
@@ -1213,13 +1222,16 @@ mod tests {
     fn animated_edges_flow_and_animated_nodes_blink_or_pulse() {
         let svg = render_svg(&live_layout(), &SvgRenderOptions::default());
         assert!(roxmltree::Document::parse(&svg).is_ok(), "{svg}");
+        // One style block, before the drawing, honoring reduced motion.
         assert_eq!(svg.matches("<style>").count(), 1);
         assert!(svg.contains("prefers-reduced-motion:reduce"));
+        // Dashes march one period (dash + gap) per cycle; solid edges carry beads.
         assert!(svg.contains(
             r#"stroke-dasharray="5.0" marker-end="url(#gl-arrow-0)" class="gl-flow-1000""#
         ));
         assert!(svg.contains("stroke-dashoffset:-10.00"));
         assert!(svg.contains(r#"stroke-dasharray="0 16" class="gl-flow-1600""#));
+        // A lit animated node blinks its light; an unlit one pulses; a still one just shows it.
         assert!(svg.contains(r#"<g data-node-id="lit" style="--gl-led-anim:gl-led-blink"#));
         assert!(svg.contains(r#"<g data-node-id="busy" style="--gl-delay:"#));
         assert_eq!(svg.matches(r#"class="gl-pulse""#).count(), 1);
@@ -1236,6 +1248,7 @@ mod tests {
         };
         let svg = render_svg(&live_layout(), &options);
         assert!(!svg.contains("<style>") && !svg.contains("gl-flow") && !svg.contains("gl-pulse"));
+        // Status lights are part of the drawing, not of the animation.
         assert_eq!(svg.matches(r#"<circle class="gl-led""#).count(), 2);
     }
 
@@ -1294,7 +1307,9 @@ mod tests {
             svg.contains("stroke-dasharray=\"5.0\""),
             "expected leaf node stroke-dasharray in SVG:\n{svg}"
         );
+        // Each special shape renders as a <path d="..."> rather than falling back to <rect>.
         let path_count = svg.matches("<path d=").count();
+        // 1 arrowhead marker (one edge colour) + 1 edge + 4 special node paths = 6
         assert!(
             path_count >= 6,
             "expected Person/Cloud/Step/StoredData to render <path> shapes, got {path_count}:\n{svg}"

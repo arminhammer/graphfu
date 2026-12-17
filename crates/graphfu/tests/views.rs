@@ -62,6 +62,7 @@ fn both_views_stand_every_icon_on_the_same_floor_spot() {
         for (id, [px, py, pw, ph]) in &plan {
             let node = scene.layout.nodes.iter().find(|n| &n.id == id).unwrap();
             let icon = &scene.icons[node.style.icon.as_deref().unwrap()];
+            // The isometric drawing's anchor is the projected footprint center.
             let [x, y, w, _] = iso[id];
             let [vx, vy, vw, _] = icon.view_box;
             let [ax, ay] = icon.anchor;
@@ -118,11 +119,13 @@ fn frames_draw_animations_still_at_their_moment() {
     };
     let frames =
         graphfu::render_scene_frames(&scene, &opts, &|_| None, &[None, at(0.0), at(0.9), at(2.4)]);
+    // The live drawing animates with CSS; frames carry none.
     assert!(frames[0].contains("<style>"));
     for frame in &frames[1..] {
         assert!(!frame.contains("<style>") && !frame.contains("--gl-"));
         assert!(frame.contains("stroke-dashoffset=") && frame.contains("scale("));
     }
+    // The light changes color during the loop, and the loop ends where it began.
     assert_ne!(frames[1], frames[2]);
     assert_eq!(frames[1], frames[3]);
 }

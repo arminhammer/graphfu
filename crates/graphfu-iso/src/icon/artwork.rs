@@ -160,6 +160,8 @@ impl Artwork {
                 kept = range.end;
             }
             svg.push_str(source.get(kept..)?);
+            // Glyphs keep a 12-unit margin inside the 80-unit square; crop most of it
+            // so the mark fills the panel.
             let svg = svg.replacen(r#"viewBox="0 0 80 80""#, r#"viewBox="8 8 64 64""#, 1);
             return Some(Self {
                 svg,
@@ -203,6 +205,7 @@ fn background(source: &str) -> Option<(Vec<std::ops::Range<usize>>, [u8; 3])> {
                 && [n.attribute("x"), n.attribute("y")]
                     .iter()
                     .all(|v| matches!(v, None | Some("0")))
+                // Clip paths and masks often reuse the same square.
                 && !n.ancestors().any(|a| {
                     ["defs", "clipPath", "mask", "symbol"]
                         .iter()

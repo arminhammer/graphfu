@@ -50,6 +50,7 @@ pub(crate) fn hosts_svg(hosts: &[Host], title: &str, prefix: &str) -> Result<Str
         cells.push_str("</g>\n");
         width = x + run + 401;
         height_below_origin = y + rise + 434;
+        // Separate machines along the same 5 → 6 axis as their shelf sections.
         x += run + 72;
         y += rise + 42;
     }
@@ -92,6 +93,7 @@ fn write_chassis(cells: &mut String, host: &Host, run: usize, rise: usize) {
     let (platform, accent, badge) = platform(&host.kind);
     let platform = escape_title(platform);
     let name = escape_title(&host.name);
+    // Keep long names inside the faceplate while retaining the full accessible title.
     let name_size = (470 / host.name.chars().count().max(1)).clamp(8, 30);
     let _ = writeln!(
         cells,

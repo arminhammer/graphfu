@@ -380,6 +380,7 @@ fn compute_flow_consistency(
         let scope_aligned = match (scope, expected) {
             (None, Some(dir)) => aligned_for(vecs, dir),
             (None, None) => best_aligned(vecs),
+            // Autonomous containers with >= 2 directed internal edges may use their own 2D orientation.
             (Some(_), _) if vecs.len() >= 2 => best_aligned(vecs),
             (Some(_), _) => {
                 root_fallback_dir.map_or_else(|| best_aligned(vecs), |d| aligned_for(vecs, d))
