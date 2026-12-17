@@ -508,13 +508,15 @@ fn compute_aspect_and_whitespace(
     let cw = scene.canvas_width.max(1.0);
     let ch = scene.canvas_height.max(1.0);
 
-    let aspect_ratio_error =
-        if let Some(target) = target_aspect_ratio.filter(|t| t.is_finite() && *t > 0.0) {
-            ((cw / ch) / target).ln().abs()
-        } else {
-            let ar = cw.max(ch) / cw.min(ch);
-            (ar / 1.45).ln().max(0.0)
-        };
+    let aspect_ratio_error = target_aspect_ratio
+        .filter(|t| t.is_finite() && *t > 0.0)
+        .map_or_else(
+            || {
+                let ar = cw.max(ch) / cw.min(ch);
+                (ar / 1.45).ln().max(0.0)
+            },
+            |target| ((cw / ch) / target).ln().abs(),
+        );
     let aspect_ratio_score = (1.0 / (1.0 + aspect_ratio_error)).clamp(0.0, 1.0);
 
     let leaf_nodes: Vec<Rect> = scene

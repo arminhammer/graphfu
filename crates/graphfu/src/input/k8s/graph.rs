@@ -449,13 +449,15 @@ impl Builder<'_> {
 
     fn add_resource(&mut self, resource: &Resource) {
         let key = &resource.key;
-        let (namespace, component) = match self.placements.get(key) {
-            Some(p) => (p.namespace.clone(), Some(p.component.clone())),
-            None => (
-                key.namespace.clone(),
-                resource.labels.get(COMPONENT).cloned(),
-            ),
-        };
+        let (namespace, component) = self.placements.get(key).map_or_else(
+            || {
+                (
+                    key.namespace.clone(),
+                    resource.labels.get(COMPONENT).cloned(),
+                )
+            },
+            |p| (p.namespace.clone(), Some(p.component.clone())),
+        );
         let slot = self.parent(namespace.as_deref(), component.as_deref());
         let parent_id = self.at(slot).map_or_default(|p| p.id.clone());
         let id = self.fresh(&parent_id, &format!("{}-{}", key.kind, key.name));
@@ -635,10 +637,10 @@ impl Builder<'_> {
     }
 
     fn add_missing(&mut self, key: &ResourceKey, optional: bool) {
-        let (namespace, component) = match self.placements.get(key) {
-            Some(p) => (p.namespace.clone(), Some(p.component.clone())),
-            None => (key.namespace.clone(), None),
-        };
+        let (namespace, component) = self.placements.get(key).map_or_else(
+            || (key.namespace.clone(), None),
+            |p| (p.namespace.clone(), Some(p.component.clone())),
+        );
         let slot = self.parent(namespace.as_deref(), component.as_deref());
         let parent_id = self.at(slot).map_or_default(|p| p.id.clone());
         let id = self.fresh(&parent_id, &format!("{}-{}", key.kind, key.name));

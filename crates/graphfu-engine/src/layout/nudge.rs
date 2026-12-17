@@ -598,10 +598,7 @@ fn optimize_coupled_components(
         let mut comp_win: Option<Rect> = None;
         for &(c_idx, _) in &comp {
             if let Some(plan) = plans.get(c_idx) {
-                comp_win = Some(match comp_win {
-                    Some(w) => w.union(plan.win),
-                    None => plan.win,
-                });
+                comp_win = Some(comp_win.map_or(plan.win, |w| w.union(plan.win)));
                 for sr in &plan.group {
                     if !edge_order.contains(&sr.edge_idx) {
                         edge_order.push(sr.edge_idx);

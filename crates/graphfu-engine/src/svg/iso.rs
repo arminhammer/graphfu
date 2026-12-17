@@ -674,10 +674,10 @@ impl Symbols {
             if let Some((view_box, doc)) = found {
                 let n = entries.len();
                 let id = format!("{id_prefix}{n}");
-                let doc = match &light {
-                    Some(light) => light.apply(doc, &format!("-led{n}")),
-                    None => doc.clone(),
-                };
+                let doc = light.as_ref().map_or_else(
+                    || doc.clone(),
+                    |light| light.apply(doc, &format!("-led{n}")),
+                );
                 entries.push(Symbol {
                     key: key.clone(),
                     light,

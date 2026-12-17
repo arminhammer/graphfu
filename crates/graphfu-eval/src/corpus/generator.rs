@@ -597,10 +597,9 @@ fn build_container_skeleton(
 
         let depth = parent.map_or(1, |p| slots.get(p).map_or(1, |s| s.depth + 1));
         let id = format!("c{idx}");
-        let full_path = match parent.and_then(|p| slots.get(p)) {
-            Some(p_slot) => format!("{}.{id}", p_slot.full_path),
-            None => id.clone(),
-        };
+        let full_path = parent
+            .and_then(|p| slots.get(p))
+            .map_or_else(|| id.clone(), |p_slot| format!("{}.{id}", p_slot.full_path));
         let prefix = CONTAINER_PREFIXES
             .get(idx % CONTAINER_PREFIXES.len())
             .copied()

@@ -231,10 +231,13 @@ impl Parser {
 
     /// An ID safe for the scope: start and end states are one per scope.
     fn scoped_id(&self, what: &str, scope: Scope) -> String {
-        match scope.composite.and_then(|i| self.chart.composites.get(i)) {
-            Some(c) => format!("{}_{}{}", c.id, what, scope.region),
-            None => format!("{what}_root"),
-        }
+        scope
+            .composite
+            .and_then(|i| self.chart.composites.get(i))
+            .map_or_else(
+                || format!("{what}_root"),
+                |c| format!("{}_{}{}", c.id, what, scope.region),
+            )
     }
 
     fn statement(&mut self, cur: &mut Cursor) -> Result<(), Fail> {
@@ -430,10 +433,10 @@ impl Parser {
         let offset = cur.pos();
         let rest = cur.rest().trim_end().to_owned();
         cur.advance(usize::MAX);
-        let (inner, closes) = match rest.strip_suffix('}') {
-            Some(inner) => (inner.trim_end().to_owned(), true),
-            None => (rest, false),
-        };
+        let trimmed = rest
+            .strip_suffix('}')
+            .map(|inner| (inner.trim_end().to_owned(), true));
+        let (inner, closes) = trimmed.unwrap_or((rest, false));
         self.open_composite(id, title);
         if !inner.is_empty() {
             let mut inner_cur = Cursor::new(&inner);

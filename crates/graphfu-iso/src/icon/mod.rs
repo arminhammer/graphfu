@@ -180,9 +180,8 @@ fn panel(
     let y = 6 + depth;
     let w = 70 - 2 * depth;
     let h = 68 - 2 * depth;
-    let insert = if let Some(id) = art {
-        format!(r##"<use xlink:href="#{id}" x="{}" y="{}"/>"##, x + 4, y + 4)
-    } else {
+    let used = art.map(|id| format!(r##"<use xlink:href="#{id}" x="{}" y="{}"/>"##, x + 4, y + 4));
+    let insert = used.unwrap_or_else(|| {
         format!(
             r##"<svg x="{x}" y="{y}" width="{w}" height="{h}" viewBox="0 0 100 100" preserveAspectRatio="none">
       <g fill="#000" opacity=".22">
@@ -193,7 +192,7 @@ fn panel(
       <circle class="gl-led" cx="86" cy="85" r="3.5" fill="#fff" opacity=".6"/>
     </svg>"##
         )
-    };
+    });
     format!(
         include_str!("panel.svg"),
         matrix = matrix,

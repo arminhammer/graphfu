@@ -450,32 +450,33 @@ fn classify_xml_node(
                 return None;
             }
             if let Some(key) = node.attribute("data-container-id") {
-                Some(SemanticTag::Container {
+                return Some(SemanticTag::Container {
                     key: key.to_owned(),
-                })
-            } else if let Some(key) = node.attribute("data-node-id") {
-                Some(SemanticTag::Shape {
+                });
+            }
+            if let Some(key) = node.attribute("data-node-id") {
+                return Some(SemanticTag::Shape {
                     key: key.to_owned(),
-                })
-            } else if let Some(key) = node.attribute("data-edge-id") {
+                });
+            }
+            if let Some(key) = node.attribute("data-edge-id") {
                 let src_key = node.attribute("data-edge-src").map(str::to_owned);
                 let dst_key = node.attribute("data-edge-dst").map(str::to_owned);
                 let is_directed = node
                     .attribute("data-edge-directed")
                     .is_some_and(|v| v == "true");
-                Some(SemanticTag::Edge {
+                return Some(SemanticTag::Edge {
                     key: key.to_owned(),
                     src_key,
                     dst_key,
                     is_directed,
                     reversed: false,
-                })
-            } else {
-                node.attribute("data-label-owner-edge")
-                    .map(|owner| SemanticTag::Label {
-                        owner_edge_key: Some(owner.to_owned()),
-                    })
+                });
             }
+            node.attribute("data-label-owner-edge")
+                .map(|owner| SemanticTag::Label {
+                    owner_edge_key: Some(owner.to_owned()),
+                })
         }
         SvgDialect::Generic => None,
     }

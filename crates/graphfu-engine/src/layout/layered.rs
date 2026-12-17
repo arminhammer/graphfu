@@ -1726,12 +1726,10 @@ fn enforce_layer_separations<F: Fn(usize, usize) -> f64>(
         let mut prev_v: Option<usize> = None;
         for &v in row {
             let cur = coords.get(v).copied().unwrap_or(0.0);
-            let placed = if let Some(u) = prev_v {
+            let placed = prev_v.map_or(cur, |u| {
                 let u_coord = coords.get(u).copied().unwrap_or(0.0);
                 cur.max(u_coord + pair_sep(u, v))
-            } else {
-                cur
-            };
+            });
             if let Some(slot) = coords.get_mut(v) {
                 *slot = placed;
             }

@@ -422,10 +422,10 @@ impl Parser {
         cur.skip_ws();
         let rest = cur.rest();
         let line = rest.trim_end();
-        let (line, closes) = match line.strip_suffix('}') {
-            Some(inner) => (inner.trim_end().to_owned(), true),
-            None => (line.to_owned(), false),
-        };
+        let (line, closes) = line.strip_suffix('}').map_or_else(
+            || (line.to_owned(), false),
+            |inner| (inner.trim_end().to_owned(), true),
+        );
         if line.starts_with("<<") {
             let mut inner = Cursor::new(&line);
             let offset = cur.pos();
@@ -563,19 +563,17 @@ impl Parser {
 
     /// The heads and line of an arrow such as `<|--`, `*..`, `--o`.
     fn arrow(token: &str) -> Option<(Head, bool, Head)> {
-        let (left, rest) = if let Some(rest) = token.strip_prefix("<|") {
-            (Head::Triangle, rest)
-        } else if let Some(rest) = token.strip_prefix('<') {
-            (Head::Arrow, rest)
-        } else if let Some(rest) = token.strip_prefix('*') {
-            (Head::DiamondFilled, rest)
-        } else if let Some(rest) = token.strip_prefix('o') {
-            (Head::Diamond, rest)
-        } else if let Some(rest) = token.strip_prefix("()") {
-            (Head::Lollipop, rest)
-        } else {
-            (Head::None, token)
-        };
+        // Longest first, so `<|` is not read as `<`.
+        let (left, rest) = [
+            ("<|", Head::Triangle),
+            ("<", Head::Arrow),
+            ("*", Head::DiamondFilled),
+            ("o", Head::Diamond),
+            ("()", Head::Lollipop),
+        ]
+        .into_iter()
+        .find_map(|(mark, head)| token.strip_prefix(mark).map(|rest| (head, rest)))
+        .unwrap_or((Head::None, token));
         let (dashed, rest) = if let Some(rest) = rest.strip_prefix("--") {
             (false, rest)
         } else {

@@ -152,13 +152,13 @@ pub(crate) fn read_statements(text: &str) -> (Option<String>, Vec<Statement>) {
 
 /// A failure inside `statement` as an error of the text.
 pub(crate) fn locate(statement: &Statement, (pos, message): Fail) -> MermaidError {
-    match message.strip_prefix("unsupported:") {
-        Some(kind) => MermaidError::Unsupported(kind.to_owned()),
-        None => MermaidError::Syntax {
-            line: statement.line,
-            column: statement.column + pos + 1,
-            message,
-        },
+    if let Some(kind) = message.strip_prefix("unsupported:").map(str::to_owned) {
+        return MermaidError::Unsupported(kind);
+    }
+    MermaidError::Syntax {
+        line: statement.line,
+        column: statement.column + pos + 1,
+        message,
     }
 }
 

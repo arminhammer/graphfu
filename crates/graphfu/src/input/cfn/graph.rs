@@ -337,10 +337,10 @@ impl Builder<'_> {
         } else {
             format!(" {name}")
         };
-        let label = match detail(resource) {
-            Some(cidr) => format!("{word}{name}\n{cidr}"),
-            None => format!("{word}{name}"),
-        };
+        let label = detail(resource).map_or_else(
+            || format!("{word}{name}"),
+            |cidr| format!("{word}{name}\n{cidr}"),
+        );
         let local = format!("{}-{}", word.to_lowercase(), key.id);
         let path = self.child(&parent, &local, |id| {
             container(

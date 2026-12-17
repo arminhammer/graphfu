@@ -783,10 +783,10 @@ fn extract_edge_style(
 }
 
 fn lower_scope(scope: &DraftScope, parent_id: Option<&str>) -> LoweredItem {
-    let full_id = match parent_id {
-        Some(prefix) => format!("{prefix}.{}", scope.id),
-        None => scope.id.clone(),
-    };
+    let full_id = parent_id.map_or_else(
+        || scope.id.clone(),
+        |prefix| format!("{prefix}.{}", scope.id),
+    );
     let label = scope
         .props
         .label
@@ -862,10 +862,10 @@ fn lower_sql_table(
     for (idx, col_key) in scope.child_order.iter().enumerate() {
         if let Some(col) = scope.children.get(col_key) {
             let col_type = col.props.raw_value.as_deref().unwrap_or("any");
-            let line = match col.props.constraint.as_deref() {
-                Some(c) => format!("{col_key}: {col_type} [{c}]"),
-                None => format!("{col_key}: {col_type}"),
-            };
+            let line = col.props.constraint.as_deref().map_or_else(
+                || format!("{col_key}: {col_type}"),
+                |c| format!("{col_key}: {col_type} [{c}]"),
+            );
             detail_lines.push(line.clone());
             ports.push(PortSpec {
                 id: col_key.clone(),
