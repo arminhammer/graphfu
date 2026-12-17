@@ -315,6 +315,15 @@ fn has_edge(world: &mut StackWorld, from: String, to: String, label: String) {
     );
 }
 
+#[then(expr = "{string} is connected to {string}")]
+fn connected(world: &mut StackWorld, one: String, other: String) {
+    let (a, b) = (world.id(&one), world.id(&other));
+    assert!(
+        !world.edges_between(&a, &b).is_empty() || !world.edges_between(&b, &a).is_empty(),
+        "no edge between {one} and {other}"
+    );
+}
+
 #[then(expr = "{string} is a container")]
 fn is_container(world: &mut StackWorld, spec: String) {
     fn find<'a>(c: &'a ContainerSpec, id: &str) -> Option<&'a ContainerSpec> {

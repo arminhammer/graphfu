@@ -138,3 +138,44 @@ Feature: Laying out a diagram from the command line
     When I run graphfu layout i.d2 --projection isometric --icon-pack pack -o i.svg
     Then it succeeds
     And the file "i.svg" contains "data:image/svg+xml;base64"
+
+  Scenario: A cloud assembly is read with its nested stacks
+    Given a file "cdk.out/manifest.json" containing
+      """
+      {"artifacts": {
+        "Tree": {"type": "cdk:tree"},
+        "Main": {"type": "aws:cloudformation:stack", "properties": {"templateFile": "Main.template.json"}},
+        "Bare": {"type": "aws:cloudformation:stack"}
+      }}
+      """
+    And a file "cdk.out/Main.template.json" containing
+      """
+      {"Resources": {"Child": {"Type": "AWS::CloudFormation::Stack", "Metadata": {
+        "aws:asset:path": "Child.nested.template.json", "aws:cdk:path": "Main/Child.NestedStack/R"}}}}
+      """
+    And a file "cdk.out/Child.nested.template.json" containing
+      """
+      {"Resources": {"Inner": {"Type": "AWS::SQS::Queue"}}}
+      """
+    When I run graphfu layout cdk.out --format json
+    Then it succeeds
+    And it prints "Inner"
+
+  Scenario: A folder of templates without a manifest
+    Given a file "t/One.template.yaml" containing
+      """
+      Resources:
+        Lone:
+          Type: AWS::SQS::Queue
+      """
+    When I run graphfu layout t --format json
+    Then it succeeds
+    And it prints "Lone"
+
+  Scenario: A folder without templates is refused
+    Given a file "t/readme.txt" containing
+      """
+      nothing
+      """
+    When I run graphfu layout t --input-format cloudformation
+    Then it fails saying "template"

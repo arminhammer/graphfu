@@ -243,6 +243,15 @@ fn from_yaml(value: serde_norway::Value) -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn counts_resources_by_type() {
+        let template = Template::parse(
+            r#"{"Resources": {"A": {"Type": "AWS::SQS::Queue"}, "B": {"Type": "AWS::SQS::Queue"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(template.type_counts().get("AWS::SQS::Queue"), Some(&2));
+    }
+
     use super::*;
 
     #[test]

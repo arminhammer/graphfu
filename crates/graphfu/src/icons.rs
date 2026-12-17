@@ -448,6 +448,10 @@ mod tests {
 
         let dir = IconDir::open(&pack).unwrap();
         assert_eq!(dir.len(), 2);
+        assert!(!dir.is_empty());
+        assert_eq!(dir.dir(), pack);
+        assert_eq!(dir.names().collect::<Vec<_>>(), ["k8s/pod", "k8s/v6/pod"]);
+        assert!(dir.entry("nothing").is_err());
         assert_eq!(dir.lookup("pod").unwrap().0, "k8s/pod");
 
         let entry = dir.entry("k8s/pod").unwrap();

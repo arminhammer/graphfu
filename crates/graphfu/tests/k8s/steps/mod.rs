@@ -16,6 +16,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use cucumber::gherkin::Step;
 use cucumber::{given, then, when};
 use graphfu::input::k8s::helm::Chart;
 use graphfu::input::k8s::model::Outside;
@@ -267,6 +268,21 @@ fn given_set(world: &mut ChartWorld, set: String) {
 fn given_grouping(world: &mut ChartWorld) {
     world.grouping = Grouping::Namespace;
     world.name = format!("{}-by-namespace", world.name);
+}
+
+#[given("the manifests")]
+fn given_manifests(world: &mut ChartWorld, step: &Step) {
+    let yaml = step.docstring.as_deref().expect("a docstring");
+    let resources = parse_manifests(yaml, "default").expect("manifests parse");
+    let model = Model::new(resources);
+    let graph = to_document(
+        &model,
+        &GraphOptions {
+            grouping: world.grouping,
+        },
+    );
+    world.model = Some(model);
+    world.graph = Some(graph);
 }
 
 // ---------------------------------------------------------------- When
@@ -651,6 +667,26 @@ fn from_outside(world: &mut ChartWorld, kind: String, name: String, to: String, 
     let from = Endpoint::Outside(Outside::new(&kind, &name));
     let to = Endpoint::Resource(world.key(&to));
     world.assert_edge(&from, &to, &label);
+}
+
+#[then(expr = "{string} points to {word} {string} outside the release as {string}")]
+fn to_outside(world: &mut ChartWorld, from: String, kind: String, name: String, label: String) {
+    let from = Endpoint::Resource(world.key(&from));
+    let to = Endpoint::Outside(Outside::new(&kind, &name));
+    world.assert_edge(&from, &to, &label);
+}
+
+#[then(expr = "{string} has no edge to the pod of {string}")]
+fn not_to_pod(world: &mut ChartWorld, from: String, to: String) {
+    let from = Endpoint::Resource(world.key(&from));
+    let labels = world.edge_labels(&from, &Endpoint::Pod(world.key(&to)));
+    assert!(labels.is_empty(), "{labels:?}");
+}
+
+#[then(expr = "{string} backs the volume {string} of {string}")]
+fn backs(world: &mut ChartWorld, source: String, volume: String, workload: String) {
+    let to = Endpoint::Volume(world.key(&workload), volume);
+    world.assert_linked(&Endpoint::Resource(world.key(&source)), &to);
 }
 
 #[then(expr = "{string} selects every pod of its namespace")]
