@@ -431,7 +431,7 @@ impl Parser {
             None
         } else {
             let indices: Result<Vec<usize>, _> = which.split(',').map(str::parse).collect();
-            Some(indices.map_err(|_| (cur.pos(), format!("bad link number `{which}`")))?)
+            Some(indices.map_err(|e| (cur.pos(), format!("bad link number `{which}`: {e}")))?)
         };
         self.chart.link_styles.push(LinkStyle {
             which,

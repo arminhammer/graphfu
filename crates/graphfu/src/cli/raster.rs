@@ -120,7 +120,7 @@ impl Rasterizer {
             for worker in workers {
                 let part = worker
                     .join()
-                    .map_err(|_| anyhow::anyhow!("a frame failed to draw"))??;
+                    .map_err(|_panic| anyhow::anyhow!("a frame failed to draw"))??;
                 images.extend(part);
             }
             Ok(images)

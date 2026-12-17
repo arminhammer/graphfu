@@ -71,6 +71,7 @@ must_use_candidate = "deny"
 unused_result_ok = "deny"
 
 # Pedantic extras
+map_err_ignore = "deny"
 suspicious_operation_groupings = "deny"
 literal_string_with_formatting_args = "deny"
 tuple_array_conversions = "deny"

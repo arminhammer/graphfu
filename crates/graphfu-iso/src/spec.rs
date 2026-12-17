@@ -138,7 +138,9 @@ impl Registry {
                 color: tint,
             },
             (Some(shape), _) => {
-                Catalog::load(shape).map_err(|_| unknown("shape", shape))?;
+                if Catalog::load(shape).is_err() {
+                    return Err(unknown("shape", shape));
+                }
                 Body::Catalog(shape.to_owned())
             }
             (None, Some(id)) => Body::Artwork {

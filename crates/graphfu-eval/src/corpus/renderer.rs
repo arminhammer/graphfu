@@ -428,7 +428,7 @@ fn execute_jobs(
 
     let outcomes = results
         .into_inner()
-        .map_err(|_| CorpusError::InvalidConfig("render worker lock poisoned".to_owned()))?;
+        .map_err(|e| CorpusError::InvalidConfig(format!("render worker lock: {e}")))?;
 
     let mut total_failed = 0_usize;
     let mut core_failed = 0_usize;
