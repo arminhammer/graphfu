@@ -49,9 +49,10 @@ mod tests {
         assert_eq!(doc.edges.first().unwrap().source.node_id, "b");
         assert_eq!(doc.edges.first().unwrap().target.node_id, "a");
         assert!(doc.edges.first().unwrap().directed);
-        assert_eq!(doc.edges.get(1).unwrap().source.node_id, "b");
-        assert_eq!(doc.edges.get(1).unwrap().target.node_id, "c");
-        assert_eq!(doc.edges.get(1).unwrap().label.as_deref(), Some("flow"));
+        let second = &doc.edges[1];
+        assert_eq!(second.source.node_id, "b");
+        assert_eq!(second.target.node_id, "c");
+        assert_eq!(second.label.as_deref(), Some("flow"));
     }
 
     #[test]

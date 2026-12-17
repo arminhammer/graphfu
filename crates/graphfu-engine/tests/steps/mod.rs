@@ -581,8 +581,8 @@ fn verify_pinned_offsets(world: &mut TestWorld, _top_kw: String, _left_kw: Strin
     let result = world.layout_result.as_ref().unwrap();
     let by_id: BTreeMap<&str, &NodeLayout> =
         result.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
-    let gw = by_id.get("platform.gateway").unwrap();
-    let auth = by_id.get("platform.auth").unwrap();
+    let gw = by_id.get("platform.gateway").expect("the gateway");
+    let auth = by_id.get("platform.auth").expect("the auth service");
     let dx = auth.bbox.x - gw.bbox.x;
     let dy = auth.bbox.y - gw.bbox.y;
     assert!(
