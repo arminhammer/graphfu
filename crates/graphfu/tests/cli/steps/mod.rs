@@ -59,7 +59,7 @@ impl CliWorld {
         self.output = Some(child.wait_with_output().expect("graphfu finishes"));
     }
 
-    fn output(&self) -> &Output {
+    const fn output(&self) -> &Output {
         self.output.as_ref().expect("a command was run")
     }
 

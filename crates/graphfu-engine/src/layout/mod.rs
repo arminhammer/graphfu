@@ -901,7 +901,10 @@ fn finish_view_winners(
 
 /// The race slot for one hierarchy handling and router: each pairing gets its own repair,
 /// branch-row race and compaction, so neither is judged before its follow-up passes run.
-fn race_slot<'a, T>(slots: &'a mut [Option<T>; 4], variant: &LayoutConfig) -> &'a mut Option<T> {
+const fn race_slot<'a, T>(
+    slots: &'a mut [Option<T>; 4],
+    variant: &LayoutConfig,
+) -> &'a mut Option<T> {
     let [new_new, new_classic, classic_new, classic_classic] = slots;
     match (variant.classic_hierarchy, variant.classic_routing) {
         (false, false) => new_new,
@@ -1038,7 +1041,7 @@ fn family_floor(floors: &[DefectFloor; 2], variant: &LayoutConfig) -> Option<[us
 /// ranker and kept drawings the analyzer and the blind review both scored lower (`0049`). Canvas
 /// growth is left to the ranker too: a cap at `1.5x` the unraced winner's area blocked raced
 /// drawings far better than a cramped unraced one (`0032` `40.3 -> 24.5`, `0038`, `0050`).
-fn passes_race_gate(cand_defects: [usize; 4], baseline_defects: [usize; 4]) -> bool {
+const fn passes_race_gate(cand_defects: [usize; 4], baseline_defects: [usize; 4]) -> bool {
     cand_defects[0] == 0 && cand_defects[1] == 0 && cand_defects[2] <= baseline_defects[2]
 }
 
@@ -1798,7 +1801,7 @@ struct ContainerBox {
 }
 
 impl ContainerBox {
-    fn left(&self) -> f64 {
+    const fn left(&self) -> f64 {
         self.side_pad
     }
 
@@ -1806,7 +1809,7 @@ impl ContainerBox {
         self.header + self.top_pad
     }
 
-    fn right(&self) -> f64 {
+    const fn right(&self) -> f64 {
         self.side_pad
     }
 
@@ -2422,7 +2425,7 @@ fn lift_edges_to_siblings(
 
 /// Whether `strategy` under `variant` runs the feedback-aware stress rewrite rather than the
 /// classic stress placement (see `stress_classic`).
-fn uses_rewritten_stress(strategy: StrategyKind, variant: &LayoutConfig) -> bool {
+const fn uses_rewritten_stress(strategy: StrategyKind, variant: &LayoutConfig) -> bool {
     matches!(
         strategy,
         StrategyKind::ConstrainedStress | StrategyKind::HolaArcol
@@ -2431,7 +2434,7 @@ fn uses_rewritten_stress(strategy: StrategyKind, variant: &LayoutConfig) -> bool
 
 /// The small race's views a candidate competes in: `0` holds every candidate but the rewritten
 /// stress experts, `1` holds every candidate.
-fn race_views(strategy: StrategyKind, variant: &LayoutConfig) -> &'static [usize] {
+const fn race_views(strategy: StrategyKind, variant: &LayoutConfig) -> &'static [usize] {
     if uses_rewritten_stress(strategy, variant) {
         &[1]
     } else {
@@ -2440,7 +2443,7 @@ fn race_views(strategy: StrategyKind, variant: &LayoutConfig) -> &'static [usize
 }
 
 /// Whether `strategy` keeps a classic placement for [`LayoutConfig::classic_placement`] to race.
-fn has_classic_placement(strategy: StrategyKind) -> bool {
+const fn has_classic_placement(strategy: StrategyKind) -> bool {
     matches!(
         strategy,
         StrategyKind::Layered | StrategyKind::ConstrainedStress | StrategyKind::HolaArcol

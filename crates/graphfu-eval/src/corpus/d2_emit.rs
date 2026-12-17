@@ -389,7 +389,7 @@ fn emit_edge(out: &mut String, edge: &Edge) {
     out.push_str("}\n");
 }
 
-fn has_emittable_arrowhead(spec: &ArrowheadSpec, has_arrow_end: bool) -> bool {
+const fn has_emittable_arrowhead(spec: &ArrowheadSpec, has_arrow_end: bool) -> bool {
     spec.label.is_some() || (has_arrow_end && spec.shape.is_some())
 }
 

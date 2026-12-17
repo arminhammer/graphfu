@@ -280,7 +280,7 @@ impl Bounds {
             .reduce(Self::union)
     }
 
-    fn union(self, o: Self) -> Self {
+    const fn union(self, o: Self) -> Self {
         Self {
             x0: self.x0.min(o.x0),
             y0: self.y0.min(o.y0),

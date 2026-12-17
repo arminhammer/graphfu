@@ -80,7 +80,7 @@ impl TestWorld {
             .path()
     }
 
-    fn manifest(&self) -> &Manifest {
+    const fn manifest(&self) -> &Manifest {
         self.manifest
             .as_ref()
             .expect("manifest must have been generated or loaded")

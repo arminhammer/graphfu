@@ -23,7 +23,7 @@ impl Cursor {
         self.pos
     }
 
-    pub(crate) fn set_pos(&mut self, pos: usize) {
+    pub(crate) const fn set_pos(&mut self, pos: usize) {
         self.pos = pos;
     }
 
@@ -35,7 +35,7 @@ impl Cursor {
         self.chars.get(self.pos + ahead).copied()
     }
 
-    pub(crate) fn at_end(&self) -> bool {
+    pub(crate) const fn at_end(&self) -> bool {
         self.pos >= self.chars.len()
     }
 

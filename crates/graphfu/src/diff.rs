@@ -416,7 +416,7 @@ struct Merged {
     edge_labels: EdgeLabels,
 }
 
-fn set_change(element: &mut Element, change: Change) {
+const fn set_change(element: &mut Element, change: Change) {
     match element {
         Element::Node(n) => n.style.change = Some(change),
         Element::Container(c) => c.style.change = Some(change),

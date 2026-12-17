@@ -297,7 +297,7 @@ pub fn tier_for_slot(index: usize, count: usize, tiers: &[Tier]) -> Tier {
     tiers.get(tier_idx).copied().unwrap_or(Tier::Tiny)
 }
 
-fn tier_index_for_slot(index: usize, count: usize, num_tiers: usize) -> usize {
+const fn tier_index_for_slot(index: usize, count: usize, num_tiers: usize) -> usize {
     if count <= 1 || num_tiers <= 1 {
         return 0;
     }

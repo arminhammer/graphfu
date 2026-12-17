@@ -527,7 +527,7 @@ const CAPACITY: usize = 27;
 const SHELF_EDGE_X: usize = 385;
 const SHELF_EDGE_Y: usize = 223;
 
-fn stack_top(count: usize) -> i16 {
+const fn stack_top(count: usize) -> i16 {
     let layer = match count {
         0..=9 => 0,
         10..=18 => 1,

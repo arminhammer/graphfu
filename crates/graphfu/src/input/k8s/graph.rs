@@ -101,7 +101,7 @@ const PLACED_BY_USE: &[&str] = &[
 ];
 
 /// The resource an endpoint belongs to.
-fn owner(endpoint: &Endpoint) -> Option<&ResourceKey> {
+const fn owner(endpoint: &Endpoint) -> Option<&ResourceKey> {
     match endpoint {
         Endpoint::Resource(key)
         | Endpoint::Pod(key)
@@ -310,7 +310,7 @@ fn style(palette: Palette) -> VisualStyle {
     }
 }
 
-fn node(id: String, label: String, shape: NodeShape, style: VisualStyle) -> NodeSpec {
+const fn node(id: String, label: String, shape: NodeShape, style: VisualStyle) -> NodeSpec {
     NodeSpec {
         id,
         label,
@@ -325,7 +325,7 @@ fn node(id: String, label: String, shape: NodeShape, style: VisualStyle) -> Node
     }
 }
 
-fn container(id: String, label: String, style: VisualStyle) -> ContainerSpec {
+const fn container(id: String, label: String, style: VisualStyle) -> ContainerSpec {
     ContainerSpec {
         id,
         label,

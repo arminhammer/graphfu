@@ -46,7 +46,7 @@ enum EndpointId {
     QuantizedPoint(i64, i64),
 }
 
-fn quantize_point(pt: Point) -> EndpointId {
+const fn quantize_point(pt: Point) -> EndpointId {
     #[expect(
         clippy::cast_possible_truncation,
         reason = "SVG endpoint coordinates are rounded to integer user-space coordinates for fallback vertex identity"

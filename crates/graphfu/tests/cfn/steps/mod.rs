@@ -41,11 +41,11 @@ fn workspace() -> PathBuf {
 }
 
 impl StackWorld {
-    fn model(&self) -> &Model {
+    const fn model(&self) -> &Model {
         self.model.as_ref().expect("the stacks were not drawn")
     }
 
-    fn graph(&self) -> &Graph {
+    const fn graph(&self) -> &Graph {
         self.graph.as_ref().expect("the stacks were not drawn")
     }
 
@@ -116,7 +116,7 @@ fn given_template(world: &mut StackWorld, step: &cucumber::gherkin::Step) {
 }
 
 #[given("resources are not grouped by construct")]
-fn given_stack_grouping(world: &mut StackWorld) {
+const fn given_stack_grouping(world: &mut StackWorld) {
     world.grouping = Some(Grouping::Stack);
 }
 

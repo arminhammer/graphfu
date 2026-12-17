@@ -358,7 +358,7 @@ fn face_angle_key(node_center: Point, other_pt: Point, side: PortSide) -> f64 {
     }
 }
 
-fn face_center(bbox: Rect, side: PortSide) -> Point {
+const fn face_center(bbox: Rect, side: PortSide) -> Point {
     match side {
         PortSide::Left => Point::new(bbox.x, bbox.center().y),
         PortSide::Right => Point::new(bbox.right(), bbox.center().y),
@@ -1792,7 +1792,7 @@ fn route_plan_entry(
     }
 }
 
-fn opposite_side(side: PortSide) -> PortSide {
+const fn opposite_side(side: PortSide) -> PortSide {
     match side {
         PortSide::Left => PortSide::Right,
         PortSide::Right => PortSide::Left,

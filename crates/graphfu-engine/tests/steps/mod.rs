@@ -2594,7 +2594,7 @@ fn header_lane_clear(world: &mut TestWorld) {
 
 /// Whether a candidate drawn with `strategy` under `config` is a rewritten (feedback-aware)
 /// stress expert rather than its classic placement.
-fn is_rewritten_stress(strategy: StrategyKind, config: &LayoutConfig) -> bool {
+const fn is_rewritten_stress(strategy: StrategyKind, config: &LayoutConfig) -> bool {
     matches!(
         strategy,
         StrategyKind::ConstrainedStress | StrategyKind::HolaArcol

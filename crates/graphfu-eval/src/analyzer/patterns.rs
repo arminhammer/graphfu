@@ -229,7 +229,7 @@ fn translational_symmetry_score(leaves: &[&ExtractedNode], char_size: f64) -> Op
     mean([step_score, container_sim].into_iter().flatten())
 }
 
-fn axis(r: Rect, vertical: bool) -> (f64, f64, f64, f64) {
+const fn axis(r: Rect, vertical: bool) -> (f64, f64, f64, f64) {
     if vertical {
         (r.min_y, r.max_y, r.min_x, r.max_x)
     } else {

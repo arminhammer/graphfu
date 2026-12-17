@@ -825,7 +825,7 @@ struct DagBuilder {
 }
 
 impl DagBuilder {
-    fn new(n_groups: usize) -> Self {
+    const fn new(n_groups: usize) -> Self {
         Self {
             n_groups,
             edge_map: BTreeMap::new(),
@@ -1495,7 +1495,7 @@ fn should_skip_pair(
     false
 }
 
-fn pair_separation(a: &SolidItem, b: &SolidItem, node_gap: f64) -> f64 {
+const fn pair_separation(a: &SolidItem, b: &SolidItem, node_gap: f64) -> f64 {
     match (a.edge_idx, b.edge_idx) {
         (Some(ea), Some(eb)) => {
             if ea == eb {
@@ -1900,7 +1900,7 @@ fn apply_axis_solution(
     true
 }
 
-fn axis_span(r: Rect, horizontal: bool) -> (f64, f64) {
+const fn axis_span(r: Rect, horizontal: bool) -> (f64, f64) {
     if horizontal {
         (r.x, r.width)
     } else {
@@ -1908,7 +1908,7 @@ fn axis_span(r: Rect, horizontal: bool) -> (f64, f64) {
     }
 }
 
-fn set_axis_span(r: &mut Rect, horizontal: bool, pos: f64, size: f64) {
+const fn set_axis_span(r: &mut Rect, horizontal: bool, pos: f64, size: f64) {
     if horizontal {
         r.x = pos;
         r.width = size;
@@ -1922,7 +1922,7 @@ const fn pt_axis(p: Point, horizontal: bool) -> f64 {
     if horizontal { p.x } else { p.y }
 }
 
-fn set_pt_axis(p: &mut Point, horizontal: bool, v: f64) {
+const fn set_pt_axis(p: &mut Point, horizontal: bool, v: f64) {
     if horizontal {
         p.x = v;
     } else {

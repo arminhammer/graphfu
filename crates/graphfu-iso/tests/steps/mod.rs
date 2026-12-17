@@ -22,11 +22,11 @@ pub(crate) struct SceneWorld {
 }
 
 impl SceneWorld {
-    fn doc(&self) -> &GraphDocument {
+    const fn doc(&self) -> &GraphDocument {
         self.doc.as_ref().expect("a diagram")
     }
 
-    fn composed(&self) -> &Composition {
+    const fn composed(&self) -> &Composition {
         self.composed.as_ref().expect("a composed diagram")
     }
 }

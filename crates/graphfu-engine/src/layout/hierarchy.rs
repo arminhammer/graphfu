@@ -301,7 +301,7 @@ fn cost_strictly_better(after: HierarchyCost, before: HierarchyCost) -> bool {
         || (after.0 == before.0 && after.1 == before.1 && after.2 + 1.0 < before.2)
 }
 
-fn side_index(side: PortSide) -> usize {
+const fn side_index(side: PortSide) -> usize {
     match side {
         PortSide::Left => 0,
         PortSide::Right => 1,

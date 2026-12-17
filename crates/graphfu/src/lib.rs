@@ -675,7 +675,7 @@ fn resolve_icons(
 /// Give every block-like leaf node without an explicit size a `side × side` footprint, so it
 /// stands on the isometric grid as a square block (labels go on the floor, not inside).
 fn square_footprints(doc: &mut GraphDocument, side: f64) {
-    fn fix(node: &mut NodeSpec, side: f64) {
+    const fn fix(node: &mut NodeSpec, side: f64) {
         if matches!(
             node.shape,
             NodeShape::Text | NodeShape::SqlTable | NodeShape::Class

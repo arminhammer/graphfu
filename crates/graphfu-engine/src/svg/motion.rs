@@ -229,7 +229,7 @@ const DIM_OPACITY: &str = ".25";
 impl Light {
     /// `opacity` attribute value for the light, if it changes it.
     #[must_use]
-    pub fn opacity(&self) -> Option<&'static str> {
+    pub const fn opacity(&self) -> Option<&'static str> {
         if self.dim {
             Some(DIM_OPACITY)
         } else if self.fill.is_some() {

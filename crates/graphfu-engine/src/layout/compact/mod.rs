@@ -103,11 +103,11 @@ const fn pos(p: Point, horizontal: bool) -> f64 {
     if horizontal { p.x } else { p.y }
 }
 
-fn size(i: &PlaceItem, horizontal: bool) -> f64 {
+const fn size(i: &PlaceItem, horizontal: bool) -> f64 {
     if horizontal { i.width } else { i.height }
 }
 
-fn set_pos(p: &mut Point, horizontal: bool, v: f64) {
+const fn set_pos(p: &mut Point, horizontal: bool, v: f64) {
     if horizontal {
         p.x = v;
     } else {

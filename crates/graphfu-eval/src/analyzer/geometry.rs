@@ -129,7 +129,7 @@ impl Rect {
 
     /// Geometric center of `self`.
     #[must_use]
-    pub fn center(self) -> Point {
+    pub const fn center(self) -> Point {
         Point::new(
             f64::midpoint(self.min_x, self.max_x),
             f64::midpoint(self.min_y, self.max_y),

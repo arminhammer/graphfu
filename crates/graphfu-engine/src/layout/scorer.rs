@@ -160,7 +160,7 @@ pub struct RankTerms {
 impl RankTerms {
     /// Each term with its name, in the analyzer's order.
     #[must_use]
-    pub fn named(&self) -> [(&'static str, f64); 16] {
+    pub const fn named(&self) -> [(&'static str, f64); 16] {
         [
             ("crossings", self.crossings),
             ("collinear", self.collinear),

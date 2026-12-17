@@ -221,7 +221,7 @@ impl PairOutcome {
 
     /// Scorer score of the human-preferred SVG (`NaN` for ties).
     #[must_use]
-    pub fn winner_score(&self) -> f64 {
+    pub const fn winner_score(&self) -> f64 {
         match self.winner {
             Winner::A => self.score_a,
             Winner::B => self.score_b,
@@ -231,7 +231,7 @@ impl PairOutcome {
 
     /// Scorer score of the SVG the human did not prefer (`NaN` for ties).
     #[must_use]
-    pub fn loser_score(&self) -> f64 {
+    pub const fn loser_score(&self) -> f64 {
         match self.winner {
             Winner::A => self.score_b,
             Winner::B => self.score_a,

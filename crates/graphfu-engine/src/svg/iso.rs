@@ -520,7 +520,7 @@ struct Bounds {
 }
 
 impl Bounds {
-    fn add(&mut self, p: Point) {
+    const fn add(&mut self, p: Point) {
         self.min = Some(match self.min {
             None => (p, p),
             Some((lo, hi)) => (
@@ -736,7 +736,7 @@ impl Symbols {
         }
     }
 
-    fn is_empty(&self) -> bool {
+    const fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 

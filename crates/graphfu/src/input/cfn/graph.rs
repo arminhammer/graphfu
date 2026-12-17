@@ -165,7 +165,7 @@ fn style(kind: &str) -> VisualStyle {
     }
 }
 
-fn node(id: String, label: String, shape: NodeShape, style: VisualStyle) -> NodeSpec {
+const fn node(id: String, label: String, shape: NodeShape, style: VisualStyle) -> NodeSpec {
     NodeSpec {
         id,
         label,
@@ -180,7 +180,7 @@ fn node(id: String, label: String, shape: NodeShape, style: VisualStyle) -> Node
     }
 }
 
-fn container(id: String, label: String, style: VisualStyle) -> ContainerSpec {
+const fn container(id: String, label: String, style: VisualStyle) -> ContainerSpec {
     ContainerSpec {
         id,
         label,

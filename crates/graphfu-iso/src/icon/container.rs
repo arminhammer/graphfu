@@ -89,7 +89,7 @@ pub fn tone(name: &str) -> Option<[u8; 3]> {
 }
 
 /// The mark on a container's front, in face units.
-fn mark(shape: Container) -> &'static str {
+const fn mark(shape: Container) -> &'static str {
     match shape {
         Container::SoftwarePackage => {
             r#"<g fill="white" opacity=".48"><path fill-rule="evenodd" d="M56 13a30 30 0 1 1 0 60 30 30 0 1 1 0-60Zm-8 14v32l25-16Z"/></g>"#

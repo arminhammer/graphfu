@@ -84,15 +84,15 @@ fn ensure_dependencies(chart: &Path) {
 }
 
 impl ChartWorld {
-    fn chart_mut(&mut self) -> &mut Chart {
+    const fn chart_mut(&mut self) -> &mut Chart {
         self.chart.as_mut().expect("no chart given")
     }
 
-    fn model(&self) -> &Model {
+    const fn model(&self) -> &Model {
         self.model.as_ref().expect("the chart was not rendered")
     }
 
-    fn graph(&self) -> &Graph {
+    const fn graph(&self) -> &Graph {
         self.graph.as_ref().expect("the chart was not rendered")
     }
 
