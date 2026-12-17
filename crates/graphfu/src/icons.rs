@@ -81,6 +81,8 @@ pub struct IconGeometry {
     pub footprint_width: f64,
 }
 
+/// A directory of SVG icons.
+///
 /// An icon pack directory: `<dir>/svg/**/*.svg` (or `<dir>/**/*.svg` without an `svg/`
 /// folder), keyed by path below that folder without the extension. Icons are measured when
 /// they are first asked for, so opening a large pack is cheap.

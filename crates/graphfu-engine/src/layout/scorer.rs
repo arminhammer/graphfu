@@ -116,6 +116,8 @@ fn segments_cross_strict(a1: Point, a2: Point, b1: Point, b2: Point) -> bool {
         && ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6))
 }
 
+/// The engine's rank penalties.
+///
 /// The rank penalties the engine subtracts from `100`, one per readability criterion. Field for
 /// field the same criteria as the analyzer's `graphfu_eval::analyzer::score::RankTerms`, computed
 /// from the engine's own geometry instead of a rendered SVG.

@@ -25,6 +25,8 @@ const GAP_EDGE_CAP: usize = 40;
 /// Compaction sweeps (x, y, x, y ...); the second pair picks up room freed by the first.
 const SWEEPS: usize = 2;
 
+/// Compact the blocks' `origins`.
+///
 /// Compact `origins` in place. `channel` scales how fast the gap between neighbours grows with
 /// their edge count (`gap = base * 2 + 14 * channel * sqrt(edges)`).
 /// Blocks at indices in `fixed` neither move nor constrain others.

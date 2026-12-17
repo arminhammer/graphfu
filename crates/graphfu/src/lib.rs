@@ -573,6 +573,8 @@ pub fn render_scene(scene: &Scene, options: &LayoutOptions) -> String {
     })
 }
 
+/// Lay out with icons chosen by the caller.
+///
 /// Like [`layout_svg`], but `resolve` supplies the icon for each distinct D2 `icon:` value
 /// (for example measured from an icon directory and inlined as a `data:` URI) instead of
 /// `iso.iconPack`. Returning `None` draws a plain block instead.
@@ -605,6 +607,8 @@ pub fn render_scene_with_icons(
         .unwrap_or_default()
 }
 
+/// Draw a scene at each of several times.
+///
 /// Like [`render_scene_with_icons`], once for each of `clocks`: `None` draws the live SVG
 /// (animated with CSS), and a [`Clock`] the still frame of its moment, with every animation
 /// frozen as plain attributes (for rasterizers that ignore CSS). Icons are resolved once.

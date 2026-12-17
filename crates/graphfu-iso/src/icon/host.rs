@@ -66,6 +66,8 @@ pub(crate) fn hosts_svg(hosts: &[Host], title: &str, prefix: &str) -> Result<Str
     ))
 }
 
+/// How a runtime platform is drawn.
+///
 /// Display name, accent color and badge markup (centered on the origin, about 36 units across,
 /// drawn with the accent as `stroke` and `color`) for a runtime platform such as `kubernetes`
 /// or `ecs`; other names are shown as they are with a generic badge.
