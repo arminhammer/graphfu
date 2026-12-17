@@ -3,6 +3,7 @@
 #![expect(
     clippy::expect_used,
     clippy::needless_pass_by_value,
+    clippy::needless_pass_by_ref_mut,
     reason = "BDD steps assert by panicking, and cucumber fixes step signatures"
 )]
 

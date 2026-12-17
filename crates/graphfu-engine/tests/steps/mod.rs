@@ -8,6 +8,7 @@
     clippy::needless_pass_by_value,
     clippy::used_underscore_binding,
     clippy::too_many_lines,
+    clippy::needless_pass_by_ref_mut,
     reason = "BDD steps assert by panicking, and cucumber fixes step signatures"
 )]
 

@@ -73,6 +73,7 @@ must_use_candidate = "deny"
 unused_result_ok = "deny"
 
 # Pedantic extras
+needless_pass_by_ref_mut = "deny"
 as_conversions = "deny"
 exhaustive_enums = "deny"
 exhaustive_structs = "deny"
