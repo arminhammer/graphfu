@@ -89,7 +89,7 @@ struct LowerCtx {
 
 /// Convert parsed top-level D2 statements into a normalized [`GraphDocument`].
 #[must_use]
-pub fn lower_statements(stmts: &[AstStmt]) -> GraphDocument {
+pub(super) fn lower_statements(stmts: &[AstStmt]) -> GraphDocument {
     let mut ctx = LowerCtx::default();
     let mut root = DraftScope::new(String::new());
     let mut scope_path = Vec::new();

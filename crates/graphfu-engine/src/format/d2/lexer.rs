@@ -4,7 +4,7 @@ use crate::error::LayoutError;
 
 /// Edge direction operator recognized in D2 statements.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EdgeOp {
+pub(super) enum EdgeOp {
     /// `->`
     Forward,
     /// `<-`
@@ -17,7 +17,7 @@ pub enum EdgeOp {
 
 /// One node segment along an edge chain.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AstEdgeHop {
+pub(super) struct AstEdgeHop {
     /// Operator connecting the previous hop to this hop (`None` for first hop).
     pub op_from_prev: Option<EdgeOp>,
     /// Dotted endpoint path segments (for example `["fleet", "dispatch"]`).
@@ -26,7 +26,7 @@ pub struct AstEdgeHop {
 
 /// Parsed property/value payload after `:`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AstValue {
+pub(super) enum AstValue {
     /// Single string / scalar value (stripped of quotes or pipe wrapper).
     Scalar {
         /// Decoded scalar text.
@@ -40,7 +40,7 @@ pub enum AstValue {
 
 /// Parsed D2 statement inside a block.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AstStmt {
+pub(super) enum AstStmt {
     /// Object / property assignment statement (`path: value { block }`).
     Assign {
         /// 1-based starting line number.
@@ -266,7 +266,7 @@ fn dedent_block(raw: &str) -> String {
 /// # Errors
 ///
 /// Returns [`LayoutError::Parse`] on unmatched braces, brackets, strings, or pipe blocks.
-pub fn parse_statements(input: &str) -> Result<Vec<AstStmt>, LayoutError> {
+pub(super) fn parse_statements(input: &str) -> Result<Vec<AstStmt>, LayoutError> {
     let mut cur = Cursor::new(input);
     parse_block_body(&mut cur, false)
 }

@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use super::benchmark::{BenchmarkReport, DiagramComparison, EngineCard};
 
 /// Persist `benchmark.json` and `compare.html` inside `save_dir`.
-pub fn write_compare_artifacts(
+pub(super) fn write_compare_artifacts(
     save_dir: &Path,
     report: &BenchmarkReport,
     comparisons: &[DiagramComparison],

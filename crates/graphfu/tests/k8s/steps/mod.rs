@@ -32,7 +32,7 @@ use graphfu_iso::{Composition, Registry, prepare};
 use serde_json::Value;
 
 #[derive(Debug, Default, cucumber::World)]
-pub struct ChartWorld {
+pub(crate) struct ChartWorld {
     chart: Option<Chart>,
     grouping: Grouping,
     model: Option<Model>,

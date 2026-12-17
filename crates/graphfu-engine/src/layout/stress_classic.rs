@@ -33,7 +33,7 @@ pub(crate) fn active() -> bool {
 
 /// Stress-majorization layout with component shelf-packing, flow backbone, ACA, and 1D VPSC.
 #[must_use]
-pub fn layout_constrained_stress(
+pub(super) fn layout_constrained_stress(
     items: &[PlaceItem],
     edges: &[PlaceEdge],
     direction: FlowDirection,
@@ -66,7 +66,7 @@ pub fn layout_constrained_stress(
 
 /// HOLA/ARCOL tree-peeling + AR stress core + cardinal subtree reattachment + VPSC/ACA.
 #[must_use]
-pub fn layout_hola_arcol(
+pub(super) fn layout_hola_arcol(
     items: &[PlaceItem],
     edges: &[PlaceEdge],
     direction: FlowDirection,

@@ -19,7 +19,7 @@ use graphfu_engine::{
 };
 
 #[derive(Debug, Default, cucumber::World)]
-pub struct DiagramWorld {
+pub(crate) struct DiagramWorld {
     text: String,
     graph: Option<Graph>,
     error: Option<MermaidError>,

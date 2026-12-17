@@ -16,7 +16,7 @@ use graphfu_iso::{Composition, Registry, prepare};
 const SIDE: f64 = 80.0;
 
 #[derive(Debug, Default, cucumber::World)]
-pub struct SceneWorld {
+pub(crate) struct SceneWorld {
     doc: Option<GraphDocument>,
     composed: Option<Composition>,
 }

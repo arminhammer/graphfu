@@ -54,7 +54,7 @@ struct PresetFixtureEntry {
 }
 
 #[derive(Debug, Default, cucumber::World)]
-pub struct TestWorld {
+pub(crate) struct TestWorld {
     dir_a: Option<TempDir>,
     dir_b: Option<TempDir>,
     manifest: Option<Manifest>,

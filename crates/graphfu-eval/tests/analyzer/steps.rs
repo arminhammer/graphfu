@@ -21,7 +21,7 @@ use graphfu_eval::analyzer::{
 use tempfile::TempDir;
 
 #[derive(Debug, Default, cucumber::World)]
-pub struct TestWorld {
+pub(crate) struct TestWorld {
     dir: Option<TempDir>,
     last_svg: Option<String>,
     analysis_report: Option<LayoutQualityReport>,

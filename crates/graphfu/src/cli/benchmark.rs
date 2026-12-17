@@ -99,7 +99,7 @@ impl Accumulator {
 
 /// Aggregated mean aesthetic & defect metrics per layout engine across one dataset.
 #[derive(Debug, Clone, Serialize)]
-pub struct EngineSummaryRow {
+pub(super) struct EngineSummaryRow {
     pub engine: String,
     pub diagrams: usize,
     pub mean_score: f64,
@@ -120,20 +120,20 @@ pub struct EngineSummaryRow {
 
 /// Complete summary table for a benchmark dataset.
 #[derive(Debug, Clone, Serialize)]
-pub struct DatasetSummary {
+pub(super) struct DatasetSummary {
     pub dataset: String,
     pub rows: Vec<EngineSummaryRow>,
 }
 
 /// Combined JSON benchmark output across corpus and TALA presets.
 #[derive(Debug, Clone, Serialize)]
-pub struct BenchmarkReport {
+pub(super) struct BenchmarkReport {
     pub datasets: Vec<DatasetSummary>,
 }
 
 /// One rendered SVG card in the side-by-side HTML comparison gallery.
 #[derive(Debug, Clone)]
-pub struct EngineCard {
+pub(super) struct EngineCard {
     pub engine: String,
     pub svg_path: PathBuf,
     pub report: LayoutQualityReport,
@@ -141,7 +141,7 @@ pub struct EngineCard {
 
 /// Side-by-side baseline vs engine comparison entry for a single diagram.
 #[derive(Debug, Clone)]
-pub struct DiagramComparison {
+pub(super) struct DiagramComparison {
     pub suite: String,
     pub id: String,
     pub direction: String,
@@ -162,7 +162,7 @@ const fn map_engine_direction(dir: EngineFlowDirection) -> AnalyzerFlowDirection
 
 /// Run the full multi-engine benchmark over corpus `manifest_path` and `presets_dir`,
 /// optionally persisting engine SVGs and a side-by-side `compare.html` gallery to `save_svgs`.
-pub fn run_benchmark_suite(
+pub(super) fn run_benchmark_suite(
     manifest_path: &Path,
     presets_dir: &Path,
     save_svgs: Option<&Path>,
@@ -458,7 +458,7 @@ fn finalize_dataset(name: String, buckets: BTreeMap<String, Accumulator>) -> Dat
 }
 
 /// Print aligned summary tables for all datasets in `report`.
-pub fn print_benchmark_tables(report: &BenchmarkReport) {
+pub(super) fn print_benchmark_tables(report: &BenchmarkReport) {
     for (idx, ds) in report.datasets.iter().enumerate() {
         if idx > 0 {
             println!();

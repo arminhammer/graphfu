@@ -38,7 +38,7 @@ struct ParsedPreset {
 }
 
 #[derive(Debug, Default, cucumber::World)]
-pub struct TestWorld {
+pub(crate) struct TestWorld {
     parsed_presets: Vec<ParsedPreset>,
     parsed_corpus: Vec<GraphDocument>,
     synthetic_doc: Option<GraphDocument>,

@@ -38,6 +38,7 @@ future_incompatible = { level = "deny", priority = -1 }
 nonstandard_style = { level = "deny", priority = -1 }
 missing_docs = "deny"
 unsafe_code = "forbid"
+unreachable_pub = "deny"
 missing_debug_implementations = "deny"
 rust_2018_idioms = { level = "deny", priority = -1 }
 unused_qualifications = "warn"

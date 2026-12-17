@@ -27,7 +27,7 @@ use graphfu_engine::{
 use graphfu_iso::{Composition, Registry, prepare};
 
 #[derive(Debug, Default, cucumber::World)]
-pub struct StackWorld {
+pub(crate) struct StackWorld {
     text: String,
     grouping: Option<Grouping>,
     model: Option<Model>,
