@@ -130,7 +130,7 @@ impl Entry {
             );
             let depth = self
                 .recess_depth
-                .unwrap_or(IconOptions::default().recess_depth);
+                .unwrap_or_else(|| IconOptions::default().recess_depth);
             Ok(art.into_icon(mount, color, depth)?)
         } else {
             ensure!(!shape.is_empty(), "supply a shape or artwork");
@@ -238,7 +238,7 @@ pub(crate) fn run(args: IconArgs) -> Result<()> {
         .filter(|m| *m != Mount::Compute);
     if let Some(path) = args.icons.as_ref() {
         let json = read_input(path, output.as_deref())?;
-        let dir = path.parent().unwrap_or(Path::new("."));
+        let dir = path.parent().unwrap_or_else(|| Path::new("."));
         let title = path.file_stem().unwrap_or_default().to_string_lossy();
         let svg = render_request(&json, dir, output.as_deref(), &title)
             .with_context(|| format!("rendering {}", path.display()))?;

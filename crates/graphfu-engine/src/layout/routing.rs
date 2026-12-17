@@ -514,11 +514,11 @@ fn prepare_endpoint_plans<'a>(
         let src_bbox = node_map
             .get(plan.edge.source.node_id.as_str())
             .and_then(|&i| nodes.get(i))
-            .map_or(Rect::default(), |n| n.bbox);
+            .map_or_else(Rect::default, |n| n.bbox);
         let dst_bbox = node_map
             .get(plan.edge.target.node_id.as_str())
             .and_then(|&i| nodes.get(i))
-            .map_or(Rect::default(), |n| n.bbox);
+            .map_or_else(Rect::default, |n| n.bbox);
         let sc = src_bbox.center();
         let dc = dst_bbox.center();
         let src_target_pt = plan
@@ -1654,11 +1654,11 @@ fn route_plan_entry(
     let src_bbox = node_map
         .get(edge.source.node_id.as_str())
         .and_then(|&i| nodes.get(i))
-        .map_or(Rect::default(), |n| n.bbox);
+        .map_or_else(Rect::default, |n| n.bbox);
     let dst_bbox = node_map
         .get(edge.target.node_id.as_str())
         .and_then(|&i| nodes.get(i))
-        .map_or(Rect::default(), |n| n.bbox);
+        .map_or_else(Rect::default, |n| n.bbox);
 
     let src_total = face_totals
         .get(&(edge.source.node_id.as_str(), side_index(plan.src_side)))
@@ -2121,11 +2121,11 @@ fn approx_span(
     let s = node_map
         .get(plan.edge.source.node_id.as_str())
         .and_then(|&i| nodes.get(i))
-        .map_or(Point::default(), |n| n.bbox.center());
+        .map_or_else(Point::default, |n| n.bbox.center());
     let d = node_map
         .get(plan.edge.target.node_id.as_str())
         .and_then(|&i| nodes.get(i))
-        .map_or(Point::default(), |n| n.bbox.center());
+        .map_or_else(Point::default, |n| n.bbox.center());
     s.manhattan(d)
 }
 

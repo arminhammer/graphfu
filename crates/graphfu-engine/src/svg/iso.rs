@@ -2051,7 +2051,7 @@ fn reach(polyline: &mut [Point], rect: Rect, [end, before, corner]: [usize; 3]) 
             if let Some(slot) = polyline.get_mut(before) {
                 *slot = q2;
             }
-            target = ray_into(p2, dir, rect).or(Some(p2).filter(|p| inside(*p, rect)));
+            target = ray_into(p2, dir, rect).or_else(|| Some(p2).filter(|p| inside(*p, rect)));
         }
     }
     if let (Some(hit), Some(slot)) = (target, polyline.get_mut(end)) {
@@ -3212,9 +3212,9 @@ mod tests {
             p(100.0, 100.0),
             p(200.0, 100.0),
         ];
-        let (at, dir) = polyline_corner(&bent).unwrap_or((p(-1.0, -1.0), p(0.0, 0.0)));
+        let (at, dir) = polyline_corner(&bent).unwrap_or_else(|| (p(-1.0, -1.0), p(0.0, 0.0)));
         assert_eq!((at, dir), (p(100.0, 0.0), p(0.0, 1.0)));
-        let (at, dir) = polyline_corner(&bent[1..]).unwrap_or((p(-1.0, -1.0), p(0.0, 0.0)));
+        let (at, dir) = polyline_corner(&bent[1..]).unwrap_or_else(|| (p(-1.0, -1.0), p(0.0, 0.0)));
         assert_eq!((at, dir), (p(100.0, 100.0), p(1.0, 0.0)));
         // Collinear points are no corner: a straight edge keeps its badge at the midpoint.
         assert!(polyline_corner(&[p(0.0, 0.0), p(50.0, 0.0), p(80.0, 0.0)]).is_none());

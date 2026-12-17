@@ -358,7 +358,7 @@ impl Builder<'_> {
         if let Some(prefix) = container_prefix(resource) {
             let prefix = prefix
                 .strip_suffix("/Subnet")
-                .map_or(prefix.clone(), str::to_owned);
+                .map_or_else(|| prefix.clone(), str::to_owned);
             self.prefixes.insert(path.clone(), prefix);
         }
         path

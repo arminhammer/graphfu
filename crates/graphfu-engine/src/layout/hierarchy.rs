@@ -908,7 +908,7 @@ fn try_commit_track_permutation<F: Fn(Rect) -> bool>(
         let (cand_r, dx, dy) = if horizontal {
             let cy = orig_rects
                 .get(slot)
-                .map_or(old_r.center().y, |r| r.center().y);
+                .map_or_else(|| old_r.center().y, |r| r.center().y);
             let ny = cy - old_r.height * 0.5;
             let nr = Rect::new(cursor, ny, old_r.width, old_r.height);
             cursor += old_r.width + gaps.get(slot).copied().unwrap_or(0.0);
@@ -916,7 +916,7 @@ fn try_commit_track_permutation<F: Fn(Rect) -> bool>(
         } else {
             let cx = orig_rects
                 .get(slot)
-                .map_or(old_r.center().x, |r| r.center().x);
+                .map_or_else(|| old_r.center().x, |r| r.center().x);
             let nx = cx - old_r.width * 0.5;
             let nr = Rect::new(nx, cursor, old_r.width, old_r.height);
             cursor += old_r.height + gaps.get(slot).copied().unwrap_or(0.0);

@@ -1766,11 +1766,11 @@ pub(crate) fn collapse_redundant_jogs(
         let src_bbox = nodes
             .iter()
             .find(|n| n.id == edge_snap.source.node_id)
-            .map_or(Rect::default(), |n| n.bbox);
+            .map_or_else(Rect::default, |n| n.bbox);
         let dst_bbox = nodes
             .iter()
             .find(|n| n.id == edge_snap.target.node_id)
-            .map_or(Rect::default(), |n| n.bbox);
+            .map_or_else(Rect::default, |n| n.bbox);
         let obstacles = collect_edge_obstacles(
             nodes,
             parent_of,
@@ -1867,11 +1867,11 @@ pub(crate) fn rip_up_and_reroute(
         let src_bbox = node_map
             .get(edge.source.node_id.as_str())
             .and_then(|&i| nodes.get(i))
-            .map_or(Rect::default(), |n| n.bbox);
+            .map_or_else(Rect::default, |n| n.bbox);
         let dst_bbox = node_map
             .get(edge.target.node_id.as_str())
             .and_then(|&i| nodes.get(i))
-            .map_or(Rect::default(), |n| n.bbox);
+            .map_or_else(Rect::default, |n| n.bbox);
         let others = collect_local_segments(routed, idx, src_bbox.union(dst_bbox).expand(120.0));
         let (obs, cross, colin, _, _) = measure_route_defects(&edge.polyline, &obstacles, &others);
         if obs > 0 || cross >= 2 || colin > 12.0 {
@@ -1906,8 +1906,8 @@ pub(crate) fn rip_up_and_reroute(
         let dst_node = node_map
             .get(cur_edge.target.node_id.as_str())
             .and_then(|&i| nodes.get(i));
-        let src_bbox = src_node.map_or(Rect::default(), |n| n.bbox);
-        let dst_bbox = dst_node.map_or(Rect::default(), |n| n.bbox);
+        let src_bbox = src_node.map_or_else(Rect::default, |n| n.bbox);
+        let dst_bbox = dst_node.map_or_else(Rect::default, |n| n.bbox);
         let others = collect_local_segments(routed, idx, src_bbox.union(dst_bbox).expand(120.0));
         let (col_lanes, row_lanes) = collect_lanes(&others);
 
@@ -1999,11 +1999,11 @@ fn edge_obstacles_by_edge(
     let src_bbox = node_map
         .get(edge.source.node_id.as_str())
         .and_then(|&i| nodes.get(i))
-        .map_or(Rect::default(), |n| n.bbox);
+        .map_or_else(Rect::default, |n| n.bbox);
     let dst_bbox = node_map
         .get(edge.target.node_id.as_str())
         .and_then(|&i| nodes.get(i))
-        .map_or(Rect::default(), |n| n.bbox);
+        .map_or_else(Rect::default, |n| n.bbox);
     collect_edge_obstacles(
         nodes,
         parent_of,

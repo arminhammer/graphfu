@@ -476,7 +476,7 @@ fn emit_led(out: &mut String, node: &NodeLayout, light: &motion::Light) {
     let Some(color) = light
         .fill
         .as_deref()
-        .or(node.style.led.first().map(String::as_str))
+        .or_else(|| node.style.led.first().map(String::as_str))
     else {
         return;
     };

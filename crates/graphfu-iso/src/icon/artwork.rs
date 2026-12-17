@@ -338,7 +338,7 @@ mod tests {
         assert!(Artwork::names().count() > 500);
         for id in Artwork::names() {
             let art = Artwork::builtin(id)
-                .ok_or(format!("{id}: missing"))
+                .ok_or_else(|| format!("{id}: missing"))
                 .unwrap();
             generate(&art.svg, id, &IconOptions::default())
                 .map_err(|e| format!("{id}: {e}"))

@@ -264,11 +264,11 @@ fn edge_obstacles(
     let src_bbox = node_map
         .get(edge.source.node_id.as_str())
         .and_then(|&i| nodes.get(i))
-        .map_or(Rect::default(), |n| n.bbox);
+        .map_or_else(Rect::default, |n| n.bbox);
     let dst_bbox = node_map
         .get(edge.target.node_id.as_str())
         .and_then(|&i| nodes.get(i))
-        .map_or(Rect::default(), |n| n.bbox);
+        .map_or_else(Rect::default, |n| n.bbox);
     collect_edge_obstacles(
         nodes,
         parent_of,

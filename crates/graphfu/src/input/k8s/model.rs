@@ -963,7 +963,7 @@ impl Builder {
                 let target = port
                     .get("targetPort")
                     .cloned()
-                    .unwrap_or(Value::from(number));
+                    .unwrap_or_else(|| Value::from(number));
                 let container = pod.containers.iter().filter(|c| !c.init).find(|c| {
                     c.ports.iter().any(|(name, n)| match &target {
                         Value::String(t) => name.as_deref() == Some(t.as_str()),

@@ -72,6 +72,7 @@ must_use_candidate = "deny"
 unused_result_ok = "deny"
 
 # Pedantic extras
+or_fun_call = "deny"
 derive_partial_eq_without_eq = "deny"
 panic_in_result_fn = "deny"
 while_float = "deny"
