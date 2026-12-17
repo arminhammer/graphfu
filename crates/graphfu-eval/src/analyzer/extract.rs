@@ -483,7 +483,7 @@ fn classify_xml_node(
 
 fn id_insert_offset(svg: &str, node: XmlNode<'_, '_>) -> Option<usize> {
     let range = node.range();
-    let slice = svg.get(range.start..range.end)?;
+    let slice = svg.get(range.clone())?;
     let first = slice.as_bytes().first().copied()?;
     if first != b'<' {
         return None;
