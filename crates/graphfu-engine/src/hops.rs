@@ -48,7 +48,7 @@ pub struct Hop {
     pub ry: f64,
     /// True when the bump rises toward smaller `y`.
     pub up: bool,
-    /// Number of crossings this hop bridges (`1..=`[`MAX_GROUP`]).
+    /// Number of crossings this hop bridges (from 1 to [`MAX_GROUP`]).
     pub members: usize,
 }
 
