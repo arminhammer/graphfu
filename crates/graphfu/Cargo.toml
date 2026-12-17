@@ -65,5 +65,11 @@ harness = false
 # The scenarios draw `aws/*` icons.
 required-features = ["artwork"]
 
+# Runs the built binary.
+[[test]]
+name = "cli"
+harness = false
+required-features = ["artwork"]
+
 [lints]
 workspace = true
