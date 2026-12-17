@@ -447,7 +447,7 @@ pub struct ContainerSpec {
     /// Direct child leaf nodes.
     pub nodes: Vec<NodeSpec>,
     /// Nested child containers.
-    pub containers: Vec<ContainerSpec>,
+    pub containers: Vec<Self>,
 }
 
 /// Reference to an edge endpoint node and optional port.

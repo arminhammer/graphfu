@@ -32,7 +32,7 @@ struct DraftScope {
     id: String,
     props: DraftProps,
     child_order: Vec<String>,
-    children: BTreeMap<String, DraftScope>,
+    children: BTreeMap<String, Self>,
 }
 
 impl DraftScope {

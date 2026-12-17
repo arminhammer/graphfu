@@ -401,7 +401,7 @@ pub struct Container {
     /// Child nodes directly inside this container.
     pub nodes: Vec<Node>,
     /// Nested sub-containers.
-    pub children: Vec<Container>,
+    pub children: Vec<Self>,
 }
 
 /// Connection operator connecting source and target endpoints.

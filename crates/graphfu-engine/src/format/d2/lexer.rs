@@ -50,7 +50,7 @@ pub enum AstStmt {
         /// Optional scalar/array value after `:`.
         value: Option<AstValue>,
         /// Optional nested `{ ... }` block.
-        block: Option<Vec<AstStmt>>,
+        block: Option<Vec<Self>>,
     },
     /// Connection statement (`a -> b -> c: label { block }`).
     Edge {
@@ -61,7 +61,7 @@ pub enum AstStmt {
         /// Optional label after `:`.
         label: Option<String>,
         /// Optional edge attribute `{ ... }` block.
-        block: Option<Vec<AstStmt>>,
+        block: Option<Vec<Self>>,
     },
     /// Glob / indexed edge selector skipped during topology construction.
     Glob {
