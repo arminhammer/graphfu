@@ -1216,8 +1216,8 @@ fn measure_crossings(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> (usize, usiz
             for hit in hits {
                 let is_bridged = [i, j].iter().any(|&k| {
                     hop_spans.get(k).is_some_and(|hs| {
-                        hs.iter().any(|&(s, e)| {
-                            distance_to_polyline(hit, &[s, e]) <= HOP_MATCH_RADIUS_PX
+                        hs.iter().any(|&span| {
+                            distance_to_polyline(hit, &<[_; 2]>::from(span)) <= HOP_MATCH_RADIUS_PX
                         })
                     })
                 });

@@ -71,6 +71,7 @@ must_use_candidate = "deny"
 unused_result_ok = "deny"
 
 # Pedantic extras
+tuple_array_conversions = "deny"
 cargo_common_metadata = "deny"
 collection_is_never_read = "deny"
 iter_with_drain = "deny"

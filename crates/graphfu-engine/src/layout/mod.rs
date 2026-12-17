@@ -599,8 +599,7 @@ fn race_large(
             compete(&compacted, views_of(strat, &variant), &mut best);
         }
     }
-    let [classic_best, full_best] = best;
-    match (classic_best, full_best) {
+    match best.into() {
         (Some(a), Some(b)) => Some(if b.0 > a.0 { b } else { a }),
         (a, b) => a.or(b),
     }

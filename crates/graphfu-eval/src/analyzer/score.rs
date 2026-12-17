@@ -334,8 +334,9 @@ fn measure_edge_crossings(
                         .hop_spans
                         .iter()
                         .chain(edge_b.hop_spans.iter())
-                        .any(|&(s, e)| {
-                            point_to_polyline_distance(hit, &[s, e]) <= HOP_MATCH_RADIUS_PX
+                        .any(|&span| {
+                            point_to_polyline_distance(hit, &<[_; 2]>::from(span))
+                                <= HOP_MATCH_RADIUS_PX
                         });
                 if is_bridged {
                     bridged += 1;
