@@ -507,22 +507,20 @@ fn collect_edge_runs(
         });
         ctx.uf.ensure_len(ctx.nv.vars.len());
 
-        let mut merged_to_node = false;
-        if k == 0
-            && let Some(sn) = src_node
-        {
-            merged_to_node = bind_run_to_endpoint(
-                ctx.nodes,
-                ctx.nv,
-                ctx.uf,
-                p0,
-                orig_coord,
-                sn,
-                edge.source.port_id.is_some(),
-                var,
-                ctx.horizontal,
-            );
-        }
+        let merged_to_node = k == 0
+            && src_node.is_some_and(|sn| {
+                bind_run_to_endpoint(
+                    ctx.nodes,
+                    ctx.nv,
+                    ctx.uf,
+                    p0,
+                    orig_coord,
+                    sn,
+                    edge.source.port_id.is_some(),
+                    var,
+                    ctx.horizontal,
+                )
+            });
         if (!merged_to_node || edge.target.port_id.is_some())
             && end_v == m - 1
             && let Some(dn) = dst_node

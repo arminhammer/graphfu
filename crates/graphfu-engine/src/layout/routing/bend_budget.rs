@@ -184,17 +184,11 @@ pub(super) fn complete_arrow_runs(edges: &mut [EdgeLayout], nodes: &[NodeLayout]
         let win = polyline_win(&cur.polyline).expand(120.0);
         let others = collect_local_segments(edges, idx, win);
         let mut pts = cur.polyline.clone();
-        let mut updated = false;
-        if cur.directed
-            && slide_end_run_checked(&mut pts, min_run, cur.bidirectional, &obstacles, &others)
-        {
-            updated = true;
-        }
+        let mut updated = cur.directed
+            && slide_end_run_checked(&mut pts, min_run, cur.bidirectional, &obstacles, &others);
         if cur.bidirectional {
             pts.reverse();
-            if slide_end_run_checked(&mut pts, min_run, true, &obstacles, &others) {
-                updated = true;
-            }
+            updated |= slide_end_run_checked(&mut pts, min_run, true, &obstacles, &others);
             pts.reverse();
         }
         if updated && let Some(slot) = edges.get_mut(idx) {

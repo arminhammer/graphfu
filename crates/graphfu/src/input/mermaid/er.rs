@@ -291,16 +291,17 @@ impl Parser {
     /// `NAME`, `NAME["Alias"]`, `NAME {`, `A ||--o{ B : label`.
     fn entity_or_relationship(&mut self, cur: &mut Cursor) -> Result<(), Fail> {
         let left = Self::name(cur)?;
-        let mut alias = None;
-        if cur.peek() == Some('[') {
+        let alias = if cur.peek() == Some('[') {
             cur.advance(1);
             let text = cur.take_while(|c| c != ']');
             if cur.peek() != Some(']') {
                 return cur.fail("the alias is not closed with `]`");
             }
             cur.advance(1);
-            alias = Some(clean_label(&text)).filter(|a| !a.is_empty());
-        }
+            Some(clean_label(&text)).filter(|a| !a.is_empty())
+        } else {
+            None
+        };
         let index = self.entity(&left);
         if let Some(alias) = alias
             && let Some(entity) = self.chart.entities.get_mut(index)

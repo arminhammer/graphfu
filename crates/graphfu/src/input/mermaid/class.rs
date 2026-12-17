@@ -383,16 +383,17 @@ impl Parser {
     fn class(&mut self, cur: &mut Cursor) -> Result<(), Fail> {
         cur.skip_ws();
         let (name, generic_label) = Self::name(cur)?;
-        let mut label = (generic_label != name).then_some(generic_label);
-        if cur.peek() == Some('[') {
+        let label = if cur.peek() == Some('[') {
             cur.advance(1);
             let text = cur.take_while(|c| c != ']');
             if cur.peek() != Some(']') {
                 return cur.fail("the label is not closed with `]`");
             }
             cur.advance(1);
-            label = Some(clean_label(&text));
-        }
+            Some(clean_label(&text))
+        } else {
+            (generic_label != name).then_some(generic_label)
+        };
         let index = self.class_named(&name, label);
         let mut classes = Vec::new();
         while cur.starts_with(":::") {

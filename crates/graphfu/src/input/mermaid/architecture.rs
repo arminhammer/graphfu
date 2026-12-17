@@ -247,8 +247,7 @@ impl Parser {
             icon = Some(name.trim().to_owned()).filter(|n| !n.is_empty());
             cur.skip_ws();
         }
-        let mut title = None;
-        if cur.peek() == Some('[') {
+        let title = if cur.peek() == Some('[') {
             cur.advance(1);
             let mut quoted = false;
             let text = cur.take_while(|c| {
@@ -259,8 +258,10 @@ impl Parser {
                 return cur.fail("the title is not closed with `]`");
             }
             cur.advance(1);
-            title = Some(clean_label(&text));
-        }
+            Some(clean_label(&text))
+        } else {
+            None
+        };
         Ok((id, icon, title))
     }
 
