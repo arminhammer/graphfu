@@ -13,6 +13,9 @@ use std::process::{Command, Output, Stdio};
 use cucumber::gherkin::Step;
 use cucumber::{given, then, when};
 
+/// Stands for the workspace root in a command's arguments.
+const REPO: &str = "{repo}";
+
 /// One scenario's working folder and the last command run in it.
 #[derive(Debug, cucumber::World)]
 #[world(init = Self::new)]
@@ -33,11 +36,11 @@ impl CliWorld {
         self.dir.path().join(name)
     }
 
-    /// Run the binary; `{repo}` in an argument stands for the workspace root.
+    /// Run the binary.
     fn run(&mut self, args: &str, stdin: &str) {
         let repo = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
         let mut child = Command::new(env!("CARGO_BIN_EXE_graphfu"))
-            .args(args.split_whitespace().map(|a| a.replace("{repo}", repo)))
+            .args(args.split_whitespace().map(|a| a.replace(REPO, repo)))
             .current_dir(self.dir.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

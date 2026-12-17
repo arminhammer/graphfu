@@ -164,6 +164,9 @@ pub fn parse(text: &str) -> Result<Architecture, MermaidError> {
     Ok(parser.chart)
 }
 
+/// Marks an edge end as a whole group.
+const GROUP_MARK: &str = "{group}";
+
 /// What an ID names.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Named {
@@ -349,9 +352,9 @@ impl Parser {
         if id.is_empty() {
             return cur.fail("expected a service, junction or group");
         }
-        let group = cur.starts_with("{group}");
+        let group = cur.starts_with(GROUP_MARK);
         if group {
-            cur.advance("{group}".len());
+            cur.advance(GROUP_MARK.len());
         }
         match (self.names.get(&id), group) {
             (Some(Named::Group), true) | (Some(Named::Node), false) => Ok((id, group)),
