@@ -334,13 +334,16 @@ mod tests {
     use crate::icon::{IconOptions, generate};
 
     #[test]
-    fn every_artwork_is_a_valid_svg() -> Result<(), String> {
+    fn every_artwork_is_a_valid_svg() {
         assert!(Artwork::names().count() > 500);
         for id in Artwork::names() {
-            let art = Artwork::builtin(id).ok_or(format!("{id}: missing"))?;
-            generate(&art.svg, id, &IconOptions::default()).map_err(|e| format!("{id}: {e}"))?;
+            let art = Artwork::builtin(id)
+                .ok_or(format!("{id}: missing"))
+                .unwrap();
+            generate(&art.svg, id, &IconOptions::default())
+                .map_err(|e| format!("{id}: {e}"))
+                .unwrap();
         }
-        Ok(())
     }
 
     #[test]

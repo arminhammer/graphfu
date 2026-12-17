@@ -1075,16 +1075,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_builtin_is_inline_svg() -> Result<(), Box<dyn std::error::Error>> {
+    fn every_builtin_is_inline_svg() {
         let names: Vec<_> = Catalog::names().collect();
         assert_eq!(names.len(), 116);
         for name in names {
-            let svg = Catalog::load(&name)?.render(&name);
-            let doc = roxmltree::Document::parse(&svg)?;
+            let svg = Catalog::load(&name).unwrap().render(&name);
+            let doc = roxmltree::Document::parse(&svg).unwrap();
             assert!(doc.descendants().any(|n| n.has_tag_name("path")), "{name}");
             assert!(!svg.contains("href=") && !svg.contains("<image"), "{name}");
         }
-        Ok(())
     }
 
     #[test]

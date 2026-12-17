@@ -769,7 +769,9 @@ mod tests {
                 args: &[String],
                 _timeout_secs: u64,
             ) -> Result<RenderOutcome, CorpusError> {
-                assert_eq!(format, OutputFormat::Png);
+                if format != OutputFormat::Png {
+                    return Err(CorpusError::InvalidConfig(format!("not a PNG: {format:?}")));
+                }
                 self.calls.fetch_add(1, Ordering::Relaxed);
                 if !args.iter().any(|a| a.starts_with("--scale=")) {
                     return Ok(RenderOutcome::Failed {

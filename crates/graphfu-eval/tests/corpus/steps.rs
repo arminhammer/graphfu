@@ -146,7 +146,9 @@ impl D2Runner for MockD2Runner {
                     png_dimensions: Some([320, 240]),
                 })
             }
-            _ => panic!("unsupported OutputFormat in mock runner"),
+            other => Err(CorpusError::InvalidConfig(format!(
+                "unsupported format in mock runner: {other:?}"
+            ))),
         }
     }
 }

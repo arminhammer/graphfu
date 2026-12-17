@@ -523,10 +523,10 @@ mod tests {
     }
 
     #[test]
-    fn stacks_match_the_shelf_artwork() -> Result<(), Error> {
+    fn stacks_match_the_shelf_artwork() {
         let icons: Vec<_> = (0..12).map(|_| module()).collect();
-        let placed = place_stack(&icons, "Stack", "")?;
-        assert_eq!(placed.svg, generate_mixed_stack(&icons, "Stack")?);
+        let placed = place_stack(&icons, "Stack", "").unwrap();
+        assert_eq!(placed.svg, generate_mixed_stack(&icons, "Stack").unwrap());
         let p = &placed.placement;
         // The shelf's corners in shelf.svg, 12 units above the ground.
         let [fx, fy] = p.footprint;
@@ -557,13 +557,12 @@ mod tests {
             first.z + f64::from(LAYER_PITCH)
         ));
         assert!(close(p.height, 12.0 + 188.0 + 130.0));
-        Ok(())
     }
 
     #[test]
-    fn sections_extend_along_x() -> Result<(), Error> {
+    fn sections_extend_along_x() {
         let icons: Vec<_> = (0..28).map(|_| module()).collect();
-        let p = place_stack(&icons, "Stack", "")?.placement;
+        let p = place_stack(&icons, "Stack", "").unwrap().placement;
         assert!(close(p.footprint[0], 2.0 * SHELF));
         let last = p.slots.last().map_or(0.0, |s| s.x);
         assert!(close(last, SHELF + INSET));
@@ -572,20 +571,20 @@ mod tests {
         let [ax, ay] = p.anchor();
         assert!(close(ax, cx) && close(ay, cy));
         assert!(close(p.footprint_width(), (2.0 * 385.0) + 385.0));
-        Ok(())
     }
 
     #[test]
-    fn hosts_match_the_chassis_artwork() -> Result<(), Error> {
+    fn hosts_match_the_chassis_artwork() {
         let host = Host {
             kind: "kubernetes".into(),
             name: "node-a".into(),
             icons: (0..4).map(|_| module()).collect(),
         };
-        let placed = place_host(&host, "Host", "")?;
-        let reference = generate_hosts(std::slice::from_ref(&host), "Host")?;
+        let placed = place_host(&host, "Host", "").unwrap();
+        let reference = generate_hosts(std::slice::from_ref(&host), "Host").unwrap();
         assert_eq!(placed.svg, reference);
-        let view_box = Document::parse(&reference)?
+        let view_box = Document::parse(&reference)
+            .unwrap()
             .root_element()
             .attribute("viewBox")
             .map(str::to_owned);
@@ -598,15 +597,14 @@ mod tests {
         assert!(close(px, 128.0) && close(py, 545.0), "({px}, {py})");
         assert_eq!(geometry.slots.len(), 4);
         assert!(geometry.slots.iter().all(|s| close(s.z, CHASSIS_HEIGHT)));
-        Ok(())
     }
 
     #[test]
-    fn stack_view_boxes_match_the_documents() -> Result<(), Error> {
+    fn stack_view_boxes_match_the_documents() {
         for count in [2, 9, 10, 27, 30, 60] {
             let icons: Vec<_> = (0..count).map(|_| module()).collect();
-            let placed = place_stack(&icons, "Stack", "")?;
-            let doc = Document::parse(&placed.svg)?;
+            let placed = place_stack(&icons, "Stack", "").unwrap();
+            let doc = Document::parse(&placed.svg).unwrap();
             let [x, y, w, h] = placed.placement.view_box;
             assert_eq!(
                 doc.root_element().attribute("viewBox"),
@@ -614,23 +612,23 @@ mod tests {
                 "{count}"
             );
         }
-        Ok(())
     }
 
     #[test]
-    fn prefixes_keep_ids_unique() -> Result<(), Error> {
+    fn prefixes_keep_ids_unique() {
         let icons = vec![module(), module()];
-        let a = place_stack(&icons, "A", "a-")?;
-        let b = place_stack(&icons, "B", "b-")?;
+        let a = place_stack(&icons, "A", "a-").unwrap();
+        let b = place_stack(&icons, "B", "b-").unwrap();
         let ids = |s: &str| -> Result<Vec<String>, Error> {
-            Ok(Document::parse(s)?
+            Ok(Document::parse(s)
+                .unwrap()
                 .descendants()
                 .filter_map(|n| n.attribute("id").map(str::to_owned))
                 .collect())
         };
         let mut all = Vec::new();
         for doc in [&a.svg, &a.plan, &b.svg, &b.plan] {
-            all.extend(ids(doc)?);
+            all.extend(ids(doc).unwrap());
         }
         let count = all.len();
         all.sort();
@@ -640,15 +638,16 @@ mod tests {
             all.iter()
                 .all(|id| id.starts_with("a-") || id.starts_with("b-"))
         );
-        Ok(())
     }
 
     #[test]
-    fn plans_cover_the_footprint_and_show_the_top_icon() -> Result<(), Error> {
+    fn plans_cover_the_footprint_and_show_the_top_icon() {
         let mut icons: Vec<_> = (0..10).map(|_| module()).collect();
-        icons.push(StackIcon::Catalog(Catalog::load("server/server-cube")?));
-        let placed = place_stack(&icons, "Stack", "")?;
-        let doc = Document::parse(&placed.plan)?;
+        icons.push(StackIcon::Catalog(
+            Catalog::load("server/server-cube").unwrap(),
+        ));
+        let placed = place_stack(&icons, "Stack", "").unwrap();
+        let doc = Document::parse(&placed.plan).unwrap();
         let [fx, fy] = placed.placement.footprint;
         assert_eq!(
             doc.root_element().attribute("viewBox"),
@@ -661,18 +660,17 @@ mod tests {
             .filter_map(|n| n.text())
             .collect();
         assert_eq!(badges, ["×2", "×2"]);
-        let single = place_icon(&module(), "One", "")?;
+        let single = place_icon(&module(), "One", "").unwrap();
         assert!(Document::parse(&single.plan).is_ok());
         assert!(close(
             single.placement.anchor()[1],
             239.0 + FEET - CELL / 2.0
         ));
-        Ok(())
     }
 
     #[test]
-    fn back_padding_grows_the_footprint_behind_the_drawing() -> Result<(), Error> {
-        let placed = place_stack(&[module(), module()], "S", "")?;
+    fn back_padding_grows_the_footprint_behind_the_drawing() {
+        let placed = place_stack(&[module(), module()], "S", "").unwrap();
         let padded = placed.clone().pad_back(40.0);
         let (a, b) = (&placed.placement, &padded.placement);
         assert_eq!(padded.svg, placed.svg);
@@ -691,7 +689,7 @@ mod tests {
         );
         assert_eq!(b.body, [40.0, 40.0, a.footprint[0], a.footprint[1]]);
         let [fx, fy] = b.footprint;
-        let doc = Document::parse(&padded.plan).map_err(Error::Xml)?;
+        let doc = Document::parse(&padded.plan).map_err(Error::Xml).unwrap();
         assert_eq!(
             doc.root_element().attribute("viewBox"),
             Some(format!("0 0 {fx:.2} {fy:.2}").as_str())
@@ -702,14 +700,13 @@ mod tests {
                 .contains(r#"<g transform="translate(40.00 40.00)">"#)
         );
         assert_eq!(placed.clone().pad_back(0.0), placed);
-        Ok(())
     }
 
     #[test]
-    fn plan_deduplicates_identical_artwork() -> Result<(), Error> {
+    fn plan_deduplicates_identical_artwork() {
         let icons: Vec<_> = (0..9).map(|_| module()).collect();
-        let placed = place_stack(&icons, "Stack", "p-")?;
-        let svg_doc = Document::parse(&placed.svg)?;
+        let placed = place_stack(&icons, "Stack", "p-").unwrap();
+        let svg_doc = Document::parse(&placed.svg).unwrap();
         assert_eq!(
             svg_doc
                 .descendants()
@@ -718,7 +715,7 @@ mod tests {
             1
         );
         assert!(placed.svg.contains(r#"<image id="p-art-0""#));
-        let plan_doc = Document::parse(&placed.plan)?;
+        let plan_doc = Document::parse(&placed.plan).unwrap();
         assert_eq!(
             plan_doc
                 .descendants()
@@ -734,6 +731,5 @@ mod tests {
             9
         );
         assert!(placed.plan.contains(r#"<image id="p-plan-art-0""#));
-        Ok(())
     }
 }

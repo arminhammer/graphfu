@@ -312,20 +312,21 @@ mod tests {
     use roxmltree::Document;
 
     #[test]
-    fn stock_symbols_and_custom_shelves_are_valid_svg() -> Result<(), Error> {
+    fn stock_symbols_and_custom_shelves_are_valid_svg() {
         let mark = r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#;
         let mark_b = r#"<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>"#;
         for shape in Container::ALL {
-            let stock = generate_containers::<&str>(shape, &[], "A & B", shape.default_color())?;
-            let doc = Document::parse(&stock)?;
+            let stock =
+                generate_containers::<&str>(shape, &[], "A & B", shape.default_color()).unwrap();
+            let doc = Document::parse(&stock).unwrap();
             assert_eq!(
                 doc.descendants()
                     .find(|n| n.has_tag_name("title"))
                     .and_then(|n| n.text()),
                 Some("A & B")
             );
-            let shelf = generate_containers(shape, &[mark; 10], "Shelf", [120, 78, 201])?;
-            let doc = Document::parse(&shelf)?;
+            let shelf = generate_containers(shape, &[mark; 10], "Shelf", [120, 78, 201]).unwrap();
+            let doc = Document::parse(&shelf).unwrap();
             assert_eq!(
                 doc.descendants()
                     .filter(|n| n.has_tag_name("image"))
@@ -342,8 +343,9 @@ mod tests {
                     .count(),
                 2
             );
-            let distinct = generate_containers(shape, &[mark, mark_b], "Distinct", [120, 78, 201])?;
-            let distinct_doc = Document::parse(&distinct)?;
+            let distinct =
+                generate_containers(shape, &[mark, mark_b], "Distinct", [120, 78, 201]).unwrap();
+            let distinct_doc = Document::parse(&distinct).unwrap();
             assert_eq!(
                 distinct_doc
                     .descendants()
@@ -360,6 +362,5 @@ mod tests {
             );
             assert!(generate_containers(shape, &["<bad/>"], "", [0; 3]).is_err());
         }
-        Ok(())
     }
 }

@@ -614,7 +614,7 @@ mod tests {
     const MARK: &str = r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#;
 
     #[test]
-    fn starts_a_layer_after_every_ninth_input() -> Result<(), Error> {
+    fn starts_a_layer_after_every_ninth_input() {
         for (count, last) in [
             (9, "translate(0 296)"),
             (10, "translate(0 -188)"),
@@ -622,8 +622,8 @@ mod tests {
             (19, "translate(0 -376)"),
             (27, "translate(0 -80)"),
         ] {
-            let svg = generate_stack(&vec![MARK; count], "Stack", &IconOptions::default())?;
-            let doc = Document::parse(&svg)?;
+            let svg = generate_stack(&vec![MARK; count], "Stack", &IconOptions::default()).unwrap();
+            let doc = Document::parse(&svg).unwrap();
             let shelves = doc
                 .descendants()
                 .filter(|n| n.attribute("class") == Some("shelf"))
@@ -637,7 +637,6 @@ mod tests {
             assert_eq!(cells.clone().count(), count);
             assert_eq!(cells.next_back(), Some(last));
         }
-        Ok(())
     }
 
     #[test]
@@ -649,15 +648,15 @@ mod tests {
     }
 
     #[test]
-    fn fills_side_by_side_groups_in_order() -> Result<(), Error> {
+    fn fills_side_by_side_groups_in_order() {
         for count in [28_usize, 54, 55, 256] {
             let marks: Vec<String> = (0..count)
                 .map(|i| {
                     format!(r#"<svg xmlns="http://www.w3.org/2000/svg"><desc>{i}</desc></svg>"#)
                 })
                 .collect();
-            let svg = generate_stack(&marks, "Pods", &IconOptions::default())?;
-            let doc = Document::parse(&svg)?;
+            let svg = generate_stack(&marks, "Pods", &IconOptions::default()).unwrap();
+            let doc = Document::parse(&svg).unwrap();
             let def_ids: Vec<_> = doc
                 .descendants()
                 .filter(|n| n.has_tag_name("image"))
@@ -672,9 +671,7 @@ mod tests {
                 .filter(|n| n.attribute("class") == Some("stack"));
             assert_eq!(groups.clone().count(), count.div_ceil(27));
             for (group, inputs) in (0..count).collect::<Vec<_>>().chunks(27).enumerate() {
-                let Some(node) = groups.next() else {
-                    return Err(Error::Count);
-                };
+                let node = groups.next().unwrap();
                 assert_eq!(
                     node.attribute("transform"),
                     Some(format!("translate({} {})", group * 385, group * 223).as_str())
@@ -696,13 +693,12 @@ mod tests {
                 );
             }
         }
-        Ok(())
     }
 
     #[test]
-    fn deduplicates_identical_artwork_across_stacks_and_hosts() -> Result<(), Error> {
-        let svg = generate_stack(&vec![MARK; 27], "Stack", &IconOptions::default())?;
-        let doc = Document::parse(&svg)?;
+    fn deduplicates_identical_artwork_across_stacks_and_hosts() {
+        let svg = generate_stack(&vec![MARK; 27], "Stack", &IconOptions::default()).unwrap();
+        let doc = Document::parse(&svg).unwrap();
         assert_eq!(
             doc.descendants()
                 .filter(|n| n.has_tag_name("image"))
@@ -736,8 +732,8 @@ mod tests {
                 artwork: Some(MARK.to_owned()),
             },
         ];
-        let mixed = generate_mixed_stack(&icons, "Mixed")?;
-        let mdoc = Document::parse(&mixed)?;
+        let mixed = generate_mixed_stack(&icons, "Mixed").unwrap();
+        let mdoc = Document::parse(&mixed).unwrap();
         assert_eq!(
             mdoc.descendants()
                 .filter(|n| n.has_tag_name("image"))
@@ -760,8 +756,8 @@ mod tests {
                 })
                 .collect(),
         };
-        let hosts_svg = generate_hosts(&[host("n1"), host("n2")], "Cluster")?;
-        let hdoc = Document::parse(&hosts_svg)?;
+        let hosts_svg = generate_hosts(&[host("n1"), host("n2")], "Cluster").unwrap();
+        let hdoc = Document::parse(&hosts_svg).unwrap();
         assert_eq!(
             hdoc.descendants()
                 .filter(|n| n.has_tag_name("image"))
@@ -772,24 +768,28 @@ mod tests {
             hdoc.descendants().filter(|n| n.has_tag_name("use")).count(),
             12
         );
-        Ok(())
     }
 
     #[cfg(feature = "artwork")]
     #[test]
-    fn deduplicates_builtin_artwork_stacks_to_compact_svgs() -> Result<(), Error> {
-        let art = Artwork::builtin("aws/lambda").ok_or(Error::Count)?;
-        let single_mod = generate(&art.svg, "Lambdas", &IconOptions::default())?.len();
+    fn deduplicates_builtin_artwork_stacks_to_compact_svgs() {
+        let art = Artwork::builtin("aws/lambda").ok_or(Error::Count).unwrap();
+        let single_mod = generate(&art.svg, "Lambdas", &IconOptions::default())
+            .unwrap()
+            .len();
         let stack = generate_mixed_stack(
             &(0..27)
                 .map(|_| {
                     Artwork::builtin("aws/lambda")
-                        .ok_or(Error::Count)?
+                        .ok_or(Error::Count)
+                        .unwrap()
                         .into_icon(Mount::Compute, None, 8)
                 })
-                .collect::<Result<Vec<_>, _>>()?,
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap(),
             "Lambdas",
-        )?;
+        )
+        .unwrap();
         assert!(stack.len() < 60_000, "bytes: {}", stack.len());
         assert!(
             stack.len() < (27 * single_mod) / 2,
@@ -797,7 +797,7 @@ mod tests {
             stack.len(),
             27 * single_mod
         );
-        let doc = Document::parse(&stack)?;
+        let doc = Document::parse(&stack).unwrap();
         assert_eq!(
             doc.descendants()
                 .filter(|n| n.has_tag_name("image"))
@@ -807,26 +807,31 @@ mod tests {
 
         // Catalog mount with embedded base64 artwork (S3 bucket).
         let bucket_icon = Artwork::builtin("aws/simple-storage-service")
-            .ok_or(Error::Count)?
-            .into_icon(Mount::Bucket, None, 8)?;
-        let single_bucket = single(&bucket_icon, "Buckets", "")?.len();
+            .ok_or(Error::Count)
+            .unwrap()
+            .into_icon(Mount::Bucket, None, 8)
+            .unwrap();
+        let single_bucket = single(&bucket_icon, "Buckets", "").unwrap().len();
         let buckets = generate_mixed_stack(
             &(0..9)
                 .map(|_| {
                     Artwork::builtin("aws/simple-storage-service")
-                        .ok_or(Error::Count)?
+                        .ok_or(Error::Count)
+                        .unwrap()
                         .into_icon(Mount::Bucket, None, 8)
                 })
-                .collect::<Result<Vec<_>, _>>()?,
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap(),
             "Buckets",
-        )?;
+        )
+        .unwrap();
         assert!(
             buckets.len() + 15_000 < 9 * single_bucket,
             "buckets {} vs naive {}",
             buckets.len(),
             9 * single_bucket
         );
-        let bdoc = Document::parse(&buckets)?;
+        let bdoc = Document::parse(&buckets).unwrap();
         assert_eq!(
             bdoc.descendants()
                 .filter(|n| n.has_tag_name("image"))
@@ -842,14 +847,16 @@ mod tests {
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><desc>{}</desc></svg>"#,
             "x".repeat(8_000)
         );
-        let single_heavy = generate(&heavy_mark, "Heavy", &IconOptions::default())?.len();
-        let heavy_stack = generate_stack(&vec![heavy_mark; 27], "Heavy", &IconOptions::default())?;
+        let single_heavy = generate(&heavy_mark, "Heavy", &IconOptions::default())
+            .unwrap()
+            .len();
+        let heavy_stack =
+            generate_stack(&vec![heavy_mark; 27], "Heavy", &IconOptions::default()).unwrap();
         assert!(
             heavy_stack.len() * 5 < 27 * single_heavy,
             "heavy {} vs naive {}",
             heavy_stack.len(),
             27 * single_heavy
         );
-        Ok(())
     }
 }
