@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::input::k8s::manifest::{Resource, ResourceKey, str_at, string_map};
 
 /// A pod a workload runs (its pod template), or a bare `Pod`.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Pod {
     /// Labels of the pods (what selectors match).
     pub labels: BTreeMap<String, String>,
@@ -24,7 +24,7 @@ pub struct Pod {
 }
 
 /// One container of a pod.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Container {
     /// Container name.
     pub name: String,
@@ -261,7 +261,7 @@ pub struct Missing {
 }
 
 /// The resources of a release and what they are to each other.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Model {
     /// Every resource, in manifest order.
     pub resources: Vec<Resource>,

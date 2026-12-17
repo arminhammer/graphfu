@@ -63,7 +63,7 @@ pub struct Scope {
 }
 
 /// A state.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct State {
     /// ID the state is drawn with.
     pub id: String,
@@ -82,7 +82,7 @@ pub struct State {
 }
 
 /// A composite state.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Composite {
     /// ID in the source.
     pub id: String,
@@ -119,7 +119,7 @@ pub struct Note {
 }
 
 /// A state diagram as written.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct StateDiagram {
     /// `title` of the front matter.
     pub title: Option<String>,

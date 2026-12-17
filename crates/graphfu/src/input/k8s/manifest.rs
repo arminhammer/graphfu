@@ -61,7 +61,7 @@ impl fmt::Display for ResourceKey {
 }
 
 /// One Kubernetes object.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resource {
     /// Where it is.
     pub key: ResourceKey,

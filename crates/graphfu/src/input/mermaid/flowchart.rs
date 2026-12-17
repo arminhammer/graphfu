@@ -32,7 +32,7 @@ pub enum Stroke {
 }
 
 /// The line between two nodes.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Link {
     /// How the line is drawn.
     pub stroke: Stroke,
@@ -45,7 +45,7 @@ pub struct Link {
 }
 
 /// A node.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Node {
     /// ID in the source.
     pub id: String,
@@ -68,7 +68,7 @@ pub struct Node {
 }
 
 /// A subgraph.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Subgraph {
     /// ID in the source.
     pub id: String,
@@ -81,7 +81,7 @@ pub struct Subgraph {
 }
 
 /// A link between two nodes or subgraphs, by their IDs.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Edge {
     /// Source ID.
     pub from: String,
@@ -92,7 +92,7 @@ pub struct Edge {
 }
 
 /// A `linkStyle`: the links (by order in the source; all when `None`) and their style.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkStyle {
     /// Link indices, or `None` for `default`.
     pub which: Option<Vec<usize>>,
@@ -101,7 +101,7 @@ pub struct LinkStyle {
 }
 
 /// A flowchart as written.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Flowchart {
     /// `title` of the front matter.
     pub title: Option<String>,

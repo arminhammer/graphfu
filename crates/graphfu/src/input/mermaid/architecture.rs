@@ -66,7 +66,7 @@ impl Side {
 }
 
 /// A group of services.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
     /// ID in the source.
     pub id: String,
@@ -79,7 +79,7 @@ pub struct Group {
 }
 
 /// A service.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Service {
     /// ID in the source.
     pub id: String,
@@ -92,7 +92,7 @@ pub struct Service {
 }
 
 /// A junction: a point edges meet at.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Junction {
     /// ID in the source.
     pub id: String,
@@ -125,7 +125,7 @@ pub struct Edge {
 }
 
 /// An architecture diagram as written.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Architecture {
     /// `title` of the front matter.
     pub title: Option<String>,

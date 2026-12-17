@@ -24,7 +24,7 @@ pub enum Role {
 }
 
 /// The isometric body a kind is drawn as.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Body {
     /// Embedded artwork (see [`Artwork::builtin`]) on its default body or on `mount`, in
     /// its own color or `color`.

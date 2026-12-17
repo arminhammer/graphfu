@@ -126,7 +126,7 @@ pub struct Note {
 }
 
 /// A class diagram as written.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ClassDiagram {
     /// `title` of the front matter.
     pub title: Option<String>,

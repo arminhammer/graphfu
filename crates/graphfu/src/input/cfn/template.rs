@@ -21,7 +21,7 @@ pub enum TemplateError {
 }
 
 /// One resource of a template.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resource {
     /// Logical ID.
     pub id: String,
@@ -71,7 +71,7 @@ impl Resource {
 }
 
 /// An output of a template.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Output {
     /// Name of the output.
     pub name: String,
@@ -82,7 +82,7 @@ pub struct Output {
 }
 
 /// A parsed template.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Template {
     /// Resources in logical ID order.
     pub resources: Vec<Resource>,

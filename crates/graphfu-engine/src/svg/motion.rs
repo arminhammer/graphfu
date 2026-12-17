@@ -186,7 +186,7 @@ impl Clock {
 }
 
 /// How an animated edge is drawn moving.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Flow {
     /// The edge's own dashes march: add `attrs` to its path.
     Dashes {

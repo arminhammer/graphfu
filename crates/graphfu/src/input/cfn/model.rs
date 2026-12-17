@@ -31,7 +31,7 @@ use crate::input::cfn::template::{Resource, Template};
 type RouteTable = (Vec<Endpoint>, Vec<(Endpoint, String)>);
 
 /// One stack: a template with a name.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stack {
     /// Stack name.
     pub name: String,
@@ -207,7 +207,7 @@ pub struct Task {
 }
 
 /// The stacks' resources and relations.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Model {
     /// The stacks, in the order given.
     pub stacks: Vec<Stack>,

@@ -140,7 +140,7 @@ pub struct Relationship {
 }
 
 /// An entity-relationship diagram as written.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ErDiagram {
     /// `title` of the front matter.
     pub title: Option<String>,
