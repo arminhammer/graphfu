@@ -374,7 +374,7 @@ fn build_subtree_box(
         );
     }
 
-    let mut sub_boxes: Vec<SubtreeBox> = root_children
+    let sub_boxes: Vec<SubtreeBox> = root_children
         .iter()
         .map(|&c| {
             build_subtree_box(
@@ -459,7 +459,7 @@ fn build_subtree_box(
 
     let mut nodes = Vec::new();
     nodes.push((root, desired_root_center + global_shift, 0.0));
-    for (sub, shift) in sub_boxes.drain(..).zip(child_shifts) {
+    for (sub, shift) in sub_boxes.into_iter().zip(child_shifts) {
         let total_s = shift + global_shift;
         for (v, sec_c, prim_p) in sub.nodes {
             nodes.push((v, sec_c + total_s, prim_offset + prim_p));

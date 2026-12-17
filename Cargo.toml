@@ -70,6 +70,7 @@ must_use_candidate = "deny"
 unused_result_ok = "deny"
 
 # Pedantic extras
+iter_with_drain = "deny"
 branches_sharing_code = "deny"
 doc_link_code = "deny"
 unnecessary_struct_initialization = "deny"
