@@ -618,9 +618,7 @@ fn block_order(layout: &LayoutResult) -> Vec<&NodeLayout> {
     order
 }
 
-// ---------------------------------------------------------------------------------------------
 // Floor pass (layout coordinates; the enclosing group applies the projection).
-// ---------------------------------------------------------------------------------------------
 
 const XLINK: &str = r#" xmlns:xlink="http://www.w3.org/1999/xlink""#;
 
@@ -1827,9 +1825,7 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
     });
 }
 
-// ---------------------------------------------------------------------------------------------
 // Block pass (screen coordinates).
-// ---------------------------------------------------------------------------------------------
 
 fn node_icon<'a>(
     node: &NodeLayout,

@@ -815,9 +815,7 @@ fn verify_preset_regression_thresholds(
     );
 }
 
-// ---------------------------------------------------------------------------
 // Line hops
-// ---------------------------------------------------------------------------
 
 fn hop_edge(id: &str, polyline: Vec<Point>) -> graphfu_engine::EdgeLayout {
     graphfu_engine::EdgeLayout {
@@ -1066,9 +1064,7 @@ fn assert_arrow_marker_color(world: &mut TestWorld, color: String) {
     );
 }
 
-// ---------------------------------------------------------------------------
 // Ranker, spacing race, arrow runs
-// ---------------------------------------------------------------------------
 
 fn rank_layout(vertical_x: f64, y0: f64, y1: f64) -> f64 {
     let horizontal = hop_edge(

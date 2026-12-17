@@ -958,9 +958,7 @@ mod tests {
         let m_planar = compute_geg_metrics(&planar, &[100.0; 4], 0);
         assert!((m_planar.neighborhood_preservation - 1.0).abs() < 1e-12);
 
-        // Connected 6-node cycle bridging two tight 3-node clusters: every vertex has k=2
-        // nearest neighbors strictly inside its own cluster, while all edges span across
-        // clusters -> zero adjacency/k-NN overlap -> NP == 0.0 exactly.
+        // Edges all span two tight clusters while each vertex's 2-NN stay inside its own, so NP == 0.
         let zero_np = make_scene(
             vec![
                 node_at(0, 0.0, 0.0),

@@ -217,10 +217,7 @@ pub fn rank_terms(
         terms.node_overlap = (count_leaf_overlaps(&leaves) as f64) * 30.0;
     }
 
-    // Edge pairs are judged as painted, each end on its shape's outline rather than on the
-    // rectangular routing anchor: an edge into a diamond's slanted face runs on, past the anchor,
-    // and can lie along a neighbour (`0045`). Node and label checks keep the routed ends, which
-    // the analyzer's bounding boxes treat the same way.
+    // Judge edge pairs as painted, ending on shape outlines rather than routing anchors (`0045`).
     let painted = crate::svg::attachments::paint_edges(nodes, edges);
     let pair_metrics = count_edge_crossings_and_collinear(&painted);
     // Crossings that the renderer will bridge with a line hop cost a fraction of a real crossing.

@@ -510,13 +510,10 @@ fn race_large(
         ]
     };
 
-    // Each view's incumbent and its unraced winner's defects. The views race apart so the
-    // rewritten stress experts cannot gate out or outrank the follow-ups of the drawings the
-    // classic placements would have won with (`0033`).
+    // Per view (incumbent, unraced defects): views race apart so rewritten stress experts can't gate out
+    // the drawings the classic placements would have won with (`0033`).
     let mut best: [Option<(f64, LayoutResult)>; 2] = [None, None];
-    // Settle the unraced winner across all selected strategies first, so every variant is
-    // gated against it rather than against a weaker strategy's baseline that a later
-    // baseline would have replaced.
+    // Settle the unraced winner across all strategies first, so every variant is gated against it.
     let mut strategies = Vec::with_capacity(selected.len());
     let mut baseline_defects: [Option<[usize; 4]>; 2] = [None, None];
     // Each strategy's best gated drawings, for compaction once the race is run.
@@ -620,11 +617,8 @@ fn place_large_race_entries(
     config: &LayoutConfig,
     candidates: [StrategyKind; 5],
 ) -> Vec<LargeRaceEntry> {
-    // Fast pruning for large graphs (> 40 leaves): route top-2 plus Layered (or top-3) by
-    // unclamped placement score. The stress experts are placed both ways
-    // (`classic_placement`), and the strategies routed are the union of the picks made with
-    // each placement, so a rewritten expert that outscores a strategy on placement cannot push
-    // it out of the race (`0036` loses `OrthoTree` otherwise).
+    // Large graphs: route the union of top picks under both stress placements, so a rewritten expert
+    // cannot push a strategy out of the race (`0036` loses `OrthoTree` otherwise).
     let classic = LayoutConfig {
         classic_placement: true,
         ..config.clone()
@@ -712,19 +706,12 @@ fn race_small(
     candidates: [StrategyKind; 5],
     observe: &mut impl FnMut(&LayoutConfig, f64, &LayoutResult),
 ) -> Result<LayoutResult, LayoutError> {
-    // The race winner under each hierarchy handling and router (`classic_hierarchy`,
-    // `classic_routing`), with the variant that drew it, kept in two views: one without the
-    // rewritten stress experts (see [`uses_rewritten_stress`]) and one with every candidate.
-    // Branch rows and repairs are re-raced from each slot: they rebuild the outer arrangement
-    // around the incumbent's branches, so the handling that ranks second before them can rank
-    // first after (`queue_workers`), and a rewritten expert that wins a slot outright can hide
-    // the drawing those passes would have made from the slot's classic winner (`0020`).
+    // Winner per hierarchy and router, with and without the rewritten stress experts; repairs re-race
+    // from each, as second place can end up first (`queue_workers`, `0020`).
     let mut slots: [[Option<(f64, LayoutResult, LayoutConfig)>; 4]; 2] = Default::default();
     let mut best: Option<(f64, LayoutResult)> = None;
-    // The best-ranked drawing of each router at the requested spacing and its defects, per
-    // view: the spacing race is gated against its own router's unscaled winner (structure
-    // variants included), so neither family's race can add a collinear run that family already
-    // avoids at the requested spacing, and neither is held to the other's.
+    // Best drawing and defects per router and view at the requested spacing: each spacing race is
+    // gated against its own router's unscaled winner.
     let mut baseline_floor: [[DefectFloor; 2]; 2] = Default::default();
     // Each strategy's best eligible drawings and the variants that drew them.
     let mut finalists: Vec<(StrategyKind, f64, LayoutConfig, LayoutResult)> = Vec::new();
@@ -1115,9 +1102,8 @@ fn execute_single_strategy(
         return route(&gaps, true);
     }
 
-    // The repair passes widen the gaps that edges cut through, so they search on the standard
-    // routes: the hardened fallback would hide exactly the hits they need to see. Only the
-    // packing they settle on is routed with the fallback.
+    // Repair passes search on standard routes, since the hardened fallback hides the hits they widen
+    // for; only the final packing uses the fallback.
     let original = route(&gaps, false);
     let mut settled = compact::GapOverrides::default();
     let mut current: Option<(f64, LayoutResult)> = None;

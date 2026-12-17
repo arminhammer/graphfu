@@ -644,9 +644,7 @@ fn detect_hop_at(points: &[Point], start: usize) -> Option<(usize, Point, (Point
                     && (2.0..=22.0).contains(&width)
                     && (1.5..=10.0).contains(&peak)
                     && (0.28..=0.80).contains(&height_ratio);
-                // A flat-top arch as narrow as two shoulders and a short plateau still reads
-                // as a bridge: two crossings 10 px apart share a 20 px stadium (`0027`), too
-                // flat for the narrow test.
+                // A narrow flat-top arch is still a bridge: two crossings 10px apart share a 20px stadium (`0027`).
                 let is_wide_stadium = end >= start + 5
                     && (STADIUM_MIN_WIDTH_PX..=200.0).contains(&width)
                     && (3.0..=10.0).contains(&peak)

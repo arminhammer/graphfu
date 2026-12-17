@@ -396,9 +396,7 @@ fn has_row(world: &mut DiagramWorld, id: String, row: String) {
 
 #[then("no edge label overlaps a node")]
 fn labels_clear(world: &mut DiagramWorld) {
-    // Judge the drawing as rendered: glyph bounds against node shapes, by the analyzer's rules. A
-    // padded text estimate against node bounding boxes flags labels in the empty corner of a
-    // diamond's box.
+    // Judge glyph bounds against shapes as the analyzer does; padded boxes flag empty diamond corners.
     use graphfu_eval::analyzer::{AnalyzeConfig, analyze_svg_str};
     let layout = world.layout.as_ref().expect("not laid out");
     let svg = render_svg(layout, &SvgRenderOptions::default());

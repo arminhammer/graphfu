@@ -71,9 +71,7 @@ redundant_clone = "deny"
 needless_collect = "deny"
 large_enum_variant = "deny"
 
-# The layout engine does heavy numeric work; unoptimized it dominates test time (the BDD suite
-# took over 10 minutes). Optimize it (and every dependency) in dev and test builds while
-# keeping debug assertions and overflow checks.
+# Optimize the engine and dependencies in dev/test builds: unoptimized, the BDD suite took 10+ min.
 [profile.dev.package.graphfu-engine]
 opt-level = 2
 

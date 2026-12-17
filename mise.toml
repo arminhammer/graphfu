@@ -61,9 +61,8 @@ arg "[cncf_ref]" help="cncf/artwork git ref" default="main"
 '''
 run = '''
 #!/usr/bin/env bash
-# AWS: the 64px Architecture Service icons, named aws/<service> without the "AWS-"/"Amazon-"
-# prefix, plus the Elastic Load Balancing resource icons. CNCF: each project's color icon,
-# named cncf/<project>. Files are copied unmodified; update artwork/README.md with the versions.
+# AWS: 64px service icons as aws/<service>, plus ELB resources. CNCF: color icons as cncf/<project>.
+# Files are copied unmodified; update artwork/README.md with the versions.
 set -euo pipefail
 max_bytes=204800
 dest="$MISE_PROJECT_ROOT/crates/graphfu-iso/artwork"

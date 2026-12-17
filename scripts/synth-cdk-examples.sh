@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
-# Synthesize the TypeScript apps of aws-samples/aws-cdk-examples into CloudFormation templates.
-#
-#   scripts/synth-cdk-examples.sh [dest]    (default: fixtures/cloudformation)
-#
-# Needs git, node and npm. The examples are cloned (sparsely) at a pinned commit into a temporary
-# directory and share one `node_modules`, so no example is installed on its own; every example
-# is synthesized with `cdk synth`. Examples that need AWS credentials (context lookups) or
-# otherwise fail are listed and skipped. Each synthesized stack lands in
-# `<dest>/<example>/<stack>.template.json` (nested stacks as `*.nested.template.json`).
+# Synthesize aws-cdk-examples TypeScript apps to CloudFormation (needs git, node, npm).
+# Usage: scripts/synth-cdk-examples.sh [dest]  (default: fixtures/cloudformation)
 set -euo pipefail
 
 # aws-cdk-examples at this commit; every example pins aws-cdk-lib 2.262.1.

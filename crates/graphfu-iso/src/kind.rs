@@ -282,9 +282,7 @@ impl Registry {
                 Body::Catalog("cloud/cloud_white_side".to_owned()),
             ),
         );
-        // AWS resources that have no service icon: drawn as the closest thing to what they do,
-        // so a security group is a wall with a gate, a role a hard hat and an internet gateway
-        // a globe.
+        // AWS resources with no service icon get the closest metaphor (e.g. a role is a hard hat).
         for (key, role, shape) in [
             ("aws/security-group", Role::Network, "networkpolicy"),
             ("aws/internet-gateway", Role::Network, "anywhere"),

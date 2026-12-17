@@ -979,9 +979,7 @@ fn assert_flawed_fulcro_penalized(world: &mut TestWorld, _rel: String) {
     );
 }
 
-// ---------------------------------------------------------------------------
 // Line hops & compactness
-// ---------------------------------------------------------------------------
 
 fn node_rect(id: &str, x: f64, y: f64, w: f64, h: f64) -> String {
     format!(
