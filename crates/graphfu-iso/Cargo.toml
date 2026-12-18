@@ -18,7 +18,6 @@ base64.workspace = true
 graphfu-engine.workspace = true
 roxmltree.workspace = true
 serde.workspace = true
-thiserror.workspace = true
 usvg = { workspace = true, default-features = false, features = ["writer"] }
 
 [dev-dependencies]

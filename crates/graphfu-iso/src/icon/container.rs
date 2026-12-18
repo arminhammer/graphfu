@@ -1,5 +1,5 @@
 //! Open containers for software packages and source code.
-use crate::icon::{ArtDefs, Error, shade, validate_svg};
+use crate::icon::{ArtDefs, IconError, shade, validate_svg};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::fmt::Write as _;
 
@@ -117,11 +117,11 @@ pub(crate) fn plan(
     shape: Container,
     color: [u8; 3],
     artwork: Option<&str>,
-) -> Result<String, Error> {
+) -> Result<String, IconError> {
     let artwork_markup = artwork
         .map(|art| {
             validate_svg(art)?;
-            Ok::<_, Error>(format!(
+            Ok::<_, IconError>(format!(
                 r#"<image x="29" y="29" width="72" height="72" xlink:href="data:image/svg+xml;base64,{}"/>"#,
                 STANDARD.encode(art)
             ))
@@ -135,11 +135,11 @@ pub(crate) fn plan_dedup(
     color: [u8; 3],
     artwork: Option<&str>,
     defs: &mut ArtDefs,
-) -> Result<String, Error> {
+) -> Result<String, IconError> {
     let artwork_markup = artwork
         .map(|art| {
             let id = defs.intern_svg(art, "72", "72", None)?;
-            Ok::<_, Error>(format!(r##"<use x="29" y="29" xlink:href="#{id}"/>"##))
+            Ok::<_, IconError>(format!(r##"<use x="29" y="29" xlink:href="#{id}"/>"##))
         })
         .transpose()?;
     Ok(render_plan(shape, color, artwork_markup.as_deref()))
@@ -181,7 +181,7 @@ pub(super) fn contents(
     shape: Container,
     color: [u8; 3],
     artwork: Option<&str>,
-) -> Result<String, Error> {
+) -> Result<String, IconError> {
     let mark = if let Some(source) = artwork {
         validate_svg(source)?;
         format!(
@@ -199,7 +199,7 @@ pub(super) fn contents_dedup(
     color: [u8; 3],
     artwork: Option<&str>,
     defs: &mut ArtDefs,
-) -> Result<String, Error> {
+) -> Result<String, IconError> {
     let mark = if let Some(source) = artwork {
         let id = defs.intern_svg(source, "62", "59", None)?;
         format!(r##"<use x="26" y="15" xlink:href="#{id}"/>"##)
@@ -288,7 +288,7 @@ pub fn generate_containers<S: AsRef<str>>(
     sources: &[S],
     title: &str,
     color: [u8; 3],
-) -> Result<String, Error> {
+) -> Result<String, IconError> {
     containers(shape, sources, title, color, "")
 }
 
@@ -298,7 +298,7 @@ pub(crate) fn containers<S: AsRef<str>>(
     title: &str,
     color: [u8; 3],
     prefix: &str,
-) -> Result<String, Error> {
+) -> Result<String, IconError> {
     if sources.len() <= 1 {
         let body = contents(shape, color, sources.first().map(AsRef::as_ref))?;
         let title = super::escape_title(title);

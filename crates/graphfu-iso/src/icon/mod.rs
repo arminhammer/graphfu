@@ -7,7 +7,7 @@
 //! let mark = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
 //!   <circle cx="5" cy="5" r="4" fill="white"/></svg>"#;
 //! let svg = generate(mark, "Service", &IconOptions::default())?;
-//! # Ok::<(), graphfu_iso::icon::Error>(())
+//! # Ok::<(), graphfu_iso::icon::IconError>(())
 //! ```
 
 mod artwork;
@@ -26,9 +26,11 @@ pub use placement::{CELL, Placed, Placement, Slot, place_host, place_icon, place
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use roxmltree::Document;
+use std::backtrace::Backtrace;
 use std::collections::HashMap;
+use std::error::Error;
+use std::fmt;
 use std::fmt::Write as _;
-use thiserror::Error;
 
 /// Appearance of the three isometric faces.
 #[derive(Clone, Copy, Debug)]
@@ -49,25 +51,125 @@ impl Default for IconOptions {
     }
 }
 
-/// Errors encountered while wrapping artwork.
-#[derive(Debug, Error)]
-#[non_exhaustive]
-pub enum Error {
+/// Artwork could not be wrapped into an icon.
+#[derive(Debug)]
+pub struct IconError {
+    kind: IconErrorKind,
+    captured: Backtrace,
+}
+
+/// What went wrong while wrapping artwork.
+#[derive(Debug)]
+enum IconErrorKind {
     /// Input is malformed XML.
-    #[error("invalid SVG: {0}")]
-    Xml(#[from] roxmltree::Error),
+    Xml(roxmltree::Error),
     /// Root element is outside the SVG namespace or has the wrong name.
-    #[error("input must be an SVG document")]
     NotSvg,
     /// Recess would exceed the supported range.
-    #[error("recess depth must be in 0..=16")]
     Depth,
     /// An icon list must contain at least one entry.
-    #[error("supply at least one icon")]
     Count,
     /// The name is not a built-in catalog shape.
-    #[error("unknown built-in shape '{0}' (see --list-assets)")]
     UnknownShape(String),
+}
+
+impl IconError {
+    fn of(kind: IconErrorKind) -> Self {
+        Self {
+            kind,
+            captured: Backtrace::capture(),
+        }
+    }
+
+    pub(crate) fn not_svg() -> Self {
+        Self::of(IconErrorKind::NotSvg)
+    }
+
+    pub(crate) fn depth() -> Self {
+        Self::of(IconErrorKind::Depth)
+    }
+
+    pub(crate) fn count() -> Self {
+        Self::of(IconErrorKind::Count)
+    }
+
+    pub(crate) fn unknown_shape(name: impl Into<String>) -> Self {
+        Self::of(IconErrorKind::UnknownShape(name.into()))
+    }
+
+    /// The input is malformed XML.
+    #[must_use]
+    pub const fn is_xml(&self) -> bool {
+        matches!(self.kind, IconErrorKind::Xml(_))
+    }
+
+    /// The input is XML but not an SVG document.
+    #[must_use]
+    pub const fn is_not_svg(&self) -> bool {
+        matches!(self.kind, IconErrorKind::NotSvg)
+    }
+
+    /// The recess depth is outside `0..=16`.
+    #[must_use]
+    pub const fn is_depth(&self) -> bool {
+        matches!(self.kind, IconErrorKind::Depth)
+    }
+
+    /// An icon list is empty.
+    #[must_use]
+    pub const fn is_count(&self) -> bool {
+        matches!(self.kind, IconErrorKind::Count)
+    }
+
+    /// The name of the built-in shape that does not exist, if that is the failure.
+    #[must_use]
+    pub fn unknown_shape_name(&self) -> Option<&str> {
+        match &self.kind {
+            IconErrorKind::UnknownShape(name) => Some(name),
+            IconErrorKind::Xml(_)
+            | IconErrorKind::NotSvg
+            | IconErrorKind::Depth
+            | IconErrorKind::Count => None,
+        }
+    }
+
+    /// Where the error was created; empty unless `RUST_BACKTRACE` is set.
+    #[must_use]
+    pub const fn backtrace(&self) -> &Backtrace {
+        &self.captured
+    }
+}
+
+impl fmt::Display for IconError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.kind {
+            IconErrorKind::Xml(source) => write!(f, "invalid SVG: {source}"),
+            IconErrorKind::NotSvg => f.write_str("input must be an SVG document"),
+            IconErrorKind::Depth => f.write_str("recess depth must be in 0..=16"),
+            IconErrorKind::Count => f.write_str("supply at least one icon"),
+            IconErrorKind::UnknownShape(name) => {
+                write!(f, "unknown built-in shape '{name}' (see --list-assets)")
+            }
+        }
+    }
+}
+
+impl Error for IconError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match &self.kind {
+            IconErrorKind::Xml(source) => Some(source),
+            IconErrorKind::NotSvg
+            | IconErrorKind::Depth
+            | IconErrorKind::Count
+            | IconErrorKind::UnknownShape(_) => None,
+        }
+    }
+}
+
+impl From<roxmltree::Error> for IconError {
+    fn from(source: roxmltree::Error) -> Self {
+        Self::of(IconErrorKind::Xml(source))
+    }
 }
 
 /// Generate a standalone SVG, preserving the input's viewport and artwork.
@@ -76,12 +178,17 @@ pub enum Error {
 ///
 /// # Errors
 /// Returns an error for invalid SVG documents or unsupported recess depths.
-pub fn generate(source: &str, title: &str, options: &IconOptions) -> Result<String, Error> {
+pub fn generate(source: &str, title: &str, options: &IconOptions) -> Result<String, IconError> {
     module(source, title, *options, "")
 }
 
 /// [`generate`] with every document ID prefixed by `prefix`.
-fn module(source: &str, title: &str, options: IconOptions, prefix: &str) -> Result<String, Error> {
+fn module(
+    source: &str,
+    title: &str,
+    options: IconOptions,
+    prefix: &str,
+) -> Result<String, IconError> {
     validate(source, options)?;
     Ok(format!(
         include_str!("module.svg"),
@@ -97,21 +204,21 @@ fn module(source: &str, title: &str, options: IconOptions, prefix: &str) -> Resu
     ))
 }
 
-fn validate(source: &str, options: IconOptions) -> Result<(), Error> {
+fn validate(source: &str, options: IconOptions) -> Result<(), IconError> {
     let depth = options.recess_depth;
     if depth > 16 {
-        return Err(Error::Depth);
+        return Err(IconError::depth());
     }
     validate_svg(source)
 }
 
-fn validate_svg(source: &str) -> Result<(), Error> {
+fn validate_svg(source: &str) -> Result<(), IconError> {
     let doc = parse(source)?;
     if !doc
         .root_element()
         .has_tag_name(("http://www.w3.org/2000/svg", "svg"))
     {
-        return Err(Error::NotSvg);
+        return Err(IconError::not_svg());
     }
     Ok(())
 }
@@ -233,7 +340,7 @@ pub fn generate_stack<S: AsRef<str>>(
     sources: &[S],
     title: &str,
     options: &IconOptions,
-) -> Result<String, Error> {
+) -> Result<String, IconError> {
     if let [source] = sources {
         return generate(source.as_ref(), title, options);
     }
@@ -282,7 +389,7 @@ impl ArtDefs {
         width: &str,
         height: &str,
         aspect: Option<&str>,
-    ) -> Result<String, Error> {
+    ) -> Result<String, IconError> {
         let data = if let Some(cached) = self.raw_b64.get(source) {
             cached.clone()
         } else {
@@ -429,9 +536,13 @@ impl ArtDefs {
     }
 }
 
-fn compute_cell(source: &str, options: IconOptions, defs: &mut ArtDefs) -> Result<String, Error> {
+fn compute_cell(
+    source: &str,
+    options: IconOptions,
+    defs: &mut ArtDefs,
+) -> Result<String, IconError> {
     if options.recess_depth > 16 {
-        return Err(Error::Depth);
+        return Err(IconError::depth());
     }
     let w = 62_u8
         .saturating_sub(options.recess_depth.saturating_mul(2))
@@ -471,11 +582,15 @@ pub enum StackIcon {
 ///
 /// # Errors
 /// Returns an error for invalid artwork, invalid options, or an empty list.
-pub fn generate_mixed_stack(icons: &[StackIcon], title: &str) -> Result<String, Error> {
+pub fn generate_mixed_stack(icons: &[StackIcon], title: &str) -> Result<String, IconError> {
     mixed_stack(icons, title, "")
 }
 
-pub(crate) fn mixed_stack(icons: &[StackIcon], title: &str, prefix: &str) -> Result<String, Error> {
+pub(crate) fn mixed_stack(
+    icons: &[StackIcon],
+    title: &str,
+    prefix: &str,
+) -> Result<String, IconError> {
     if let [icon] = icons {
         return single(icon, title, prefix);
     }
@@ -483,7 +598,7 @@ pub(crate) fn mixed_stack(icons: &[StackIcon], title: &str, prefix: &str) -> Res
 }
 
 /// A standalone drawing of one icon.
-pub(crate) fn single(icon: &StackIcon, title: &str, prefix: &str) -> Result<String, Error> {
+pub(crate) fn single(icon: &StackIcon, title: &str, prefix: &str) -> Result<String, IconError> {
     match icon {
         StackIcon::Catalog(asset) => Ok(asset.render_with(title, prefix)),
         StackIcon::Compute { artwork, options } => module(artwork, title, *options, prefix),
@@ -495,7 +610,7 @@ pub(crate) fn single(icon: &StackIcon, title: &str, prefix: &str) -> Result<Stri
     }
 }
 
-fn mixed_cell(icon: &StackIcon, defs: &mut ArtDefs) -> Result<String, Error> {
+fn mixed_cell(icon: &StackIcon, defs: &mut ArtDefs) -> Result<String, IconError> {
     match icon {
         StackIcon::Catalog(asset) => Ok(defs.intern_inline_images(&asset.body)),
         StackIcon::Compute { artwork, options } => compute_cell(artwork, *options, defs),
@@ -511,10 +626,10 @@ fn stack<S>(
     sources: &[S],
     title: &str,
     prefix: &str,
-    mut cell: impl FnMut(&S, &mut ArtDefs) -> Result<String, Error>,
-) -> Result<String, Error> {
+    mut cell: impl FnMut(&S, &mut ArtDefs) -> Result<String, IconError>,
+) -> Result<String, IconError> {
     if sources.is_empty() {
-        return Err(Error::Count);
+        return Err(IconError::count());
     }
     let mut defs = ArtDefs::new(prefix);
     let mut cells = String::new();
@@ -553,8 +668,8 @@ fn append_stacks<S>(
     cells: &mut String,
     sources: &[S],
     on_chassis: bool,
-    mut cell: impl FnMut(&S) -> Result<String, Error>,
-) -> Result<(), Error> {
+    mut cell: impl FnMut(&S) -> Result<String, IconError>,
+) -> Result<(), IconError> {
     for (group, members) in sources.chunks(CAPACITY).enumerate() {
         let x = group.saturating_mul(SHELF_EDGE_X);
         let y = group.saturating_mul(SHELF_EDGE_Y);
@@ -657,10 +772,8 @@ mod tests {
 
     #[test]
     fn rejects_empty_lists() {
-        assert!(matches!(
-            generate_stack::<&str>(&[], "Stack", &IconOptions::default()),
-            Err(Error::Count)
-        ));
+        let err = generate_stack::<&str>(&[], "Stack", &IconOptions::default()).unwrap_err();
+        assert!(err.is_count());
     }
 
     #[test]
@@ -789,7 +902,9 @@ mod tests {
     #[cfg(feature = "artwork")]
     #[test]
     fn deduplicates_builtin_artwork_stacks_to_compact_svgs() {
-        let art = Artwork::builtin("aws/lambda").ok_or(Error::Count).unwrap();
+        let art = Artwork::builtin("aws/lambda")
+            .ok_or_else(IconError::count)
+            .unwrap();
         let single_mod = generate(&art.svg, "Lambdas", &IconOptions::default())
             .unwrap()
             .len();
@@ -797,7 +912,7 @@ mod tests {
             &(0..27)
                 .map(|_| {
                     Artwork::builtin("aws/lambda")
-                        .ok_or(Error::Count)
+                        .ok_or_else(IconError::count)
                         .unwrap()
                         .into_icon(Mount::Compute, None, 8)
                 })
@@ -823,7 +938,7 @@ mod tests {
 
         // Catalog mount with embedded base64 artwork (S3 bucket).
         let bucket_icon = Artwork::builtin("aws/simple-storage-service")
-            .ok_or(Error::Count)
+            .ok_or_else(IconError::count)
             .unwrap()
             .into_icon(Mount::Bucket, None, 8)
             .unwrap();
@@ -832,7 +947,7 @@ mod tests {
             &(0..9)
                 .map(|_| {
                     Artwork::builtin("aws/simple-storage-service")
-                        .ok_or(Error::Count)
+                        .ok_or_else(IconError::count)
                         .unwrap()
                         .into_icon(Mount::Bucket, None, 8)
                 })

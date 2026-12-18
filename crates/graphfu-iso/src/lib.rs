@@ -15,7 +15,7 @@
 //! assert!(icons["k8s/pod"].inline.is_some());
 //! size_leaves(&mut doc, &icons, &registry, 80.0);
 //! assert_eq!(doc.root_nodes[0].width, Some(60.0)); // pods stand at three quarters
-//! # Ok::<(), graphfu_engine::LayoutError>(())
+//! # Ok::<(), graphfu_engine::ParseError>(())
 //! ```
 
 pub mod icon;
@@ -30,7 +30,7 @@ pub use kind::{Body, KUBERNETES_BLUE, Kind, POD_MARK, Registry, Role};
 pub use spec::{KindSpec, SpecError};
 
 use crate::icon::{
-    Artwork, CELL, Catalog, Error, Host, IconOptions, Placed, StackIcon, place_host, place_icon,
+    Artwork, CELL, Catalog, Host, IconError, IconOptions, Placed, StackIcon, place_host, place_icon,
 };
 use graphfu_engine::{ContainerSpec, GraphDocument, IsoIcon, NodeShape, NodeSpec};
 use std::collections::{BTreeMap, BTreeSet};
@@ -47,11 +47,12 @@ impl Kind {
     /// # Errors
     /// Returns an error when artwork is missing (an `aws/*` or `cncf/*` ID in a build
     /// without the `artwork` feature) or invalid.
-    pub fn stack_icon(&self, tint: Option<[u8; 3]>) -> Result<Option<StackIcon>, Error> {
+    pub fn stack_icon(&self, tint: Option<[u8; 3]>) -> Result<Option<StackIcon>, IconError> {
         Ok(Some(match &self.body {
             Body::None | Body::Host => return Ok(None),
             Body::Artwork { id, mount, color } => {
-                let art = Artwork::builtin(id).ok_or_else(|| Error::UnknownShape(id.clone()))?;
+                let art =
+                    Artwork::builtin(id).ok_or_else(|| IconError::unknown_shape(id.as_str()))?;
                 let mount = mount.unwrap_or(art.mount);
                 art.into_icon(mount, tint.or(*color), IconOptions::default().recess_depth)?
             }
@@ -77,7 +78,7 @@ impl Kind {
     ///
     /// # Errors
     /// As for [`Kind::stack_icon`].
-    pub fn place(&self, title: &str, id_prefix: &str) -> Result<Option<Placed>, Error> {
+    pub fn place(&self, title: &str, id_prefix: &str) -> Result<Option<Placed>, IconError> {
         if self.body == Body::Host {
             let host = Host {
                 kind: self.platform.clone().unwrap_or_default(),

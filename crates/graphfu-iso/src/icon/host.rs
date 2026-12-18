@@ -1,7 +1,7 @@
 //! Runtime hosts beneath shelves of workloads.
 use crate::icon::{
-    ArtDefs, CAPACITY, Error, SHELF_EDGE_X, SHELF_EDGE_Y, StackIcon, append_stacks, escape_title,
-    mixed_cell, scene, stack_top,
+    ArtDefs, CAPACITY, IconError, SHELF_EDGE_X, SHELF_EDGE_Y, StackIcon, append_stacks,
+    escape_title, mixed_cell, scene, stack_top,
 };
 use std::fmt::Write as _;
 
@@ -24,13 +24,13 @@ pub struct Host {
 ///
 /// # Errors
 /// Returns an error for an empty host list or invalid workload artwork or options.
-pub fn generate_hosts(hosts: &[Host], title: &str) -> Result<String, Error> {
+pub fn generate_hosts(hosts: &[Host], title: &str) -> Result<String, IconError> {
     hosts_svg(hosts, title, "")
 }
 
-pub(crate) fn hosts_svg(hosts: &[Host], title: &str, prefix: &str) -> Result<String, Error> {
+pub(crate) fn hosts_svg(hosts: &[Host], title: &str, prefix: &str) -> Result<String, IconError> {
     if hosts.is_empty() {
-        return Err(Error::Count);
+        return Err(IconError::count());
     }
     let mut defs = ArtDefs::new(prefix);
     let mut cells = String::new();

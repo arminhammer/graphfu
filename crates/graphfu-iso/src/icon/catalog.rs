@@ -4,7 +4,7 @@ use crate::icon::iso::{
     hull, lid, octagon, on_front, on_left, on_right, on_top, path, prism, project, rounded_rect,
     shade, top_down, walls,
 };
-use crate::icon::{Container, container, escape_title, kube, tone};
+use crate::icon::{Container, IconError, container, escape_title, kube, tone};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::fmt::Write as _;
 
@@ -109,12 +109,12 @@ impl Catalog {
     ///
     /// # Errors
     /// Returns an error for unknown shapes.
-    pub fn load(name: &str) -> Result<CatalogIcon, crate::icon::Error> {
+    pub fn load(name: &str) -> Result<CatalogIcon, IconError> {
         let mut tile = "#eef3f6".to_owned();
         // Shapes standing on their own footprint are seen from above as their top faces;
         // the others say what they look like from above.
         let mut plan = None;
-        let (drawn, top) = top_down(|| -> Result<_, crate::icon::Error> {
+        let (drawn, top) = top_down(|| -> Result<_, IconError> {
             Ok(
                 if let Some(s) = name.strip_prefix("server/").filter(|s| SERVERS.contains(s)) {
                     server(s)
@@ -131,7 +131,7 @@ impl Catalog {
                         } else if let Some((_, fill)) = CLOUD_COLORS.iter().find(|p| p.0 == key) {
                             (*fill, String::new())
                         } else {
-                            return Err(crate::icon::Error::UnknownShape(name.to_owned()));
+                            return Err(IconError::unknown_shape(name));
                         };
                     plan = Some(cloud_plan(fill, &art));
                     cloud(side, fill, &art)
@@ -160,7 +160,7 @@ impl Catalog {
                     }
                     resource_icon(resource)
                 } else {
-                    return Err(crate::icon::Error::UnknownShape(name.to_owned()));
+                    return Err(IconError::unknown_shape(name));
                 },
             )
         });
@@ -634,7 +634,7 @@ impl Catalog {
     ///
     /// # Errors
     /// Returns an error for invalid SVG artwork.
-    pub fn network(artwork: &str, ink: Option<Rgb>) -> Result<CatalogIcon, crate::icon::Error> {
+    pub fn network(artwork: &str, ink: Option<Rgb>) -> Result<CatalogIcon, IconError> {
         crate::icon::validate_svg(artwork)?;
         let art = ink.map_or_else(|| artwork.to_owned(), |rgb| ink_glyph(artwork, rgb));
         let mut svg = String::new();
@@ -661,11 +661,7 @@ impl Catalog {
     ///
     /// # Errors
     /// Returns an error for invalid SVG artwork.
-    pub fn bucket(
-        artwork: &str,
-        accent: Rgb,
-        ink: Option<Rgb>,
-    ) -> Result<CatalogIcon, crate::icon::Error> {
+    pub fn bucket(artwork: &str, accent: Rgb, ink: Option<Rgb>) -> Result<CatalogIcon, IconError> {
         crate::icon::validate_svg(artwork)?;
         let art = ink.map_or_else(|| artwork.to_owned(), |rgb| ink_glyph(artwork, rgb));
         let mut svg = String::new();
@@ -740,7 +736,7 @@ impl Catalog {
         artwork: &str,
         accent: Rgb,
         ink: Option<Rgb>,
-    ) -> Result<CatalogIcon, crate::icon::Error> {
+    ) -> Result<CatalogIcon, IconError> {
         crate::icon::validate_svg(artwork)?;
         let art = ink.map_or_else(|| artwork.to_owned(), |rgb| ink_glyph(artwork, rgb));
         let mut svg = String::new();

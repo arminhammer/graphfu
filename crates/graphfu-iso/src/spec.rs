@@ -2,7 +2,9 @@
 use crate::icon::{Catalog, Container, Mount, tone};
 use crate::{Body, Kind, Registry, Role};
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
+use std::backtrace::Backtrace;
+use std::error::Error;
+use std::fmt;
 
 /// A kind described as data, for adding or overriding kinds from JSON.
 ///
@@ -40,36 +42,110 @@ pub struct KindSpec {
 }
 
 /// A [`KindSpec`] that does not describe a kind.
-#[derive(Debug, Error, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum SpecError {
-    /// `like` names no kind.
-    #[error("kind '{key}': `like` names no kind: {like}")]
-    UnknownBase {
-        /// Kind being defined.
-        key: String,
-        /// The `like` value.
-        like: String,
-    },
-    /// A field has a value outside its set.
-    #[error("kind '{key}': unknown {field} '{value}'")]
-    Unknown {
-        /// Kind being defined.
-        key: String,
-        /// Field name.
-        field: &'static str,
-        /// The value.
-        value: String,
-    },
-    /// The shape draws artwork, but none is given.
-    #[error("kind '{key}': shape '{shape}' needs `artwork`")]
-    NeedsArtwork {
-        /// Kind being defined.
-        key: String,
-        /// The shape.
-        shape: String,
-    },
+#[derive(Debug)]
+pub struct SpecError {
+    key: String,
+    kind: SpecErrorKind,
+    captured: Backtrace,
 }
+
+/// How the spec is wrong.
+#[derive(Debug)]
+enum SpecErrorKind {
+    /// `like` names no kind.
+    UnknownBase { like: String },
+    /// A field has a value outside its set.
+    UnknownValue { field: &'static str, value: String },
+    /// The shape draws artwork, but none is given.
+    NeedsArtwork { shape: String },
+}
+
+impl SpecError {
+    fn of(key: &str, kind: SpecErrorKind) -> Self {
+        Self {
+            key: key.to_owned(),
+            kind,
+            captured: Backtrace::capture(),
+        }
+    }
+
+    fn unknown_base(key: &str, like: &str) -> Self {
+        Self::of(
+            key,
+            SpecErrorKind::UnknownBase {
+                like: like.to_owned(),
+            },
+        )
+    }
+
+    fn unknown_value(key: &str, field: &'static str, value: &str) -> Self {
+        Self::of(
+            key,
+            SpecErrorKind::UnknownValue {
+                field,
+                value: value.to_owned(),
+            },
+        )
+    }
+
+    fn needs_artwork(key: &str, shape: &str) -> Self {
+        Self::of(
+            key,
+            SpecErrorKind::NeedsArtwork {
+                shape: shape.to_owned(),
+            },
+        )
+    }
+
+    /// The kind being defined.
+    #[must_use]
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    /// `like` names no kind.
+    #[must_use]
+    pub const fn is_unknown_base(&self) -> bool {
+        matches!(self.kind, SpecErrorKind::UnknownBase { .. })
+    }
+
+    /// A role, shape or color is outside its set.
+    #[must_use]
+    pub const fn is_unknown_value(&self) -> bool {
+        matches!(self.kind, SpecErrorKind::UnknownValue { .. })
+    }
+
+    /// The shape draws artwork, but none is given.
+    #[must_use]
+    pub const fn is_needs_artwork(&self) -> bool {
+        matches!(self.kind, SpecErrorKind::NeedsArtwork { .. })
+    }
+
+    /// Where the error was created; empty unless `RUST_BACKTRACE` is set.
+    #[must_use]
+    pub const fn backtrace(&self) -> &Backtrace {
+        &self.captured
+    }
+}
+
+impl fmt::Display for SpecError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let key = &self.key;
+        match &self.kind {
+            SpecErrorKind::UnknownBase { like } => {
+                write!(f, "kind '{key}': `like` names no kind: {like}")
+            }
+            SpecErrorKind::UnknownValue { field, value } => {
+                write!(f, "kind '{key}': unknown {field} '{value}'")
+            }
+            SpecErrorKind::NeedsArtwork { shape } => {
+                write!(f, "kind '{key}': shape '{shape}' needs `artwork`")
+            }
+        }
+    }
+}
+
+impl Error for SpecError {}
 
 impl Role {
     /// Look up a role by its kebab-case name, e.g. `replica-group`.
@@ -104,16 +180,12 @@ impl Registry {
     /// # Errors
     /// Returns an error when `like` names no kind, or a role, shape or color is unknown.
     pub fn define(&mut self, key: &str, spec: &KindSpec) -> Result<(), SpecError> {
-        let unknown = |field: &'static str, value: &str| SpecError::Unknown {
-            key: key.to_owned(),
-            field,
-            value: value.to_owned(),
-        };
+        let unknown =
+            |field: &'static str, value: &str| SpecError::unknown_value(key, field, value);
         let mut kind = match &spec.like {
-            Some(like) => self.kind(like).ok_or_else(|| SpecError::UnknownBase {
-                key: key.to_owned(),
-                like: like.clone(),
-            })?,
+            Some(like) => self
+                .kind(like)
+                .ok_or_else(|| SpecError::unknown_base(key, like))?,
             None => Kind::new(Role::Plain, Body::None),
         };
         let tint = spec
@@ -128,10 +200,9 @@ impl Registry {
             (Some("host"), _) => Body::Host,
             (Some("none"), _) => Body::None,
             (Some(shape), artwork) if Mount::from_name(shape).is_some() => {
-                let id = artwork.clone().ok_or_else(|| SpecError::NeedsArtwork {
-                    key: key.to_owned(),
-                    shape: shape.to_owned(),
-                })?;
+                let id = artwork
+                    .clone()
+                    .ok_or_else(|| SpecError::needs_artwork(key, shape))?;
                 Body::Artwork {
                     id,
                     mount: Mount::from_name(shape),

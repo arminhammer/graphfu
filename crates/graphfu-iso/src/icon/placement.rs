@@ -18,7 +18,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use crate::icon::container::Container;
 use crate::icon::host::{Host, hosts_svg, platform};
 use crate::icon::{
-    ArtDefs, CAPACITY, Error, LAYER_PITCH, SHELF_EDGE_X, SHELF_EDGE_Y, StackIcon, escape_title,
+    ArtDefs, CAPACITY, IconError, LAYER_PITCH, SHELF_EDGE_X, SHELF_EDGE_Y, StackIcon, escape_title,
     mixed_stack, panel, shade, single, stack_top,
 };
 
@@ -154,7 +154,7 @@ impl Placed {
 ///
 /// # Errors
 /// Returns an error for invalid artwork or options.
-pub fn place_icon(icon: &StackIcon, title: &str, id_prefix: &str) -> Result<Placed, Error> {
+pub fn place_icon(icon: &StackIcon, title: &str, id_prefix: &str) -> Result<Placed, IconError> {
     let svg = single(icon, title, id_prefix)?;
     let (view_box, lift, height) = match icon {
         StackIcon::Catalog(asset) => ([-16.0, -32.0, 288.0, 288.0], 0.0, asset.height),
@@ -200,7 +200,7 @@ pub fn place_icon(icon: &StackIcon, title: &str, id_prefix: &str) -> Result<Plac
 ///
 /// # Errors
 /// Returns an error for an empty list, invalid artwork or invalid options.
-pub fn place_stack(icons: &[StackIcon], title: &str, id_prefix: &str) -> Result<Placed, Error> {
+pub fn place_stack(icons: &[StackIcon], title: &str, id_prefix: &str) -> Result<Placed, IconError> {
     if let [icon] = icons {
         return place_icon(icon, title, id_prefix);
     }
@@ -232,7 +232,7 @@ pub fn place_stack(icons: &[StackIcon], title: &str, id_prefix: &str) -> Result<
 ///
 /// # Errors
 /// Returns an error for invalid workload artwork or options.
-pub fn place_host(host: &Host, title: &str, id_prefix: &str) -> Result<Placed, Error> {
+pub fn place_host(host: &Host, title: &str, id_prefix: &str) -> Result<Placed, IconError> {
     let svg = hosts_svg(std::slice::from_ref(host), title, id_prefix)?;
     let count = host.icons.len();
     let sections = count.div_ceil(CAPACITY).max(1);
@@ -330,7 +330,7 @@ fn shelf_plan(
     placement: &Placement,
     prefix: &str,
     style: ShelfStyle<'_>,
-) -> Result<(String, String), Error> {
+) -> Result<(String, String), IconError> {
     let mut defs = ArtDefs::new(format!("{prefix}plan-"));
     let mut out = String::new();
     let [fx, fy] = placement.footprint;
@@ -413,7 +413,7 @@ fn write_plan_cell(
     prefix: &str,
     x: f64,
     y: f64,
-) -> Result<(), Error> {
+) -> Result<(), IconError> {
     let body = match icon {
         StackIcon::Catalog(asset) => asset.plan.clone(),
         StackIcon::Compute { artwork, options } => {
@@ -421,7 +421,7 @@ fn write_plan_cell(
             let id = format!("{prefix}plan-art-{i}");
             let depth = options.recess_depth;
             if depth > 16 {
-                return Err(Error::Depth);
+                return Err(IconError::depth());
             }
             // The module's top face, laid flat: 80 face units span one cell.
             format!(
@@ -455,13 +455,13 @@ fn write_plan_cell_dedup(
     defs: &mut ArtDefs,
     x: f64,
     y: f64,
-) -> Result<(), Error> {
+) -> Result<(), IconError> {
     let body = match icon {
         StackIcon::Catalog(asset) => defs.intern_inline_images(&asset.plan),
         StackIcon::Compute { artwork, options } => {
             let depth = options.recess_depth;
             if depth > 16 {
-                return Err(Error::Depth);
+                return Err(IconError::depth());
             }
             let w = 62_u8.saturating_sub(depth.saturating_mul(2)).to_string();
             let h = 60_u8.saturating_sub(depth.saturating_mul(2)).to_string();
@@ -627,7 +627,7 @@ mod tests {
         let icons = vec![module(), module()];
         let a = place_stack(&icons, "A", "a-").unwrap();
         let b = place_stack(&icons, "B", "b-").unwrap();
-        let ids = |s: &str| -> Result<Vec<String>, Error> {
+        let ids = |s: &str| -> Result<Vec<String>, IconError> {
             Ok(Document::parse(s)
                 .unwrap()
                 .descendants()
@@ -697,7 +697,9 @@ mod tests {
         );
         assert_eq!(b.body, [40.0, 40.0, a.footprint[0], a.footprint[1]]);
         let [fx, fy] = b.footprint;
-        let doc = Document::parse(&padded.plan).map_err(Error::Xml).unwrap();
+        let doc = Document::parse(&padded.plan)
+            .map_err(IconError::from)
+            .unwrap();
         assert_eq!(
             doc.root_element().attribute("viewBox"),
             Some(format!("0 0 {fx:.2} {fy:.2}").as_str())
