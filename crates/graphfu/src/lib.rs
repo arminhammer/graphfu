@@ -33,7 +33,7 @@ pub use graphfu_engine::svg::motion::{Clock, PLAYBACK_SECS};
 pub use graphfu_engine::{Change, IsoIcon, PlateSkin};
 use graphfu_engine::{
     ContainerSpec, GraphDocument, IsoRenderOptions, LayoutConfig, LayoutEngine as _, LayoutError,
-    LayoutResult, NodeShape, NodeSpec, PortfolioEngine, SourceFormat, StrategyKind,
+    LayoutResult, NodeShape, NodeSpec, ParseError, PortfolioEngine, SourceFormat, StrategyKind,
     SvgRenderOptions, parse_graph, render_isometric_svg, render_plan_svg, render_svg,
     render_view_switch_svg,
 };
@@ -53,7 +53,10 @@ pub mod wasm;
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum ClientError {
-    /// Parsing or laying out the source diagram failed.
+    /// The source diagram is not valid syntax.
+    #[error(transparent)]
+    Parse(#[from] ParseError),
+    /// Laying out the source diagram failed.
     #[error(transparent)]
     Layout(#[from] LayoutError),
     /// An entry of `iso.kinds` does not describe a kind.
@@ -489,7 +492,7 @@ impl LayoutOptions {
 ///
 /// # Errors
 ///
-/// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
+/// Returns [`ClientError::Parse`] or [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, ClientError> {
     layout_document(parse_source(source, options)?, options)
 }
@@ -571,7 +574,7 @@ pub fn parse_source(source: &str, options: &LayoutOptions) -> Result<GraphDocume
 ///
 /// # Errors
 ///
-/// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
+/// Returns [`ClientError::Parse`] or [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_geometry(source: &str, options: &LayoutOptions) -> Result<LayoutResult, ClientError> {
     Ok(layout_scene(source, options)?.layout)
 }
@@ -582,7 +585,7 @@ pub fn layout_geometry(source: &str, options: &LayoutOptions) -> Result<LayoutRe
 ///
 /// # Errors
 ///
-/// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
+/// Returns [`ClientError::Parse`] or [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_svg(source: &str, options: &LayoutOptions) -> Result<String, ClientError> {
     Ok(render_scene(&layout_scene(source, options)?, options))
 }
@@ -610,7 +613,7 @@ pub fn render_scene(scene: &Scene, options: &LayoutOptions) -> String {
 ///
 /// # Errors
 ///
-/// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
+/// Returns [`ClientError::Parse`] or [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_svg_with_icons(
     source: &str,
     options: &LayoutOptions,

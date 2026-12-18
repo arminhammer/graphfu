@@ -398,7 +398,7 @@ pub trait LayoutEngine {
     ///
     /// # Errors
     ///
-    /// Returns [`LayoutError::InvalidGraph`] or [`LayoutError::LayoutFailed`] on invalid input.
+    /// Returns [`LayoutError`] when no candidate drawing is accepted.
     fn layout(
         &self,
         doc: &GraphDocument,
@@ -499,10 +499,7 @@ impl PortfolioEngine {
                 best = Some(found);
             }
         }
-        best.map(|(_, r)| r)
-            .ok_or_else(|| LayoutError::LayoutFailed {
-                message: "portfolio failed to produce any candidate".to_owned(),
-            })
+        best.map(|(_, r)| r).ok_or_else(LayoutError::no_candidate)
     }
 }
 
@@ -876,11 +873,8 @@ fn race_small(
             roomier.push((*strat, *rank, key.0, key.1));
         }
     }
-    finish_view_winners(doc, routing, config, &roomier, winners, observe).ok_or_else(|| {
-        LayoutError::LayoutFailed {
-            message: "portfolio failed to produce any candidate".to_owned(),
-        }
-    })
+    finish_view_winners(doc, routing, config, &roomier, winners, observe)
+        .ok_or_else(LayoutError::no_candidate)
 }
 
 /// Run the roomier race and the final compaction from each view's winner (`[classic, full]`)

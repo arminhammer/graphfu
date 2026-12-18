@@ -3,7 +3,7 @@
 mod lexer;
 mod lower;
 
-use crate::error::LayoutError;
+use crate::error::ParseError;
 use crate::format::{GraphParser, SourceFormat};
 use crate::ir::GraphDocument;
 
@@ -17,7 +17,7 @@ impl GraphParser for D2Parser {
         SourceFormat::D2
     }
 
-    fn parse(&self, input: &str) -> Result<GraphDocument, LayoutError> {
+    fn parse(&self, input: &str) -> Result<GraphDocument, ParseError> {
         let stmts = lexer::parse_statements(input)?;
         Ok(lower::lower_statements(&stmts))
     }
@@ -32,14 +32,14 @@ mod tests {
     fn parser_rejects_unclosed_brace_with_line_number() {
         let src = "direction: down\na: \"Start\" {\n  shape: rectangle\n";
         let err = D2Parser.parse(src).unwrap_err();
-        assert!(matches!(err, LayoutError::Parse { line: 2, .. }));
+        assert_eq!(err.line(), 2);
     }
 
     #[test]
     fn parser_rejects_unterminated_pipe_block() {
         let src = "note: |md\n  unterminated markdown";
         let err = D2Parser.parse(src).unwrap_err();
-        assert!(matches!(err, LayoutError::Parse { .. }));
+        assert!(err.message().contains("pipe"));
     }
 
     #[test]

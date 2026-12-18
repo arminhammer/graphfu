@@ -21,7 +21,7 @@ pub mod layout;
 pub mod num;
 pub mod svg;
 
-pub use crate::error::LayoutError;
+pub use crate::error::{LayoutError, ParseError};
 pub use crate::format::{GraphParser, SourceFormat, parse_graph};
 pub use crate::ir::{
     Change, ContainerSpec, EdgeMarker, EdgeSpec, EdgeVisualStyle, EndpointRef, FlowDirection,

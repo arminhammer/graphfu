@@ -19,7 +19,6 @@ harness = false
 kurbo.workspace = true
 rayon.workspace = true
 serde.workspace = true
-thiserror.workspace = true
 
 [dev-dependencies]
 cucumber.workspace = true
