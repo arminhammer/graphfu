@@ -75,6 +75,9 @@ unused_result_ok = "deny"
 cargo = { level = "deny", priority = -1 }
 multiple_crate_versions = "allow"
 
+# The `nursery` group stays off: its lints are unfinished, and `suboptimal_flops` would change
+# layout rounding. The ones below are enabled one by one.
+
 # Pedantic extras
 arithmetic_side_effects = "deny"
 needless_pass_by_ref_mut = "deny"
