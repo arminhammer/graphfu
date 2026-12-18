@@ -6,7 +6,6 @@
 //! review the diff of `tests/golden/`.
 #![expect(
     clippy::unwrap_used,
-    clippy::expect_used,
     clippy::panic,
     reason = "a fixture that cannot be read or laid out is a failed test"
 )]
