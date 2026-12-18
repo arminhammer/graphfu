@@ -112,20 +112,19 @@ impl D2Runner for ProcessD2Runner {
         let output = Command::new(&self.d2_bin)
             .arg("--version")
             .output()
-            .map_err(|source| CorpusError::D2Invocation {
-                binary: self.d2_bin.display().to_string(),
-                source,
+            .map_err(|source| {
+                CorpusError::d2_invocation(self.d2_bin.display().to_string(), source)
             })?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-            return Err(CorpusError::D2Invocation {
-                binary: self.d2_bin.display().to_string(),
-                source: std::io::Error::other(if stderr.is_empty() {
+            return Err(CorpusError::d2_invocation(
+                self.d2_bin.display().to_string(),
+                std::io::Error::other(if stderr.is_empty() {
                     format!("exited with {}", output.status)
                 } else {
                     stderr
                 }),
-            });
+            ));
         }
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
     }
@@ -149,9 +148,8 @@ impl D2Runner for ProcessD2Runner {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|source| CorpusError::D2Invocation {
-                binary: self.d2_bin.display().to_string(),
-                source,
+            .map_err(|source| {
+                CorpusError::d2_invocation(self.d2_bin.display().to_string(), source)
             })?;
 
         let stdout_handle = spawn_pipe_reader(child.stdout.take());
@@ -159,13 +157,9 @@ impl D2Runner for ProcessD2Runner {
 
         let deadline = Duration::from_secs(effective_timeout);
         let exit_status = loop {
-            if let Some(status) = child
-                .try_wait()
-                .map_err(|source| CorpusError::D2Invocation {
-                    binary: self.d2_bin.display().to_string(),
-                    source,
-                })?
-            {
+            if let Some(status) = child.try_wait().map_err(|source| {
+                CorpusError::d2_invocation(self.d2_bin.display().to_string(), source)
+            })? {
                 break Some(status);
             }
             if started.elapsed() >= deadline {
@@ -440,7 +434,7 @@ fn execute_jobs(
 
     let outcomes = results
         .into_inner()
-        .map_err(|e| CorpusError::InvalidConfig(format!("render worker lock: {e}")))?;
+        .map_err(|e| CorpusError::invalid_config(format!("render worker lock: {e}")))?;
 
     let mut total_failed = 0_usize;
     let mut core_failed = 0_usize;
@@ -607,14 +601,12 @@ pub fn render_manifest(
     let core_failed = svg_core_failed.saturating_add(png_core_failed);
 
     match config.error_policy {
-        ErrorPolicy::FailAny if total_failed > 0 => Err(CorpusError::RenderFailures {
-            failed: total_failed,
-            total: total_jobs,
-        }),
-        ErrorPolicy::FailOnCore if core_failed > 0 => Err(CorpusError::RenderFailures {
-            failed: core_failed,
-            total: total_jobs,
-        }),
+        ErrorPolicy::FailAny if total_failed > 0 => {
+            Err(CorpusError::render_failures(total_failed, total_jobs))
+        }
+        ErrorPolicy::FailOnCore if core_failed > 0 => {
+            Err(CorpusError::render_failures(core_failed, total_jobs))
+        }
         ErrorPolicy::FailAny | ErrorPolicy::FailOnCore | ErrorPolicy::IgnoreFailures => {
             Ok(manifest)
         }
@@ -783,7 +775,9 @@ mod tests {
                 _timeout_secs: u64,
             ) -> Result<RenderOutcome, CorpusError> {
                 if format != OutputFormat::Png {
-                    return Err(CorpusError::InvalidConfig(format!("not a PNG: {format:?}")));
+                    return Err(CorpusError::invalid_config(format!(
+                        "not a PNG: {format:?}"
+                    )));
                 }
                 self.calls.fetch_add(1, Ordering::Relaxed);
                 if !args.iter().any(|a| a.starts_with("--scale=")) {

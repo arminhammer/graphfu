@@ -343,7 +343,7 @@ pub fn analyze_manifest(
 
         let outcomes = results
             .into_inner()
-            .map_err(|e| CorpusError::InvalidConfig(format!("analyze worker lock: {e}")))?;
+            .map_err(|e| CorpusError::invalid_config(format!("analyze worker lock: {e}")))?;
         for ((d_idx, r_idx, _, _), maybe_res) in jobs.into_iter().zip(outcomes) {
             let Some(res) = maybe_res else {
                 continue;

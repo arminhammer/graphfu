@@ -1221,7 +1221,6 @@ pub(crate) fn score_scene_with_terms(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::analyzer::AnalyzeError;
     use crate::analyzer::{AnalysisMode, AnalyzeConfig, SvgDialect, analyze_svg_str};
 
     #[test]
@@ -1307,10 +1306,9 @@ mod tests {
         assert_eq!(report.detected_edges, 0);
         assert!((report.overall_score - 100.0).abs() < 1e-6);
 
-        assert!(matches!(
-            analyze_svg_str("<not-xml", &AnalyzeConfig::default()),
-            Err(AnalyzeError::SvgParse(_))
-        ));
+        assert!(
+            analyze_svg_str("<not-xml", &AnalyzeConfig::default()).is_err_and(|e| e.is_svg_parse())
+        );
     }
 
     #[test]

@@ -1305,7 +1305,7 @@ pub fn extract_scene(svg: &str, mode: AnalysisMode) -> Result<ExtractedScene, An
         ..roxmltree::ParsingOptions::default()
     };
     let doc = Document::parse_with_options(svg, parse_opts)
-        .map_err(|err| AnalyzeError::SvgParse(format!("XML parse error: {err}")))?;
+        .map_err(|err| AnalyzeError::svg_parse(format!("XML parse error: {err}")))?;
     let dialect = detect_dialect(&doc, svg);
     let use_semantic = mode == AnalysisMode::Auto && dialect != SvgDialect::Generic;
 
@@ -1318,7 +1318,7 @@ pub fn extract_scene(svg: &str, mode: AnalysisMode) -> Result<ExtractedScene, An
         ..Options::default()
     };
     let tree = Tree::from_str(&prepared.xml, &options)
-        .map_err(|err| AnalyzeError::SvgParse(format!("usvg parse error: {err}")))?;
+        .map_err(|err| AnalyzeError::svg_parse(format!("usvg parse error: {err}")))?;
 
     let size = tree.size();
     let cw = f64::from(size.width());
@@ -1360,7 +1360,7 @@ mod tests {
     #[test]
     fn extract_scene_rejects_malformed_xml() {
         let err = extract_scene("<svg><unclosed>", AnalysisMode::Auto).unwrap_err();
-        assert!(matches!(err, AnalyzeError::SvgParse(_)));
+        assert!(err.is_svg_parse());
     }
 
     #[test]

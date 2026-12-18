@@ -174,7 +174,7 @@ impl PreferenceSet {
     ///
     /// Returns [`AnalyzeError::Preferences`] on malformed JSON.
     pub fn from_json(json: &str) -> Result<Self, AnalyzeError> {
-        serde_json::from_str(json).map_err(|e| AnalyzeError::Preferences(e.to_string()))
+        serde_json::from_str(json).map_err(|e| AnalyzeError::preferences(e.to_string()))
     }
 
     /// Load a preference set from a JSON file.

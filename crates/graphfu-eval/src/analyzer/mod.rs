@@ -86,7 +86,7 @@ impl FromStr for FlowDirection {
             "right" => Ok(Self::Right),
             "up" => Ok(Self::Up),
             "left" => Ok(Self::Left),
-            other => Err(AnalyzeError::SvgParse(format!(
+            other => Err(AnalyzeError::svg_parse(format!(
                 "unknown flow direction `{other}` (expected down, right, up, left)"
             ))),
         }
@@ -165,7 +165,7 @@ impl FromStr for AnalysisMode {
         match s.trim().to_ascii_lowercase().as_str() {
             "auto" => Ok(Self::Auto),
             "generic" => Ok(Self::Generic),
-            other => Err(AnalyzeError::SvgParse(format!(
+            other => Err(AnalyzeError::svg_parse(format!(
                 "unknown analysis mode `{other}` (expected auto, generic)"
             ))),
         }
