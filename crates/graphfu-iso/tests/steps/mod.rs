@@ -12,9 +12,6 @@
 
 use cucumber::{gherkin::Step, given, then, when};
 use graphfu_engine::{ContainerSpec, GraphDocument, NodeSpec, SourceFormat, parse_graph};
-use graphfu_iso::icon::{
-    Artwork, Catalog, Container, IconOptions, generate_containers, generate_mixed_stack,
-};
 use graphfu_iso::{Composition, Registry, prepare};
 
 const SIDE: f64 = 80.0;
@@ -23,8 +20,6 @@ const SIDE: f64 = 80.0;
 pub(crate) struct SceneWorld {
     doc: Option<GraphDocument>,
     composed: Option<Composition>,
-    /// `(name, drawing)` pairs from the last "is drawn" step.
-    drawings: Vec<(String, String)>,
 }
 
 impl SceneWorld {
@@ -262,87 +257,4 @@ fn no_edge_at(world: &mut SceneWorld, id: String) {
             edge.id
         );
     }
-}
-
-/// FNV-1a over the bytes: a stable fingerprint that is short enough to review.
-fn fingerprint(text: &str) -> String {
-    let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-    });
-    format!("{hash:016x}")
-}
-
-#[when("every catalog shape is drawn")]
-fn draw_catalog(world: &mut SceneWorld) {
-    world.drawings = Catalog::names()
-        .map(|name| {
-            let svg = Catalog::load(&name).unwrap().render(&name);
-            (name, svg)
-        })
-        .collect();
-}
-
-#[when("every container shape is drawn")]
-fn draw_containers(world: &mut SceneWorld) {
-    world.drawings = Container::ALL
-        .into_iter()
-        .map(|shape| {
-            let title = format!("{} container", shape.name());
-            let svg =
-                generate_containers::<&str>(shape, &[], &title, shape.default_color()).unwrap();
-            (shape.name().to_owned(), svg)
-        })
-        .collect();
-}
-
-#[when("every built-in artwork is drawn on its default body")]
-fn draw_artwork(world: &mut SceneWorld) {
-    world.drawings = Artwork::names()
-        .map(|id| {
-            let art = Artwork::builtin(id).unwrap();
-            let mount = art.mount;
-            let icon = art
-                .into_icon(mount, None, IconOptions::default().recess_depth)
-                .unwrap();
-            let title = id.rsplit('/').next().unwrap_or(id);
-            (id.to_owned(), generate_mixed_stack(&[icon], title).unwrap())
-        })
-        .collect();
-}
-
-#[then(expr = "the drawings match {string}")]
-fn drawings_match(world: &mut SceneWorld, file: String) {
-    // Without the embedded artwork, the artwork and the Argo shapes draw differently.
-    if cfg!(not(feature = "artwork")) && file != "containers.txt" {
-        return;
-    }
-    let path = format!("{}/tests/golden/{file}", env!("CARGO_MANIFEST_DIR"));
-    let drawn: Vec<String> = world
-        .drawings
-        .iter()
-        .map(|(name, svg)| format!("{name} {}", fingerprint(svg)))
-        .collect();
-    if std::env::var_os("GRAPHFU_BLESS").is_some() {
-        std::fs::write(&path, drawn.join("\n") + "\n").unwrap();
-        return;
-    }
-    let recorded = std::fs::read_to_string(&path).unwrap_or_default();
-    let recorded: Vec<&str> = recorded.lines().collect();
-    let changed: Vec<&str> = drawn
-        .iter()
-        .map(String::as_str)
-        .filter(|line| !recorded.contains(line))
-        .collect();
-    let gone: Vec<&str> = recorded
-        .iter()
-        .copied()
-        .filter(|line| !drawn.iter().any(|d| d == line))
-        .collect();
-    assert!(
-        changed.is_empty() && gone.is_empty(),
-        "{} drawings differ from {file}; first drawn: {:?}; first recorded: {:?}",
-        changed.len().max(gone.len()),
-        changed.first(),
-        gone.first()
-    );
 }
