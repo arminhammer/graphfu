@@ -10,7 +10,7 @@
 //! let layout = PortfolioEngine.layout(&doc, &LayoutConfig::default())?;
 //! let svg = render_svg(&layout, &SvgRenderOptions::default());
 //! assert!(svg.contains("data-layout-engine=\"graphfu-engine\""));
-//! # Ok::<(), graphfu_engine::LayoutError>(())
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
 pub mod error;
