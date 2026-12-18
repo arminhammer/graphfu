@@ -289,14 +289,8 @@ fn warning(world: &mut DiagramWorld, text: String) {
 
 #[then(expr = "reading fails at line {int}, column {int}")]
 fn fails_at(world: &mut DiagramWorld, line: usize, column: usize) {
-    match &world.error {
-        Some(MermaidError::Syntax {
-            line: l, column: c, ..
-        }) => {
-            assert_eq!((*l, *c), (line, column), "{:?}", world.error);
-        }
-        other => panic!("expected a syntax error, got {other:?}"),
-    }
+    let position = world.error.as_ref().and_then(MermaidError::position);
+    assert_eq!(position, Some((line, column)), "{:?}", world.error);
 }
 
 #[then(expr = "reading fails because of {string}")]

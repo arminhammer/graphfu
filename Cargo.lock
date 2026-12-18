@@ -637,7 +637,6 @@ dependencies = [
  "serde_json",
  "serde_norway",
  "tempfile",
- "thiserror",
  "tokio",
  "wasm-bindgen",
 ]

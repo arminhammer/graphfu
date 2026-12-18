@@ -19,6 +19,10 @@
 //! # Ok::<(), graphfu::input::mermaid::MermaidError>(())
 //! ```
 
+use std::backtrace::Backtrace;
+use std::error::Error;
+use std::fmt;
+
 pub mod architecture;
 pub mod class;
 pub mod er;
@@ -29,28 +33,110 @@ mod text;
 
 pub use graph::{Graph, to_document};
 
-/// Errors reading a Mermaid diagram.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum MermaidError {
-    /// The text holds no diagram.
-    #[error("no Mermaid diagram: the text is empty")]
+/// The Mermaid text could not be read.
+#[derive(Debug)]
+pub struct MermaidError {
+    kind: Box<MermaidErrorKind>,
+    captured: Backtrace,
+}
+
+/// What went wrong.
+#[derive(Debug)]
+enum MermaidErrorKind {
     Empty,
-    /// The diagram type is not one this crate draws (yet).
-    #[error(
-        "unsupported Mermaid diagram type `{0}`; supported: flowchart, graph, architecture-beta, stateDiagram-v2, erDiagram, classDiagram"
-    )]
-    Unsupported(String),
-    /// The diagram is not valid.
-    #[error("line {line}, column {column}: {message}")]
+    Unsupported {
+        kind: String,
+    },
     Syntax {
-        /// Line in the text, from 1.
         line: usize,
-        /// Column in the line, from 1.
         column: usize,
-        /// What is wrong.
         message: String,
     },
+}
+
+impl MermaidError {
+    fn of(kind: MermaidErrorKind) -> Self {
+        Self {
+            kind: Box::new(kind),
+            captured: Backtrace::capture(),
+        }
+    }
+
+    pub(crate) fn empty() -> Self {
+        Self::of(MermaidErrorKind::Empty)
+    }
+
+    pub(crate) fn unsupported(kind: String) -> Self {
+        Self::of(MermaidErrorKind::Unsupported { kind })
+    }
+
+    pub(crate) fn syntax(line: usize, column: usize, message: String) -> Self {
+        Self::of(MermaidErrorKind::Syntax {
+            line,
+            column,
+            message,
+        })
+    }
+
+    /// The text holds no diagram.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        matches!(*self.kind, MermaidErrorKind::Empty)
+    }
+
+    /// The diagram type is not one this crate draws (yet).
+    #[must_use]
+    pub fn is_unsupported(&self) -> bool {
+        matches!(*self.kind, MermaidErrorKind::Unsupported { .. })
+    }
+
+    /// The diagram is not valid.
+    #[must_use]
+    pub fn is_syntax(&self) -> bool {
+        matches!(*self.kind, MermaidErrorKind::Syntax { .. })
+    }
+
+    /// The 1-based line and column of a syntax error.
+    #[must_use]
+    pub fn position(&self) -> Option<(usize, usize)> {
+        match &*self.kind {
+            MermaidErrorKind::Syntax { line, column, .. } => Some((*line, *column)),
+            MermaidErrorKind::Empty | MermaidErrorKind::Unsupported { .. } => None,
+        }
+    }
+
+    /// Where the error was created; empty unless `RUST_BACKTRACE` is set.
+    #[must_use]
+    pub const fn backtrace(&self) -> &Backtrace {
+        &self.captured
+    }
+}
+
+impl fmt::Display for MermaidError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &*self.kind {
+            MermaidErrorKind::Empty => f.write_str("no Mermaid diagram: the text is empty"),
+            MermaidErrorKind::Unsupported { kind } => write!(
+                f,
+                "unsupported Mermaid diagram type `{kind}`; supported: flowchart, graph, architecture-beta, stateDiagram-v2, erDiagram, classDiagram"
+            ),
+            MermaidErrorKind::Syntax {
+                line,
+                column,
+                message,
+            } => write!(f, "line {line}, column {column}: {message}"),
+        }
+    }
+}
+
+impl Error for MermaidError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match &*self.kind {
+            MermaidErrorKind::Empty
+            | MermaidErrorKind::Unsupported { .. }
+            | MermaidErrorKind::Syntax { .. } => None,
+        }
+    }
 }
 
 /// The diagram in `text`: the text itself, or the first ` ```mermaid ` fence of a Markdown file.
@@ -89,7 +175,7 @@ pub fn mermaid_to_graph(text: &str) -> Result<Graph, MermaidError> {
     let kind = statements
         .first()
         .and_then(|s| s.text.split_whitespace().next())
-        .ok_or(MermaidError::Empty)?;
+        .ok_or_else(MermaidError::empty)?;
     match kind {
         "architecture-beta" | "architecture" => {
             Ok(architecture::to_document(&architecture::parse(&text)?))

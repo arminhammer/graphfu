@@ -91,7 +91,7 @@ pub fn parse_stacks(text: &str) -> Result<Vec<Stack>, TemplateError> {
         stacks.push(Stack { name, template });
     }
     if stacks.is_empty() {
-        return Err(TemplateError::NoResources);
+        return Err(TemplateError::no_resources());
     }
     Ok(stacks)
 }

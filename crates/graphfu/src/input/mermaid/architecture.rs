@@ -162,7 +162,7 @@ pub fn parse(text: &str) -> Result<Architecture, MermaidError> {
     };
     let mut statements = statements.into_iter();
     let Some(header) = statements.next() else {
-        return Err(MermaidError::Empty);
+        return Err(MermaidError::empty());
     };
     parser.run(&header, |_, cur| Parser::header(cur))?;
     for statement in statements {

@@ -25,7 +25,10 @@
 //! # Ok::<(), graphfu::ClientError>(())
 //! ```
 
+use std::backtrace::Backtrace;
 use std::collections::{BTreeMap, BTreeSet};
+use std::error::Error;
+use std::fmt;
 
 use graphfu_engine::layout::RoutingStyle;
 use graphfu_engine::svg::motion::play_diff;
@@ -49,28 +52,124 @@ pub mod input;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
 
-/// Errors returned by client operations.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum ClientError {
+/// A client operation failed.
+#[derive(Debug)]
+pub struct ClientError {
+    kind: Box<ClientErrorKind>,
+    captured: Backtrace,
+}
+
+/// Which stage of the client failed.
+#[derive(Debug)]
+enum ClientErrorKind {
     /// The source diagram is not valid syntax.
-    #[error(transparent)]
-    Parse(#[from] ParseError),
+    Parse(ParseError),
     /// Laying out the source diagram failed.
-    #[error(transparent)]
-    Layout(#[from] LayoutError),
+    Layout(LayoutError),
     /// An entry of `iso.kinds` does not describe a kind.
-    #[error(transparent)]
-    Kind(#[from] SpecError),
+    Kind(SpecError),
     /// Kubernetes manifests could not be read.
-    #[error(transparent)]
-    Manifest(#[from] input::k8s::ManifestError),
+    Manifest(input::k8s::ManifestError),
     /// `CloudFormation` templates could not be read.
-    #[error(transparent)]
-    Template(#[from] input::cfn::TemplateError),
+    Template(input::cfn::TemplateError),
     /// A Mermaid diagram could not be read.
-    #[error(transparent)]
-    Mermaid(#[from] input::mermaid::MermaidError),
+    Mermaid(input::mermaid::MermaidError),
+}
+
+impl ClientError {
+    fn of(kind: ClientErrorKind) -> Self {
+        Self {
+            kind: Box::new(kind),
+            captured: Backtrace::capture(),
+        }
+    }
+
+    /// The source diagram is not valid syntax.
+    #[must_use]
+    pub fn is_parse(&self) -> bool {
+        matches!(*self.kind, ClientErrorKind::Parse(_))
+    }
+
+    /// Laying out the source diagram failed.
+    #[must_use]
+    pub fn is_layout(&self) -> bool {
+        matches!(*self.kind, ClientErrorKind::Layout(_))
+    }
+
+    /// An entry of `iso.kinds` does not describe a kind.
+    #[must_use]
+    pub fn is_kind(&self) -> bool {
+        matches!(*self.kind, ClientErrorKind::Kind(_))
+    }
+
+    /// Kubernetes manifests could not be read.
+    #[must_use]
+    pub fn is_manifest(&self) -> bool {
+        matches!(*self.kind, ClientErrorKind::Manifest(_))
+    }
+
+    /// `CloudFormation` templates could not be read.
+    #[must_use]
+    pub fn is_template(&self) -> bool {
+        matches!(*self.kind, ClientErrorKind::Template(_))
+    }
+
+    /// A Mermaid diagram could not be read.
+    #[must_use]
+    pub fn is_mermaid(&self) -> bool {
+        matches!(*self.kind, ClientErrorKind::Mermaid(_))
+    }
+
+    /// Where the error was created; empty unless `RUST_BACKTRACE` is set.
+    #[must_use]
+    pub const fn backtrace(&self) -> &Backtrace {
+        &self.captured
+    }
+}
+
+impl fmt::Display for ClientError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &*self.kind {
+            ClientErrorKind::Parse(source) => source.fmt(f),
+            ClientErrorKind::Layout(source) => source.fmt(f),
+            ClientErrorKind::Kind(source) => source.fmt(f),
+            ClientErrorKind::Manifest(source) => source.fmt(f),
+            ClientErrorKind::Template(source) => source.fmt(f),
+            ClientErrorKind::Mermaid(source) => source.fmt(f),
+        }
+    }
+}
+
+impl Error for ClientError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(match &*self.kind {
+            ClientErrorKind::Parse(source) => source,
+            ClientErrorKind::Layout(source) => source,
+            ClientErrorKind::Kind(source) => source,
+            ClientErrorKind::Manifest(source) => source,
+            ClientErrorKind::Template(source) => source,
+            ClientErrorKind::Mermaid(source) => source,
+        })
+    }
+}
+
+macro_rules! client_from {
+    ($($source:ty => $kind:ident),* $(,)?) => {$(
+        impl From<$source> for ClientError {
+            fn from(source: $source) -> Self {
+                Self::of(ClientErrorKind::$kind(source))
+            }
+        }
+    )*};
+}
+
+client_from! {
+    ParseError => Parse,
+    LayoutError => Layout,
+    SpecError => Kind,
+    input::k8s::ManifestError => Manifest,
+    input::cfn::TemplateError => Template,
+    input::mermaid::MermaidError => Mermaid,
 }
 
 /// What the source text is.
@@ -964,7 +1063,7 @@ mod tests {
             },
         );
         let error = layout_scene("w", &options).unwrap_err();
-        assert!(matches!(error, ClientError::Kind(_)), "{error}");
+        assert!(error.is_kind(), "{error}");
     }
 
     #[test]
@@ -997,10 +1096,10 @@ mod tests {
         let result = layout_geometry(source, &options).expect("layout");
         assert_eq!(result.nodes.iter().filter(|n| !n.is_container).count(), 3);
         assert_eq!(result.edges.len(), 2);
-        assert!(matches!(
-            layout_geometry("sequenceDiagram\n  A->>B: hi\n", &options),
-            Err(ClientError::Mermaid(_))
-        ));
+        assert!(
+            layout_geometry("sequenceDiagram\n  A->>B: hi\n", &options)
+                .is_err_and(|e| e.is_mermaid())
+        );
     }
 
     #[test]

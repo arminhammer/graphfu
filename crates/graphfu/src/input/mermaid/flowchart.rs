@@ -238,7 +238,7 @@ pub fn parse(text: &str) -> Result<Flowchart, MermaidError> {
     let (title, mut statements) = read_statements(text);
     parser.chart.title = title;
     if statements.is_empty() {
-        return Err(MermaidError::Empty);
+        return Err(MermaidError::empty());
     }
     let header = statements.remove(0);
     parser.at(&header, Parser::header)?;

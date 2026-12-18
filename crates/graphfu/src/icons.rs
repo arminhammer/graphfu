@@ -12,7 +12,10 @@
 //! `{"cloud/cloud": {"anchor": [50, 80], "footprintWidth": 90}}`.
 
 use graphfu_engine::num::Cast as _;
+use std::backtrace::Backtrace;
 use std::collections::BTreeMap;
+use std::error::Error;
+use std::fmt;
 use std::path::{Path, PathBuf};
 
 use resvg::{tiny_skia, usvg};
@@ -27,36 +30,109 @@ const ALPHA_THRESHOLD: u8 = 160;
 /// Columns scanned inwards from each extreme edge when searching for the lowest opaque pixel.
 const EDGE_BAND: u32 = 3;
 
-/// Errors from reading or measuring an icon pack.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum IconError {
-    /// A file or directory could not be read.
-    #[error("failed to read {}: {source}", path.display())]
+/// An icon pack could not be read or measured.
+#[derive(Debug)]
+pub struct IconError {
+    kind: Box<IconErrorKind>,
+    captured: Backtrace,
+}
+
+/// What went wrong.
+#[derive(Debug)]
+enum IconErrorKind {
     Io {
-        /// The path that failed.
         path: PathBuf,
-        /// The underlying error.
-        #[source]
         source: std::io::Error,
     },
-    /// An SVG could not be parsed or rendered, or draws nothing.
-    #[error("cannot measure icon {}: {message}", path.display())]
     Measure {
-        /// The icon file.
         path: PathBuf,
-        /// What went wrong.
         message: String,
     },
-    /// The overrides file is not valid JSON of the expected shape.
-    #[error("invalid icon overrides {}: {source}", path.display())]
     Overrides {
-        /// The overrides file.
         path: PathBuf,
-        /// The underlying error.
-        #[source]
         source: serde_json::Error,
     },
+}
+
+impl IconError {
+    fn of(kind: IconErrorKind) -> Self {
+        Self {
+            kind: Box::new(kind),
+            captured: Backtrace::capture(),
+        }
+    }
+
+    pub(crate) fn io(path: PathBuf, source: std::io::Error) -> Self {
+        Self::of(IconErrorKind::Io { path, source })
+    }
+
+    pub(crate) fn measure(path: PathBuf, message: String) -> Self {
+        Self::of(IconErrorKind::Measure { path, message })
+    }
+
+    pub(crate) fn overrides(path: PathBuf, source: serde_json::Error) -> Self {
+        Self::of(IconErrorKind::Overrides { path, source })
+    }
+
+    /// A file or directory could not be read.
+    #[must_use]
+    pub fn is_io(&self) -> bool {
+        matches!(*self.kind, IconErrorKind::Io { .. })
+    }
+
+    /// An SVG could not be parsed or rendered, or draws nothing.
+    #[must_use]
+    pub fn is_measure(&self) -> bool {
+        matches!(*self.kind, IconErrorKind::Measure { .. })
+    }
+
+    /// The overrides file is not valid JSON of the expected shape.
+    #[must_use]
+    pub fn is_overrides(&self) -> bool {
+        matches!(*self.kind, IconErrorKind::Overrides { .. })
+    }
+
+    /// The file involved.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        match &*self.kind {
+            IconErrorKind::Io { path, .. }
+            | IconErrorKind::Measure { path, .. }
+            | IconErrorKind::Overrides { path, .. } => path,
+        }
+    }
+
+    /// Where the error was created; empty unless `RUST_BACKTRACE` is set.
+    #[must_use]
+    pub const fn backtrace(&self) -> &Backtrace {
+        &self.captured
+    }
+}
+
+impl fmt::Display for IconError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &*self.kind {
+            IconErrorKind::Io { path, source } => {
+                write!(f, "failed to read {}: {source}", path.display())
+            }
+            IconErrorKind::Measure { path, message } => {
+                write!(f, "cannot measure icon {}: {message}", path.display())
+            }
+            IconErrorKind::Overrides { path, source } => {
+                write!(f, "invalid icon overrides {}: {source}", path.display())
+            }
+        }
+    }
+}
+
+impl Error for IconError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match &*self.kind {
+            IconErrorKind::Io { source, .. } => Some(source),
+            IconErrorKind::Overrides { source, .. } => Some(source),
+            IconErrorKind::Measure { .. } => None,
+        }
+    }
 }
 
 /// Hand corrections for one icon; set fields replace the measured values.
@@ -162,18 +238,13 @@ impl IconDir {
     ///
     /// Returns [`IconError`] if the key is unknown or the SVG cannot be read or measured.
     pub fn entry(&self, key: &str) -> Result<IconEntry, IconError> {
-        let path = self.files.get(key).ok_or_else(|| IconError::Measure {
-            path: self.dir.join(key),
-            message: "no such icon".to_owned(),
-        })?;
-        let data = std::fs::read(path).map_err(|source| IconError::Io {
-            path: path.clone(),
-            source,
-        })?;
-        let mut geometry = measure_svg(&data).map_err(|message| IconError::Measure {
-            path: path.clone(),
-            message,
-        })?;
+        let path = self
+            .files
+            .get(key)
+            .ok_or_else(|| IconError::measure(self.dir.join(key), "no such icon".to_owned()))?;
+        let data = std::fs::read(path).map_err(|source| IconError::io(path.clone(), source))?;
+        let mut geometry =
+            measure_svg(&data).map_err(|message| IconError::measure(path.clone(), message))?;
         if let Some(fix) = self.overrides.get(key) {
             geometry.view_box = fix.view_box.unwrap_or(geometry.view_box);
             geometry.anchor = fix.anchor.unwrap_or(geometry.anchor);
@@ -226,10 +297,7 @@ fn collect_svgs(
     dir: &Path,
     files: &mut BTreeMap<String, PathBuf>,
 ) -> Result<(), IconError> {
-    let io = |source| IconError::Io {
-        path: dir.to_path_buf(),
-        source,
-    };
+    let io = |source| IconError::io(dir.to_path_buf(), source);
     let mut entries = std::fs::read_dir(dir)
         .map_err(io)?
         .collect::<Result<Vec<_>, _>>()
@@ -259,16 +327,10 @@ fn read_overrides(path: &Path) -> Result<BTreeMap<String, IconOverride>, IconErr
         Ok(text) => text,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
         Err(source) => {
-            return Err(IconError::Io {
-                path: path.to_path_buf(),
-                source,
-            });
+            return Err(IconError::io(path.to_path_buf(), source));
         }
     };
-    serde_json::from_str(&text).map_err(|source| IconError::Overrides {
-        path: path.to_path_buf(),
-        source,
-    })
+    serde_json::from_str(&text).map_err(|source| IconError::overrides(path.to_path_buf(), source))
 }
 
 /// Rasterize an isometric icon and measure its footprint (see the module docs).

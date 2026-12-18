@@ -4,29 +4,82 @@
 //! faithful renderer, so this module runs it rather than reimplementing it. The binary is
 //! `$HELM_BIN`, or `helm` on `PATH` (`mise install` provides the pinned version).
 
+use std::backtrace::Backtrace;
+use std::error::Error;
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Errors rendering a chart.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum HelmError {
+/// A chart could not be rendered.
+#[derive(Debug)]
+pub struct HelmError {
+    kind: Box<HelmErrorKind>,
+    captured: Backtrace,
+}
+
+/// What went wrong.
+#[derive(Debug)]
+enum HelmErrorKind {
+    Spawn { bin: String, source: std::io::Error },
+    Template { chart: String, stderr: String },
+}
+
+impl HelmError {
+    fn of(kind: HelmErrorKind) -> Self {
+        Self {
+            kind: Box::new(kind),
+            captured: Backtrace::capture(),
+        }
+    }
+
+    pub(crate) fn spawn(bin: String, source: std::io::Error) -> Self {
+        Self::of(HelmErrorKind::Spawn { bin, source })
+    }
+
+    pub(crate) fn template(chart: String, stderr: String) -> Self {
+        Self::of(HelmErrorKind::Template { chart, stderr })
+    }
+
     /// The `helm` binary could not be started.
-    #[error("could not run `{bin}` (install Helm, or run `mise install`): {source}")]
-    Spawn {
-        /// The binary tried.
-        bin: String,
-        /// Why it failed.
-        source: std::io::Error,
-    },
+    #[must_use]
+    pub fn is_spawn(&self) -> bool {
+        matches!(*self.kind, HelmErrorKind::Spawn { .. })
+    }
+
     /// `helm template` failed.
-    #[error("helm template {chart} failed:\n{stderr}")]
-    Template {
-        /// The chart.
-        chart: String,
-        /// Helm's error output.
-        stderr: String,
-    },
+    #[must_use]
+    pub fn is_template(&self) -> bool {
+        matches!(*self.kind, HelmErrorKind::Template { .. })
+    }
+
+    /// Where the error was created; empty unless `RUST_BACKTRACE` is set.
+    #[must_use]
+    pub const fn backtrace(&self) -> &Backtrace {
+        &self.captured
+    }
+}
+
+impl fmt::Display for HelmError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &*self.kind {
+            HelmErrorKind::Spawn { bin, source } => write!(
+                f,
+                "could not run `{bin}` (install Helm, or run `mise install`): {source}"
+            ),
+            HelmErrorKind::Template { chart, stderr } => {
+                write!(f, "helm template {chart} failed:\n{stderr}")
+            }
+        }
+    }
+}
+
+impl Error for HelmError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match &*self.kind {
+            HelmErrorKind::Spawn { source, .. } => Some(source),
+            HelmErrorKind::Template { .. } => None,
+        }
+    }
 }
 
 /// A chart to render, and the values to render it with.
@@ -99,15 +152,12 @@ impl Chart {
         let output = Command::new(&bin)
             .args(self.args())
             .output()
-            .map_err(|source| HelmError::Spawn {
-                bin: bin.clone(),
-                source,
-            })?;
+            .map_err(|source| HelmError::spawn(bin.clone(), source))?;
         if !output.status.success() {
-            return Err(HelmError::Template {
-                chart: self.path.display().to_string(),
-                stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-            });
+            return Err(HelmError::template(
+                self.path.display().to_string(),
+                String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            ));
         }
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
