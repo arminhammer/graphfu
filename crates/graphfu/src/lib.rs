@@ -704,27 +704,6 @@ pub fn render_scene(scene: &Scene, options: &LayoutOptions) -> String {
     })
 }
 
-/// Lay out with icons chosen by the caller.
-///
-/// Like [`layout_svg`], but `resolve` supplies the icon for each distinct D2 `icon:` value
-/// (for example measured from an icon directory and inlined as a `data:` URI) instead of
-/// `iso.iconPack`. Returning `None` draws a plain block instead.
-///
-/// # Errors
-///
-/// Returns [`ClientError::Parse`] or [`ClientError::Layout`] if the source cannot be parsed or laid out.
-pub fn layout_svg_with_icons(
-    source: &str,
-    options: &LayoutOptions,
-    resolve: &dyn Fn(&str) -> Option<IsoIcon>,
-) -> Result<String, ClientError> {
-    Ok(render_scene_with_icons(
-        &layout_scene(source, options)?,
-        options,
-        resolve,
-    ))
-}
-
 /// Like [`render_scene`], but `resolve` supplies the icon for each distinct D2 `icon:` value
 /// instead of `iso.iconPack`. Returning `None` draws a plain block instead.
 #[must_use]
