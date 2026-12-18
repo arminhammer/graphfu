@@ -132,6 +132,7 @@ pub fn layout_geometry(source: &str, options: Option<JsLayoutOptions>) -> Result
 }
 
 /// A diagram laid out once by [`layout_scene`], ready to draw in any view.
+#[derive(Debug)]
 #[wasm_bindgen(js_name = Scene)]
 pub struct JsScene(Scene);
 

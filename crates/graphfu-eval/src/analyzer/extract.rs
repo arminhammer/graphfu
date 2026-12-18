@@ -128,6 +128,7 @@ fn font_env() -> &'static FontEnv {
 
 /// Extracted graph node or container bounding box.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ExtractedNode {
     /// Index in `ExtractedScene::nodes`.
     pub id: usize,
@@ -145,6 +146,7 @@ pub struct ExtractedNode {
 
 /// Extracted routed graph edge polyline.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ExtractedEdge {
     /// World-space polyline vertices along the edge curve (ordered source -> target).
     pub points: Vec<Point>,
@@ -165,6 +167,7 @@ pub struct ExtractedEdge {
 
 /// Deduplicated world-space text label bounding box.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ExtractedLabel {
     /// World-space label bounding box.
     pub bbox: Rect,
@@ -178,6 +181,7 @@ pub struct ExtractedLabel {
 
 /// Unified extracted graph representation ready for geometric scoring.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ExtractedScene {
     /// Detected origin dialect of the SVG.
     pub dialect: SvgDialect,
@@ -315,7 +319,7 @@ fn parse_d2_edge_keys(decoded: &str) -> Option<(String, String, bool, bool)> {
         return None;
     }
     let prefix = normalized.get(..open_paren)?.trim_end_matches('.');
-    let inner = normalized.get(open_paren + 1..close_paren)?;
+    let inner = normalized.get(open_paren.saturating_add(1)..close_paren)?;
 
     let op = ["<->", "->", "<-", "--"]
         .into_iter()
@@ -450,32 +454,33 @@ fn classify_xml_node(
                 return None;
             }
             if let Some(key) = node.attribute("data-container-id") {
-                Some(SemanticTag::Container {
+                return Some(SemanticTag::Container {
                     key: key.to_owned(),
-                })
-            } else if let Some(key) = node.attribute("data-node-id") {
-                Some(SemanticTag::Shape {
+                });
+            }
+            if let Some(key) = node.attribute("data-node-id") {
+                return Some(SemanticTag::Shape {
                     key: key.to_owned(),
-                })
-            } else if let Some(key) = node.attribute("data-edge-id") {
+                });
+            }
+            if let Some(key) = node.attribute("data-edge-id") {
                 let src_key = node.attribute("data-edge-src").map(str::to_owned);
                 let dst_key = node.attribute("data-edge-dst").map(str::to_owned);
                 let is_directed = node
                     .attribute("data-edge-directed")
                     .is_some_and(|v| v == "true");
-                Some(SemanticTag::Edge {
+                return Some(SemanticTag::Edge {
                     key: key.to_owned(),
                     src_key,
                     dst_key,
                     is_directed,
                     reversed: false,
-                })
-            } else {
-                node.attribute("data-label-owner-edge")
-                    .map(|owner| SemanticTag::Label {
-                        owner_edge_key: Some(owner.to_owned()),
-                    })
+                });
             }
+            node.attribute("data-label-owner-edge")
+                .map(|owner| SemanticTag::Label {
+                    owner_edge_key: Some(owner.to_owned()),
+                })
         }
         SvgDialect::Generic => None,
     }
@@ -483,7 +488,7 @@ fn classify_xml_node(
 
 fn id_insert_offset(svg: &str, node: XmlNode<'_, '_>) -> Option<usize> {
     let range = node.range();
-    let slice = svg.get(range.start..range.end)?;
+    let slice = svg.get(range.clone())?;
     let first = slice.as_bytes().first().copied()?;
     if first != b'<' {
         return None;
@@ -491,7 +496,7 @@ fn id_insert_offset(svg: &str, node: XmlNode<'_, '_>) -> Option<usize> {
     let rel = slice
         .get(1..)?
         .find(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/')?;
-    Some(range.start + 1 + rel)
+    Some(range.start.saturating_add(1).saturating_add(rel))
 }
 
 fn element_has_halo(node: XmlNode<'_, '_>) -> bool {
@@ -554,7 +559,7 @@ fn prepare_tagged_svg(
         if sem_tag.is_none() && !is_masked && !is_halo {
             continue;
         }
-        counter += 1;
+        counter = counter.saturating_add(1);
         let id_str = if let Some(existing) = node.attribute("id").filter(|id| !id.is_empty()) {
             existing.to_owned()
         } else if let Some(offset) = id_insert_offset(svg, node) {
@@ -1300,7 +1305,7 @@ pub fn extract_scene(svg: &str, mode: AnalysisMode) -> Result<ExtractedScene, An
         ..roxmltree::ParsingOptions::default()
     };
     let doc = Document::parse_with_options(svg, parse_opts)
-        .map_err(|err| AnalyzeError::SvgParse(format!("XML parse error: {err}")))?;
+        .map_err(|err| AnalyzeError::svg_parse(format!("XML parse error: {err}")))?;
     let dialect = detect_dialect(&doc, svg);
     let use_semantic = mode == AnalysisMode::Auto && dialect != SvgDialect::Generic;
 
@@ -1313,7 +1318,7 @@ pub fn extract_scene(svg: &str, mode: AnalysisMode) -> Result<ExtractedScene, An
         ..Options::default()
     };
     let tree = Tree::from_str(&prepared.xml, &options)
-        .map_err(|err| AnalyzeError::SvgParse(format!("usvg parse error: {err}")))?;
+        .map_err(|err| AnalyzeError::svg_parse(format!("usvg parse error: {err}")))?;
 
     let size = tree.size();
     let cw = f64::from(size.width());
@@ -1355,7 +1360,7 @@ mod tests {
     #[test]
     fn extract_scene_rejects_malformed_xml() {
         let err = extract_scene("<svg><unclosed>", AnalysisMode::Auto).unwrap_err();
-        assert!(matches!(err, AnalyzeError::SvgParse(_)));
+        assert!(err.is_svg_parse());
     }
 
     #[test]

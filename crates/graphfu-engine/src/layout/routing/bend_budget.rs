@@ -1,5 +1,6 @@
 //! Generalized per-edge local bend budgets and terminal arrow-run completion.
 
+use crate::num::Cast as _;
 use std::collections::BTreeMap;
 
 use crate::ir::{NodeShape, Point, PortSide, Rect};
@@ -184,17 +185,11 @@ pub(super) fn complete_arrow_runs(edges: &mut [EdgeLayout], nodes: &[NodeLayout]
         let win = polyline_win(&cur.polyline).expand(120.0);
         let others = collect_local_segments(edges, idx, win);
         let mut pts = cur.polyline.clone();
-        let mut updated = false;
-        if cur.directed
-            && slide_end_run_checked(&mut pts, min_run, cur.bidirectional, &obstacles, &others)
-        {
-            updated = true;
-        }
+        let mut updated = cur.directed
+            && slide_end_run_checked(&mut pts, min_run, cur.bidirectional, &obstacles, &others);
         if cur.bidirectional {
             pts.reverse();
-            if slide_end_run_checked(&mut pts, min_run, true, &obstacles, &others) {
-                updated = true;
-            }
+            updated |= slide_end_run_checked(&mut pts, min_run, true, &obstacles, &others);
             pts.reverse();
         }
         if updated && let Some(slot) = edges.get_mut(idx) {
@@ -270,11 +265,11 @@ fn edge_obstacles(
     let src_bbox = node_map
         .get(edge.source.node_id.as_str())
         .and_then(|&i| nodes.get(i))
-        .map_or(Rect::default(), |n| n.bbox);
+        .map_or_else(Rect::default, |n| n.bbox);
     let dst_bbox = node_map
         .get(edge.target.node_id.as_str())
         .and_then(|&i| nodes.get(i))
-        .map_or(Rect::default(), |n| n.bbox);
+        .map_or_else(Rect::default, |n| n.bbox);
     collect_edge_obstacles(
         nodes,
         parent_of,
@@ -335,10 +330,10 @@ fn slide_end_run_checked(
         return false;
     }
     let (Some(&p4), Some(&p3), Some(&p2), Some(&p1)) = (
-        pts.get(n - 4),
-        pts.get(n - 3),
-        pts.get(n - 2),
-        pts.get(n - 1),
+        pts.get(n.saturating_sub(4)),
+        pts.get(n.saturating_sub(3)),
+        pts.get(n.saturating_sub(2)),
+        pts.get(n.saturating_sub(1)),
     ) else {
         return false;
     };
@@ -400,10 +395,10 @@ fn slide_end_run_checked(
     if col_after > col_before + 0.5 {
         return false;
     }
-    if let Some(slot) = pts.get_mut(n - 3) {
+    if let Some(slot) = pts.get_mut(n.saturating_sub(3)) {
         *slot = n3;
     }
-    if let Some(slot) = pts.get_mut(n - 2) {
+    if let Some(slot) = pts.get_mut(n.saturating_sub(2)) {
         *slot = n2;
     }
     true
@@ -771,12 +766,7 @@ fn complete_two_point_stub(
             }
             let sc = measure_route_defects(&cand, ctx.obstacles, ctx.others);
             if sc.0 == 0 && sc.1 <= cur_sc.1 && sc.2 <= 0.5 && sc.4 <= max_len {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "non-negative collinear length fits in usize"
-                )]
-                let col_key = (sc.2 * 10.0) as usize;
+                let col_key = (sc.2 * 10.0).to_usize();
                 let rank: StubRank = (sc.1, col_key, sc.3, sc.4);
                 if best.as_ref().is_none_or(|(b_rk, _)| rank < *b_rk) {
                     best = Some((rank, cand));
@@ -826,12 +816,7 @@ fn pick_best_arrow_completion(
                 sc.0 <= cur_sc.0
             };
             if obs_ok && sc.1 <= cur_sc.1 && sc.2 <= cur_sc.2 + 0.5 && sc.4 <= max_len {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "collinear length rank is small positive"
-                )]
-                let col_key = sc.2.round() as usize;
+                let col_key = sc.2.round().to_usize();
                 let rk = (sc.0, sc.1, col_key, sc.3, sc.4);
                 if best.as_ref().is_none_or(|(b_rk, _)| rk < *b_rk) {
                     best = Some((rk, cand));

@@ -2,7 +2,7 @@
 
 pub mod d2;
 
-use crate::error::LayoutError;
+use crate::error::ParseError;
 use crate::ir::GraphDocument;
 
 /// Supported textual graph diagram formats.
@@ -22,9 +22,8 @@ pub trait GraphParser {
     ///
     /// # Errors
     ///
-    /// Returns [`LayoutError::Parse`] on syntax errors or [`LayoutError::InvalidGraph`]
-    /// when references cannot be resolved.
-    fn parse(&self, input: &str) -> Result<GraphDocument, LayoutError>;
+    /// Returns [`ParseError`] on syntax errors.
+    fn parse(&self, input: &str) -> Result<GraphDocument, ParseError>;
 }
 
 /// Parse source text in `format` into a format-agnostic [`GraphDocument`].
@@ -32,7 +31,7 @@ pub trait GraphParser {
 /// # Errors
 ///
 /// Propagates parser errors from the underlying [`GraphParser`].
-pub fn parse_graph(format: SourceFormat, input: &str) -> Result<GraphDocument, LayoutError> {
+pub fn parse_graph(format: SourceFormat, input: &str) -> Result<GraphDocument, ParseError> {
     match format {
         SourceFormat::D2 => d2::D2Parser.parse(input),
     }

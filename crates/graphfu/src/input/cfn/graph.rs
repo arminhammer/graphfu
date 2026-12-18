@@ -43,6 +43,10 @@ pub enum Grouping {
 
 /// Options for [`to_document`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct GraphOptions {
     /// How the resources of a stack are grouped.
     pub grouping: Grouping,
@@ -50,6 +54,7 @@ pub struct GraphOptions {
 
 /// The drawn graph, and where each part of the model went.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Graph {
     /// The document to lay out.
     pub doc: GraphDocument,
@@ -165,7 +170,7 @@ fn style(kind: &str) -> VisualStyle {
     }
 }
 
-fn node(id: String, label: String, shape: NodeShape, style: VisualStyle) -> NodeSpec {
+const fn node(id: String, label: String, shape: NodeShape, style: VisualStyle) -> NodeSpec {
     NodeSpec {
         id,
         label,
@@ -180,7 +185,7 @@ fn node(id: String, label: String, shape: NodeShape, style: VisualStyle) -> Node
     }
 }
 
-fn container(id: String, label: String, style: VisualStyle) -> ContainerSpec {
+const fn container(id: String, label: String, style: VisualStyle) -> ContainerSpec {
     ContainerSpec {
         id,
         label,
@@ -218,10 +223,10 @@ impl Builder<'_> {
             format!("{parent}.{}", segment(local))
         };
         let mut id = base.clone();
-        let mut n = 2;
+        let mut n = 2_usize;
         while self.used.contains(&id) {
             id = format!("{base}-{n}");
-            n += 1;
+            n = n.saturating_add(1);
         }
         self.used.insert(id.clone());
         id
@@ -266,7 +271,7 @@ impl Builder<'_> {
                 ..VisualStyle::default()
             },
         ));
-        let path = vec![self.groups.len() - 1];
+        let path = vec![self.groups.len().saturating_sub(1)];
         self.prefixes.insert(path.clone(), stack.to_owned());
         path
     }
@@ -296,7 +301,7 @@ impl Builder<'_> {
                 return parent.to_vec();
             };
             parent.containers.push(spec);
-            parent.containers.len() - 1
+            parent.containers.len().saturating_sub(1)
         };
         let mut path = parent.to_vec();
         path.push(index);
@@ -337,10 +342,10 @@ impl Builder<'_> {
         } else {
             format!(" {name}")
         };
-        let label = match detail(resource) {
-            Some(cidr) => format!("{word}{name}\n{cidr}"),
-            None => format!("{word}{name}"),
-        };
+        let label = detail(resource).map_or_else(
+            || format!("{word}{name}"),
+            |cidr| format!("{word}{name}\n{cidr}"),
+        );
         let local = format!("{}-{}", word.to_lowercase(), key.id);
         let path = self.child(&parent, &local, |id| {
             container(
@@ -358,7 +363,7 @@ impl Builder<'_> {
         if let Some(prefix) = container_prefix(resource) {
             let prefix = prefix
                 .strip_suffix("/Subnet")
-                .map_or(prefix.clone(), str::to_owned);
+                .map_or_else(|| prefix.clone(), str::to_owned);
             self.prefixes.insert(path.clone(), prefix);
         }
         path
@@ -446,7 +451,7 @@ impl Builder<'_> {
             let mut spec = spec;
             spec.nodes.extend(own);
             holder.containers.push(spec);
-            let index = holder.containers.len() - 1;
+            let index = holder.containers.len().saturating_sub(1);
             let mut path = parent;
             path.push(index);
             if let Some(prefix) = container_prefix(resource) {
@@ -516,7 +521,7 @@ impl Builder<'_> {
             return;
         };
         holder.containers.push(spec);
-        let index = holder.containers.len() - 1;
+        let index = holder.containers.len().saturating_sub(1);
         let mut path = parent.to_vec();
         path.push(index);
         self.paths.insert(key.clone(), path);
@@ -614,10 +619,10 @@ pub fn to_document(model: &Model, options: &GraphOptions) -> Graph {
     }
     // Zones first, then owners before their members, then the rest.
     let depth = |key: &ResourceKey| {
-        let mut depth = 0;
+        let mut depth = 0_usize;
         let mut at = key;
         while let Some(parent) = model.parents.get(at) {
-            depth += 1;
+            depth = depth.saturating_add(1);
             at = parent;
         }
         depth

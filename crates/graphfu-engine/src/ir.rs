@@ -4,6 +4,10 @@ use serde::{Deserialize, Serialize};
 
 /// Two-dimensional point in CSS / diagram coordinate space.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct Point {
     /// Horizontal coordinate.
     pub x: f64,
@@ -33,6 +37,7 @@ impl Point {
 
 /// Axis-aligned bounding box in diagram coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Rect {
     /// Top-left X coordinate.
     pub x: f64,
@@ -113,6 +118,10 @@ impl Rect {
 
 /// Primary layout flow direction within a graph or container.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_enums,
+    reason = "sibling crates match every variant"
+)]
 pub enum FlowDirection {
     /// Top to bottom flow.
     #[default]
@@ -217,6 +226,7 @@ impl NodeShape {
 
 /// Perimeter side of a node where an explicit port attaches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum PortSide {
     /// Top horizontal border.
     Top,
@@ -231,6 +241,10 @@ pub enum PortSide {
 
 /// Explicit connection port declared on a node (for example a SQL column or interface pin).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct PortSpec {
     /// Port identifier relative to its owner node.
     pub id: String,
@@ -244,6 +258,10 @@ pub struct PortSpec {
 
 /// Pinned relative coordinates specified by a source diagram (`top` / `left`).
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct PinnedPosition {
     /// Pinned X offset relative to the parent coordinate frame.
     pub left: Option<f64>,
@@ -253,6 +271,10 @@ pub struct PinnedPosition {
 
 /// Grid container layout hints.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct GridSpec {
     /// Fixed column count if constrained.
     pub columns: Option<usize>,
@@ -308,6 +330,10 @@ pub enum Change {
 #[expect(
     clippy::struct_excessive_bools,
     reason = "independent D2 style flags, not a state machine"
+)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
 )]
 pub struct VisualStyle {
     /// Fill CSS color.
@@ -383,6 +409,10 @@ impl EdgeMarker {
 
 /// Visual styling properties for an edge.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct EdgeVisualStyle {
     /// Shape of the arrowheads, where the edge has them.
     #[serde(default, skip_serializing_if = "EdgeMarker::is_arrow")]
@@ -404,6 +434,10 @@ pub struct EdgeVisualStyle {
 
 /// Leaf graph node specification.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct NodeSpec {
     /// Globally unique hierarchical path identifier (for example `api.gateway`).
     pub id: String,
@@ -429,6 +463,10 @@ pub struct NodeSpec {
 
 /// Hierarchical container grouping child nodes and nested sub-containers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct ContainerSpec {
     /// Globally unique hierarchical path identifier.
     pub id: String,
@@ -447,11 +485,15 @@ pub struct ContainerSpec {
     /// Direct child leaf nodes.
     pub nodes: Vec<NodeSpec>,
     /// Nested child containers.
-    pub containers: Vec<ContainerSpec>,
+    pub containers: Vec<Self>,
 }
 
 /// Reference to an edge endpoint node and optional port.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct EndpointRef {
     /// Hierarchical ID of the endpoint node or container.
     pub node_id: String,
@@ -481,6 +523,10 @@ impl EndpointRef {
 
 /// Edge specification connecting two hierarchical endpoints.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct EdgeSpec {
     /// Unique edge identifier within the document.
     pub id: String,
@@ -500,6 +546,10 @@ pub struct EdgeSpec {
 
 /// Top-level compound graph document ready for layout.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct GraphDocument {
     /// Optional document title.
     pub title: Option<String>,
@@ -518,30 +568,32 @@ impl GraphDocument {
     #[must_use]
     pub fn leaf_node_count(&self) -> usize {
         fn count_in_container(container: &ContainerSpec) -> usize {
-            container.nodes.len()
-                + container
+            container.nodes.len().saturating_add(
+                container
                     .containers
                     .iter()
                     .map(count_in_container)
-                    .sum::<usize>()
+                    .sum::<usize>(),
+            )
         }
-        self.root_nodes.len()
-            + self
-                .containers
+        self.root_nodes.len().saturating_add(
+            self.containers
                 .iter()
                 .map(count_in_container)
-                .sum::<usize>()
+                .sum::<usize>(),
+        )
     }
 
     /// Count all containers recursively.
     #[must_use]
     pub fn container_count(&self) -> usize {
         fn count_in_container(container: &ContainerSpec) -> usize {
-            1 + container
+            container
                 .containers
                 .iter()
                 .map(count_in_container)
                 .sum::<usize>()
+                .saturating_add(1)
         }
         self.containers
             .iter()
@@ -557,26 +609,31 @@ impl GraphDocument {
         }
         fn count_in_container(container: &ContainerSpec) -> usize {
             has_pin(container.pinned)
-                + container
-                    .nodes
-                    .iter()
-                    .map(|n| has_pin(n.pinned))
-                    .sum::<usize>()
-                + container
-                    .containers
-                    .iter()
-                    .map(count_in_container)
-                    .sum::<usize>()
+                .saturating_add(
+                    container
+                        .nodes
+                        .iter()
+                        .map(|n| has_pin(n.pinned))
+                        .sum::<usize>(),
+                )
+                .saturating_add(
+                    container
+                        .containers
+                        .iter()
+                        .map(count_in_container)
+                        .sum::<usize>(),
+                )
         }
         self.root_nodes
             .iter()
             .map(|n| has_pin(n.pinned))
             .sum::<usize>()
-            + self
-                .containers
-                .iter()
-                .map(count_in_container)
-                .sum::<usize>()
+            .saturating_add(
+                self.containers
+                    .iter()
+                    .map(count_in_container)
+                    .sum::<usize>(),
+            )
     }
 
     /// Collect references to all leaf nodes in deterministic traversal order.

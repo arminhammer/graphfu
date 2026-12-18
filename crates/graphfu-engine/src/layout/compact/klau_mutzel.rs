@@ -237,7 +237,7 @@ fn build_node_vars(
         }
     }
 
-    let mut vars = Vec::with_capacity(nodes.len() * 2);
+    let mut vars = Vec::with_capacity(nodes.len().saturating_mul(2));
     let mut min_var = vec![0_usize; nodes.len()];
     let mut max_var = vec![0_usize; nodes.len()];
     let mut grid_group_var: BTreeMap<usize, usize> = BTreeMap::new();
@@ -433,7 +433,7 @@ fn label_host_segment(edge: &EdgeLayout, horizontal: bool) -> Option<(usize, f64
     }
     let seg_idx = best_seg?;
     let a = edge.polyline.get(seg_idx)?;
-    let b = edge.polyline.get(seg_idx + 1)?;
+    let b = edge.polyline.get(seg_idx.saturating_add(1))?;
     let is_parallel = if horizontal {
         (a.y - b.y).abs() <= 0.05 && (a.x - b.x).abs() > 0.05
     } else {
@@ -471,23 +471,23 @@ fn collect_edge_runs(
     };
 
     let mut k = 0_usize;
-    while k + 1 < m {
-        let (Some(&p0), Some(&p1)) = (pts.get(k), pts.get(k + 1)) else {
+    while k.saturating_add(1) < m {
+        let (Some(&p0), Some(&p1)) = (pts.get(k), pts.get(k.saturating_add(1))) else {
             break;
         };
         if !is_perp_seg(p0, p1) {
-            k += 1;
+            k = k.saturating_add(1);
             continue;
         }
-        let mut end_v = k + 1;
-        while end_v + 1 < m {
-            let (Some(&pa), Some(&pb)) = (pts.get(end_v), pts.get(end_v + 1)) else {
+        let mut end_v = k.saturating_add(1);
+        while end_v.saturating_add(1) < m {
+            let (Some(&pa), Some(&pb)) = (pts.get(end_v), pts.get(end_v.saturating_add(1))) else {
                 break;
             };
             if !is_perp_seg(pa, pb) {
                 break;
             }
-            end_v += 1;
+            end_v = end_v.saturating_add(1);
         }
         let orig_coord = pt_axis(p0, ctx.horizontal);
         let (mut cross_lo, mut cross_hi) = (f64::INFINITY, f64::NEG_INFINITY);
@@ -507,26 +507,24 @@ fn collect_edge_runs(
         });
         ctx.uf.ensure_len(ctx.nv.vars.len());
 
-        let mut merged_to_node = false;
-        if k == 0
-            && let Some(sn) = src_node
-        {
-            merged_to_node = bind_run_to_endpoint(
-                ctx.nodes,
-                ctx.nv,
-                ctx.uf,
-                p0,
-                orig_coord,
-                sn,
-                edge.source.port_id.is_some(),
-                var,
-                ctx.horizontal,
-            );
-        }
+        let merged_to_node = k == 0
+            && src_node.is_some_and(|sn| {
+                bind_run_to_endpoint(
+                    ctx.nodes,
+                    ctx.nv,
+                    ctx.uf,
+                    p0,
+                    orig_coord,
+                    sn,
+                    edge.source.port_id.is_some(),
+                    var,
+                    ctx.horizontal,
+                )
+            });
         if (!merged_to_node || edge.target.port_id.is_some())
-            && end_v == m - 1
+            && end_v == m.saturating_sub(1)
             && let Some(dn) = dst_node
-            && let Some(&pend) = pts.get(m - 1)
+            && let Some(&pend) = pts.get(m.saturating_sub(1))
         {
             let _ = bind_run_to_endpoint(
                 ctx.nodes,
@@ -556,7 +554,7 @@ fn collect_edge_runs(
             src_node,
             dst_node,
         });
-        k = end_v + 1;
+        k = end_v.saturating_add(1);
     }
 }
 
@@ -604,7 +602,7 @@ fn decompose_edges_along_axis(
             &run_of_vertex,
             edge_idx,
             pts,
-            m - 1,
+            m.saturating_sub(1),
             dst_node,
         );
         if let Some(slot) = start_endpoint_refs.get_mut(edge_idx) {
@@ -615,8 +613,8 @@ fn decompose_edges_along_axis(
         }
 
         let host_label = label_host_segment(edge, horizontal);
-        for s in 0..(m - 1) {
-            let (Some(&a), Some(&b)) = (pts.get(s), pts.get(s + 1)) else {
+        for s in 0..m.saturating_sub(1) {
+            let (Some(&a), Some(&b)) = (pts.get(s), pts.get(s.saturating_add(1))) else {
                 continue;
             };
             let is_perp = if horizontal {
@@ -632,10 +630,18 @@ fn decompose_edges_along_axis(
             } else {
                 resolve_edge_vertex(&mut ctx, &runs, &run_of_vertex, edge_idx, pts, s, None)
             };
-            let rb = if s + 1 == m - 1 {
+            let rb = if s.saturating_add(1) == m.saturating_sub(1) {
                 ep1
             } else {
-                resolve_edge_vertex(&mut ctx, &runs, &run_of_vertex, edge_idx, pts, s + 1, None)
+                resolve_edge_vertex(
+                    &mut ctx,
+                    &runs,
+                    &run_of_vertex,
+                    edge_idx,
+                    pts,
+                    s.saturating_add(1),
+                    None,
+                )
             };
             let (Some(va), Some(vb)) = (ra, rb) else {
                 continue;
@@ -643,7 +649,8 @@ fn decompose_edges_along_axis(
             let ca = pt_axis(a, horizontal);
             let cb = pt_axis(b, horizontal);
             let (lo_ref, hi_ref) = if ca <= cb { (va, vb) } else { (vb, va) };
-            let is_terminal = (s == 0 && edge.bidirectional) || (s + 1 == m - 1 && edge.directed);
+            let is_terminal = (s == 0 && edge.bidirectional)
+                || (s.saturating_add(1) == m.saturating_sub(1) && edge.directed);
             let min_label_len = match host_label {
                 Some((seg_idx, len)) if seg_idx == s => len,
                 _ => 0.0,
@@ -827,7 +834,7 @@ struct DagBuilder {
 }
 
 impl DagBuilder {
-    fn new(n_groups: usize) -> Self {
+    const fn new(n_groups: usize) -> Self {
         Self {
             n_groups,
             edge_map: BTreeMap::new(),
@@ -955,7 +962,8 @@ fn add_endpoint_face_constraints(prob: &AxisProblem<'_>, dag: &mut DagBuilder) {
         let pts = &edge.polyline;
         let checks = [
             (run.v_start == 0).then_some((0_usize, run.src_node)),
-            (run.v_end + 1 == pts.len()).then_some((pts.len().saturating_sub(1), run.dst_node)),
+            (run.v_end.saturating_add(1) == pts.len())
+                .then_some((pts.len().saturating_sub(1), run.dst_node)),
         ];
         for (vi, opt_ni) in checks.into_iter().flatten() {
             let Some(ni) = opt_ni else { continue };
@@ -1206,7 +1214,12 @@ fn add_run_wall_constraints(prob: &AxisProblem<'_>, header_bottoms: &[f64], dag:
 
 fn collect_solid_items(prob: &AxisProblem<'_>) -> Vec<SolidItem> {
     let (nodes, nv, gi, horizontal) = (prob.nodes, prob.nv, prob.gi, prob.horizontal);
-    let mut items = Vec::with_capacity(nodes.len() * 2 + prob.decomp.runs.len());
+    let mut items = Vec::with_capacity(
+        nodes
+            .len()
+            .saturating_mul(2)
+            .saturating_add(prob.decomp.runs.len()),
+    );
     for (ni, n) in nodes.iter().enumerate() {
         let (lo, size) = axis_span(n.bbox, horizontal);
         let (cross_orig, cross_span) = axis_span(n.bbox, !horizontal);
@@ -1397,7 +1410,7 @@ fn add_visibility_constraints(prob: &AxisProblem<'_>, dag: &mut DagBuilder) {
     for (i, a) in items.iter().enumerate() {
         occluders.clear();
         wire_occluders.clear();
-        for b in items.iter().skip(i + 1) {
+        for b in items.iter().skip(i.saturating_add(1)) {
             if b.lo < a.hi - 0.05 || b.group == a.group {
                 continue;
             }
@@ -1497,7 +1510,7 @@ fn should_skip_pair(
     false
 }
 
-fn pair_separation(a: &SolidItem, b: &SolidItem, node_gap: f64) -> f64 {
+const fn pair_separation(a: &SolidItem, b: &SolidItem, node_gap: f64) -> f64 {
     match (a.edge_idx, b.edge_idx) {
         (Some(ea), Some(eb)) => {
             if ea == eb {
@@ -1530,15 +1543,15 @@ fn insert_occluder(list: &mut Vec<(f64, f64)>, lo: f64, hi: f64) {
             if let Some(slot) = list.get_mut(write) {
                 *slot = cur;
             }
-            write += 1;
-        } else if let Some(prev) = list.get_mut(write - 1) {
+            write = write.saturating_add(1);
+        } else if let Some(prev) = list.get_mut(write.saturating_sub(1)) {
             if cur.0 <= prev.1 + 0.5 {
                 prev.1 = prev.1.max(cur.1);
             } else if let Some(slot) = list.get_mut(write) {
                 *slot = cur;
-                write += 1;
+                write = write.saturating_add(1);
             } else {
-                write += 1;
+                write = write.saturating_add(1);
             }
         }
     }
@@ -1558,15 +1571,15 @@ fn insert_wire_occluder(list: &mut Vec<(f64, f64)>, lo: f64, hi: f64) {
             if let Some(slot) = list.get_mut(write) {
                 *slot = cur;
             }
-            write += 1;
-        } else if let Some(prev) = list.get_mut(write - 1) {
+            write = write.saturating_add(1);
+        } else if let Some(prev) = list.get_mut(write.saturating_sub(1)) {
             if cur.0 <= prev.1 - 1e-4 {
                 prev.1 = prev.1.max(cur.1);
             } else if let Some(slot) = list.get_mut(write) {
                 *slot = cur;
-                write += 1;
+                write = write.saturating_add(1);
             } else {
-                write += 1;
+                write = write.saturating_add(1);
             }
         }
     }
@@ -1619,7 +1632,7 @@ fn solve_dag(gi: &GroupInfo, dag: DagBuilder) -> Option<Vec<f64>> {
     let max_pops = n.saturating_mul(64).max(10_000);
     let mut pops = 0_usize;
     while let Some(u) = queue.pop_front() {
-        pops += 1;
+        pops = pops.saturating_add(1);
         if pops > max_pops {
             return None;
         }
@@ -1688,7 +1701,10 @@ fn solve_dag(gi: &GroupInfo, dag: DagBuilder) -> Option<Vec<f64>> {
                         if targets_scratch.len() % 2 == 1 {
                             targets_scratch.get(mid).copied().unwrap_or(lb)
                         } else {
-                            let a = targets_scratch.get(mid - 1).copied().unwrap_or(lb);
+                            let a = targets_scratch
+                                .get(mid.saturating_sub(1))
+                                .copied()
+                                .unwrap_or(lb);
                             let b = targets_scratch.get(mid).copied().unwrap_or(lb);
                             f64::midpoint(a, b)
                         }
@@ -1902,7 +1918,7 @@ fn apply_axis_solution(
     true
 }
 
-fn axis_span(r: Rect, horizontal: bool) -> (f64, f64) {
+const fn axis_span(r: Rect, horizontal: bool) -> (f64, f64) {
     if horizontal {
         (r.x, r.width)
     } else {
@@ -1910,7 +1926,7 @@ fn axis_span(r: Rect, horizontal: bool) -> (f64, f64) {
     }
 }
 
-fn set_axis_span(r: &mut Rect, horizontal: bool, pos: f64, size: f64) {
+const fn set_axis_span(r: &mut Rect, horizontal: bool, pos: f64, size: f64) {
     if horizontal {
         r.x = pos;
         r.width = size;
@@ -1924,7 +1940,7 @@ const fn pt_axis(p: Point, horizontal: bool) -> f64 {
     if horizontal { p.x } else { p.y }
 }
 
-fn set_pt_axis(p: &mut Point, horizontal: bool, v: f64) {
+const fn set_pt_axis(p: &mut Point, horizontal: bool, v: f64) {
     if horizontal {
         p.x = v;
     } else {

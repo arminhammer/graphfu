@@ -184,7 +184,8 @@ fn flat_logo() -> Option<&'static (String, f32)> {
         let tree = usvg::Tree::from_str(&art.svg, &usvg::Options::default()).ok()?;
         let svg = tree.to_string(&usvg::WriteOptions::default());
         let open = svg.find("<svg")?;
-        let inner = &svg[open + svg[open..].find('>')? + 1..svg.rfind("</svg>")?];
+        let (_, body) = svg.get(open..)?.split_once('>')?;
+        let (inner, _) = body.rsplit_once("</svg>")?;
         Some((inner.to_owned(), tree.size().width()))
     })
     .as_ref()
@@ -209,10 +210,10 @@ fn pin(svg: &mut String, (x, y, z): (f32, f32, f32), family: Family, badge: Opti
     if let Some(glyph) = badge {
         let color = family.badge;
         let (bx, by) = project(x, y, z);
-        let _ = write!(
+        write!(
             svg,
             r##"<g transform="translate({bx:.1} {by:.1})"><circle r="15" fill="{color}" stroke="#fff" stroke-width="2.5"/>{glyph}</g>"##
-        );
+        ).unwrap_or_default();
     }
 }
 

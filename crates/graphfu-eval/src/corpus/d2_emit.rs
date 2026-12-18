@@ -8,7 +8,7 @@ use crate::corpus::model::{
 };
 
 fn push_fmt(out: &mut String, args: fmt::Arguments<'_>) {
-    let _ = out.write_fmt(args);
+    out.write_fmt(args).unwrap_or_default();
 }
 
 fn push_indent(out: &mut String, depth: usize) {
@@ -20,7 +20,7 @@ fn push_indent(out: &mut String, depth: usize) {
 /// Escape text for safe emission inside a D2 double-quoted string literal.
 #[must_use]
 pub fn escape_d2_string(input: &str) -> String {
-    let mut escaped = String::with_capacity(input.len() + 4);
+    let mut escaped = String::with_capacity(input.len().saturating_add(4));
     for ch in input.chars() {
         match ch {
             '\\' => escaped.push_str("\\\\"),
@@ -93,7 +93,7 @@ fn emit_container(out: &mut String, container: &Container, depth: usize) {
     let label = escape_d2_string(&container.label);
     push_fmt(out, format_args!("{}: \"{label}\" {{\n", container.id));
 
-    let inner = depth + 1;
+    let inner = depth.saturating_add(1);
     if let Some(dir) = container.direction {
         push_indent(out, inner);
         push_fmt(out, format_args!("direction: {dir}\n"));
@@ -165,7 +165,7 @@ fn emit_node(out: &mut String, node: &Node, depth: usize) {
     let label = escape_d2_string(&node.label);
     push_fmt(out, format_args!("{}: \"{label}\" {{\n", node.id));
 
-    let inner = depth + 1;
+    let inner = depth.saturating_add(1);
     match &node.kind {
         NodeKind::Standard(shape) => {
             push_indent(out, inner);
@@ -389,7 +389,7 @@ fn emit_edge(out: &mut String, edge: &Edge) {
     out.push_str("}\n");
 }
 
-fn has_emittable_arrowhead(spec: &ArrowheadSpec, has_arrow_end: bool) -> bool {
+const fn has_emittable_arrowhead(spec: &ArrowheadSpec, has_arrow_end: bool) -> bool {
     spec.label.is_some() || (has_arrow_end && spec.shape.is_some())
 }
 

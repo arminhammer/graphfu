@@ -1,5 +1,6 @@
 //! Multi-engine benchmark runner comparing D2 baselines against `graphfu-engine`.
 
+use graphfu_engine::num::Cast as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -51,17 +52,18 @@ struct Accumulator {
 
 impl Accumulator {
     fn push(&mut self, report: &LayoutQualityReport, duration_ms: f64) {
-        self.count += 1;
+        self.count = self.count.saturating_add(1);
         self.score_sum += report.overall_score;
-        #[expect(clippy::cast_precision_loss, reason = "defect counts fit in f64")]
         {
-            self.cross_sum += report.edge_crossings as f64;
-            self.colin_sum += report.collinear_edge_overlaps as f64;
-            self.edg_nd_sum += report.edge_node_overlaps as f64;
-            self.nd_ov_sum += report.node_overlaps as f64;
-            self.lbl_ov_sum += (report.label_overlaps
-                + report.label_edge_overlaps
-                + report.label_node_overlaps) as f64;
+            self.cross_sum += report.edge_crossings.to_f64();
+            self.colin_sum += report.collinear_edge_overlaps.to_f64();
+            self.edg_nd_sum += report.edge_node_overlaps.to_f64();
+            self.nd_ov_sum += report.node_overlaps.to_f64();
+            self.lbl_ov_sum += report
+                .label_overlaps
+                .saturating_add(report.label_edge_overlaps)
+                .saturating_add(report.label_node_overlaps)
+                .to_f64();
         }
         self.flow_sum += report.directed_flow_consistency;
         self.bend_sum += report.bend_score;
@@ -74,8 +76,7 @@ impl Accumulator {
     }
 
     fn finalize(self, engine: String) -> EngineSummaryRow {
-        #[expect(clippy::cast_precision_loss, reason = "sample counts fit in f64")]
-        let denom = self.count.max(1) as f64;
+        let denom = self.count.max(1).to_f64();
         EngineSummaryRow {
             engine,
             diagrams: self.count,
@@ -99,7 +100,7 @@ impl Accumulator {
 
 /// Aggregated mean aesthetic & defect metrics per layout engine across one dataset.
 #[derive(Debug, Clone, Serialize)]
-pub struct EngineSummaryRow {
+pub(super) struct EngineSummaryRow {
     pub engine: String,
     pub diagrams: usize,
     pub mean_score: f64,
@@ -120,20 +121,20 @@ pub struct EngineSummaryRow {
 
 /// Complete summary table for a benchmark dataset.
 #[derive(Debug, Clone, Serialize)]
-pub struct DatasetSummary {
+pub(super) struct DatasetSummary {
     pub dataset: String,
     pub rows: Vec<EngineSummaryRow>,
 }
 
 /// Combined JSON benchmark output across corpus and TALA presets.
 #[derive(Debug, Clone, Serialize)]
-pub struct BenchmarkReport {
+pub(super) struct BenchmarkReport {
     pub datasets: Vec<DatasetSummary>,
 }
 
 /// One rendered SVG card in the side-by-side HTML comparison gallery.
 #[derive(Debug, Clone)]
-pub struct EngineCard {
+pub(super) struct EngineCard {
     pub engine: String,
     pub svg_path: PathBuf,
     pub report: LayoutQualityReport,
@@ -141,7 +142,7 @@ pub struct EngineCard {
 
 /// Side-by-side baseline vs engine comparison entry for a single diagram.
 #[derive(Debug, Clone)]
-pub struct DiagramComparison {
+pub(super) struct DiagramComparison {
     pub suite: String,
     pub id: String,
     pub direction: String,
@@ -162,7 +163,7 @@ const fn map_engine_direction(dir: EngineFlowDirection) -> AnalyzerFlowDirection
 
 /// Run the full multi-engine benchmark over corpus `manifest_path` and `presets_dir`,
 /// optionally persisting engine SVGs and a side-by-side `compare.html` gallery to `save_svgs`.
-pub fn run_benchmark_suite(
+pub(super) fn run_benchmark_suite(
     manifest_path: &Path,
     presets_dir: &Path,
     save_svgs: Option<&Path>,
@@ -270,8 +271,7 @@ fn benchmark_corpus(
                 analyze_svg_file(&svg_path, &analyze_cfg)
                     .with_context(|| format!("analyzing {}", svg_path.display()))?
             };
-            #[expect(clippy::cast_precision_loss, reason = "render duration fits in f64")]
-            let ms = render.duration_ms.unwrap_or(0) as f64;
+            let ms = render.duration_ms.unwrap_or(0).to_f64();
             let eng_name = render.variant.file_suffix().to_owned();
             buckets
                 .entry(eng_name.clone())
@@ -458,7 +458,7 @@ fn finalize_dataset(name: String, buckets: BTreeMap<String, Accumulator>) -> Dat
 }
 
 /// Print aligned summary tables for all datasets in `report`.
-pub fn print_benchmark_tables(report: &BenchmarkReport) {
+pub(super) fn print_benchmark_tables(report: &BenchmarkReport) {
     for (idx, ds) in report.datasets.iter().enumerate() {
         if idx > 0 {
             println!();

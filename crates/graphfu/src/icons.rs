@@ -11,7 +11,11 @@
 //! `<pack>.overrides.json` next to the pack directory, keyed like the icons:
 //! `{"cloud/cloud": {"anchor": [50, 80], "footprintWidth": 90}}`.
 
+use graphfu_engine::num::Cast as _;
+use std::backtrace::Backtrace;
 use std::collections::BTreeMap;
+use std::error::Error;
+use std::fmt;
 use std::path::{Path, PathBuf};
 
 use resvg::{tiny_skia, usvg};
@@ -26,41 +30,115 @@ const ALPHA_THRESHOLD: u8 = 160;
 /// Columns scanned inwards from each extreme edge when searching for the lowest opaque pixel.
 const EDGE_BAND: u32 = 3;
 
-/// Errors from reading or measuring an icon pack.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum IconError {
-    /// A file or directory could not be read.
-    #[error("failed to read {}: {source}", path.display())]
+/// An icon pack could not be read or measured.
+#[derive(Debug)]
+pub struct IconError {
+    kind: Box<IconErrorKind>,
+    captured: Backtrace,
+}
+
+/// What went wrong.
+#[derive(Debug)]
+enum IconErrorKind {
     Io {
-        /// The path that failed.
         path: PathBuf,
-        /// The underlying error.
-        #[source]
         source: std::io::Error,
     },
-    /// An SVG could not be parsed or rendered, or draws nothing.
-    #[error("cannot measure icon {}: {message}", path.display())]
     Measure {
-        /// The icon file.
         path: PathBuf,
-        /// What went wrong.
         message: String,
     },
-    /// The overrides file is not valid JSON of the expected shape.
-    #[error("invalid icon overrides {}: {source}", path.display())]
     Overrides {
-        /// The overrides file.
         path: PathBuf,
-        /// The underlying error.
-        #[source]
         source: serde_json::Error,
     },
+}
+
+impl IconError {
+    fn of(kind: IconErrorKind) -> Self {
+        Self {
+            kind: Box::new(kind),
+            captured: Backtrace::capture(),
+        }
+    }
+
+    pub(crate) fn io(path: PathBuf, source: std::io::Error) -> Self {
+        Self::of(IconErrorKind::Io { path, source })
+    }
+
+    pub(crate) fn measure(path: PathBuf, message: String) -> Self {
+        Self::of(IconErrorKind::Measure { path, message })
+    }
+
+    pub(crate) fn overrides(path: PathBuf, source: serde_json::Error) -> Self {
+        Self::of(IconErrorKind::Overrides { path, source })
+    }
+
+    /// A file or directory could not be read.
+    #[must_use]
+    pub fn is_io(&self) -> bool {
+        matches!(*self.kind, IconErrorKind::Io { .. })
+    }
+
+    /// An SVG could not be parsed or rendered, or draws nothing.
+    #[must_use]
+    pub fn is_measure(&self) -> bool {
+        matches!(*self.kind, IconErrorKind::Measure { .. })
+    }
+
+    /// The overrides file is not valid JSON of the expected shape.
+    #[must_use]
+    pub fn is_overrides(&self) -> bool {
+        matches!(*self.kind, IconErrorKind::Overrides { .. })
+    }
+
+    /// The file involved.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        match &*self.kind {
+            IconErrorKind::Io { path, .. }
+            | IconErrorKind::Measure { path, .. }
+            | IconErrorKind::Overrides { path, .. } => path,
+        }
+    }
+
+    /// Where the error was created; empty unless `RUST_BACKTRACE` is set.
+    #[must_use]
+    pub const fn backtrace(&self) -> &Backtrace {
+        &self.captured
+    }
+}
+
+impl fmt::Display for IconError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &*self.kind {
+            IconErrorKind::Io { path, source } => {
+                write!(f, "failed to read {}: {source}", path.display())
+            }
+            IconErrorKind::Measure { path, message } => {
+                write!(f, "cannot measure icon {}: {message}", path.display())
+            }
+            IconErrorKind::Overrides { path, source } => {
+                write!(f, "invalid icon overrides {}: {source}", path.display())
+            }
+        }
+    }
+}
+
+impl Error for IconError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match &*self.kind {
+            IconErrorKind::Io { source, .. } => Some(source),
+            IconErrorKind::Overrides { source, .. } => Some(source),
+            IconErrorKind::Measure { .. } => None,
+        }
+    }
 }
 
 /// Hand corrections for one icon; set fields replace the measured values.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct IconOverride {
     /// Replacement `viewBox`.
     pub view_box: Option<[f64; 4]>,
@@ -72,6 +150,7 @@ pub struct IconOverride {
 
 /// Where an icon's footprint lies inside its SVG, in `viewBox` units.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct IconGeometry {
     /// The SVG's `viewBox` as `[x, y, width, height]`.
     pub view_box: [f64; 4],
@@ -81,6 +160,8 @@ pub struct IconGeometry {
     pub footprint_width: f64,
 }
 
+/// A directory of SVG icons.
+///
 /// An icon pack directory: `<dir>/svg/**/*.svg` (or `<dir>/**/*.svg` without an `svg/`
 /// folder), keyed by path below that folder without the extension. Icons are measured when
 /// they are first asked for, so opening a large pack is cheap.
@@ -157,18 +238,13 @@ impl IconDir {
     ///
     /// Returns [`IconError`] if the key is unknown or the SVG cannot be read or measured.
     pub fn entry(&self, key: &str) -> Result<IconEntry, IconError> {
-        let path = self.files.get(key).ok_or_else(|| IconError::Measure {
-            path: self.dir.join(key),
-            message: "no such icon".to_owned(),
-        })?;
-        let data = std::fs::read(path).map_err(|source| IconError::Io {
-            path: path.clone(),
-            source,
-        })?;
-        let mut geometry = measure_svg(&data).map_err(|message| IconError::Measure {
-            path: path.clone(),
-            message,
-        })?;
+        let path = self
+            .files
+            .get(key)
+            .ok_or_else(|| IconError::measure(self.dir.join(key), "no such icon".to_owned()))?;
+        let data = std::fs::read(path).map_err(|source| IconError::io(path.clone(), source))?;
+        let mut geometry =
+            measure_svg(&data).map_err(|message| IconError::measure(path.clone(), message))?;
         if let Some(fix) = self.overrides.get(key) {
             geometry.view_box = fix.view_box.unwrap_or(geometry.view_box);
             geometry.anchor = fix.anchor.unwrap_or(geometry.anchor);
@@ -221,10 +297,7 @@ fn collect_svgs(
     dir: &Path,
     files: &mut BTreeMap<String, PathBuf>,
 ) -> Result<(), IconError> {
-    let io = |source| IconError::Io {
-        path: dir.to_path_buf(),
-        source,
-    };
+    let io = |source| IconError::io(dir.to_path_buf(), source);
     let mut entries = std::fs::read_dir(dir)
         .map_err(io)?
         .collect::<Result<Vec<_>, _>>()
@@ -254,16 +327,10 @@ fn read_overrides(path: &Path) -> Result<BTreeMap<String, IconOverride>, IconErr
         Ok(text) => text,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
         Err(source) => {
-            return Err(IconError::Io {
-                path: path.to_path_buf(),
-                source,
-            });
+            return Err(IconError::io(path.to_path_buf(), source));
         }
     };
-    serde_json::from_str(&text).map_err(|source| IconError::Overrides {
-        path: path.to_path_buf(),
-        source,
-    })
+    serde_json::from_str(&text).map_err(|source| IconError::overrides(path.to_path_buf(), source))
 }
 
 /// Rasterize an isometric icon and measure its footprint (see the module docs).
@@ -276,12 +343,7 @@ pub fn measure_svg(data: &[u8]) -> Result<IconGeometry, String> {
     let tree = usvg::Tree::from_data(data, &usvg::Options::default()).map_err(|e| e.to_string())?;
     let size = tree.size();
     let scale = f32::from(RASTER_WIDTH) / size.width();
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "usvg sizes are positive and finite; a huge aspect ratio just fails the allocation"
-    )]
-    let height = (size.height() * scale).ceil() as u32;
+    let height = (size.height() * scale).ceil().to_u32();
     let mut pixmap =
         tiny_skia::Pixmap::new(u32::from(RASTER_WIDTH), height).ok_or("icon has no area")?;
     resvg::render(
@@ -298,10 +360,10 @@ pub fn measure_svg(data: &[u8]) -> Result<IconGeometry, String> {
     Ok(IconGeometry {
         view_box,
         anchor: [
-            vx + f64::from(lx + rx) / 2.0 * sx,
-            vy + f64::from(ly + ry) / 2.0 * sy,
+            vx + f64::from(lx.saturating_add(rx)) / 2.0 * sx,
+            vy + f64::from(ly.saturating_add(ry)) / 2.0 * sy,
         ],
-        footprint_width: f64::from(rx - lx) * sx,
+        footprint_width: f64::from(rx.saturating_sub(lx)) * sx,
     })
 }
 
@@ -319,7 +381,7 @@ impl<'a> Outline<'a> {
         let mut columns =
             (0..pixmap.width()).filter(|&x| (0..pixmap.height()).any(|y| opaque(pixmap, x, y)));
         let left = columns.next()?;
-        let right = columns.next_back().unwrap_or(left) + 1;
+        let right = columns.next_back().unwrap_or(left).saturating_add(1);
         Some(Self {
             pixmap,
             left,
@@ -331,7 +393,7 @@ impl<'a> Outline<'a> {
     /// when `from_left`, else one past one). The returned x is `edge` itself.
     fn lowest_near(&self, edge: u32, from_left: bool) -> (u32, u32) {
         let columns: Vec<u32> = if from_left {
-            (edge..edge + EDGE_BAND).collect()
+            (edge..edge.saturating_add(EDGE_BAND)).collect()
         } else {
             (edge.saturating_sub(EDGE_BAND)..edge).collect()
         };
@@ -448,6 +510,10 @@ mod tests {
 
         let dir = IconDir::open(&pack).unwrap();
         assert_eq!(dir.len(), 2);
+        assert!(!dir.is_empty());
+        assert_eq!(dir.dir(), pack);
+        assert_eq!(dir.names().collect::<Vec<_>>(), ["k8s/pod", "k8s/v6/pod"]);
+        assert!(dir.entry("nothing").is_err());
         assert_eq!(dir.lookup("pod").unwrap().0, "k8s/pod");
 
         let entry = dir.entry("k8s/pod").unwrap();

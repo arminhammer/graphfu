@@ -4,6 +4,7 @@
 //! changed, with unchanged pixels left transparent where it can, so a diagram where a few
 //! edges flow stays small.
 
+use graphfu_engine::num::Cast as _;
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail};
@@ -120,7 +121,7 @@ impl Rasterizer {
             for worker in workers {
                 let part = worker
                     .join()
-                    .map_err(|_| anyhow::anyhow!("a frame failed to draw"))??;
+                    .map_err(|_panic| anyhow::anyhow!("a frame failed to draw"))??;
                 images.extend(part);
             }
             Ok(images)
@@ -150,7 +151,7 @@ impl Rasterizer {
         let mut shown: Vec<(Image, u16)> = Vec::new();
         for image in self.draw_all(frames)? {
             match shown.last_mut() {
-                Some((last, n)) if *last == image => *n += 1,
+                Some((last, n)) if *last == image => *n = n.saturating_add(1),
                 _ => shown.push((image, 1)),
             }
         }
@@ -159,7 +160,7 @@ impl Rasterizer {
             if let Some((_, n)) = shown.pop()
                 && let Some((_, first)) = shown.first_mut()
             {
-                *first += n;
+                *first = first.saturating_add(n);
             }
         }
         if shown.len() == 1 {
@@ -217,7 +218,7 @@ impl Patch {
     /// When every changed pixel is opaque, unchanged ones inside it are left transparent and
     /// blended over the previous frame, which compresses far better.
     fn between(before: &Image, after: &Image) -> Result<Self> {
-        let row_len = after.width as usize * 4;
+        let row_len = after.width.to_usize().saturating_mul(4);
         let rows = || {
             before
                 .rgba
@@ -247,8 +248,11 @@ impl Patch {
             // Nothing changed: repaint one pixel.
             (x0, y0, x1, y1) = (0, 0, 0, 0);
         }
-        let (width, height) = (x1 - x0 + 1, y1 - y0 + 1);
-        let mut rgba = Vec::with_capacity(width * height * 4);
+        let (width, height) = (
+            x1.saturating_sub(x0).saturating_add(1),
+            y1.saturating_sub(y0).saturating_add(1),
+        );
+        let mut rgba = Vec::with_capacity(width.saturating_mul(height).saturating_mul(4));
         for (old, new) in rows().skip(y0).take(height) {
             let pixels = old.as_chunks::<4>().0.iter().zip(new.as_chunks::<4>().0);
             for (p, q) in pixels.skip(x0).take(width) {

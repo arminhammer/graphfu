@@ -7,6 +7,7 @@
 //! edges that must pass between neighbours, and the layer separation of connected blocks along
 //! the flow axis (so edges still run with the flow).
 
+use crate::num::Cast as _;
 pub(crate) mod klau_mutzel;
 
 use std::collections::BTreeMap;
@@ -25,6 +26,8 @@ const GAP_EDGE_CAP: usize = 40;
 /// Compaction sweeps (x, y, x, y ...); the second pair picks up room freed by the first.
 const SWEEPS: usize = 2;
 
+/// Compact the blocks' `origins`.
+///
 /// Compact `origins` in place. `channel` scales how fast the gap between neighbours grows with
 /// their edge count (`gap = base * 2 + 14 * channel * sqrt(edges)`).
 /// Blocks at indices in `fixed` neither move nor constrain others.
@@ -71,10 +74,10 @@ pub(super) fn pack_with_min_gaps(
     for e in edges {
         if e.src != e.dst {
             if let Some(d) = degree.get_mut(e.src) {
-                *d += 1;
+                *d = d.saturating_add(1);
             }
             if let Some(d) = degree.get_mut(e.dst) {
-                *d += 1;
+                *d = d.saturating_add(1);
             }
         }
     }
@@ -101,11 +104,11 @@ const fn pos(p: Point, horizontal: bool) -> f64 {
     if horizontal { p.x } else { p.y }
 }
 
-fn size(i: &PlaceItem, horizontal: bool) -> f64 {
+const fn size(i: &PlaceItem, horizontal: bool) -> f64 {
     if horizontal { i.width } else { i.height }
 }
 
-fn set_pos(p: &mut Point, horizontal: bool, v: f64) {
+const fn set_pos(p: &mut Point, horizontal: bool, v: f64) {
     if horizontal {
         p.x = v;
     } else {
@@ -153,9 +156,8 @@ fn compact_axis(
     });
 
     let base_gap_of = |a: usize, b: usize| -> f64 {
-        let d = (degree[a] + degree[b]).min(GAP_EDGE_CAP);
-        #[expect(clippy::cast_precision_loss, reason = "tiny edge counts")]
-        let extra = GAP_PER_EDGE * channel * (d as f64).sqrt();
+        let d = degree[a].saturating_add(degree[b]).min(GAP_EDGE_CAP);
+        let extra = GAP_PER_EDGE * channel * d.to_f64().sqrt();
         base_gap * BASE_GAP_FACTOR + extra
     };
 
@@ -201,6 +203,7 @@ fn compact_axis(
 
 /// Peak number of simultaneous parallel tracks in an open gap between siblings.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ChannelLoad<'a> {
     /// First block in geometric order.
     pub first: &'a str,
@@ -272,7 +275,7 @@ pub fn channel_loads(result: &LayoutResult) -> Vec<ChannelLoad<'_>> {
                     let mut active = 0usize;
                     for (_, enter) in events {
                         if enter {
-                            active += 1;
+                            active = active.saturating_add(1);
                             peak = peak.max(active);
                         } else {
                             active = active.saturating_sub(1);
@@ -319,8 +322,7 @@ impl GapOverrides {
             let pair = self.pair(load.first, load.second);
             let [x, y] = pair;
             let axis = if load.horizontal { x } else { y };
-            #[expect(clippy::cast_precision_loss, reason = "track counts fit in f64")]
-            let width = 2.0 * super::routing::MIN_ARROW_RUN + 12.0 * (load.tracks as f64);
+            let width = 2.0 * super::routing::MIN_ARROW_RUN + 12.0 * load.tracks.to_f64();
             if width > *axis {
                 changed = true;
                 *axis = width;

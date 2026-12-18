@@ -16,7 +16,7 @@ const PRESET_OPPONENTS: [&str; 3] = ["tala", "dagre", "elk"];
 
 /// One candidate comparison between two renders of the same diagram.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CandidatePair {
+pub(super) struct CandidatePair {
     /// Diagram identifier (corpus id or preset name).
     pub group: String,
     /// Our render (path relative to the repo root).
@@ -43,7 +43,7 @@ fn exists(root: &Path, rel: &str) -> bool {
 
 /// Every available (ours, opponent) pair under `root` (the repository root).
 #[must_use]
-pub fn collect_candidates(root: &Path) -> Vec<CandidatePair> {
+pub(super) fn collect_candidates(root: &Path) -> Vec<CandidatePair> {
     let mut out = Vec::new();
 
     let corpus_dir = root.join("out/corpus");
@@ -103,7 +103,7 @@ pub fn collect_candidates(root: &Path) -> Vec<CandidatePair> {
 /// Pick `count` pairs deterministically for `seed`, at most `per_group` per diagram, spreading
 /// opponents evenly.
 #[must_use]
-pub fn select_pairs(
+pub(super) fn select_pairs(
     mut candidates: Vec<CandidatePair>,
     count: usize,
     per_group: usize,
@@ -120,7 +120,7 @@ pub fn select_pairs(
         if *n >= per_group {
             continue;
         }
-        *n += 1;
+        *n = n.saturating_add(1);
         out.push(c);
     }
     out
@@ -139,7 +139,7 @@ fn pathdiff(target: &Path, base: &Path) -> Option<String> {
     if common == 0 {
         return None;
     }
-    let mut parts: Vec<String> = vec!["..".to_owned(); b.len() - common];
+    let mut parts: Vec<String> = vec!["..".to_owned(); b.len().saturating_sub(common)];
     parts.extend(
         t.iter()
             .skip(common)
@@ -158,7 +158,7 @@ fn json_str(s: &str) -> String {
 /// `prefs_dir` is where the exported `preferences.json` will live (exported paths are relative to
 /// it, matching [`evaluate_preferences`]).
 #[must_use]
-pub fn render_sheet(
+pub(super) fn render_sheet(
     pairs: &[CandidatePair],
     root: &Path,
     sheet_dir: &Path,
@@ -173,7 +173,7 @@ pub fn render_sheet(
         } else {
             (&p.other, &p.ours)
         };
-        let _ = writeln!(
+        writeln!(
             items,
             "  {{id:{i},group:{},a:{{src:{},pref:{}}},b:{{src:{},pref:{}}}}},",
             json_str(&p.group),
@@ -181,7 +181,8 @@ pub fn render_sheet(
             json_str(&relative_to(prefs_dir, root, a)),
             json_str(&relative_to(sheet_dir, root, b)),
             json_str(&relative_to(prefs_dir, root, b)),
-        );
+        )
+        .unwrap_or_default();
     }
     SHEET_TEMPLATE.replace("/*PAIRS*/", &items)
 }
@@ -247,7 +248,7 @@ show();
 /// # Errors
 ///
 /// Returns an error when no candidate renders exist or the sheet cannot be written.
-pub fn run_preference_sheet(
+pub(super) fn run_preference_sheet(
     root: &Path,
     out: &Path,
     prefs_dir: &Path,
@@ -289,7 +290,7 @@ fn abs_or_create(dir: &Path) -> Result<PathBuf> {
 /// # Errors
 ///
 /// Returns an error if the preference file or any referenced SVG cannot be read.
-pub fn run_calibrate(preferences: &Path, json: bool) -> Result<()> {
+pub(super) fn run_calibrate(preferences: &Path, json: bool) -> Result<()> {
     let set = PreferenceSet::from_json_file(preferences)?;
     let base = preferences
         .parent()
@@ -388,25 +389,29 @@ mod tests {
     mod tempfile_like {
         use std::path::{Path, PathBuf};
 
-        pub struct Dir(PathBuf);
+        pub(super) struct Dir(PathBuf);
 
         impl Dir {
-            pub fn new() -> Self {
+            pub(super) fn new() -> Self {
                 let p = std::env::temp_dir().join(format!(
                     "gl-calibrate-{}-{:?}",
                     std::process::id(),
                     std::thread::current().id()
                 ));
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the directory may not exist"
+                )]
                 let _ = std::fs::remove_dir_all(&p);
                 std::fs::create_dir_all(&p).unwrap();
                 Self(p)
             }
 
-            pub fn path(&self) -> &Path {
+            pub(super) fn path(&self) -> &Path {
                 &self.0
             }
 
-            pub fn touch(&self, rel: &str) {
+            pub(super) fn touch(&self, rel: &str) {
                 let f = self.0.join(rel);
                 std::fs::create_dir_all(f.parent().unwrap()).unwrap();
                 std::fs::write(f, "<svg/>").unwrap();
@@ -415,6 +420,10 @@ mod tests {
 
         impl Drop for Dir {
             fn drop(&mut self) {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the directory may not exist"
+                )]
                 let _ = std::fs::remove_dir_all(&self.0);
             }
         }

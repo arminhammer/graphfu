@@ -7,7 +7,7 @@
 //! let mark = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
 //!   <circle cx="5" cy="5" r="4" fill="white"/></svg>"#;
 //! let svg = generate(mark, "Service", &IconOptions::default())?;
-//! # Ok::<(), graphfu_iso::icon::Error>(())
+//! # Ok::<(), graphfu_iso::icon::IconError>(())
 //! ```
 
 mod artwork;
@@ -26,12 +26,15 @@ pub use placement::{CELL, Placed, Placement, Slot, place_host, place_icon, place
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use roxmltree::Document;
+use std::backtrace::Backtrace;
 use std::collections::HashMap;
+use std::error::Error;
+use std::fmt;
 use std::fmt::Write as _;
-use thiserror::Error;
 
 /// Appearance of the three isometric faces.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct IconOptions {
     /// Top panel's sRGB color. The side panels use darker shades.
     pub panel_color: [u8; 3],
@@ -48,24 +51,125 @@ impl Default for IconOptions {
     }
 }
 
-/// Errors encountered while wrapping artwork.
-#[derive(Debug, Error)]
-pub enum Error {
+/// Artwork could not be wrapped into an icon.
+#[derive(Debug)]
+pub struct IconError {
+    kind: IconErrorKind,
+    captured: Backtrace,
+}
+
+/// What went wrong while wrapping artwork.
+#[derive(Debug)]
+enum IconErrorKind {
     /// Input is malformed XML.
-    #[error("invalid SVG: {0}")]
-    Xml(#[from] roxmltree::Error),
+    Xml(roxmltree::Error),
     /// Root element is outside the SVG namespace or has the wrong name.
-    #[error("input must be an SVG document")]
     NotSvg,
     /// Recess would exceed the supported range.
-    #[error("recess depth must be in 0..=16")]
     Depth,
     /// An icon list must contain at least one entry.
-    #[error("supply at least one icon")]
     Count,
     /// The name is not a built-in catalog shape.
-    #[error("unknown built-in shape '{0}' (see --list-assets)")]
     UnknownShape(String),
+}
+
+impl IconError {
+    fn of(kind: IconErrorKind) -> Self {
+        Self {
+            kind,
+            captured: Backtrace::capture(),
+        }
+    }
+
+    pub(crate) fn not_svg() -> Self {
+        Self::of(IconErrorKind::NotSvg)
+    }
+
+    pub(crate) fn depth() -> Self {
+        Self::of(IconErrorKind::Depth)
+    }
+
+    pub(crate) fn count() -> Self {
+        Self::of(IconErrorKind::Count)
+    }
+
+    pub(crate) fn unknown_shape(name: impl Into<String>) -> Self {
+        Self::of(IconErrorKind::UnknownShape(name.into()))
+    }
+
+    /// The input is malformed XML.
+    #[must_use]
+    pub const fn is_xml(&self) -> bool {
+        matches!(self.kind, IconErrorKind::Xml(_))
+    }
+
+    /// The input is XML but not an SVG document.
+    #[must_use]
+    pub const fn is_not_svg(&self) -> bool {
+        matches!(self.kind, IconErrorKind::NotSvg)
+    }
+
+    /// The recess depth is outside `0..=16`.
+    #[must_use]
+    pub const fn is_depth(&self) -> bool {
+        matches!(self.kind, IconErrorKind::Depth)
+    }
+
+    /// An icon list is empty.
+    #[must_use]
+    pub const fn is_count(&self) -> bool {
+        matches!(self.kind, IconErrorKind::Count)
+    }
+
+    /// The name of the built-in shape that does not exist, if that is the failure.
+    #[must_use]
+    pub fn unknown_shape_name(&self) -> Option<&str> {
+        match &self.kind {
+            IconErrorKind::UnknownShape(name) => Some(name),
+            IconErrorKind::Xml(_)
+            | IconErrorKind::NotSvg
+            | IconErrorKind::Depth
+            | IconErrorKind::Count => None,
+        }
+    }
+
+    /// Where the error was created; empty unless `RUST_BACKTRACE` is set.
+    #[must_use]
+    pub const fn backtrace(&self) -> &Backtrace {
+        &self.captured
+    }
+}
+
+impl fmt::Display for IconError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.kind {
+            IconErrorKind::Xml(source) => write!(f, "invalid SVG: {source}"),
+            IconErrorKind::NotSvg => f.write_str("input must be an SVG document"),
+            IconErrorKind::Depth => f.write_str("recess depth must be in 0..=16"),
+            IconErrorKind::Count => f.write_str("supply at least one icon"),
+            IconErrorKind::UnknownShape(name) => {
+                write!(f, "unknown built-in shape '{name}' (see --list-assets)")
+            }
+        }
+    }
+}
+
+impl Error for IconError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match &self.kind {
+            IconErrorKind::Xml(source) => Some(source),
+            IconErrorKind::NotSvg
+            | IconErrorKind::Depth
+            | IconErrorKind::Count
+            | IconErrorKind::UnknownShape(_) => None,
+        }
+    }
+}
+
+impl From<roxmltree::Error> for IconError {
+    fn from(source: roxmltree::Error) -> Self {
+        Self::of(IconErrorKind::Xml(source))
+    }
 }
 
 /// Generate a standalone SVG, preserving the input's viewport and artwork.
@@ -74,12 +178,17 @@ pub enum Error {
 ///
 /// # Errors
 /// Returns an error for invalid SVG documents or unsupported recess depths.
-pub fn generate(source: &str, title: &str, options: &IconOptions) -> Result<String, Error> {
+pub fn generate(source: &str, title: &str, options: &IconOptions) -> Result<String, IconError> {
     module(source, title, *options, "")
 }
 
 /// [`generate`] with every document ID prefixed by `prefix`.
-fn module(source: &str, title: &str, options: IconOptions, prefix: &str) -> Result<String, Error> {
+fn module(
+    source: &str,
+    title: &str,
+    options: IconOptions,
+    prefix: &str,
+) -> Result<String, IconError> {
     validate(source, options)?;
     Ok(format!(
         include_str!("module.svg"),
@@ -88,28 +197,28 @@ fn module(source: &str, title: &str, options: IconOptions, prefix: &str) -> Resu
             .replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;"),
-        width = 62 - 2 * options.recess_depth,
-        height = 60 - 2 * options.recess_depth,
+        width = 62_u8.saturating_sub(options.recess_depth.saturating_mul(2)),
+        height = 60_u8.saturating_sub(options.recess_depth.saturating_mul(2)),
         art = STANDARD.encode(source),
         faces = faces(options, &format!("{prefix}art"))
     ))
 }
 
-fn validate(source: &str, options: IconOptions) -> Result<(), Error> {
+fn validate(source: &str, options: IconOptions) -> Result<(), IconError> {
     let depth = options.recess_depth;
     if depth > 16 {
-        return Err(Error::Depth);
+        return Err(IconError::depth());
     }
     validate_svg(source)
 }
 
-fn validate_svg(source: &str) -> Result<(), Error> {
+fn validate_svg(source: &str) -> Result<(), IconError> {
     let doc = parse(source)?;
     if !doc
         .root_element()
         .has_tag_name(("http://www.w3.org/2000/svg", "svg"))
     {
-        return Err(Error::NotSvg);
+        return Err(IconError::not_svg());
     }
     Ok(())
 }
@@ -162,8 +271,8 @@ fn faces(options: IconOptions, id: &str) -> String {
 
 fn shade(rgb: [u8; 3], percent: u16) -> String {
     let [r, g, b] = rgb.map(|c| {
-        let value = u16::from(c) * percent;
-        (value + 49 + (value / 100) % 2) / 100
+        let value = u16::from(c).saturating_mul(percent);
+        value.saturating_add(49).saturating_add((value / 100) % 2) / 100
     });
     format!("#{r:02x}{g:02x}{b:02x}")
 }
@@ -176,13 +285,18 @@ fn panel(
     depth: u8,
     art: Option<&str>,
 ) -> String {
-    let x = 5 + depth;
-    let y = 6 + depth;
-    let w = 70 - 2 * depth;
-    let h = 68 - 2 * depth;
-    let insert = if let Some(id) = art {
-        format!(r##"<use xlink:href="#{id}" x="{}" y="{}"/>"##, x + 4, y + 4)
-    } else {
+    let x = depth.saturating_add(5);
+    let y = depth.saturating_add(6);
+    let w = 70_u8.saturating_sub(depth.saturating_mul(2));
+    let h = 68_u8.saturating_sub(depth.saturating_mul(2));
+    let used = art.map(|id| {
+        format!(
+            r##"<use xlink:href="#{id}" x="{}" y="{}"/>"##,
+            x.saturating_add(4),
+            y.saturating_add(4)
+        )
+    });
+    let insert = used.unwrap_or_else(|| {
         format!(
             r##"<svg x="{x}" y="{y}" width="{w}" height="{h}" viewBox="0 0 100 100" preserveAspectRatio="none">
       <g fill="#000" opacity=".22">
@@ -193,7 +307,7 @@ fn panel(
       <circle class="gl-led" cx="86" cy="85" r="3.5" fill="#fff" opacity=".6"/>
     </svg>"##
         )
-    };
+    });
     format!(
         include_str!("panel.svg"),
         matrix = matrix,
@@ -201,8 +315,8 @@ fn panel(
         y = y,
         w = w,
         h = h,
-        right = x + w,
-        bottom = y + h,
+        right = x.saturating_add(w),
+        bottom = y.saturating_add(h),
         base = base,
         wall = wall,
         shadow = shadow,
@@ -226,7 +340,7 @@ pub fn generate_stack<S: AsRef<str>>(
     sources: &[S],
     title: &str,
     options: &IconOptions,
-) -> Result<String, Error> {
+) -> Result<String, IconError> {
     if let [source] = sources {
         return generate(source.as_ref(), title, options);
     }
@@ -275,7 +389,7 @@ impl ArtDefs {
         width: &str,
         height: &str,
         aspect: Option<&str>,
-    ) -> Result<String, Error> {
+    ) -> Result<String, IconError> {
         let data = if let Some(cached) = self.raw_b64.get(source) {
             cached.clone()
         } else {
@@ -343,7 +457,7 @@ impl ArtDefs {
                 out.push_str(after_start);
                 return out;
             };
-            rest = after_start.get(gt + 1..).unwrap_or_default();
+            rest = after_start.get(gt.saturating_add(1)..).unwrap_or_default();
             if let Some(replacement) = self.try_intern_image_tag(tag) {
                 out.push_str(&replacement);
             } else {
@@ -390,15 +504,15 @@ impl ArtDefs {
         );
         let mut out = String::from("<use");
         if let Some(transform) = img.attribute("transform") {
-            let _ = write!(out, r#" transform="{}""#, escape_attr(transform));
+            write!(out, r#" transform="{}""#, escape_attr(transform)).unwrap_or_default();
         }
         if let Some(x) = img.attribute("x") {
-            let _ = write!(out, r#" x="{}""#, escape_attr(x));
+            write!(out, r#" x="{}""#, escape_attr(x)).unwrap_or_default();
         }
         if let Some(y) = img.attribute("y") {
-            let _ = write!(out, r#" y="{}""#, escape_attr(y));
+            write!(out, r#" y="{}""#, escape_attr(y)).unwrap_or_default();
         }
-        let _ = write!(out, r##" xlink:href="#{id}"/>"##);
+        write!(out, r##" xlink:href="#{id}"/>"##).unwrap_or_default();
         Some(out)
     }
 
@@ -411,28 +525,38 @@ impl ArtDefs {
             let par = entry.aspect.as_deref().map_or_else(String::new, |a| {
                 format!(r#" preserveAspectRatio="{}""#, escape_attr(a))
             });
-            let _ = writeln!(
+            writeln!(
                 out,
                 r#"  <image id="{}" width="{}" height="{}"{par} xlink:href="data:image/svg+xml;base64,{}"/>"#,
                 entry.id, entry.width, entry.height, entry.data
-            );
+            ).unwrap_or_default();
         }
         out.push_str("</defs>\n");
         out
     }
 }
 
-fn compute_cell(source: &str, options: IconOptions, defs: &mut ArtDefs) -> Result<String, Error> {
+fn compute_cell(
+    source: &str,
+    options: IconOptions,
+    defs: &mut ArtDefs,
+) -> Result<String, IconError> {
     if options.recess_depth > 16 {
-        return Err(Error::Depth);
+        return Err(IconError::depth());
     }
-    let w = (62 - 2 * options.recess_depth).to_string();
-    let h = (60 - 2 * options.recess_depth).to_string();
+    let w = 62_u8
+        .saturating_sub(options.recess_depth.saturating_mul(2))
+        .to_string();
+    let h = 60_u8
+        .saturating_sub(options.recess_depth.saturating_mul(2))
+        .to_string();
     let id = defs.intern_svg(source, &w, &h, Some("xMidYMid meet"))?;
     Ok(format!("\n  {}\n", faces(options, &id)))
 }
 
 /// A single entry in a heterogeneous icon stack.
+#[derive(Debug)]
+#[non_exhaustive]
 pub enum StackIcon {
     /// An inline procedural shape placed directly on its footprint.
     Catalog(CatalogIcon),
@@ -458,11 +582,15 @@ pub enum StackIcon {
 ///
 /// # Errors
 /// Returns an error for invalid artwork, invalid options, or an empty list.
-pub fn generate_mixed_stack(icons: &[StackIcon], title: &str) -> Result<String, Error> {
+pub fn generate_mixed_stack(icons: &[StackIcon], title: &str) -> Result<String, IconError> {
     mixed_stack(icons, title, "")
 }
 
-pub(crate) fn mixed_stack(icons: &[StackIcon], title: &str, prefix: &str) -> Result<String, Error> {
+pub(crate) fn mixed_stack(
+    icons: &[StackIcon],
+    title: &str,
+    prefix: &str,
+) -> Result<String, IconError> {
     if let [icon] = icons {
         return single(icon, title, prefix);
     }
@@ -470,7 +598,7 @@ pub(crate) fn mixed_stack(icons: &[StackIcon], title: &str, prefix: &str) -> Res
 }
 
 /// A standalone drawing of one icon.
-pub(crate) fn single(icon: &StackIcon, title: &str, prefix: &str) -> Result<String, Error> {
+pub(crate) fn single(icon: &StackIcon, title: &str, prefix: &str) -> Result<String, IconError> {
     match icon {
         StackIcon::Catalog(asset) => Ok(asset.render_with(title, prefix)),
         StackIcon::Compute { artwork, options } => module(artwork, title, *options, prefix),
@@ -482,7 +610,7 @@ pub(crate) fn single(icon: &StackIcon, title: &str, prefix: &str) -> Result<Stri
     }
 }
 
-fn mixed_cell(icon: &StackIcon, defs: &mut ArtDefs) -> Result<String, Error> {
+fn mixed_cell(icon: &StackIcon, defs: &mut ArtDefs) -> Result<String, IconError> {
     match icon {
         StackIcon::Catalog(asset) => Ok(defs.intern_inline_images(&asset.body)),
         StackIcon::Compute { artwork, options } => compute_cell(artwork, *options, defs),
@@ -498,18 +626,19 @@ fn stack<S>(
     sources: &[S],
     title: &str,
     prefix: &str,
-    mut cell: impl FnMut(&S, &mut ArtDefs) -> Result<String, Error>,
-) -> Result<String, Error> {
+    mut cell: impl FnMut(&S, &mut ArtDefs) -> Result<String, IconError>,
+) -> Result<String, IconError> {
     if sources.is_empty() {
-        return Err(Error::Count);
+        return Err(IconError::count());
     }
     let mut defs = ArtDefs::new(prefix);
     let mut cells = String::new();
     append_stacks(&mut cells, sources, false, |source| cell(source, &mut defs))?;
-    let last_group = (sources.len() - 1) / CAPACITY;
-    let width = 786 + last_group * SHELF_EDGE_X;
+    let last_group = sources.len().saturating_sub(1) / CAPACITY;
+    let width = last_group.saturating_mul(SHELF_EDGE_X).saturating_add(786);
     let top = stack_top(sources.len());
-    let height = usize::from((565 - top).unsigned_abs()) + last_group * SHELF_EDGE_Y;
+    let height = usize::from(565_i16.saturating_sub(top).unsigned_abs())
+        .saturating_add(last_group.saturating_mul(SHELF_EDGE_Y));
     Ok(scene(
         &defs.write_defs(),
         &cells,
@@ -526,51 +655,54 @@ const CAPACITY: usize = 27;
 const SHELF_EDGE_X: usize = 385;
 const SHELF_EDGE_Y: usize = 223;
 
-fn stack_top(count: usize) -> i16 {
+const fn stack_top(count: usize) -> i16 {
     let layer = match count {
-        0..=9 => 0,
+        0..=9 => 0_i16,
         10..=18 => 1,
         _ => 2,
     };
-    -29 - layer * LAYER_PITCH
+    (-29_i16).saturating_sub(layer.saturating_mul(LAYER_PITCH))
 }
 
 fn append_stacks<S>(
     cells: &mut String,
     sources: &[S],
     on_chassis: bool,
-    mut cell: impl FnMut(&S) -> Result<String, Error>,
-) -> Result<(), Error> {
+    mut cell: impl FnMut(&S) -> Result<String, IconError>,
+) -> Result<(), IconError> {
     for (group, members) in sources.chunks(CAPACITY).enumerate() {
-        let x = group * SHELF_EDGE_X;
-        let y = group * SHELF_EDGE_Y;
-        let _ = writeln!(cells, r#"<g class="stack" transform="translate({x} {y})">"#);
+        let x = group.saturating_mul(SHELF_EDGE_X);
+        let y = group.saturating_mul(SHELF_EDGE_Y);
+        writeln!(cells, r#"<g class="stack" transform="translate({x} {y})">"#).unwrap_or_default();
         // Draw lower shelves and far rows first for correct occlusion.
         for (i, source) in (0_u8..).zip(members) {
             let col = i16::from(i % 3);
             let row = i16::from(i / 3 % 3);
             let layer = i16::from(i / 9);
-            let x = (col - row) * 128;
-            let offset = -layer * LAYER_PITCH;
-            let y = (col + row) * 74 + offset;
+            let x = col.saturating_sub(row).saturating_mul(128);
+            let offset = layer.saturating_neg().saturating_mul(LAYER_PITCH);
+            let y = col
+                .saturating_add(row)
+                .saturating_mul(74)
+                .saturating_add(offset);
             if i % 9 == 0 {
                 if layer > 0 {
                     // Posts sit on the outer rim of the lower shelf, clear of the modules.
-                    for (post_x, surface_y) in [(-249, 322), (505, 322), (128, 540)] {
-                        let post_y = surface_y + offset + 12;
+                    for (post_x, surface_y) in [(-249, 322_i16), (505, 322), (128, 540)] {
+                        let post_y = surface_y.saturating_add(offset).saturating_add(12);
                         let height = LAYER_PITCH - 12;
-                        let _ = write!(
+                        write!(
                             cells,
                             r##"<path fill="#718894" d="M{post_x} {post_y}l4 2v{height}l-4-2z"/><path fill="#adc0c9" d="M{post_x} {post_y}l-4-2v{height}l4 2z"/>"##
-                        );
+                        ).unwrap_or_default();
                     }
                 }
                 if layer > 0 || !on_chassis {
-                    let _ = write!(cells, include_str!("shelf.svg"), offset = offset);
+                    write!(cells, include_str!("shelf.svg"), offset = offset).unwrap_or_default();
                 }
             }
             let body = cell(source)?;
-            let _ = writeln!(cells, r#"<g transform="translate({x} {y})">{body}</g>"#);
+            writeln!(cells, r#"<g transform="translate({x} {y})">{body}</g>"#).unwrap_or_default();
         }
         cells.push_str("</g>\n");
     }
@@ -613,7 +745,7 @@ mod tests {
     const MARK: &str = r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#;
 
     #[test]
-    fn starts_a_layer_after_every_ninth_input() -> Result<(), Error> {
+    fn starts_a_layer_after_every_ninth_input() {
         for (count, last) in [
             (9, "translate(0 296)"),
             (10, "translate(0 -188)"),
@@ -621,8 +753,8 @@ mod tests {
             (19, "translate(0 -376)"),
             (27, "translate(0 -80)"),
         ] {
-            let svg = generate_stack(&vec![MARK; count], "Stack", &IconOptions::default())?;
-            let doc = Document::parse(&svg)?;
+            let svg = generate_stack(&vec![MARK; count], "Stack", &IconOptions::default()).unwrap();
+            let doc = Document::parse(&svg).unwrap();
             let shelves = doc
                 .descendants()
                 .filter(|n| n.attribute("class") == Some("shelf"))
@@ -636,27 +768,24 @@ mod tests {
             assert_eq!(cells.clone().count(), count);
             assert_eq!(cells.next_back(), Some(last));
         }
-        Ok(())
     }
 
     #[test]
     fn rejects_empty_lists() {
-        assert!(matches!(
-            generate_stack::<&str>(&[], "Stack", &IconOptions::default()),
-            Err(Error::Count)
-        ));
+        let err = generate_stack::<&str>(&[], "Stack", &IconOptions::default()).unwrap_err();
+        assert!(err.is_count());
     }
 
     #[test]
-    fn fills_side_by_side_groups_in_order() -> Result<(), Error> {
+    fn fills_side_by_side_groups_in_order() {
         for count in [28_usize, 54, 55, 256] {
             let marks: Vec<String> = (0..count)
                 .map(|i| {
                     format!(r#"<svg xmlns="http://www.w3.org/2000/svg"><desc>{i}</desc></svg>"#)
                 })
                 .collect();
-            let svg = generate_stack(&marks, "Pods", &IconOptions::default())?;
-            let doc = Document::parse(&svg)?;
+            let svg = generate_stack(&marks, "Pods", &IconOptions::default()).unwrap();
+            let doc = Document::parse(&svg).unwrap();
             let def_ids: Vec<_> = doc
                 .descendants()
                 .filter(|n| n.has_tag_name("image"))
@@ -671,9 +800,7 @@ mod tests {
                 .filter(|n| n.attribute("class") == Some("stack"));
             assert_eq!(groups.clone().count(), count.div_ceil(27));
             for (group, inputs) in (0..count).collect::<Vec<_>>().chunks(27).enumerate() {
-                let Some(node) = groups.next() else {
-                    return Err(Error::Count);
-                };
+                let node = groups.next().unwrap();
                 assert_eq!(
                     node.attribute("transform"),
                     Some(format!("translate({} {})", group * 385, group * 223).as_str())
@@ -695,13 +822,12 @@ mod tests {
                 );
             }
         }
-        Ok(())
     }
 
     #[test]
-    fn deduplicates_identical_artwork_across_stacks_and_hosts() -> Result<(), Error> {
-        let svg = generate_stack(&vec![MARK; 27], "Stack", &IconOptions::default())?;
-        let doc = Document::parse(&svg)?;
+    fn deduplicates_identical_artwork_across_stacks_and_hosts() {
+        let svg = generate_stack(&vec![MARK; 27], "Stack", &IconOptions::default()).unwrap();
+        let doc = Document::parse(&svg).unwrap();
         assert_eq!(
             doc.descendants()
                 .filter(|n| n.has_tag_name("image"))
@@ -735,8 +861,8 @@ mod tests {
                 artwork: Some(MARK.to_owned()),
             },
         ];
-        let mixed = generate_mixed_stack(&icons, "Mixed")?;
-        let mdoc = Document::parse(&mixed)?;
+        let mixed = generate_mixed_stack(&icons, "Mixed").unwrap();
+        let mdoc = Document::parse(&mixed).unwrap();
         assert_eq!(
             mdoc.descendants()
                 .filter(|n| n.has_tag_name("image"))
@@ -759,8 +885,8 @@ mod tests {
                 })
                 .collect(),
         };
-        let hosts_svg = generate_hosts(&[host("n1"), host("n2")], "Cluster")?;
-        let hdoc = Document::parse(&hosts_svg)?;
+        let hosts_svg = generate_hosts(&[host("n1"), host("n2")], "Cluster").unwrap();
+        let hdoc = Document::parse(&hosts_svg).unwrap();
         assert_eq!(
             hdoc.descendants()
                 .filter(|n| n.has_tag_name("image"))
@@ -771,24 +897,30 @@ mod tests {
             hdoc.descendants().filter(|n| n.has_tag_name("use")).count(),
             12
         );
-        Ok(())
     }
 
     #[cfg(feature = "artwork")]
     #[test]
-    fn deduplicates_builtin_artwork_stacks_to_compact_svgs() -> Result<(), Error> {
-        let art = Artwork::builtin("aws/lambda").ok_or(Error::Count)?;
-        let single_mod = generate(&art.svg, "Lambdas", &IconOptions::default())?.len();
+    fn deduplicates_builtin_artwork_stacks_to_compact_svgs() {
+        let art = Artwork::builtin("aws/lambda")
+            .ok_or_else(IconError::count)
+            .unwrap();
+        let single_mod = generate(&art.svg, "Lambdas", &IconOptions::default())
+            .unwrap()
+            .len();
         let stack = generate_mixed_stack(
             &(0..27)
                 .map(|_| {
                     Artwork::builtin("aws/lambda")
-                        .ok_or(Error::Count)?
+                        .ok_or_else(IconError::count)
+                        .unwrap()
                         .into_icon(Mount::Compute, None, 8)
                 })
-                .collect::<Result<Vec<_>, _>>()?,
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap(),
             "Lambdas",
-        )?;
+        )
+        .unwrap();
         assert!(stack.len() < 60_000, "bytes: {}", stack.len());
         assert!(
             stack.len() < (27 * single_mod) / 2,
@@ -796,7 +928,7 @@ mod tests {
             stack.len(),
             27 * single_mod
         );
-        let doc = Document::parse(&stack)?;
+        let doc = Document::parse(&stack).unwrap();
         assert_eq!(
             doc.descendants()
                 .filter(|n| n.has_tag_name("image"))
@@ -806,26 +938,31 @@ mod tests {
 
         // Catalog mount with embedded base64 artwork (S3 bucket).
         let bucket_icon = Artwork::builtin("aws/simple-storage-service")
-            .ok_or(Error::Count)?
-            .into_icon(Mount::Bucket, None, 8)?;
-        let single_bucket = single(&bucket_icon, "Buckets", "")?.len();
+            .ok_or_else(IconError::count)
+            .unwrap()
+            .into_icon(Mount::Bucket, None, 8)
+            .unwrap();
+        let single_bucket = single(&bucket_icon, "Buckets", "").unwrap().len();
         let buckets = generate_mixed_stack(
             &(0..9)
                 .map(|_| {
                     Artwork::builtin("aws/simple-storage-service")
-                        .ok_or(Error::Count)?
+                        .ok_or_else(IconError::count)
+                        .unwrap()
                         .into_icon(Mount::Bucket, None, 8)
                 })
-                .collect::<Result<Vec<_>, _>>()?,
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap(),
             "Buckets",
-        )?;
+        )
+        .unwrap();
         assert!(
             buckets.len() + 15_000 < 9 * single_bucket,
             "buckets {} vs naive {}",
             buckets.len(),
             9 * single_bucket
         );
-        let bdoc = Document::parse(&buckets)?;
+        let bdoc = Document::parse(&buckets).unwrap();
         assert_eq!(
             bdoc.descendants()
                 .filter(|n| n.has_tag_name("image"))
@@ -841,14 +978,16 @@ mod tests {
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><desc>{}</desc></svg>"#,
             "x".repeat(8_000)
         );
-        let single_heavy = generate(&heavy_mark, "Heavy", &IconOptions::default())?.len();
-        let heavy_stack = generate_stack(&vec![heavy_mark; 27], "Heavy", &IconOptions::default())?;
+        let single_heavy = generate(&heavy_mark, "Heavy", &IconOptions::default())
+            .unwrap()
+            .len();
+        let heavy_stack =
+            generate_stack(&vec![heavy_mark; 27], "Heavy", &IconOptions::default()).unwrap();
         assert!(
             heavy_stack.len() * 5 < 27 * single_heavy,
             "heavy {} vs naive {}",
             heavy_stack.len(),
             27 * single_heavy
         );
-        Ok(())
     }
 }

@@ -1,5 +1,6 @@
 //! Recursive compound layout orchestration and multi-strategy portfolio engine.
 
+use crate::num::Cast as _;
 mod branches;
 pub mod compact;
 pub mod grid;
@@ -33,6 +34,7 @@ use crate::layout::route_cache::Routing;
 
 /// Placement strategy executed by [`PortfolioEngine`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum StrategyKind {
     /// Race all five strategies and pick the highest multi-objective score.
     #[default]
@@ -51,6 +53,7 @@ pub enum StrategyKind {
 
 /// Directions available for the final routed edges.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum RoutingStyle {
     /// Horizontal and vertical runs.
     #[default]
@@ -64,6 +67,10 @@ pub enum RoutingStyle {
 #[expect(
     clippy::struct_excessive_bools,
     reason = "each bool is an independent, serialized layout switch the portfolio races"
+)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
 )]
 pub struct LayoutConfig {
     /// Shorten unobstructed orthogonal corners with 45-degree tracks after selection.
@@ -205,7 +212,7 @@ impl LayoutConfig {
         if !scales.iter().any(|s| (*s - 1.0).abs() < 1e-9) {
             scales.insert(0, 1.0);
         }
-        let mut out: Vec<(bool, Self)> = Vec::with_capacity(scales.len() * 4);
+        let mut out: Vec<(bool, Self)> = Vec::with_capacity(scales.len().saturating_mul(4));
         for scale in scales {
             let is_unit = (scale - 1.0).abs() < 1e-9;
             let base = self.with_spacing_scale(scale);
@@ -297,6 +304,10 @@ impl LayoutConfig {
 
 /// Positioned node or container in global layout coordinates.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct NodeLayout {
     /// Hierarchical node/container identifier.
     pub id: String,
@@ -318,6 +329,10 @@ pub struct NodeLayout {
 
 /// Positioned border port attached to an owner node.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct PortLayout {
     /// Owner node ID.
     pub node_id: String,
@@ -331,6 +346,10 @@ pub struct PortLayout {
 
 /// Routed orthogonal edge geometry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct EdgeLayout {
     /// Unique edge ID.
     pub id: String,
@@ -354,6 +373,10 @@ pub struct EdgeLayout {
 
 /// Complete laid-out diagram geometry ready for SVG rendering or scoring.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct LayoutResult {
     /// Strategy that won the portfolio selection (or explicit strategy requested).
     pub winning_strategy: StrategyKind,
@@ -375,7 +398,7 @@ pub trait LayoutEngine {
     ///
     /// # Errors
     ///
-    /// Returns [`LayoutError::InvalidGraph`] or [`LayoutError::LayoutFailed`] on invalid input.
+    /// Returns [`LayoutError`] when no candidate drawing is accepted.
     fn layout(
         &self,
         doc: &GraphDocument,
@@ -385,6 +408,10 @@ pub trait LayoutEngine {
 
 /// Pure-Rust Mixture-of-Experts portfolio layout engine.
 #[derive(Debug, Default, Clone, Copy)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct PortfolioEngine;
 
 impl LayoutEngine for PortfolioEngine {
@@ -472,10 +499,7 @@ impl PortfolioEngine {
                 best = Some(found);
             }
         }
-        best.map(|(_, r)| r)
-            .ok_or_else(|| LayoutError::LayoutFailed {
-                message: "portfolio failed to produce any candidate".to_owned(),
-            })
+        best.map(|(_, r)| r).ok_or_else(LayoutError::no_candidate)
     }
 }
 
@@ -599,8 +623,7 @@ fn race_large(
             compete(&compacted, views_of(strat, &variant), &mut best);
         }
     }
-    let [classic_best, full_best] = best;
-    match (classic_best, full_best) {
+    match best.into() {
         (Some(a), Some(b)) => Some(if b.0 > a.0 { b } else { a }),
         (a, b) => a.or(b),
     }
@@ -850,11 +873,8 @@ fn race_small(
             roomier.push((*strat, *rank, key.0, key.1));
         }
     }
-    finish_view_winners(doc, routing, config, &roomier, winners, observe).ok_or_else(|| {
-        LayoutError::LayoutFailed {
-            message: "portfolio failed to produce any candidate".to_owned(),
-        }
-    })
+    finish_view_winners(doc, routing, config, &roomier, winners, observe)
+        .ok_or_else(LayoutError::no_candidate)
 }
 
 /// Run the roomier race and the final compaction from each view's winner (`[classic, full]`)
@@ -902,7 +922,10 @@ fn finish_view_winners(
 
 /// The race slot for one hierarchy handling and router: each pairing gets its own repair,
 /// branch-row race and compaction, so neither is judged before its follow-up passes run.
-fn race_slot<'a, T>(slots: &'a mut [Option<T>; 4], variant: &LayoutConfig) -> &'a mut Option<T> {
+const fn race_slot<'a, T>(
+    slots: &'a mut [Option<T>; 4],
+    variant: &LayoutConfig,
+) -> &'a mut Option<T> {
     let [new_new, new_classic, classic_new, classic_classic] = slots;
     match (variant.classic_hierarchy, variant.classic_routing) {
         (false, false) => new_new,
@@ -1039,7 +1062,7 @@ fn family_floor(floors: &[DefectFloor; 2], variant: &LayoutConfig) -> Option<[us
 /// ranker and kept drawings the analyzer and the blind review both scored lower (`0049`). Canvas
 /// growth is left to the ranker too: a cap at `1.5x` the unraced winner's area blocked raced
 /// drawings far better than a cramped unraced one (`0032` `40.3 -> 24.5`, `0038`, `0050`).
-fn passes_race_gate(cand_defects: [usize; 4], baseline_defects: [usize; 4]) -> bool {
+const fn passes_race_gate(cand_defects: [usize; 4], baseline_defects: [usize; 4]) -> bool {
     cand_defects[0] == 0 && cand_defects[1] == 0 && cand_defects[2] <= baseline_defects[2]
 }
 
@@ -1357,16 +1380,19 @@ fn short_arrow_runs(edges: &[EdgeLayout]) -> usize {
             continue;
         }
         if edge.directed
-            && let (Some(&a), Some(&b)) = (edge.polyline.get(n - 2), edge.polyline.get(n - 1))
+            && let (Some(&a), Some(&b)) = (
+                edge.polyline.get(n.saturating_sub(2)),
+                edge.polyline.get(n.saturating_sub(1)),
+            )
             && seg_len(a, b) < routing::MIN_ARROW_RUN
         {
-            short += 1;
+            short = short.saturating_add(1);
         }
         if edge.bidirectional
             && let (Some(&a), Some(&b)) = (edge.polyline.first(), edge.polyline.get(1))
             && seg_len(a, b) < routing::MIN_ARROW_RUN
         {
-            short += 1;
+            short = short.saturating_add(1);
         }
     }
     short
@@ -1799,7 +1825,7 @@ struct ContainerBox {
 }
 
 impl ContainerBox {
-    fn left(&self) -> f64 {
+    const fn left(&self) -> f64 {
         self.side_pad
     }
 
@@ -1807,7 +1833,7 @@ impl ContainerBox {
         self.header + self.top_pad
     }
 
-    fn right(&self) -> f64 {
+    const fn right(&self) -> f64 {
         self.side_pad
     }
 
@@ -1833,7 +1859,10 @@ fn container_box(
         config.container_footer_height <= 1e-6 && config.container_header_height > 1e-6;
     let clean_label = sizing::clean_display_text(crate::ir::NodeShape::Text, &container.label);
     let (label_w, label_h) = sizing::estimate_text_box(&clean_label, 14.0);
-    let child_count = container.nodes.len() + container.containers.len();
+    let child_count = container
+        .nodes
+        .len()
+        .saturating_add(container.containers.len());
     let border_edges = if is_diagram_mode && child_count <= 1 {
         count_container_border_edges(container, all_edges)
     } else {
@@ -1841,8 +1870,7 @@ fn container_box(
     };
     let (side_pad, top_pad, vertical_pad, header_h, min_w, min_box_w, min_box_h) =
         if is_diagram_mode && child_count <= 1 && border_edges <= 2 {
-            #[expect(clippy::cast_precision_loss, reason = "edge count fits in f64")]
-            let side_pad = (14.0 + 1.5 * (border_edges as f64)).min(config.container_padding);
+            let side_pad = (14.0 + 1.5 * border_edges.to_f64()).min(config.container_padding);
             let header_h = if container.label.is_empty() {
                 10.0
             } else {
@@ -1929,7 +1957,7 @@ fn solve_container(
         node.bbox.y += room.header + room.top_pad;
     }
 
-    let mut out = Vec::with_capacity(solved.nodes.len() + 1);
+    let mut out = Vec::with_capacity(solved.nodes.len().saturating_add(1));
     out.push(NodeLayout {
         id: container.id.clone(),
         parent_id: parent_id.map(str::to_owned),
@@ -1977,7 +2005,12 @@ fn solve_scope_with_2d(
     node_specs: &BTreeMap<String, &NodeSpec>,
     allow_2d_flip: bool,
 ) -> SolvedScope {
-    let mut siblings = Vec::with_capacity(leaf_nodes.len() + child_containers.len() + 2);
+    let mut siblings = Vec::with_capacity(
+        leaf_nodes
+            .len()
+            .saturating_add(child_containers.len())
+            .saturating_add(2),
+    );
 
     for leaf in leaf_nodes {
         let (w, h) = if config.classic_routing {
@@ -2262,7 +2295,7 @@ fn score_container_orientation(
         let (Some(pa), Some(pb)) = (origins.get(edge.src), origins.get(edge.dst)) else {
             continue;
         };
-        internal_dir += 1;
+        internal_dir = internal_dir.saturating_add(1);
         let ax = pa.x + sa.width * 0.5;
         let ay = pa.y + sa.height * 0.5;
         let bx = pb.x + sb.width * 0.5;
@@ -2274,14 +2307,13 @@ fn score_container_orientation(
             FlowDirection::Left => bx < ax - 4.0,
         };
         if ok {
-            aligned += 1;
+            aligned = aligned.saturating_add(1);
         }
     }
     let misalign_cost = if internal_dir == 0 {
         0.0
     } else {
-        #[expect(clippy::cast_precision_loss, reason = "edge counts fit in f64")]
-        let ratio = (aligned as f64) / (internal_dir as f64);
+        let ratio = aligned.to_f64() / internal_dir.to_f64();
         (1.0 - ratio) * 1.5
     };
 
@@ -2293,7 +2325,7 @@ fn external_peer_key(scope_parent: &str, ext_id: &str) -> String {
     let ext_segs: Vec<&str> = ext_id.split('.').collect();
     let mut k = 0_usize;
     while k < scope_segs.len() && k < ext_segs.len() && scope_segs.get(k) == ext_segs.get(k) {
-        k += 1;
+        k = k.saturating_add(1);
     }
     ext_segs
         .get(..=k)
@@ -2327,7 +2359,10 @@ fn append_virtual_boundary_anchors(
                     continue;
                 }
                 let peer = external_peer_key(scope_parent, &edge.source.node_id);
-                *counts.entry((true, peer.clone())).or_insert(0) += 1;
+                {
+                    let slot = &mut *counts.entry((true, peer.clone())).or_insert(0);
+                    *slot = slot.saturating_add(1);
+                };
                 raw_links.push((true, dst_idx, peer));
             }
             (Some(src_idx), None) => {
@@ -2335,7 +2370,10 @@ fn append_virtual_boundary_anchors(
                     continue;
                 }
                 let peer = external_peer_key(scope_parent, &edge.target.node_id);
-                *counts.entry((false, peer.clone())).or_insert(0) += 1;
+                {
+                    let slot = &mut *counts.entry((false, peer.clone())).or_insert(0);
+                    *slot = slot.saturating_add(1);
+                };
                 raw_links.push((false, src_idx, peer));
             }
             _ => {}
@@ -2355,7 +2393,7 @@ fn append_virtual_boundary_anchors(
     let base_len = siblings.len();
     let mut anchors: BTreeMap<(bool, String), usize> = BTreeMap::new();
     for (_, is_in, peer) in ranked.into_iter().take(6) {
-        let idx = base_len + anchors.len();
+        let idx = base_len.saturating_add(anchors.len());
         let prefix = if is_in { "__virt_in_" } else { "__virt_out_" };
         siblings.push(SiblingItem {
             id: format!("{prefix}{peer}"),
@@ -2423,7 +2461,7 @@ fn lift_edges_to_siblings(
 
 /// Whether `strategy` under `variant` runs the feedback-aware stress rewrite rather than the
 /// classic stress placement (see `stress_classic`).
-fn uses_rewritten_stress(strategy: StrategyKind, variant: &LayoutConfig) -> bool {
+const fn uses_rewritten_stress(strategy: StrategyKind, variant: &LayoutConfig) -> bool {
     matches!(
         strategy,
         StrategyKind::ConstrainedStress | StrategyKind::HolaArcol
@@ -2432,7 +2470,7 @@ fn uses_rewritten_stress(strategy: StrategyKind, variant: &LayoutConfig) -> bool
 
 /// The small race's views a candidate competes in: `0` holds every candidate but the rewritten
 /// stress experts, `1` holds every candidate.
-fn race_views(strategy: StrategyKind, variant: &LayoutConfig) -> &'static [usize] {
+const fn race_views(strategy: StrategyKind, variant: &LayoutConfig) -> &'static [usize] {
     if uses_rewritten_stress(strategy, variant) {
         &[1]
     } else {
@@ -2441,7 +2479,7 @@ fn race_views(strategy: StrategyKind, variant: &LayoutConfig) -> &'static [usize
 }
 
 /// Whether `strategy` keeps a classic placement for [`LayoutConfig::classic_placement`] to race.
-fn has_classic_placement(strategy: StrategyKind) -> bool {
+const fn has_classic_placement(strategy: StrategyKind) -> bool {
     matches!(
         strategy,
         StrategyKind::Layered | StrategyKind::ConstrainedStress | StrategyKind::HolaArcol
@@ -2576,8 +2614,7 @@ fn place_siblings(
             continue;
         };
         let pin = sib.pinned.unwrap_or_default();
-        #[expect(clippy::cast_precision_loss, reason = "order fits in f64")]
-        let x = pin.left.unwrap_or((order as f64) * 160.0);
+        let x = pin.left.unwrap_or_else(|| order.to_f64() * 160.0);
         let y = pin.top.unwrap_or(0.0);
         if let Some(slot) = origins.get_mut(idx) {
             *slot = Point::new(x, y);

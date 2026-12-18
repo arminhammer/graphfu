@@ -9,6 +9,7 @@
 //! - [`GegMetrics::neighborhood_preservation`] (`NP`): Jaccard overlap between adjacency and `k`-NN
 //! - [`GegMetrics::edge_crossings_score`] (`EC`): crossing avoidance relative to non-incident edge pairs
 
+use crate::num::Cast as _;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::analyzer::extract::ExtractedScene;
@@ -16,6 +17,7 @@ use crate::analyzer::geometry::Point;
 
 /// Bundle of normalized GEG layout quality metrics, each in `0.0..=1.0` (`1.0` = best).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct GegMetrics {
     /// Kruskal Stress Metric (`KSM`): `1 - normalized isotonic stress` over undirected shortest paths.
     pub kruskal_stress: f64,
@@ -197,7 +199,7 @@ pub fn convex_hull_area(points: &[Point]) -> f64 {
         };
     }
 
-    let mut hull: Vec<Point> = Vec::with_capacity(pts.len() * 2);
+    let mut hull: Vec<Point> = Vec::with_capacity(pts.len().saturating_mul(2));
     for &p in &pts {
         while let [.., o, a] = hull.as_slice() {
             if cross2(*o, *a, p) <= 0.0 {
@@ -241,7 +243,7 @@ pub fn convex_hull_area(points: &[Point]) -> f64 {
 
     let mut max_d = 0.0_f64;
     for (i, &a) in hull.iter().enumerate() {
-        for &b in hull.iter().skip(i + 1) {
+        for &b in hull.iter().skip(i.saturating_add(1)) {
             max_d = max_d.max(a.distance(b));
         }
     }
@@ -260,10 +262,6 @@ pub fn convex_hull_area(points: &[Point]) -> f64 {
 /// Each input element is `(sum_x, count)` for a distinct predictor rank in ascending order.
 /// Returns one fitted value per input bucket matching `sklearn.isotonic.IsotonicRegression`.
 #[must_use]
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "bucket observation counts converted to IEEE-754 f64 block averages"
-)]
 pub fn isotonic_pava(buckets: &[(f64, usize)]) -> Vec<f64> {
     struct Block {
         sum_x: f64,
@@ -281,17 +279,17 @@ pub fn isotonic_pava(buckets: &[(f64, usize)]) -> Vec<f64> {
             sum_x,
             count,
             start: idx,
-            end: idx + 1,
+            end: idx.saturating_add(1),
         });
         while let [.., prev, last] = blocks.as_slice() {
-            let prev_mean = prev.sum_x / (prev.count as f64);
-            let last_mean = last.sum_x / (last.count as f64);
+            let prev_mean = prev.sum_x / prev.count.to_f64();
+            let last_mean = last.sum_x / last.count.to_f64();
             if prev_mean <= last_mean {
                 break;
             }
             if let (Some(merged_last), Some(target_prev)) = (blocks.pop(), blocks.last_mut()) {
                 target_prev.sum_x += merged_last.sum_x;
-                target_prev.count += merged_last.count;
+                target_prev.count = target_prev.count.saturating_add(merged_last.count);
                 target_prev.end = merged_last.end;
             }
         }
@@ -299,7 +297,7 @@ pub fn isotonic_pava(buckets: &[(f64, usize)]) -> Vec<f64> {
 
     let mut out = vec![0.0; buckets.len()];
     for block in blocks {
-        let mean = block.sum_x / (block.count as f64);
+        let mean = block.sum_x / block.count.to_f64();
         if let Some(slice) = out.get_mut(block.start..block.end) {
             slice.fill(mean);
         }
@@ -362,7 +360,8 @@ fn connected_kruskal_stress(graph: &UndirectedGraph, comp: &Component) -> f64 {
 
     let apsp = apsp_component(graph, &comp.vertices, &global_to_local);
     let mut max_hop = 0_usize;
-    let mut pairs: Vec<(usize, f64)> = Vec::with_capacity(n * (n - 1) / 2);
+    let mut pairs: Vec<(usize, f64)> =
+        Vec::with_capacity(n.saturating_mul(n.saturating_sub(1)) / 2);
 
     for i in 0..n {
         let Some(ui) = comp.vertices.get(i).copied() else {
@@ -371,7 +370,7 @@ fn connected_kruskal_stress(graph: &UndirectedGraph, comp: &Component) -> f64 {
         let Some(&pi) = graph.node_centers.get(ui) else {
             continue;
         };
-        for j in (i + 1)..n {
+        for j in i.saturating_add(1)..n {
             let Some(vj) = comp.vertices.get(j).copied() else {
                 continue;
             };
@@ -395,13 +394,13 @@ fn connected_kruskal_stress(graph: &UndirectedGraph, comp: &Component) -> f64 {
         return 1.0;
     }
 
-    let mut buckets = vec![(0.0_f64, 0_usize); max_hop + 1];
+    let mut buckets = vec![(0.0_f64, 0_usize); max_hop.saturating_add(1)];
     let mut norm = 0.0_f64;
     for &(hop, x_ij) in &pairs {
         norm += x_ij * x_ij;
         if let Some(bucket) = buckets.get_mut(hop) {
             bucket.0 += x_ij;
-            bucket.1 += 1;
+            bucket.1 = bucket.1.saturating_add(1);
         }
     }
     if norm <= 1e-18 {
@@ -409,7 +408,7 @@ fn connected_kruskal_stress(graph: &UndirectedGraph, comp: &Component) -> f64 {
     }
 
     let mut compressed = Vec::new();
-    let mut hop_to_compressed = vec![usize::MAX; max_hop + 1];
+    let mut hop_to_compressed = vec![usize::MAX; max_hop.saturating_add(1)];
     for (hop, &(sum_x, count)) in buckets.iter().enumerate() {
         if count > 0 {
             if let Some(slot) = hop_to_compressed.get_mut(hop) {
@@ -434,12 +433,6 @@ fn connected_kruskal_stress(graph: &UndirectedGraph, comp: &Component) -> f64 {
     (1.0 - (raw / norm).sqrt()).clamp(0.0, 1.0)
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "average component degree is a small finite non-negative number floored into neighbor count k"
-)]
 fn connected_neighborhood_preservation(graph: &UndirectedGraph, comp: &Component) -> f64 {
     let n = comp.vertices.len();
     if n <= 1 {
@@ -451,28 +444,28 @@ fn connected_neighborhood_preservation(graph: &UndirectedGraph, comp: &Component
         global_to_local.insert(global, local);
     }
 
-    let mut adj_mat = vec![false; n * n];
+    let mut adj_mat = vec![false; n.saturating_mul(n)];
     let mut degree_sum = 0_usize;
     for (i, &u_global) in comp.vertices.iter().enumerate() {
         if let Some(nbrs) = graph.adj.get(u_global) {
             for &v_global in nbrs {
                 if let Some(&j) = global_to_local.get(&v_global)
                     && i != j
-                    && let Some(cell) = adj_mat.get_mut(i * n + j)
+                    && let Some(cell) = adj_mat.get_mut(i.saturating_mul(n).saturating_add(j))
                     && !*cell
                 {
                     *cell = true;
-                    degree_sum += 1;
+                    degree_sum = degree_sum.saturating_add(1);
                 }
             }
         }
     }
 
-    let avg_deg = (degree_sum as f64) / (n as f64);
-    let k = (avg_deg.floor() as usize).clamp(1, n - 1);
+    let avg_deg = degree_sum.to_f64() / n.to_f64();
+    let k = avg_deg.floor().to_usize().clamp(1, n.saturating_sub(1));
 
-    let mut knn_mat = vec![false; n * n];
-    let mut dists = Vec::with_capacity(n - 1);
+    let mut knn_mat = vec![false; n.saturating_mul(n)];
+    let mut dists = Vec::with_capacity(n.saturating_sub(1));
     for (i, &ui) in comp.vertices.iter().enumerate() {
         let Some(&pi) = graph.node_centers.get(ui) else {
             continue;
@@ -488,7 +481,7 @@ fn connected_neighborhood_preservation(graph: &UndirectedGraph, comp: &Component
         }
         dists.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
         for &(_, j) in dists.iter().take(k) {
-            if let Some(cell) = knn_mat.get_mut(i * n + j) {
+            if let Some(cell) = knn_mat.get_mut(i.saturating_mul(n).saturating_add(j)) {
                 *cell = true;
             }
         }
@@ -498,17 +491,17 @@ fn connected_neighborhood_preservation(graph: &UndirectedGraph, comp: &Component
     let mut union = 0_usize;
     for (&a, &k_flag) in adj_mat.iter().zip(&knn_mat) {
         if a && k_flag {
-            inter += 1;
+            inter = inter.saturating_add(1);
         }
         if a || k_flag {
-            union += 1;
+            union = union.saturating_add(1);
         }
     }
 
     if union == 0 {
         1.0
     } else {
-        ((inter as f64) / (union as f64)).clamp(0.0, 1.0)
+        (inter.to_f64() / union.to_f64()).clamp(0.0, 1.0)
     }
 }
 
@@ -548,15 +541,11 @@ where
 
 /// Normalized Edge-Length Deviation (`ELD`, GEG §3.2 eq. 4) in `0.0..=1.0` (`1.0` = uniform).
 #[must_use]
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "edge count converted to IEEE-754 f64 average"
-)]
 pub fn edge_length_deviation(edge_lengths: &[f64]) -> f64 {
     if edge_lengths.is_empty() {
         return 1.0;
     }
-    let m = edge_lengths.len() as f64;
+    let m = edge_lengths.len().to_f64();
     let mean = edge_lengths.iter().sum::<f64>() / m;
     if mean <= 1e-12 {
         return 1.0;
@@ -578,7 +567,7 @@ pub fn node_resolution(centers: &[Point]) -> f64 {
     let mut d_min = f64::INFINITY;
     let mut d_max = 0.0_f64;
     for (i, &a) in centers.iter().enumerate() {
-        for &b in centers.iter().skip(i + 1) {
+        for &b in centers.iter().skip(i.saturating_add(1)) {
             let d = a.distance(b);
             d_min = d_min.min(d);
             d_max = d_max.max(d);
@@ -593,12 +582,6 @@ pub fn node_resolution(centers: &[Point]) -> f64 {
 
 /// Node Uniformity (`NU`, GEG §3.2 eq. 10) in `0.0..=1.0` (`1.0` = uniform grid occupancy).
 #[must_use]
-#[expect(
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "node count grid dimensions are positive finite integers computed from sqrt(N)"
-)]
 pub fn node_uniformity(centers: &[Point]) -> f64 {
     let n = centers.len();
     if n <= 1 {
@@ -622,7 +605,7 @@ pub fn node_uniformity(centers: &[Point]) -> f64 {
         return 1.0;
     }
 
-    let mut rows = ((n as f64).sqrt().floor() as usize).max(1);
+    let mut rows = (n.to_f64().sqrt().floor().to_usize()).max(1);
     let mut cols = n.div_ceil(rows);
     if width <= 1e-12 {
         cols = 1;
@@ -633,43 +616,43 @@ pub fn node_uniformity(centers: &[Point]) -> f64 {
     }
 
     let cell_w = if width > 1e-12 {
-        width / (cols as f64)
+        width / cols.to_f64()
     } else {
         1.0
     };
     let cell_h = if height > 1e-12 {
-        height / (rows as f64)
+        height / rows.to_f64()
     } else {
         1.0
     };
 
-    let mut grid = vec![0_usize; rows * cols];
+    let mut grid = vec![0_usize; rows.saturating_mul(cols)];
     for &p in centers {
         let mut c = if width > 1e-12 {
-            ((p.x - x_min) / cell_w).floor().max(0.0) as usize
+            ((p.x - x_min) / cell_w).floor().max(0.0).to_usize()
         } else {
             0
         };
         let mut r = if height > 1e-12 {
-            ((p.y - y_min) / cell_h).floor().max(0.0) as usize
+            ((p.y - y_min) / cell_h).floor().max(0.0).to_usize()
         } else {
             0
         };
         if c >= cols {
-            c = cols - 1;
+            c = cols.saturating_sub(1);
         }
         if r >= rows {
-            r = rows - 1;
+            r = rows.saturating_sub(1);
         }
-        if let Some(cell) = grid.get_mut(r * cols + c) {
-            *cell += 1;
+        if let Some(cell) = grid.get_mut(r.saturating_mul(cols).saturating_add(c)) {
+            *cell = cell.saturating_add(1);
         }
     }
 
-    let t = (rows * cols) as f64;
-    let n_f = n as f64;
+    let t = rows.saturating_mul(cols).to_f64();
+    let n_f = n.to_f64();
     let mean = n_f / t;
-    let dev_sum: f64 = grid.iter().map(|&cnt| ((cnt as f64) - mean).abs()).sum();
+    let dev_sum: f64 = grid.iter().map(|&cnt| (cnt.to_f64() - mean).abs()).sum();
     let d_max = 2.0 * n_f * (t - 1.0) / t;
 
     if d_max <= 0.0 {
@@ -681,22 +664,18 @@ pub fn node_uniformity(centers: &[Point]) -> f64 {
 
 /// Normalized Edge Crossings (`EC`, GEG §3.2 eq. 3) in `0.0..=1.0` (`1.0` = crossing-free).
 #[must_use]
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "crossing and edge-pair counts converted to IEEE-754 f64 ratio"
-)]
 pub fn edge_crossings_score(scene: &ExtractedScene, crossings: usize) -> f64 {
     let mut c_max = 0_usize;
     for (i, a) in scene.edges.iter().enumerate() {
         let a_eps = [a.source_node, a.target_node];
-        for b in scene.edges.iter().skip(i + 1) {
+        for b in scene.edges.iter().skip(i.saturating_add(1)) {
             let b_eps = [b.source_node, b.target_node];
             let shares = a_eps
                 .into_iter()
                 .flatten()
                 .any(|u| b_eps.into_iter().flatten().any(|v| u == v));
             if !shares {
-                c_max += 1;
+                c_max = c_max.saturating_add(1);
             }
         }
     }
@@ -704,7 +683,7 @@ pub fn edge_crossings_score(scene: &ExtractedScene, crossings: usize) -> f64 {
     if c_max == 0 {
         1.0
     } else {
-        (1.0 - ((crossings as f64) / (c_max as f64))).clamp(0.0, 1.0)
+        (1.0 - (crossings.to_f64() / c_max.to_f64())).clamp(0.0, 1.0)
     }
 }
 

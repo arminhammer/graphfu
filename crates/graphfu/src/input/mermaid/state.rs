@@ -36,6 +36,7 @@ use crate::input::mermaid::text::{
 
 /// What a state is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Kind {
     /// A state with a name.
     Normal,
@@ -55,6 +56,7 @@ pub enum Kind {
 
 /// Where something is: the composite state it is in (none at the top) and its region.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[non_exhaustive]
 pub struct Scope {
     /// The composite state, by index.
     pub composite: Option<usize>,
@@ -63,7 +65,8 @@ pub struct Scope {
 }
 
 /// A state.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct State {
     /// ID the state is drawn with.
     pub id: String,
@@ -82,7 +85,8 @@ pub struct State {
 }
 
 /// A composite state.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Composite {
     /// ID in the source.
     pub id: String,
@@ -98,6 +102,7 @@ pub struct Composite {
 
 /// A transition.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Transition {
     /// Source: a state or composite state ID.
     pub from: String,
@@ -109,6 +114,7 @@ pub struct Transition {
 
 /// A note.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Note {
     /// The state it is next to.
     pub state: String,
@@ -119,7 +125,8 @@ pub struct Note {
 }
 
 /// A state diagram as written.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct StateDiagram {
     /// `title` of the front matter.
     pub title: Option<String>,
@@ -159,7 +166,7 @@ pub fn parse(text: &str) -> Result<StateDiagram, MermaidError> {
     };
     let mut statements = statements.into_iter();
     let Some(header) = statements.next() else {
-        return Err(MermaidError::Empty);
+        return Err(MermaidError::empty());
     };
     parser.run(&header, |_, cur| Parser::header(cur))?;
     for statement in statements {
@@ -225,16 +232,23 @@ impl Parser {
     fn scope(&self) -> Scope {
         self.open.last().map_or_else(Scope::default, |&i| Scope {
             composite: Some(i),
-            region: self.chart.composites.get(i).map_or(0, |c| c.regions - 1),
+            region: self
+                .chart
+                .composites
+                .get(i)
+                .map_or(0, |c| c.regions.saturating_sub(1)),
         })
     }
 
     /// An ID safe for the scope: start and end states are one per scope.
     fn scoped_id(&self, what: &str, scope: Scope) -> String {
-        match scope.composite.and_then(|i| self.chart.composites.get(i)) {
-            Some(c) => format!("{}_{}{}", c.id, what, scope.region),
-            None => format!("{what}_root"),
-        }
+        scope
+            .composite
+            .and_then(|i| self.chart.composites.get(i))
+            .map_or_else(
+                || format!("{what}_root"),
+                |c| format!("{}_{}{}", c.id, what, scope.region),
+            )
     }
 
     fn statement(&mut self, cur: &mut Cursor) -> Result<(), Fail> {
@@ -307,7 +321,7 @@ impl Parser {
                 "`--` is only for the regions of a composite state".to_owned(),
             ));
         };
-        composite.regions += 1;
+        composite.regions = composite.regions.saturating_add(1);
         Ok(())
     }
 
@@ -430,10 +444,10 @@ impl Parser {
         let offset = cur.pos();
         let rest = cur.rest().trim_end().to_owned();
         cur.advance(usize::MAX);
-        let (inner, closes) = match rest.strip_suffix('}') {
-            Some(inner) => (inner.trim_end().to_owned(), true),
-            None => (rest, false),
-        };
+        let trimmed = rest
+            .strip_suffix('}')
+            .map(|inner| (inner.trim_end().to_owned(), true));
+        let (inner, closes) = trimmed.unwrap_or((rest, false));
         self.open_composite(id, title);
         if !inner.is_empty() {
             let mut inner_cur = Cursor::new(&inner);
@@ -883,7 +897,7 @@ impl Drawing<'_> {
             .collect();
         // A note is a flag next to its state, in the state's own container.
         for (index, note) in chart.notes.iter().enumerate() {
-            let id = format!("note{}", index + 1);
+            let id = format!("note{}", index.saturating_add(1));
             // A note on a composite state sits beside the composite, in its parent.
             let scope = chart
                 .composites

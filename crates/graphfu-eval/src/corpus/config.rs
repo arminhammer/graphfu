@@ -27,6 +27,7 @@ pub enum Tier {
 
 /// Numeric bounds governing diagram generation for a [`Tier`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TierBounds {
     /// Minimum number of nodes in the diagram.
     pub min_nodes: usize,
@@ -145,7 +146,7 @@ impl FromStr for Tier {
             "medium" => Ok(Self::Medium),
             "large" => Ok(Self::Large),
             "stress" => Ok(Self::Stress),
-            other => Err(CorpusError::InvalidConfig(format!(
+            other => Err(CorpusError::invalid_config(format!(
                 "unknown tier `{other}` (expected tiny, small, medium, large, stress)"
             ))),
         }
@@ -256,7 +257,7 @@ impl FromStr for LayoutVariant {
             "elk_mrtree" | "elk-mrtree" => Ok(Self::ElkMrtree),
             "elk_radial" | "elk-radial" => Ok(Self::ElkRadial),
             "tala" => Ok(Self::Tala),
-            other => Err(CorpusError::InvalidConfig(format!(
+            other => Err(CorpusError::invalid_config(format!(
                 "unknown layout variant `{other}`"
             ))),
         }
@@ -319,7 +320,7 @@ impl FromStr for OutputFormat {
         match s.trim().to_ascii_lowercase().as_str() {
             "svg" => Ok(Self::Svg),
             "png" => Ok(Self::Png),
-            other => Err(CorpusError::InvalidConfig(format!(
+            other => Err(CorpusError::invalid_config(format!(
                 "unknown output format `{other}` (expected svg, png)"
             ))),
         }
@@ -365,7 +366,7 @@ impl FromStr for ThemeMode {
             "mixed" => Ok(Self::Mixed),
             "default_only" | "default-only" => Ok(Self::DefaultOnly),
             "random" => Ok(Self::Random),
-            other => Err(CorpusError::InvalidConfig(format!(
+            other => Err(CorpusError::invalid_config(format!(
                 "unknown theme mode `{other}` (expected mixed, default_only, random)"
             ))),
         }
@@ -400,6 +401,7 @@ pub enum ErrorPolicy {
 
 /// Configuration for generating a deterministic corpus of `.d2` files and `manifest.json`.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct GenerateConfig {
     /// Root output directory where `diagrams/` and `manifest.json` are written.
     pub output_dir: PathBuf,
@@ -455,27 +457,27 @@ impl GenerateConfig {
     /// `variants` is empty, or `sketch_rate` is outside `0.0..=1.0`.
     pub fn validate(&self) -> Result<(), CorpusError> {
         if self.count == 0 {
-            return Err(CorpusError::InvalidConfig(
+            return Err(CorpusError::invalid_config(
                 "count must be at least 1".to_owned(),
             ));
         }
         if self.tiers.is_empty() {
-            return Err(CorpusError::InvalidConfig(
+            return Err(CorpusError::invalid_config(
                 "at least one tier must be selected".to_owned(),
             ));
         }
         if self.variants.is_empty() {
-            return Err(CorpusError::InvalidConfig(
+            return Err(CorpusError::invalid_config(
                 "at least one layout variant must be selected".to_owned(),
             ));
         }
         if self.formats.is_empty() {
-            return Err(CorpusError::InvalidConfig(
+            return Err(CorpusError::invalid_config(
                 "at least one output format must be selected".to_owned(),
             ));
         }
         if !(0.0..=1.0).contains(&self.sketch_rate) || self.sketch_rate.is_nan() {
-            return Err(CorpusError::InvalidConfig(format!(
+            return Err(CorpusError::invalid_config(format!(
                 "sketch_rate must be within 0.0..=1.0, got {}",
                 self.sketch_rate
             )));
@@ -486,6 +488,7 @@ impl GenerateConfig {
 
 /// Configuration for rendering SVGs and PNGs from an existing `manifest.json`.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RenderConfig {
     /// Path to `manifest.json` describing diagrams and planned renders.
     pub manifest_path: PathBuf,
@@ -542,7 +545,7 @@ impl RenderConfig {
     /// D2's 32,768px per-dimension raster limit.
     pub fn validate(&self) -> Result<(), CorpusError> {
         if self.png_max_dim == 0 || self.png_max_dim > 32_768 {
-            return Err(CorpusError::InvalidConfig(format!(
+            return Err(CorpusError::invalid_config(format!(
                 "png_max_dim must be within 1..=32768, got {}",
                 self.png_max_dim
             )));
@@ -573,26 +576,26 @@ mod tests {
             count: 0,
             ..GenerateConfig::default()
         };
-        assert!(matches!(cfg.validate(), Err(CorpusError::InvalidConfig(_))));
+        assert!(cfg.validate().is_err_and(|e| e.is_invalid_config()));
 
         let mut cfg = GenerateConfig::default();
         cfg.tiers.clear();
-        assert!(matches!(cfg.validate(), Err(CorpusError::InvalidConfig(_))));
+        assert!(cfg.validate().is_err_and(|e| e.is_invalid_config()));
 
         let mut cfg = GenerateConfig::default();
         cfg.variants.clear();
-        assert!(matches!(cfg.validate(), Err(CorpusError::InvalidConfig(_))));
+        assert!(cfg.validate().is_err_and(|e| e.is_invalid_config()));
 
         let mut cfg = GenerateConfig::default();
         cfg.formats.clear();
-        assert!(matches!(cfg.validate(), Err(CorpusError::InvalidConfig(_))));
+        assert!(cfg.validate().is_err_and(|e| e.is_invalid_config()));
 
         for bad_rate in [-0.01, 1.01, f64::NAN] {
             let cfg = GenerateConfig {
                 sketch_rate: bad_rate,
                 ..GenerateConfig::default()
             };
-            assert!(matches!(cfg.validate(), Err(CorpusError::InvalidConfig(_))));
+            assert!(cfg.validate().is_err_and(|e| e.is_invalid_config()));
         }
 
         for bad_dim in [0_u32, 32_769_u32, 40_000_u32] {
@@ -600,10 +603,7 @@ mod tests {
                 png_max_dim: bad_dim,
                 ..RenderConfig::default()
             };
-            assert!(matches!(
-                rcfg.validate(),
-                Err(CorpusError::InvalidConfig(_))
-            ));
+            assert!(rcfg.validate().is_err_and(|e| e.is_invalid_config()));
         }
         assert!(RenderConfig::default().validate().is_ok());
     }

@@ -7,3 +7,4 @@
 
 pub mod analyzer;
 pub mod corpus;
+pub mod num;

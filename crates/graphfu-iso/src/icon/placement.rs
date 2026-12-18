@@ -9,14 +9,16 @@
 //! Every drawing also has a top-down plan rendering whose `viewBox` is the footprint itself, so
 //! the same footprint can be drawn from above without moving anything.
 
+use graphfu_engine::num::Cast as _;
 use std::fmt::Write as _;
+use std::iter::successors;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use crate::icon::container::Container;
 use crate::icon::host::{Host, hosts_svg, platform};
 use crate::icon::{
-    ArtDefs, CAPACITY, Error, LAYER_PITCH, SHELF_EDGE_X, SHELF_EDGE_Y, StackIcon, escape_title,
+    ArtDefs, CAPACITY, IconError, LAYER_PITCH, SHELF_EDGE_X, SHELF_EDGE_Y, StackIcon, escape_title,
     mixed_stack, panel, shade, single, stack_top,
 };
 
@@ -41,6 +43,7 @@ const FEET: f64 = 7.0;
 
 /// Where one stacked icon stands, in floor coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Slot {
     /// Offset of the cell's back corner along the floor's `x` axis.
     pub x: f64,
@@ -58,6 +61,7 @@ pub struct Slot {
 
 /// How a drawing stands on the ground.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Placement {
     /// The isometric drawing's `viewBox` as `[x, y, width, height]`.
     pub view_box: [f64; 4],
@@ -92,6 +96,7 @@ impl Placement {
 
 /// A generated drawing with its geometry and its top-down rendering.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Placed {
     /// Standalone isometric SVG document.
     pub svg: String,
@@ -118,8 +123,10 @@ impl Placed {
         let old = format!(r#"width="{fx:.2}" height="{fy:.2}" viewBox="0 0 {fx:.2} {fy:.2}""#);
         let new = format!(r#"width="{nx:.2}" height="{ny:.2}" viewBox="0 0 {nx:.2} {ny:.2}""#);
         if let (Some(open), Some(close)) = (self.plan.find(">\n"), self.plan.rfind("</svg>"))
-            && let (Some(head), Some(body)) =
-                (self.plan.get(..open + 2), self.plan.get(open + 2..close))
+            && let (Some(head), Some(body)) = (
+                self.plan.get(..open.saturating_add(2)),
+                self.plan.get(open.saturating_add(2)..close),
+            )
         {
             self.plan = format!(
                 "{}<g transform=\"translate({pad:.2} {pad:.2})\">\n{body}</g>\n</svg>\n",
@@ -147,7 +154,7 @@ impl Placed {
 ///
 /// # Errors
 /// Returns an error for invalid artwork or options.
-pub fn place_icon(icon: &StackIcon, title: &str, id_prefix: &str) -> Result<Placed, Error> {
+pub fn place_icon(icon: &StackIcon, title: &str, id_prefix: &str) -> Result<Placed, IconError> {
     let svg = single(icon, title, id_prefix)?;
     let (view_box, lift, height) = match icon {
         StackIcon::Catalog(asset) => ([-16.0, -32.0, 288.0, 288.0], 0.0, asset.height),
@@ -193,15 +200,16 @@ pub fn place_icon(icon: &StackIcon, title: &str, id_prefix: &str) -> Result<Plac
 ///
 /// # Errors
 /// Returns an error for an empty list, invalid artwork or invalid options.
-pub fn place_stack(icons: &[StackIcon], title: &str, id_prefix: &str) -> Result<Placed, Error> {
+pub fn place_stack(icons: &[StackIcon], title: &str, id_prefix: &str) -> Result<Placed, IconError> {
     if let [icon] = icons {
         return place_icon(icon, title, id_prefix);
     }
     let svg = mixed_stack(icons, title, id_prefix)?;
     let groups = icons.len().div_ceil(CAPACITY);
     let top = f64::from(stack_top(icons.len()));
-    let width = 786.0 + to_f64(groups.saturating_sub(1) * SHELF_EDGE_X);
-    let height = (565.0 - top).abs() + to_f64(groups.saturating_sub(1) * SHELF_EDGE_Y);
+    let width = 786.0 + to_f64(groups.saturating_sub(1).saturating_mul(SHELF_EDGE_X));
+    let height =
+        (565.0 - top).abs() + to_f64(groups.saturating_sub(1).saturating_mul(SHELF_EDGE_Y));
     let placement = Placement {
         view_box: [-265.0, top, width, height],
         origin: [128.0, 99.0 + SHELF_THICKNESS],
@@ -224,7 +232,7 @@ pub fn place_stack(icons: &[StackIcon], title: &str, id_prefix: &str) -> Result<
 ///
 /// # Errors
 /// Returns an error for invalid workload artwork or options.
-pub fn place_host(host: &Host, title: &str, id_prefix: &str) -> Result<Placed, Error> {
+pub fn place_host(host: &Host, title: &str, id_prefix: &str) -> Result<Placed, IconError> {
     let svg = hosts_svg(std::slice::from_ref(host), title, id_prefix)?;
     let count = host.icons.len();
     let sections = count.div_ceil(CAPACITY).max(1);
@@ -237,8 +245,8 @@ pub fn place_host(host: &Host, title: &str, id_prefix: &str) -> Result<Placed, E
         view_box: [
             -265.0,
             top,
-            to_f64(sections * SHELF_EDGE_X + 401),
-            to_f64(sections * SHELF_EDGE_Y + 434) - top,
+            to_f64(sections.saturating_mul(SHELF_EDGE_X).saturating_add(401)),
+            to_f64(sections.saturating_mul(SHELF_EDGE_Y).saturating_add(434)) - top,
         ],
         origin: [128.0, 99.0 + CHASSIS_HEIGHT],
         footprint: [to_f64(sections) * SHELF, SHELF],
@@ -270,18 +278,14 @@ pub fn place_host(host: &Host, title: &str, id_prefix: &str) -> Result<Placed, E
     })
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "icon counts and drawing sizes are far below 2^52"
-)]
-const fn to_f64(value: usize) -> f64 {
-    value as f64
+fn to_f64(value: usize) -> f64 {
+    value.to_f64()
 }
 
 /// Height of the fullest (first) section: `base` plus its layers of modules.
 fn stacked_height(count: usize, base: f64) -> f64 {
     let layers = count.min(CAPACITY).div_ceil(9).max(1);
-    base + to_f64(layers - 1) * f64::from(LAYER_PITCH) + MODULE_HEIGHT
+    base + to_f64(layers.saturating_sub(1)) * f64::from(LAYER_PITCH) + MODULE_HEIGHT
 }
 
 /// Slots in the order [`crate::icon::generate_mixed_stack`] fills them: three by three per layer,
@@ -326,19 +330,17 @@ fn shelf_plan(
     placement: &Placement,
     prefix: &str,
     style: ShelfStyle<'_>,
-) -> Result<(String, String), Error> {
+) -> Result<(String, String), IconError> {
     let mut defs = ArtDefs::new(format!("{prefix}plan-"));
     let mut out = String::new();
     let [fx, fy] = placement.footprint;
     match style {
         ShelfStyle::Stack => {
-            let mut x = 0.0;
-            while x < fx - 1.0 {
-                let _ = write!(
+            for x in successors(Some(0.0), |x| Some(x + SHELF)).take_while(|&x| x < fx - 1.0) {
+                write!(
                     out,
                     r##"<rect x="{x:.2}" y="0" width="{SHELF:.2}" height="{SHELF:.2}" rx="6" fill="#e9eff2" stroke="#95aab6" stroke-width="3"/>"##
-                );
-                x += SHELF;
+                ).unwrap_or_default();
             }
         }
         ShelfStyle::Chassis {
@@ -347,24 +349,24 @@ fn shelf_plan(
             badge,
             name,
         } => {
-            let _ = write!(
+            write!(
                 out,
                 r##"<rect x="0" y="0" width="{fx:.2}" height="{fy:.2}" rx="6" fill="#d5dfe4" stroke="#354854" stroke-width="4"/><rect x="0" y="{:.2}" width="{fx:.2}" height="6" fill="{accent}"/>"##,
                 fy - 6.0
-            );
+            ).unwrap_or_default();
             if !name.is_empty() {
                 // The front name plate folded down into a band along the front edge, under the
                 // cells (only a third row of pods covers it).
                 let band = 52.0;
                 let size = (fx * 0.9 / to_f64(name.chars().count().max(1))).clamp(10.0, 26.0);
-                let _ = write!(
+                write!(
                     out,
                     r##"<g transform="translate(0 {:.2})"><rect width="{fx:.2}" height="{band:.2}" fill="#354854"/><rect width="{fx:.2}" height="4" fill="{accent}"/><g transform="translate(26 28) scale(.6)" color="{accent}" stroke="{accent}" fill="none">{badge}</g><text x="50" y="23" font-family="sans-serif" font-size="13" font-weight="bold" fill="{accent}">{}</text><text x="50" y="{:.2}" font-family="sans-serif" font-size="{size:.2}" fill="#f4f7fa">{}</text></g>"##,
                     fy - band,
                     escape_title(platform),
                     23.0 + size,
                     escape_title(name)
-                );
+                ).unwrap_or_default();
             }
         }
     }
@@ -374,8 +376,13 @@ fn shelf_plan(
         if j >= 9 {
             continue;
         }
-        let stacked: Vec<usize> = (0..3)
-            .map(|layer| section * CAPACITY + layer * 9 + j)
+        let stacked: Vec<usize> = (0_usize..3)
+            .map(|layer| {
+                section
+                    .saturating_mul(CAPACITY)
+                    .saturating_add(layer.saturating_mul(9))
+                    .saturating_add(j)
+            })
             .filter(|&i| i < icons.len())
             .collect();
         let (Some(&top), Some(slot)) = (stacked.last(), placement.slots.get(cell)) else {
@@ -386,13 +393,13 @@ fn shelf_plan(
         };
         write_plan_cell_dedup(&mut out, icon, &mut defs, slot.x, slot.y)?;
         if stacked.len() > 1 {
-            let _ = write!(
+            write!(
                 out,
                 r##"<g transform="translate({:.2} {:.2})"><rect width="28" height="20" rx="5" fill="#1e293b" fill-opacity=".85"/><text x="14" y="15" font-family="sans-serif" font-size="14" font-weight="bold" text-anchor="middle" fill="#fff">×{}</text></g>"##,
                 slot.x + CELL - 32.0,
                 slot.y + 4.0,
                 stacked.len()
-            );
+            ).unwrap_or_default();
         }
     }
     Ok((defs.write_defs(), out))
@@ -406,7 +413,7 @@ fn write_plan_cell(
     prefix: &str,
     x: f64,
     y: f64,
-) -> Result<(), Error> {
+) -> Result<(), IconError> {
     let body = match icon {
         StackIcon::Catalog(asset) => asset.plan.clone(),
         StackIcon::Compute { artwork, options } => {
@@ -414,13 +421,13 @@ fn write_plan_cell(
             let id = format!("{prefix}plan-art-{i}");
             let depth = options.recess_depth;
             if depth > 16 {
-                return Err(Error::Depth);
+                return Err(IconError::depth());
             }
             // The module's top face, laid flat: 80 face units span one cell.
             format!(
                 r#"<defs><image id="{id}" width="{w}" height="{h}" preserveAspectRatio="xMidYMid meet" xlink:href="data:image/svg+xml;base64,{art}"/></defs>{panel}"#,
-                w = 62 - 2 * depth,
-                h = 60 - 2 * depth,
+                w = 62_u8.saturating_sub(depth.saturating_mul(2)),
+                h = 60_u8.saturating_sub(depth.saturating_mul(2)),
                 art = STANDARD.encode(artwork),
                 panel = panel(
                     "1.625 0 0 1.625 0 0",
@@ -438,7 +445,7 @@ fn write_plan_cell(
             artwork,
         } => crate::icon::container::plan(*shape, *color, artwork.as_deref())?,
     };
-    let _ = write!(out, r#"<g transform="translate({x:.2} {y:.2})">{body}</g>"#);
+    write!(out, r#"<g transform="translate({x:.2} {y:.2})">{body}</g>"#).unwrap_or_default();
     Ok(())
 }
 
@@ -448,16 +455,16 @@ fn write_plan_cell_dedup(
     defs: &mut ArtDefs,
     x: f64,
     y: f64,
-) -> Result<(), Error> {
+) -> Result<(), IconError> {
     let body = match icon {
         StackIcon::Catalog(asset) => defs.intern_inline_images(&asset.plan),
         StackIcon::Compute { artwork, options } => {
             let depth = options.recess_depth;
             if depth > 16 {
-                return Err(Error::Depth);
+                return Err(IconError::depth());
             }
-            let w = (62 - 2 * depth).to_string();
-            let h = (60 - 2 * depth).to_string();
+            let w = 62_u8.saturating_sub(depth.saturating_mul(2)).to_string();
+            let h = 60_u8.saturating_sub(depth.saturating_mul(2)).to_string();
             let id = defs.intern_svg(artwork, &w, &h, Some("xMidYMid meet"))?;
             panel(
                 "1.625 0 0 1.625 0 0",
@@ -474,7 +481,7 @@ fn write_plan_cell_dedup(
             artwork,
         } => crate::icon::container::plan_dedup(*shape, *color, artwork.as_deref(), defs)?,
     };
-    let _ = write!(out, r#"<g transform="translate({x:.2} {y:.2})">{body}</g>"#);
+    write!(out, r#"<g transform="translate({x:.2} {y:.2})">{body}</g>"#).unwrap_or_default();
     Ok(())
 }
 
@@ -524,10 +531,10 @@ mod tests {
     }
 
     #[test]
-    fn stacks_match_the_shelf_artwork() -> Result<(), Error> {
+    fn stacks_match_the_shelf_artwork() {
         let icons: Vec<_> = (0..12).map(|_| module()).collect();
-        let placed = place_stack(&icons, "Stack", "")?;
-        assert_eq!(placed.svg, generate_mixed_stack(&icons, "Stack")?);
+        let placed = place_stack(&icons, "Stack", "").unwrap();
+        assert_eq!(placed.svg, generate_mixed_stack(&icons, "Stack").unwrap());
         let p = &placed.placement;
         // The shelf's corners in shelf.svg, 12 units above the ground.
         let [fx, fy] = p.footprint;
@@ -558,13 +565,12 @@ mod tests {
             first.z + f64::from(LAYER_PITCH)
         ));
         assert!(close(p.height, 12.0 + 188.0 + 130.0));
-        Ok(())
     }
 
     #[test]
-    fn sections_extend_along_x() -> Result<(), Error> {
+    fn sections_extend_along_x() {
         let icons: Vec<_> = (0..28).map(|_| module()).collect();
-        let p = place_stack(&icons, "Stack", "")?.placement;
+        let p = place_stack(&icons, "Stack", "").unwrap().placement;
         assert!(close(p.footprint[0], 2.0 * SHELF));
         let last = p.slots.last().map_or(0.0, |s| s.x);
         assert!(close(last, SHELF + INSET));
@@ -573,20 +579,20 @@ mod tests {
         let [ax, ay] = p.anchor();
         assert!(close(ax, cx) && close(ay, cy));
         assert!(close(p.footprint_width(), (2.0 * 385.0) + 385.0));
-        Ok(())
     }
 
     #[test]
-    fn hosts_match_the_chassis_artwork() -> Result<(), Error> {
+    fn hosts_match_the_chassis_artwork() {
         let host = Host {
             kind: "kubernetes".into(),
             name: "node-a".into(),
             icons: (0..4).map(|_| module()).collect(),
         };
-        let placed = place_host(&host, "Host", "")?;
-        let reference = generate_hosts(std::slice::from_ref(&host), "Host")?;
+        let placed = place_host(&host, "Host", "").unwrap();
+        let reference = generate_hosts(std::slice::from_ref(&host), "Host").unwrap();
         assert_eq!(placed.svg, reference);
-        let view_box = Document::parse(&reference)?
+        let view_box = Document::parse(&reference)
+            .unwrap()
             .root_element()
             .attribute("viewBox")
             .map(str::to_owned);
@@ -599,15 +605,14 @@ mod tests {
         assert!(close(px, 128.0) && close(py, 545.0), "({px}, {py})");
         assert_eq!(geometry.slots.len(), 4);
         assert!(geometry.slots.iter().all(|s| close(s.z, CHASSIS_HEIGHT)));
-        Ok(())
     }
 
     #[test]
-    fn stack_view_boxes_match_the_documents() -> Result<(), Error> {
+    fn stack_view_boxes_match_the_documents() {
         for count in [2, 9, 10, 27, 30, 60] {
             let icons: Vec<_> = (0..count).map(|_| module()).collect();
-            let placed = place_stack(&icons, "Stack", "")?;
-            let doc = Document::parse(&placed.svg)?;
+            let placed = place_stack(&icons, "Stack", "").unwrap();
+            let doc = Document::parse(&placed.svg).unwrap();
             let [x, y, w, h] = placed.placement.view_box;
             assert_eq!(
                 doc.root_element().attribute("viewBox"),
@@ -615,23 +620,23 @@ mod tests {
                 "{count}"
             );
         }
-        Ok(())
     }
 
     #[test]
-    fn prefixes_keep_ids_unique() -> Result<(), Error> {
+    fn prefixes_keep_ids_unique() {
         let icons = vec![module(), module()];
-        let a = place_stack(&icons, "A", "a-")?;
-        let b = place_stack(&icons, "B", "b-")?;
-        let ids = |s: &str| -> Result<Vec<String>, Error> {
-            Ok(Document::parse(s)?
+        let a = place_stack(&icons, "A", "a-").unwrap();
+        let b = place_stack(&icons, "B", "b-").unwrap();
+        let ids = |s: &str| -> Result<Vec<String>, IconError> {
+            Ok(Document::parse(s)
+                .unwrap()
                 .descendants()
                 .filter_map(|n| n.attribute("id").map(str::to_owned))
                 .collect())
         };
         let mut all = Vec::new();
         for doc in [&a.svg, &a.plan, &b.svg, &b.plan] {
-            all.extend(ids(doc)?);
+            all.extend(ids(doc).unwrap());
         }
         let count = all.len();
         all.sort();
@@ -641,15 +646,16 @@ mod tests {
             all.iter()
                 .all(|id| id.starts_with("a-") || id.starts_with("b-"))
         );
-        Ok(())
     }
 
     #[test]
-    fn plans_cover_the_footprint_and_show_the_top_icon() -> Result<(), Error> {
+    fn plans_cover_the_footprint_and_show_the_top_icon() {
         let mut icons: Vec<_> = (0..10).map(|_| module()).collect();
-        icons.push(StackIcon::Catalog(Catalog::load("server/server-cube")?));
-        let placed = place_stack(&icons, "Stack", "")?;
-        let doc = Document::parse(&placed.plan)?;
+        icons.push(StackIcon::Catalog(
+            Catalog::load("server/server-cube").unwrap(),
+        ));
+        let placed = place_stack(&icons, "Stack", "").unwrap();
+        let doc = Document::parse(&placed.plan).unwrap();
         let [fx, fy] = placed.placement.footprint;
         assert_eq!(
             doc.root_element().attribute("viewBox"),
@@ -662,18 +668,17 @@ mod tests {
             .filter_map(|n| n.text())
             .collect();
         assert_eq!(badges, ["×2", "×2"]);
-        let single = place_icon(&module(), "One", "")?;
+        let single = place_icon(&module(), "One", "").unwrap();
         assert!(Document::parse(&single.plan).is_ok());
         assert!(close(
             single.placement.anchor()[1],
             239.0 + FEET - CELL / 2.0
         ));
-        Ok(())
     }
 
     #[test]
-    fn back_padding_grows_the_footprint_behind_the_drawing() -> Result<(), Error> {
-        let placed = place_stack(&[module(), module()], "S", "")?;
+    fn back_padding_grows_the_footprint_behind_the_drawing() {
+        let placed = place_stack(&[module(), module()], "S", "").unwrap();
         let padded = placed.clone().pad_back(40.0);
         let (a, b) = (&placed.placement, &padded.placement);
         assert_eq!(padded.svg, placed.svg);
@@ -692,7 +697,9 @@ mod tests {
         );
         assert_eq!(b.body, [40.0, 40.0, a.footprint[0], a.footprint[1]]);
         let [fx, fy] = b.footprint;
-        let doc = Document::parse(&padded.plan).map_err(Error::Xml)?;
+        let doc = Document::parse(&padded.plan)
+            .map_err(IconError::from)
+            .unwrap();
         assert_eq!(
             doc.root_element().attribute("viewBox"),
             Some(format!("0 0 {fx:.2} {fy:.2}").as_str())
@@ -703,14 +710,13 @@ mod tests {
                 .contains(r#"<g transform="translate(40.00 40.00)">"#)
         );
         assert_eq!(placed.clone().pad_back(0.0), placed);
-        Ok(())
     }
 
     #[test]
-    fn plan_deduplicates_identical_artwork() -> Result<(), Error> {
+    fn plan_deduplicates_identical_artwork() {
         let icons: Vec<_> = (0..9).map(|_| module()).collect();
-        let placed = place_stack(&icons, "Stack", "p-")?;
-        let svg_doc = Document::parse(&placed.svg)?;
+        let placed = place_stack(&icons, "Stack", "p-").unwrap();
+        let svg_doc = Document::parse(&placed.svg).unwrap();
         assert_eq!(
             svg_doc
                 .descendants()
@@ -719,7 +725,7 @@ mod tests {
             1
         );
         assert!(placed.svg.contains(r#"<image id="p-art-0""#));
-        let plan_doc = Document::parse(&placed.plan)?;
+        let plan_doc = Document::parse(&placed.plan).unwrap();
         assert_eq!(
             plan_doc
                 .descendants()
@@ -735,6 +741,5 @@ mod tests {
             9
         );
         assert!(placed.plan.contains(r#"<image id="p-plan-art-0""#));
-        Ok(())
     }
 }

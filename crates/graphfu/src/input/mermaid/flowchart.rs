@@ -20,6 +20,7 @@ pub type Props = Vec<(String, String)>;
 
 /// How a link is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Stroke {
     /// `-->`, `---`
     Normal,
@@ -32,7 +33,8 @@ pub enum Stroke {
 }
 
 /// The line between two nodes.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Link {
     /// How the line is drawn.
     pub stroke: Stroke,
@@ -45,7 +47,8 @@ pub struct Link {
 }
 
 /// A node.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Node {
     /// ID in the source.
     pub id: String,
@@ -68,7 +71,8 @@ pub struct Node {
 }
 
 /// A subgraph.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Subgraph {
     /// ID in the source.
     pub id: String,
@@ -81,7 +85,8 @@ pub struct Subgraph {
 }
 
 /// A link between two nodes or subgraphs, by their IDs.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Edge {
     /// Source ID.
     pub from: String,
@@ -92,7 +97,8 @@ pub struct Edge {
 }
 
 /// A `linkStyle`: the links (by order in the source; all when `None`) and their style.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct LinkStyle {
     /// Link indices, or `None` for `default`.
     pub which: Option<Vec<usize>>,
@@ -101,7 +107,8 @@ pub struct LinkStyle {
 }
 
 /// A flowchart as written.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct Flowchart {
     /// `title` of the front matter.
     pub title: Option<String>,
@@ -231,7 +238,7 @@ pub fn parse(text: &str) -> Result<Flowchart, MermaidError> {
     let (title, mut statements) = read_statements(text);
     parser.chart.title = title;
     if statements.is_empty() {
-        return Err(MermaidError::Empty);
+        return Err(MermaidError::empty());
     }
     let header = statements.remove(0);
     parser.at(&header, Parser::header)?;
@@ -431,7 +438,7 @@ impl Parser {
             None
         } else {
             let indices: Result<Vec<usize>, _> = which.split(',').map(str::parse).collect();
-            Some(indices.map_err(|_| (cur.pos(), format!("bad link number `{which}`")))?)
+            Some(indices.map_err(|e| (cur.pos(), format!("bad link number `{which}`: {e}")))?)
         };
         self.chart.link_styles.push(LinkStyle {
             which,
@@ -562,23 +569,23 @@ impl Parser {
             if !cur.starts_with(open) {
                 continue;
             }
-            let from = cur.pos() + open.chars().count();
+            let from = cur.pos().saturating_add(open.chars().count());
             let mut quoted = false;
             let mut at = from;
             loop {
-                let Some(c) = cur.at(at - cur.pos()) else {
+                let Some(c) = cur.at(at.saturating_sub(cur.pos())) else {
                     return cur.fail(format!("`{open}` is not closed"));
                 };
                 if c == '"' {
                     quoted = !quoted;
                 }
                 if !quoted {
-                    let here = cur.slice(at, at + 3);
+                    let here = cur.slice(at, at.saturating_add(3));
                     if let Some((close, shape, double_border)) =
                         closers.iter().find(|(close, _, _)| here.starts_with(close))
                     {
                         let label = clean_label(&cur.slice(from, at));
-                        cur.set_pos(at + close.chars().count());
+                        cur.set_pos(at.saturating_add(close.chars().count()));
                         return Ok(Some(Written {
                             label,
                             shape: *shape,
@@ -587,7 +594,7 @@ impl Parser {
                         }));
                     }
                 }
-                at += 1;
+                at = at.saturating_add(1);
             }
         }
         Ok(None)
@@ -614,7 +621,7 @@ impl Parser {
                 explicit: false,
                 removed: false,
             });
-            self.chart.nodes.len() - 1
+            self.chart.nodes.len().saturating_sub(1)
         });
         let Some(node) = self.chart.nodes.get_mut(index) else {
             return;

@@ -42,6 +42,10 @@ pub enum Grouping {
 
 /// Options for [`to_document`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct GraphOptions {
     /// How resources are grouped inside their namespace.
     pub grouping: Grouping,
@@ -49,6 +53,7 @@ pub struct GraphOptions {
 
 /// The drawn graph, and where each part of the model went.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Graph {
     /// The document to lay out.
     pub doc: GraphDocument,
@@ -101,7 +106,7 @@ const PLACED_BY_USE: &[&str] = &[
 ];
 
 /// The resource an endpoint belongs to.
-fn owner(endpoint: &Endpoint) -> Option<&ResourceKey> {
+const fn owner(endpoint: &Endpoint) -> Option<&ResourceKey> {
     match endpoint {
         Endpoint::Resource(key)
         | Endpoint::Pod(key)
@@ -310,7 +315,7 @@ fn style(palette: Palette) -> VisualStyle {
     }
 }
 
-fn node(id: String, label: String, shape: NodeShape, style: VisualStyle) -> NodeSpec {
+const fn node(id: String, label: String, shape: NodeShape, style: VisualStyle) -> NodeSpec {
     NodeSpec {
         id,
         label,
@@ -325,7 +330,7 @@ fn node(id: String, label: String, shape: NodeShape, style: VisualStyle) -> Node
     }
 }
 
-fn container(id: String, label: String, style: VisualStyle) -> ContainerSpec {
+const fn container(id: String, label: String, style: VisualStyle) -> ContainerSpec {
     ContainerSpec {
         id,
         label,
@@ -364,10 +369,10 @@ impl Builder<'_> {
     fn fresh(&mut self, parent: &str, local: &str) -> String {
         let base = format!("{parent}.{}", segment(local));
         let mut id = base.clone();
-        let mut n = 2;
+        let mut n = 2_usize;
         while self.used.contains(&id) {
             id = format!("{base}-{n}");
-            n += 1;
+            n = n.saturating_add(1);
         }
         self.used.insert(id.clone());
         id
@@ -413,7 +418,7 @@ impl Builder<'_> {
             });
         }
         self.groups.push(spec);
-        self.groups.len() - 1
+        self.groups.len().saturating_sub(1)
     }
 
     /// Where a resource of `namespace` with `component` goes: a top-level group, and a
@@ -434,7 +439,7 @@ impl Builder<'_> {
         group
             .containers
             .push(container(id.clone(), component, VisualStyle::default()));
-        let position = group.containers.len() - 1;
+        let position = group.containers.len().saturating_sub(1);
         self.used.insert(id);
         (index, Some(position))
     }
@@ -449,13 +454,15 @@ impl Builder<'_> {
 
     fn add_resource(&mut self, resource: &Resource) {
         let key = &resource.key;
-        let (namespace, component) = match self.placements.get(key) {
-            Some(p) => (p.namespace.clone(), Some(p.component.clone())),
-            None => (
-                key.namespace.clone(),
-                resource.labels.get(COMPONENT).cloned(),
-            ),
-        };
+        let (namespace, component) = self.placements.get(key).map_or_else(
+            || {
+                (
+                    key.namespace.clone(),
+                    resource.labels.get(COMPONENT).cloned(),
+                )
+            },
+            |p| (p.namespace.clone(), Some(p.component.clone())),
+        );
         let slot = self.parent(namespace.as_deref(), component.as_deref());
         let parent_id = self.at(slot).map_or_default(|p| p.id.clone());
         let id = self.fresh(&parent_id, &format!("{}-{}", key.kind, key.name));
@@ -635,10 +642,10 @@ impl Builder<'_> {
     }
 
     fn add_missing(&mut self, key: &ResourceKey, optional: bool) {
-        let (namespace, component) = match self.placements.get(key) {
-            Some(p) => (p.namespace.clone(), Some(p.component.clone())),
-            None => (key.namespace.clone(), None),
-        };
+        let (namespace, component) = self.placements.get(key).map_or_else(
+            || (key.namespace.clone(), None),
+            |p| (p.namespace.clone(), Some(p.component.clone())),
+        );
         let slot = self.parent(namespace.as_deref(), component.as_deref());
         let parent_id = self.at(slot).map_or_default(|p| p.id.clone());
         let id = self.fresh(&parent_id, &format!("{}-{}", key.kind, key.name));

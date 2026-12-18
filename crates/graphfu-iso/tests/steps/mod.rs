@@ -6,6 +6,7 @@
     clippy::panic,
     clippy::indexing_slicing,
     clippy::needless_pass_by_value,
+    clippy::needless_pass_by_ref_mut,
     reason = "BDD steps assert by panicking, and cucumber fixes step signatures"
 )]
 
@@ -16,17 +17,17 @@ use graphfu_iso::{Composition, Registry, prepare};
 const SIDE: f64 = 80.0;
 
 #[derive(Debug, Default, cucumber::World)]
-pub struct SceneWorld {
+pub(crate) struct SceneWorld {
     doc: Option<GraphDocument>,
     composed: Option<Composition>,
 }
 
 impl SceneWorld {
-    fn doc(&self) -> &GraphDocument {
+    const fn doc(&self) -> &GraphDocument {
         self.doc.as_ref().expect("a diagram")
     }
 
-    fn composed(&self) -> &Composition {
+    const fn composed(&self) -> &Composition {
         self.composed.as_ref().expect("a composed diagram")
     }
 }

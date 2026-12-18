@@ -3,12 +3,13 @@
 mod lexer;
 mod lower;
 
-use crate::error::LayoutError;
+use crate::error::ParseError;
 use crate::format::{GraphParser, SourceFormat};
 use crate::ir::GraphDocument;
 
 /// Parser for D2 diagram sources targeting [`GraphDocument`].
 #[derive(Debug, Default, Clone, Copy)]
+#[non_exhaustive]
 pub struct D2Parser;
 
 impl GraphParser for D2Parser {
@@ -16,7 +17,7 @@ impl GraphParser for D2Parser {
         SourceFormat::D2
     }
 
-    fn parse(&self, input: &str) -> Result<GraphDocument, LayoutError> {
+    fn parse(&self, input: &str) -> Result<GraphDocument, ParseError> {
         let stmts = lexer::parse_statements(input)?;
         Ok(lower::lower_statements(&stmts))
     }
@@ -31,14 +32,14 @@ mod tests {
     fn parser_rejects_unclosed_brace_with_line_number() {
         let src = "direction: down\na: \"Start\" {\n  shape: rectangle\n";
         let err = D2Parser.parse(src).unwrap_err();
-        assert!(matches!(err, LayoutError::Parse { line: 2, .. }));
+        assert_eq!(err.line(), 2);
     }
 
     #[test]
     fn parser_rejects_unterminated_pipe_block() {
         let src = "note: |md\n  unterminated markdown";
         let err = D2Parser.parse(src).unwrap_err();
-        assert!(matches!(err, LayoutError::Parse { .. }));
+        assert!(err.message().contains("pipe"));
     }
 
     #[test]
@@ -49,9 +50,10 @@ mod tests {
         assert_eq!(doc.edges.first().unwrap().source.node_id, "b");
         assert_eq!(doc.edges.first().unwrap().target.node_id, "a");
         assert!(doc.edges.first().unwrap().directed);
-        assert_eq!(doc.edges.get(1).unwrap().source.node_id, "b");
-        assert_eq!(doc.edges.get(1).unwrap().target.node_id, "c");
-        assert_eq!(doc.edges.get(1).unwrap().label.as_deref(), Some("flow"));
+        let second = &doc.edges[1];
+        assert_eq!(second.source.node_id, "b");
+        assert_eq!(second.target.node_id, "c");
+        assert_eq!(second.label.as_deref(), Some("flow"));
     }
 
     #[test]

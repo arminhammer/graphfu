@@ -10,7 +10,7 @@
 //! let layout = PortfolioEngine.layout(&doc, &LayoutConfig::default())?;
 //! let svg = render_svg(&layout, &SvgRenderOptions::default());
 //! assert!(svg.contains("data-layout-engine=\"graphfu-engine\""));
-//! # Ok::<(), graphfu_engine::LayoutError>(())
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
 pub mod error;
@@ -18,9 +18,10 @@ pub mod format;
 pub mod hops;
 pub mod ir;
 pub mod layout;
+pub mod num;
 pub mod svg;
 
-pub use crate::error::LayoutError;
+pub use crate::error::{LayoutError, ParseError};
 pub use crate::format::{GraphParser, SourceFormat, parse_graph};
 pub use crate::ir::{
     Change, ContainerSpec, EdgeMarker, EdgeSpec, EdgeVisualStyle, EndpointRef, FlowDirection,

@@ -4,33 +4,99 @@
 //! The result is the text [`parse_stacks`](crate::input::cfn::parse_stacks) reads: every template, each
 //! after a `--- <stack name>` line.
 
+use std::backtrace::Backtrace;
+use std::error::Error;
+use std::fmt;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-/// Errors reading a directory of stacks.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum AssemblyError {
-    /// A file or directory could not be read.
-    #[error("{path}: {source}")]
+/// A directory of stacks could not be read.
+#[derive(Debug)]
+pub struct AssemblyError {
+    kind: Box<AssemblyErrorKind>,
+    captured: Backtrace,
+}
+
+/// What went wrong.
+#[derive(Debug)]
+enum AssemblyErrorKind {
     Io {
-        /// What was read.
         path: PathBuf,
-        /// Why it failed.
         source: std::io::Error,
     },
+    Empty {
+        dir: PathBuf,
+    },
+}
+
+impl AssemblyError {
+    fn of(kind: AssemblyErrorKind) -> Self {
+        Self {
+            kind: Box::new(kind),
+            captured: Backtrace::capture(),
+        }
+    }
+
+    pub(crate) fn io(path: PathBuf, source: std::io::Error) -> Self {
+        Self::of(AssemblyErrorKind::Io { path, source })
+    }
+
+    pub(crate) fn empty(dir: PathBuf) -> Self {
+        Self::of(AssemblyErrorKind::Empty { dir })
+    }
+
+    /// A file or directory could not be read.
+    #[must_use]
+    pub fn is_io(&self) -> bool {
+        matches!(*self.kind, AssemblyErrorKind::Io { .. })
+    }
+
     /// The directory holds no templates.
-    #[error("{0} holds no CloudFormation templates")]
-    Empty(PathBuf),
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        matches!(*self.kind, AssemblyErrorKind::Empty { .. })
+    }
+
+    /// The file or directory involved.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        match &*self.kind {
+            AssemblyErrorKind::Io { path, .. } => path,
+            AssemblyErrorKind::Empty { dir } => dir,
+        }
+    }
+
+    /// Where the error was created; empty unless `RUST_BACKTRACE` is set.
+    #[must_use]
+    pub const fn backtrace(&self) -> &Backtrace {
+        &self.captured
+    }
+}
+
+impl fmt::Display for AssemblyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &*self.kind {
+            AssemblyErrorKind::Io { path, source } => write!(f, "{}: {source}", path.display()),
+            AssemblyErrorKind::Empty { dir } => {
+                write!(f, "{} holds no CloudFormation templates", dir.display())
+            }
+        }
+    }
+}
+
+impl Error for AssemblyError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match &*self.kind {
+            AssemblyErrorKind::Io { source, .. } => Some(source),
+            AssemblyErrorKind::Empty { .. } => None,
+        }
+    }
 }
 
 fn read(path: &Path) -> Result<String, AssemblyError> {
-    std::fs::read_to_string(path).map_err(|source| AssemblyError::Io {
-        path: path.to_path_buf(),
-        source,
-    })
+    std::fs::read_to_string(path).map_err(|source| AssemblyError::io(path.to_path_buf(), source))
 }
 
 /// Whether `path` is a directory of stacks: a cloud assembly, or a directory of templates.
@@ -112,7 +178,7 @@ pub fn read_dir(dir: &Path) -> Result<String, AssemblyError> {
     let mut nested: Vec<(String, PathBuf)> = Vec::new();
     for (name, file) in &stacks {
         let text = read(file)?;
-        let _ = writeln!(out, "--- {name}\n{}", text.trim_end());
+        writeln!(out, "--- {name}\n{}", text.trim_end()).unwrap_or_default();
         // Each nested stack is named after the construct that deploys it.
         if let Ok(Value::Object(root)) = serde_json::from_str::<Value>(&text)
             && let Some(Value::Object(resources)) = root.get("Resources")
@@ -137,11 +203,11 @@ pub fn read_dir(dir: &Path) -> Result<String, AssemblyError> {
     }
     for (name, file) in nested {
         if file.is_file() {
-            let _ = writeln!(out, "--- {name}\n{}", read(&file)?.trim_end());
+            writeln!(out, "--- {name}\n{}", read(&file)?.trim_end()).unwrap_or_default();
         }
     }
     if out.is_empty() {
-        return Err(AssemblyError::Empty(dir.to_path_buf()));
+        return Err(AssemblyError::empty(dir.to_path_buf()));
     }
     Ok(out)
 }

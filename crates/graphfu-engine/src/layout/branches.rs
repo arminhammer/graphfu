@@ -542,7 +542,7 @@ fn fan_rows(
 ) -> Option<(Pins, usize)> {
     let mut pins = BTreeMap::new();
     let mut top = 0.0;
-    let mut count = 0;
+    let mut count = 0_usize;
     for (hub, adj) in neighbors.iter().enumerate().filter(|(_, a)| a.len() >= 2) {
         let (&first, &outgoing) = adj.first_key_value()?;
         if adj
@@ -589,7 +589,7 @@ fn fan_rows(
         };
         pins.insert(hub, ((width - hub_box.width) * 0.5, hub_y));
         top += height + hub_box.height + 2.0 * config.layer_spacing;
-        count += 1;
+        count = count.saturating_add(1);
     }
     if pins.len() != neighbors.len() {
         return None;

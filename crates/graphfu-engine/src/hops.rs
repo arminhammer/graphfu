@@ -25,6 +25,7 @@
 
 use crate::ir::{Point, Rect};
 use crate::layout::{EdgeLayout, LayoutResult, NodeLayout};
+use crate::num::Cast as _;
 
 /// Maximum number of parallel crossings bridged by one merged hop.
 pub const MAX_GROUP: usize = 32;
@@ -39,6 +40,7 @@ const MAX_HEIGHT: f64 = 8.0;
 
 /// A planned hop along one polyline segment.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Hop {
     /// Centre of the hop on the segment baseline.
     pub center: Point,
@@ -48,7 +50,7 @@ pub struct Hop {
     pub ry: f64,
     /// True when the bump rises toward smaller `y`.
     pub up: bool,
-    /// Number of crossings this hop bridges (`1..=`[`MAX_GROUP`]).
+    /// Number of crossings this hop bridges (from 1 to [`MAX_GROUP`]).
     pub members: usize,
 }
 
@@ -103,10 +105,9 @@ pub(crate) fn label_box(edge: &EdgeLayout) -> Option<Rect> {
     let pos = edge.label_pos?;
     let lines: Vec<&str> = text.lines().collect();
     let widest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
-    #[expect(clippy::cast_precision_loss, reason = "short label counts")]
     let (w, h) = (
-        (widest as f64) * 6.6 + 10.0,
-        (lines.len().max(1) as f64) * 14.0 + 4.0,
+        widest.to_f64() * 6.6 + 10.0,
+        (lines.len().max(1).to_f64()) * 14.0 + 4.0,
     );
     Some(Rect::new(pos.x - w * 0.5, pos.y - h * 0.5, w, h))
 }
@@ -132,8 +133,8 @@ fn collect_segments(edges: &[EdgeLayout]) -> Vec<Seg> {
                     bend: i > 0,
                 },
                 end_b: End {
-                    arrow: i + 2 == n && (edge.directed || edge.bidirectional),
-                    bend: i + 2 < n,
+                    arrow: i.saturating_add(2) == n && (edge.directed || edge.bidirectional),
+                    bend: i.saturating_add(2) < n,
                 },
             });
         }

@@ -1,10 +1,14 @@
 //! Open containers for software packages and source code.
-use crate::icon::{ArtDefs, Error, shade, validate_svg};
+use crate::icon::{ArtDefs, IconError, shade, validate_svg};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::fmt::Write as _;
 
 /// Container shapes available on the shelf.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::exhaustive_enums,
+    reason = "sibling crates match every variant"
+)]
 pub enum Container {
     /// An open package containing manuals and a gear.
     SoftwarePackage,
@@ -89,7 +93,7 @@ pub fn tone(name: &str) -> Option<[u8; 3]> {
 }
 
 /// The mark on a container's front, in face units.
-fn mark(shape: Container) -> &'static str {
+const fn mark(shape: Container) -> &'static str {
     match shape {
         Container::SoftwarePackage => {
             r#"<g fill="white" opacity=".48"><path fill-rule="evenodd" d="M56 13a30 30 0 1 1 0 60 30 30 0 1 1 0-60Zm-8 14v32l25-16Z"/></g>"#
@@ -113,11 +117,11 @@ pub(crate) fn plan(
     shape: Container,
     color: [u8; 3],
     artwork: Option<&str>,
-) -> Result<String, Error> {
+) -> Result<String, IconError> {
     let artwork_markup = artwork
         .map(|art| {
             validate_svg(art)?;
-            Ok::<_, Error>(format!(
+            Ok::<_, IconError>(format!(
                 r#"<image x="29" y="29" width="72" height="72" xlink:href="data:image/svg+xml;base64,{}"/>"#,
                 STANDARD.encode(art)
             ))
@@ -131,11 +135,11 @@ pub(crate) fn plan_dedup(
     color: [u8; 3],
     artwork: Option<&str>,
     defs: &mut ArtDefs,
-) -> Result<String, Error> {
+) -> Result<String, IconError> {
     let artwork_markup = artwork
         .map(|art| {
             let id = defs.intern_svg(art, "72", "72", None)?;
-            Ok::<_, Error>(format!(r##"<use x="29" y="29" xlink:href="#{id}"/>"##))
+            Ok::<_, IconError>(format!(r##"<use x="29" y="29" xlink:href="#{id}"/>"##))
         })
         .transpose()?;
     Ok(render_plan(shape, color, artwork_markup.as_deref()))
@@ -152,21 +156,23 @@ fn render_plan(shape: Container, color: [u8; 3], artwork_markup: Option<&str>) -
         shade(color, 68)
     );
     if open {
-        let _ = write!(
+        write!(
             body,
             r#"<rect x="16" y="16" width="98" height="98" rx="4" fill="{}"/>"#,
             shade(color, 68)
-        );
+        )
+        .unwrap_or_default();
     }
     if let Some(mark_svg) = artwork_markup {
         body.push_str(mark_svg);
     } else {
         // The front's mark, laid on the lid.
-        let _ = write!(
+        write!(
             body,
             r#"<g transform="translate(9 22)">{}</g>"#,
             mark(shape)
-        );
+        )
+        .unwrap_or_default();
     }
     body
 }
@@ -175,7 +181,7 @@ pub(super) fn contents(
     shape: Container,
     color: [u8; 3],
     artwork: Option<&str>,
-) -> Result<String, Error> {
+) -> Result<String, IconError> {
     let mark = if let Some(source) = artwork {
         validate_svg(source)?;
         format!(
@@ -193,7 +199,7 @@ pub(super) fn contents_dedup(
     color: [u8; 3],
     artwork: Option<&str>,
     defs: &mut ArtDefs,
-) -> Result<String, Error> {
+) -> Result<String, IconError> {
     let mark = if let Some(source) = artwork {
         let id = defs.intern_svg(source, "62", "59", None)?;
         format!(r##"<use x="26" y="15" xlink:href="#{id}"/>"##)
@@ -207,10 +213,13 @@ fn render_shape(shape: Container, color: [u8; 3], mark: &str) -> String {
     let front = shade(color, 100);
     let side = shade(color, 80);
     let inside = shade(color, 68);
-    let top = shade(color.map(|c| c + (255 - c) / 3), 100);
+    let top = shade(
+        color.map(|c| c.saturating_add(255_u8.saturating_sub(c) / 3)),
+        100,
+    );
     match shape {
         Container::SoftwarePackage => {
-            let rim = color.map(|v| v + (255 - v) / 2);
+            let rim = color.map(|v| v.saturating_add(255_u8.saturating_sub(v) / 2));
             format!(
                 include_str!("software-package.svg"),
                 front = front,
@@ -230,7 +239,7 @@ fn render_shape(shape: Container, color: [u8; 3], mark: &str) -> String {
         Container::LibraryBundle => {
             let mut volumes = String::new();
             for (x, y) in [(0, 0), (-35, 20), (-70, 40)] {
-                let _ = write!(
+                write!(
                     volumes,
                     include_str!("library-bundle.svg"),
                     x = x,
@@ -238,7 +247,8 @@ fn render_shape(shape: Container, color: [u8; 3], mark: &str) -> String {
                     front = front,
                     side = side,
                     mark = if x == -70 { mark } else { "" }
-                );
+                )
+                .unwrap_or_default();
             }
             volumes
         }
@@ -278,7 +288,7 @@ pub fn generate_containers<S: AsRef<str>>(
     sources: &[S],
     title: &str,
     color: [u8; 3],
-) -> Result<String, Error> {
+) -> Result<String, IconError> {
     containers(shape, sources, title, color, "")
 }
 
@@ -288,7 +298,7 @@ pub(crate) fn containers<S: AsRef<str>>(
     title: &str,
     color: [u8; 3],
     prefix: &str,
-) -> Result<String, Error> {
+) -> Result<String, IconError> {
     if sources.len() <= 1 {
         let body = contents(shape, color, sources.first().map(AsRef::as_ref))?;
         let title = super::escape_title(title);
@@ -312,20 +322,21 @@ mod tests {
     use roxmltree::Document;
 
     #[test]
-    fn stock_symbols_and_custom_shelves_are_valid_svg() -> Result<(), Error> {
+    fn stock_symbols_and_custom_shelves_are_valid_svg() {
         let mark = r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#;
         let mark_b = r#"<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>"#;
         for shape in Container::ALL {
-            let stock = generate_containers::<&str>(shape, &[], "A & B", shape.default_color())?;
-            let doc = Document::parse(&stock)?;
+            let stock =
+                generate_containers::<&str>(shape, &[], "A & B", shape.default_color()).unwrap();
+            let doc = Document::parse(&stock).unwrap();
             assert_eq!(
                 doc.descendants()
                     .find(|n| n.has_tag_name("title"))
                     .and_then(|n| n.text()),
                 Some("A & B")
             );
-            let shelf = generate_containers(shape, &[mark; 10], "Shelf", [120, 78, 201])?;
-            let doc = Document::parse(&shelf)?;
+            let shelf = generate_containers(shape, &[mark; 10], "Shelf", [120, 78, 201]).unwrap();
+            let doc = Document::parse(&shelf).unwrap();
             assert_eq!(
                 doc.descendants()
                     .filter(|n| n.has_tag_name("image"))
@@ -342,8 +353,9 @@ mod tests {
                     .count(),
                 2
             );
-            let distinct = generate_containers(shape, &[mark, mark_b], "Distinct", [120, 78, 201])?;
-            let distinct_doc = Document::parse(&distinct)?;
+            let distinct =
+                generate_containers(shape, &[mark, mark_b], "Distinct", [120, 78, 201]).unwrap();
+            let distinct_doc = Document::parse(&distinct).unwrap();
             assert_eq!(
                 distinct_doc
                     .descendants()
@@ -360,6 +372,5 @@ mod tests {
             );
             assert!(generate_containers(shape, &["<bad/>"], "", [0; 3]).is_err());
         }
-        Ok(())
     }
 }

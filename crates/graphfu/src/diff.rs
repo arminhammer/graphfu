@@ -24,6 +24,7 @@ use crate::{ClientError, InputFormat, LayoutOptions, Scene, parse_source};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum DiffView {
     /// Both versions, with what changed marked.
     #[default]
@@ -40,6 +41,7 @@ pub enum DiffView {
 /// One thing that differs between the versions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct DiffEntry {
     /// What happened to it.
     pub change: Change,
@@ -287,7 +289,7 @@ impl Tree {
         let siblings = self.children.entry(parent.clone()).or_default();
         let at = after
             .and_then(|after| siblings.iter().position(|s| s == after))
-            .map_or(0, |i| i + 1);
+            .map_or(0, |i| i.saturating_add(1));
         siblings.insert(at, id.clone());
         self.parents.insert(id.clone(), parent);
         self.elements.insert(id, element);
@@ -399,10 +401,10 @@ fn free_id(tree: &Tree, parent: Option<&str>, id: &str) -> String {
     let local = id.rsplit('.').next().unwrap_or(id);
     let base = parent.map_or_else(|| local.to_owned(), |p| format!("{p}.{local}"));
     let mut free = base.clone();
-    let mut n = 2;
+    let mut n = 2_usize;
     while tree.elements.contains_key(&free) {
         free = format!("{base}-old{n}");
-        n += 1;
+        n = n.saturating_add(1);
     }
     free
 }
@@ -416,7 +418,7 @@ struct Merged {
     edge_labels: EdgeLabels,
 }
 
-fn set_change(element: &mut Element, change: Change) {
+const fn set_change(element: &mut Element, change: Change) {
     match element {
         Element::Node(n) => n.style.change = Some(change),
         Element::Container(c) => c.style.change = Some(change),
@@ -599,7 +601,7 @@ fn edge_keys(version: &Version) -> Vec<(String, &EdgeSpec)> {
                 version.relations.get(&edge.id).map_or("", String::as_str)
             );
             let n = seen.entry(base.clone()).or_default();
-            *n += 1;
+            *n = n.saturating_add(1);
             (format!("{base}\u{2}{n}"), edge)
         })
         .collect()

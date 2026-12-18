@@ -25,7 +25,10 @@
 //! # Ok::<(), graphfu::ClientError>(())
 //! ```
 
+use std::backtrace::Backtrace;
 use std::collections::{BTreeMap, BTreeSet};
+use std::error::Error;
+use std::fmt;
 
 use graphfu_engine::layout::RoutingStyle;
 use graphfu_engine::svg::motion::play_diff;
@@ -33,7 +36,7 @@ pub use graphfu_engine::svg::motion::{Clock, PLAYBACK_SECS};
 pub use graphfu_engine::{Change, IsoIcon, PlateSkin};
 use graphfu_engine::{
     ContainerSpec, GraphDocument, IsoRenderOptions, LayoutConfig, LayoutEngine as _, LayoutError,
-    LayoutResult, NodeShape, NodeSpec, PortfolioEngine, SourceFormat, StrategyKind,
+    LayoutResult, NodeShape, NodeSpec, ParseError, PortfolioEngine, SourceFormat, StrategyKind,
     SvgRenderOptions, parse_graph, render_isometric_svg, render_plan_svg, render_svg,
     render_view_switch_svg,
 };
@@ -49,30 +52,130 @@ pub mod input;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
 
-/// Errors returned by client operations.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum ClientError {
-    /// Parsing or laying out the source diagram failed.
-    #[error(transparent)]
-    Layout(#[from] LayoutError),
+/// A client operation failed.
+#[derive(Debug)]
+pub struct ClientError {
+    kind: Box<ClientErrorKind>,
+    captured: Backtrace,
+}
+
+/// Which stage of the client failed.
+#[derive(Debug)]
+enum ClientErrorKind {
+    /// The source diagram is not valid syntax.
+    Parse(ParseError),
+    /// Laying out the source diagram failed.
+    Layout(LayoutError),
     /// An entry of `iso.kinds` does not describe a kind.
-    #[error(transparent)]
-    Kind(#[from] SpecError),
+    Kind(SpecError),
     /// Kubernetes manifests could not be read.
-    #[error(transparent)]
-    Manifest(#[from] input::k8s::ManifestError),
+    Manifest(input::k8s::ManifestError),
     /// `CloudFormation` templates could not be read.
-    #[error(transparent)]
-    Template(#[from] input::cfn::TemplateError),
+    Template(input::cfn::TemplateError),
     /// A Mermaid diagram could not be read.
-    #[error(transparent)]
-    Mermaid(#[from] input::mermaid::MermaidError),
+    Mermaid(input::mermaid::MermaidError),
+}
+
+impl ClientError {
+    fn of(kind: ClientErrorKind) -> Self {
+        Self {
+            kind: Box::new(kind),
+            captured: Backtrace::capture(),
+        }
+    }
+
+    /// The source diagram is not valid syntax.
+    #[must_use]
+    pub fn is_parse(&self) -> bool {
+        matches!(*self.kind, ClientErrorKind::Parse(_))
+    }
+
+    /// Laying out the source diagram failed.
+    #[must_use]
+    pub fn is_layout(&self) -> bool {
+        matches!(*self.kind, ClientErrorKind::Layout(_))
+    }
+
+    /// An entry of `iso.kinds` does not describe a kind.
+    #[must_use]
+    pub fn is_kind(&self) -> bool {
+        matches!(*self.kind, ClientErrorKind::Kind(_))
+    }
+
+    /// Kubernetes manifests could not be read.
+    #[must_use]
+    pub fn is_manifest(&self) -> bool {
+        matches!(*self.kind, ClientErrorKind::Manifest(_))
+    }
+
+    /// `CloudFormation` templates could not be read.
+    #[must_use]
+    pub fn is_template(&self) -> bool {
+        matches!(*self.kind, ClientErrorKind::Template(_))
+    }
+
+    /// A Mermaid diagram could not be read.
+    #[must_use]
+    pub fn is_mermaid(&self) -> bool {
+        matches!(*self.kind, ClientErrorKind::Mermaid(_))
+    }
+
+    /// Where the error was created; empty unless `RUST_BACKTRACE` is set.
+    #[must_use]
+    pub const fn backtrace(&self) -> &Backtrace {
+        &self.captured
+    }
+}
+
+impl fmt::Display for ClientError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &*self.kind {
+            ClientErrorKind::Parse(source) => source.fmt(f),
+            ClientErrorKind::Layout(source) => source.fmt(f),
+            ClientErrorKind::Kind(source) => source.fmt(f),
+            ClientErrorKind::Manifest(source) => source.fmt(f),
+            ClientErrorKind::Template(source) => source.fmt(f),
+            ClientErrorKind::Mermaid(source) => source.fmt(f),
+        }
+    }
+}
+
+impl Error for ClientError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(match &*self.kind {
+            ClientErrorKind::Parse(source) => source,
+            ClientErrorKind::Layout(source) => source,
+            ClientErrorKind::Kind(source) => source,
+            ClientErrorKind::Manifest(source) => source,
+            ClientErrorKind::Template(source) => source,
+            ClientErrorKind::Mermaid(source) => source,
+        })
+    }
+}
+
+macro_rules! client_from {
+    ($($source:ty => $kind:ident),* $(,)?) => {$(
+        impl From<$source> for ClientError {
+            fn from(source: $source) -> Self {
+                Self::of(ClientErrorKind::$kind(source))
+            }
+        }
+    )*};
+}
+
+client_from! {
+    ParseError => Parse,
+    LayoutError => Layout,
+    SpecError => Kind,
+    input::k8s::ManifestError => Manifest,
+    input::cfn::TemplateError => Template,
+    input::mermaid::MermaidError => Mermaid,
 }
 
 /// What the source text is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum InputFormat {
     /// A D2 diagram.
     #[default]
@@ -98,6 +201,7 @@ pub enum InputFormat {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum StackGrouping {
     /// Only the network and what belongs together group resources.
     Stack,
@@ -109,6 +213,10 @@ pub enum StackGrouping {
 /// Options for [`InputFormat::CloudFormation`] sources.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct CloudFormationOptions {
     /// How resources are grouped inside their stack.
     pub grouping: StackGrouping,
@@ -118,6 +226,7 @@ pub struct CloudFormationOptions {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Grouping {
     /// All of a namespace's resources side by side.
     Namespace,
@@ -130,6 +239,10 @@ pub enum Grouping {
 /// Options for [`InputFormat::Kubernetes`] sources.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct KubernetesOptions {
     /// Namespace of resources that do not name one (Helm's release namespace); `default` if
     /// unset.
@@ -160,6 +273,7 @@ impl From<StackGrouping> for input::cfn::Grouping {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Strategy {
     /// Race every strategy and keep the best-scoring drawing.
     #[default]
@@ -192,6 +306,10 @@ impl From<Strategy> for StrategyKind {
 /// SVG styling overrides. Unset fields keep the engine defaults.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct SvgOptions {
     /// Background canvas fill color.
     pub background: Option<String>,
@@ -230,6 +348,10 @@ impl SvgOptions {
 /// Options for [`layout_svg`] and [`layout_geometry`]. Unset fields keep the engine defaults.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct LayoutOptions {
     /// What the source text is.
     pub input: InputFormat,
@@ -258,6 +380,7 @@ pub struct LayoutOptions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum LayoutProfile {
     /// Classic diagram: nodes are sized to fit their labels.
     Diagram,
@@ -271,6 +394,7 @@ pub enum LayoutProfile {
 /// Compute it once with [`layout_scene`], then draw it in any view with [`render_scene`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Scene {
     /// Profile the layout was computed with.
     pub profile: LayoutProfile,
@@ -296,6 +420,7 @@ pub struct Scene {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Projection {
     /// Flat 2D diagram.
     #[default]
@@ -316,6 +441,10 @@ pub const DEFAULT_FOOTPRINT: f64 = 80.0;
 /// Isometric rendering settings. Unset fields keep the defaults.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct IsoOptions {
     /// Side length in px of the square footprint given to nodes without an explicit size.
     pub footprint: Option<f64>,
@@ -339,6 +468,7 @@ pub struct IsoOptions {
 /// An isometric icon pack manifest, as written by `graphfu layout --write-icon-pack`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[non_exhaustive]
 pub struct IconPack {
     /// Pack name.
     pub name: String,
@@ -351,6 +481,7 @@ pub struct IconPack {
 /// One icon in an [`IconPack`].
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct IconEntry {
     /// File path relative to the icon pack directory.
     pub file: String,
@@ -460,7 +591,7 @@ impl LayoutOptions {
 ///
 /// # Errors
 ///
-/// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
+/// Returns [`ClientError::Parse`] or [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, ClientError> {
     layout_document(parse_source(source, options)?, options)
 }
@@ -542,7 +673,7 @@ pub fn parse_source(source: &str, options: &LayoutOptions) -> Result<GraphDocume
 ///
 /// # Errors
 ///
-/// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
+/// Returns [`ClientError::Parse`] or [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_geometry(source: &str, options: &LayoutOptions) -> Result<LayoutResult, ClientError> {
     Ok(layout_scene(source, options)?.layout)
 }
@@ -553,7 +684,7 @@ pub fn layout_geometry(source: &str, options: &LayoutOptions) -> Result<LayoutRe
 ///
 /// # Errors
 ///
-/// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
+/// Returns [`ClientError::Parse`] or [`ClientError::Layout`] if the source cannot be parsed or laid out.
 pub fn layout_svg(source: &str, options: &LayoutOptions) -> Result<String, ClientError> {
     Ok(render_scene(&layout_scene(source, options)?, options))
 }
@@ -573,25 +704,6 @@ pub fn render_scene(scene: &Scene, options: &LayoutOptions) -> String {
     })
 }
 
-/// Like [`layout_svg`], but `resolve` supplies the icon for each distinct D2 `icon:` value
-/// (for example measured from an icon directory and inlined as a `data:` URI) instead of
-/// `iso.iconPack`. Returning `None` draws a plain block instead.
-///
-/// # Errors
-///
-/// Returns [`ClientError::Layout`] if the source cannot be parsed or laid out.
-pub fn layout_svg_with_icons(
-    source: &str,
-    options: &LayoutOptions,
-    resolve: &dyn Fn(&str) -> Option<IsoIcon>,
-) -> Result<String, ClientError> {
-    Ok(render_scene_with_icons(
-        &layout_scene(source, options)?,
-        options,
-        resolve,
-    ))
-}
-
 /// Like [`render_scene`], but `resolve` supplies the icon for each distinct D2 `icon:` value
 /// instead of `iso.iconPack`. Returning `None` draws a plain block instead.
 #[must_use]
@@ -605,6 +717,8 @@ pub fn render_scene_with_icons(
         .unwrap_or_default()
 }
 
+/// Draw a scene at each of several times.
+///
 /// Like [`render_scene_with_icons`], once for each of `clocks`: `None` draws the live SVG
 /// (animated with CSS), and a [`Clock`] the still frame of its moment, with every animation
 /// frozen as plain attributes (for rasterizers that ignore CSS). Icons are resolved once.
@@ -671,7 +785,7 @@ fn resolve_icons(
 /// Give every block-like leaf node without an explicit size a `side × side` footprint, so it
 /// stands on the isometric grid as a square block (labels go on the floor, not inside).
 fn square_footprints(doc: &mut GraphDocument, side: f64) {
-    fn fix(node: &mut NodeSpec, side: f64) {
+    const fn fix(node: &mut NodeSpec, side: f64) {
         if matches!(
             node.shape,
             NodeShape::Text | NodeShape::SqlTable | NodeShape::Class
@@ -928,7 +1042,7 @@ mod tests {
             },
         );
         let error = layout_scene("w", &options).unwrap_err();
-        assert!(matches!(error, ClientError::Kind(_)), "{error}");
+        assert!(error.is_kind(), "{error}");
     }
 
     #[test]
@@ -961,10 +1075,10 @@ mod tests {
         let result = layout_geometry(source, &options).expect("layout");
         assert_eq!(result.nodes.iter().filter(|n| !n.is_container).count(), 3);
         assert_eq!(result.edges.len(), 2);
-        assert!(matches!(
-            layout_geometry("sequenceDiagram\n  A->>B: hi\n", &options),
-            Err(ClientError::Mermaid(_))
-        ));
+        assert!(
+            layout_geometry("sequenceDiagram\n  A->>B: hi\n", &options)
+                .is_err_and(|e| e.is_mermaid())
+        );
     }
 
     #[test]

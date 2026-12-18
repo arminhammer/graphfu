@@ -23,6 +23,7 @@
 //! pass without the projection, and each block as its footprint tile, so switching between the two
 //! views never moves anything.
 
+use crate::num::Cast as _;
 use std::collections::BTreeMap;
 use std::f64::consts::{FRAC_PI_4, SQRT_2};
 use std::fmt::Write as _;
@@ -52,6 +53,10 @@ const ROUND_FACETS: u32 = 32;
 /// on its front, instead of a plain slab.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct PlateSkin {
     /// Top face color.
     pub top: String,
@@ -73,6 +78,10 @@ pub struct PlateSkin {
 /// An isometric icon and where its footprint sits inside its own `viewBox`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct IsoIcon {
     /// Image reference: a URL, a path, or a `data:` URI. Ignored when `inline` is set.
     pub href: String,
@@ -115,6 +124,10 @@ pub struct IsoIcon {
 /// offsets from the footprint's back corner along `x` and `y`, and heights above the floor.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct IconMember {
     /// Node ID the part stands for.
     pub id: String,
@@ -149,6 +162,10 @@ impl IsoIcon {
 /// Options for [`render_isometric_svg`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct IsoRenderOptions {
     /// Background, font, edge corner radius and line-hop settings shared with the flat renderer.
     pub base: SvgRenderOptions,
@@ -203,6 +220,20 @@ pub fn render_isometric_svg(layout: &LayoutResult, options: &IsoRenderOptions) -
 #[must_use]
 pub fn render_plan_svg(layout: &LayoutResult, options: &IsoRenderOptions) -> String {
     render_view(layout, options, View::Plan)
+}
+
+/// The view box, widened and lengthened for the change legend, and where the legend goes.
+fn view_box_with_legend(
+    bounds: &Bounds,
+    layout: &LayoutResult,
+) -> (f64, f64, f64, f64, Option<Point>) {
+    let (x, y, mut w, mut h) = bounds.view_box();
+    let legend = diff::has_legend(layout).then(|| Point::new(x, y + h));
+    if legend.is_some() {
+        w = w.max(diff::LEGEND_WIDTH);
+        h += diff::LEGEND_HEIGHT;
+    }
+    (x, y, w, h, legend)
 }
 
 /// Render a single SVG containing both the isometric and top-down plan views of the same floor.
@@ -302,12 +333,7 @@ pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions)
         (&mut motion, &iso_motions, Some(&plan_motions)),
     );
 
-    let (x, y, mut w, mut h) = bounds.view_box();
-    let legend = diff::has_legend(layout).then(|| Point::new(x, y + h));
-    if legend.is_some() {
-        w = w.max(diff::LEGEND_WIDTH);
-        h += diff::LEGEND_HEIGHT;
-    }
+    let (x, y, w, h, legend) = view_box_with_legend(&bounds, layout);
     let xlink = if iso_symbols.is_empty() && plan_symbols.is_empty() {
         ""
     } else {
@@ -318,13 +344,18 @@ pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions)
         None if options.base.animations => r#" data-view="auto""#.to_owned(),
         None => r#" data-view="isometric""#.to_owned(),
     };
-    let mut out =
-        String::with_capacity(floor.len() + iso_block_svg.len() + plan_block_svg.len() + 2048);
-    let _ = writeln!(
+    let mut out = String::with_capacity(
+        floor
+            .len()
+            .saturating_add(iso_block_svg.len())
+            .saturating_add(plan_block_svg.len())
+            .saturating_add(2048),
+    );
+    writeln!(
         out,
         r#"<svg xmlns="http://www.w3.org/2000/svg"{xlink} data-layout-engine="graphfu-engine" data-projection="switch"{root_state} viewBox="{x:.2} {y:.2} {w:.2} {h:.2}" width="{w:.2}" height="{h:.2}" font-family="{}">"#,
         escape_xml(&options.base.font_family)
-    );
+    ).unwrap_or_default();
     out.push_str(
         "  <defs>\n    <filter id=\"gl-iso-blur\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feGaussianBlur stdDeviation=\"3\" /></filter>\n",
     );
@@ -335,30 +366,34 @@ pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions)
     if options.base.clock.is_none() {
         out.push_str(&switch_style(center, options.base.animations));
     }
-    let _ = writeln!(
+    writeln!(
         out,
         r#"  <rect x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" fill="{}" />"#,
         escape_xml(&options.base.background)
-    );
-    let _ = writeln!(
+    )
+    .unwrap_or_default();
+    writeln!(
         out,
         r#"  <g data-iso-layer="floor"{floor_attr} transform="matrix({})">"#,
         format_matrix_space(floor_m)
-    );
+    )
+    .unwrap_or_default();
     out.push_str(&floor);
-    let _ = writeln!(out, r#"    <g data-iso-layer="plan-blocks"{plan_attr}>"#);
+    writeln!(out, r#"    <g data-iso-layer="plan-blocks"{plan_attr}>"#).unwrap_or_default();
     out.push_str(&plan_block_svg);
     out.push_str("    </g>\n  </g>\n");
-    let _ = writeln!(
+    writeln!(
         out,
         r#"  <g data-iso-layer="blocks"{blocks_attr} transform="matrix({})">"#,
         format_matrix_space(blocks_m)
-    );
-    let _ = writeln!(
+    )
+    .unwrap_or_default();
+    writeln!(
         out,
         r#"    <g{iso_attr}><g transform="translate({:.2} {:.2})">"#,
         delta.x, delta.y
-    );
+    )
+    .unwrap_or_default();
     out.push_str(&iso_block_svg);
     out.push_str("    </g></g>\n  </g>\n");
     if let Some(at) = legend {
@@ -470,36 +505,42 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
         w = w.max(diff::LEGEND_WIDTH);
         h += diff::LEGEND_HEIGHT;
     }
-    let mut out = String::with_capacity(floor.len() + block_svg.len() + 1024);
+    let mut out = String::with_capacity(
+        floor
+            .len()
+            .saturating_add(block_svg.len())
+            .saturating_add(1024),
+    );
     let (projection, xlink) = match (view, symbols.is_empty()) {
         (View::Isometric, true) => ("isometric", ""),
         (View::Isometric, false) => ("isometric", XLINK),
         (View::Plan, true) => ("plan", ""),
         (View::Plan, false) => ("plan", XLINK),
     };
-    let _ = writeln!(
+    writeln!(
         out,
         r#"<svg xmlns="http://www.w3.org/2000/svg"{xlink} data-layout-engine="graphfu-engine" data-projection="{projection}" viewBox="{x:.2} {y:.2} {w:.2} {h:.2}" width="{w:.2}" height="{h:.2}" font-family="{}">"#,
         escape_xml(&options.base.font_family)
-    );
+    ).unwrap_or_default();
     out.push_str(
         "  <defs>\n    <filter id=\"gl-iso-blur\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"140%\"><feGaussianBlur stdDeviation=\"3\" /></filter>\n",
     );
     symbols.write_defs(&mut out);
     out.push_str("  </defs>\n");
     out.push_str(&motion.style_element());
-    let _ = writeln!(
+    writeln!(
         out,
         r#"  <rect x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" fill="{}" />"#,
         escape_xml(&options.base.background)
-    );
+    )
+    .unwrap_or_default();
     match view {
         View::Isometric => {
-            let _ = writeln!(
+            writeln!(
                 out,
                 r#"  <g data-iso-layer="floor" transform="matrix({COS:.6} {SIN:.6} {:.6} {SIN:.6} 0 0)">"#,
                 -COS
-            );
+            ).unwrap_or_default();
         }
         View::Plan => out.push_str("  <g data-iso-layer=\"floor\">\n"),
     }
@@ -520,7 +561,7 @@ struct Bounds {
 }
 
 impl Bounds {
-    fn add(&mut self, p: Point) {
+    const fn add(&mut self, p: Point) {
         self.min = Some(match self.min {
             None => (p, p),
             Some((lo, hi)) => (
@@ -574,7 +615,7 @@ fn block_order(layout: &LayoutResult) -> Vec<&NodeLayout> {
     let mut preds = vec![0_usize; n];
     let mut succs: Vec<Vec<usize>> = vec![Vec::new(); n];
     for (i, a) in nodes.iter().enumerate() {
-        for (j, b) in nodes.iter().enumerate().skip(i + 1) {
+        for (j, b) in nodes.iter().enumerate().skip(i.saturating_add(1)) {
             let (a0, a1) = screen_span(a.bbox);
             let (b0, b1) = screen_span(b.bbox);
             if a1 <= b0 + 0.01 || b1 <= a0 + 0.01 {
@@ -590,7 +631,7 @@ fn block_order(layout: &LayoutResult) -> Vec<&NodeLayout> {
             };
             if let (Some(list), Some(count)) = (succs.get_mut(from), preds.get_mut(to)) {
                 list.push(to);
-                *count += 1;
+                *count = count.saturating_add(1);
             }
         }
     }
@@ -674,10 +715,10 @@ impl Symbols {
             if let Some((view_box, doc)) = found {
                 let n = entries.len();
                 let id = format!("{id_prefix}{n}");
-                let doc = match &light {
-                    Some(light) => light.apply(doc, &format!("-led{n}")),
-                    None => doc.clone(),
-                };
+                let doc = light.as_ref().map_or_else(
+                    || doc.clone(),
+                    |light| light.apply(doc, &format!("-led{n}")),
+                );
                 entries.push(Symbol {
                     key: key.clone(),
                     light,
@@ -736,7 +777,7 @@ impl Symbols {
         }
     }
 
-    fn is_empty(&self) -> bool {
+    const fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
@@ -755,11 +796,11 @@ impl Symbols {
             ..
         } in &self.entries
         {
-            let _ = writeln!(
+            writeln!(
                 out,
                 r#"    <symbol id="{id}" viewBox="{vx} {vy} {vw} {vh}" preserveAspectRatio="none" overflow="visible">{}</symbol>"#,
                 svg_children(doc)
-            );
+            ).unwrap_or_default();
         }
     }
 }
@@ -773,7 +814,7 @@ fn svg_children(doc: &str) -> &str {
     let (Some(open), Some(close)) = (rest.find('>'), rest.rfind("</svg>")) else {
         return "";
     };
-    rest.get(open + 1..close).unwrap_or_default()
+    rest.get(open.saturating_add(1)..close).unwrap_or_default()
 }
 
 /// A drawing of `href` or of an inline symbol, stretched over `x, y, w, h`.
@@ -784,16 +825,17 @@ fn emit_picture(
     (x, y, w, h): (f64, f64, f64, f64),
 ) {
     if let Some(id) = symbol {
-        let _ = writeln!(
+        writeln!(
             out,
             r##"      <use href="#{id}" x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" />"##
-        );
+        )
+        .unwrap_or_default();
     } else {
-        let _ = writeln!(
+        writeln!(
             out,
             r#"      <image href="{}" x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" preserveAspectRatio="none" />"#,
             escape_xml(href)
-        );
+        ).unwrap_or_default();
     }
 }
 
@@ -845,7 +887,7 @@ fn emit_floor(
         match mode {
             FloorMode::Isometric => emit_shadows(out, blocks, options),
             FloorMode::Switch { iso_attr, .. } if blocks.iter().any(|n| !has_icon(n, options)) => {
-                let _ = writeln!(out, "    <g{iso_attr}>");
+                writeln!(out, "    <g{iso_attr}>").unwrap_or_default();
                 emit_shadows(out, blocks, options);
                 out.push_str("    </g>\n");
             }
@@ -874,7 +916,7 @@ fn emit_floor(
                 emit_single_ripple(&mut extra, node, options, motion, pm);
             }
             if !extra.is_empty() {
-                let _ = writeln!(out, "    <g{plan_attr}>");
+                writeln!(out, "    <g{plan_attr}>").unwrap_or_default();
                 out.push_str(&extra);
                 out.push_str("    </g>\n");
             }
@@ -929,7 +971,7 @@ fn emit_floor(
                         flow.as_ref(),
                     );
                 } else {
-                    let _ = writeln!(out, "    <g{iso_attr}>");
+                    writeln!(out, "    <g{iso_attr}>").unwrap_or_default();
                     emit_floor_edge(
                         out,
                         edge,
@@ -939,7 +981,7 @@ fn emit_floor(
                         flow.as_ref(),
                     );
                     out.push_str("    </g>\n");
-                    let _ = writeln!(out, "    <g{plan_attr}>");
+                    writeln!(out, "    <g{plan_attr}>").unwrap_or_default();
                     emit_floor_edge(
                         out,
                         edge,
@@ -962,7 +1004,7 @@ fn emit_floor(
             if attrs.is_empty() {
                 emit_floor_label(out, node);
             } else {
-                let _ = writeln!(out, "    <g{attrs}>");
+                writeln!(out, "    <g{attrs}>").unwrap_or_default();
                 emit_floor_label(out, node);
                 out.push_str("    </g>\n");
             }
@@ -1011,7 +1053,7 @@ fn emit_single_ripple(
         .and_then(|(_, icon)| body_rect(node, icon))
         .unwrap_or(node.bbox);
     let c = floor.center();
-    let _ = writeln!(
+    writeln!(
         out,
         r#"    <g data-pulse-of="{}"{}><rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="6" stroke="{}"{} /></g>"#,
         escape_xml(&node.id),
@@ -1022,7 +1064,7 @@ fn emit_single_ripple(
         floor.height,
         escape_xml(node.style.stroke.as_deref().unwrap_or("#64748b")),
         motion.ripple_attrs(node_motion, (c.x, c.y))
-    );
+    ).unwrap_or_default();
 }
 
 fn has_icon(node: &NodeLayout, options: &IsoRenderOptions) -> bool {
@@ -1046,25 +1088,26 @@ fn emit_zone(out: &mut String, zone: &NodeLayout, mode: FloorMode<'_>, badge: bo
         .style
         .stroke_dash
         .map_or_else(String::new, |d| format!(r#" stroke-dasharray="{d:.1}""#));
-    let _ = writeln!(
+    writeln!(
         out,
         r#"    <g data-container-id="{}"{}>"#,
         escape_xml(&zone.id),
         diff::container_attrs(zone.style.change)
-    );
+    )
+    .unwrap_or_default();
     if let Some(h) = plate {
         match mode {
             FloorMode::Isometric => emit_plate_sides(out, b, h, fill),
             FloorMode::Plan => {}
             FloorMode::Switch { iso_attr, .. } => {
-                let _ = writeln!(out, "      <g{iso_attr}>");
+                writeln!(out, "      <g{iso_attr}>").unwrap_or_default();
                 emit_plate_sides(out, b, h, fill);
                 out.push_str("      </g>\n");
             }
         }
     }
     let opacity = if plate.is_some() { "1" } else { "0.55" };
-    let _ = writeln!(
+    writeln!(
         out,
         r#"      <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="3" fill="{}" fill-opacity="{opacity}" stroke="{}" stroke-width="{sw:.1}"{dash} />"#,
         b.x,
@@ -1073,28 +1116,28 @@ fn emit_zone(out: &mut String, zone: &NodeLayout, mode: FloorMode<'_>, badge: bo
         b.height,
         escape_xml(fill),
         escape_xml(stroke)
-    );
+    ).unwrap_or_default();
     let label = clean_display_text(NodeShape::Text, &zone.label);
     let title = label.lines().next().unwrap_or_default();
     if !title.is_empty() {
         // The title ribbon runs along the front-left edge, where blocks never cover it.
         let band = BAND.min(b.height);
         let top = b.bottom() - band;
-        let _ = writeln!(
+        writeln!(
             out,
             r#"      <rect x="{:.2}" y="{top:.2}" width="{:.2}" height="{band:.2}" rx="3" fill="{}" />"#,
             b.x,
             b.width,
             escape_xml(stroke)
-        );
-        let _ = writeln!(
+        ).unwrap_or_default();
+        writeln!(
             out,
             r#"      <text x="{:.2}" y="{:.2}" font-size="13" font-weight="600" fill="{}">{}</text>"#,
             b.x + 10.0 + if badge { band * 1.6 } else { 0.0 },
             top + band * 0.5 + 4.5,
             escape_xml(font_color),
             escape_xml(title)
-        );
+        ).unwrap_or_default();
     }
     out.push_str("    </g>\n");
 }
@@ -1118,12 +1161,12 @@ fn emit_plate_sides(out: &mut String, b: Rect, h: f64, fill: &str) {
             .map(|(x, y)| format!("{x:.2},{y:.2}"))
             .collect::<Vec<_>>()
             .join(" ");
-        let _ = writeln!(
+        writeln!(
             out,
             r#"      <polygon points="{points}" fill="{}" stroke="{}" stroke-width="0.8" stroke-linejoin="round" />"#,
             escape_xml(&shade(fill, tone)),
             escape_xml(&edge)
-        );
+        ).unwrap_or_default();
     }
 }
 
@@ -1148,12 +1191,13 @@ fn emit_zone_badge(
     // The badge stands on the start of the ribbon, a little larger than the ribbon is wide.
     let side = band * 1.4;
     let cell = Rect::new(zone.bbox.x + 2.0, zone.bbox.bottom() - side, side, side);
-    let _ = writeln!(
+    writeln!(
         out,
         r#"    <g data-container-icon="{}"{}>"#,
         escape_xml(&zone.id),
         diff::container_attrs(zone.style.change)
-    );
+    )
+    .unwrap_or_default();
     let plan = icon.plan.as_ref().zip(icon.floor_extent());
     let picture = match (view, plan) {
         (View::Plan, Some((doc, [fx, fy]))) => {
@@ -1195,11 +1239,11 @@ fn emit_zone_badge(
             if let Some(sym_id) = symbols.and_then(|s| s.id(key, None)) {
                 emit_picture(out, Some(sym_id), "", (x, y, w, h));
             } else {
-                let _ = writeln!(
+                writeln!(
                     out,
                     r#"      <svg x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" viewBox="{vx} {vy} {vw} {vh}" preserveAspectRatio="none" overflow="visible">{}</svg>"#,
                     svg_children(doc)
-                );
+                ).unwrap_or_default();
             }
         }
         // Artwork from a file: drawn as an image, which a document of its own can be.
@@ -1229,44 +1273,46 @@ fn emit_chassis(
 ) {
     let b = zone.bbox;
     let (x0, y0, x1, y1) = (b.x, b.y, b.right(), b.bottom());
-    let _ = writeln!(
+    writeln!(
         out,
         r#"    <g data-container-id="{}" data-plate="chassis"{}>"#,
         escape_xml(&zone.id),
         diff::container_attrs(zone.style.change)
-    );
+    )
+    .unwrap_or_default();
     let label = clean_display_text(NodeShape::Text, &zone.label);
     let name = label.lines().next().unwrap_or_default();
-    let _ = writeln!(
+    writeln!(
         out,
         "      <title>{} · {}</title>",
         escape_xml(&skin.platform),
         escape_xml(name)
-    );
+    )
+    .unwrap_or_default();
     // The chassis artwork's proportions: its 104-unit face scaled to the plate's thickness.
     let k = h / 104.0;
     match mode {
         FloorMode::Isometric => emit_chassis_iso_sides(out, b, h, k, skin, name),
         FloorMode::Plan => {}
         FloorMode::Switch { iso_attr, .. } => {
-            let _ = writeln!(out, "      <g{iso_attr}>");
+            writeln!(out, "      <g{iso_attr}>").unwrap_or_default();
             emit_chassis_iso_sides(out, b, h, k, skin, name);
             out.push_str("      </g>\n");
         }
     }
-    let _ = writeln!(
+    writeln!(
         out,
         r#"      <rect x="{x0:.2}" y="{y0:.2}" width="{:.2}" height="{:.2}" fill="{}" stroke="{}" stroke-width="0.8" />"#,
         b.width,
         b.height,
         escape_xml(&skin.top),
         escape_xml(&shade(&skin.top, 0.8))
-    );
+    ).unwrap_or_default();
     match mode {
         FloorMode::Isometric => {}
         FloorMode::Plan => emit_chassis_plan_band(out, b, h, skin, name),
         FloorMode::Switch { plan_attr, .. } => {
-            let _ = writeln!(out, "      <g{plan_attr}>");
+            writeln!(out, "      <g{plan_attr}>").unwrap_or_default();
             emit_chassis_plan_band(out, b, h, skin, name);
             out.push_str("      </g>\n");
         }
@@ -1277,11 +1323,11 @@ fn emit_chassis(
         } else {
             ""
         };
-        let _ = writeln!(
+        writeln!(
             out,
             r#"      <rect data-diff-pad="true" x="{x0:.2}" y="{y0:.2}" width="{:.2}" height="{:.2}" fill="{stroke}" fill-opacity="0.12" stroke="{stroke}" stroke-width="3"{dash} />"#,
             b.width, b.height
-        );
+        ).unwrap_or_default();
     }
     out.push_str("    </g>\n");
     let _ = (x1, y1);
@@ -1295,11 +1341,12 @@ fn emit_chassis_iso_sides(out: &mut String, b: Rect, h: f64, k: f64, skin: &Plat
             .map(|(x, y)| format!("{x:.2},{y:.2}"))
             .collect::<Vec<_>>()
             .join(" ");
-        let _ = writeln!(
+        writeln!(
             out,
             r#"      <polygon points="{points}" fill="{}" />"#,
             escape_xml(fill)
-        );
+        )
+        .unwrap_or_default();
     };
     face(
         out,
@@ -1313,13 +1360,14 @@ fn emit_chassis_iso_sides(out: &mut String, b: Rect, h: f64, k: f64, skin: &Plat
     );
     // Vents along the side: local x runs along the floor's y axis, local y down the face.
     let depth = b.height;
-    let _ = writeln!(
+    writeln!(
         out,
         r#"      <g transform="matrix(0 1 1 1 {x1:.2} {y0:.2})" fill="{}">"#,
         escape_xml(&skin.vent)
-    );
+    )
+    .unwrap_or_default();
     for row in [18.0, 36.0, 54.0] {
-        let _ = writeln!(
+        writeln!(
             out,
             r#"        <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="{:.2}" />"#,
             depth * 0.06,
@@ -1327,22 +1375,25 @@ fn emit_chassis_iso_sides(out: &mut String, b: Rect, h: f64, k: f64, skin: &Plat
             depth * 0.88,
             9.0 * k,
             3.0 * k
-        );
+        )
+        .unwrap_or_default();
     }
-    let _ = writeln!(
+    writeln!(
         out,
         r#"        <circle cx="{:.2}" cy="{:.2}" r="{:.2}" fill="{}" />"#,
         depth * 0.94 - 8.0 * k,
         82.0 * k,
         4.0 * k,
         escape_xml(&skin.accent)
-    );
+    )
+    .unwrap_or_default();
     out.push_str("      </g>\n");
     // The name plate on the front: local x along the floor's x axis, local y down the face.
-    let _ = writeln!(
+    writeln!(
         out,
         r#"      <g transform="matrix(1 0 1 1 {x0:.2} {y1:.2})">"#
-    );
+    )
+    .unwrap_or_default();
     emit_name_plate(out, b.width, k, skin, name);
     out.push_str("      </g>\n");
 }
@@ -1351,18 +1402,20 @@ fn emit_chassis_plan_band(out: &mut String, b: Rect, h: f64, skin: &PlateSkin, n
     let (x0, y1) = (b.x, b.bottom());
     // Seen from above, the front face folds down into a band along the front edge.
     let band = (h * 0.8).min(b.height);
-    let _ = writeln!(
+    writeln!(
         out,
         r#"      <rect x="{x0:.2}" y="{:.2}" width="{:.2}" height="{band:.2}" fill="{}" />"#,
         y1 - band,
         b.width,
         escape_xml(&skin.front)
-    );
-    let _ = writeln!(
+    )
+    .unwrap_or_default();
+    writeln!(
         out,
         r#"      <g transform="translate({x0:.2} {:.2})">"#,
         y1 - band
-    );
+    )
+    .unwrap_or_default();
     emit_name_plate(out, b.width, band / 104.0, skin, name);
     out.push_str("      </g>\n");
 }
@@ -1370,49 +1423,50 @@ fn emit_chassis_plan_band(out: &mut String, b: Rect, h: f64, skin: &PlateSkin, n
 /// The chassis name plate on a face `width` long and `104 × k` tall, drawn in face-local units.
 fn emit_name_plate(out: &mut String, width: f64, k: f64, skin: &PlateSkin, name: &str) {
     let accent = escape_xml(&skin.accent);
-    let _ = writeln!(
+    writeln!(
         out,
         r#"        <rect width="{width:.2}" height="{:.2}" fill="{accent}" />"#,
         5.0 * k
-    );
-    let _ = writeln!(
+    )
+    .unwrap_or_default();
+    writeln!(
         out,
         r#"        <g transform="translate({:.2} {:.2}) scale({k:.4})" color="{accent}" stroke="{accent}" fill="none">{}</g>"#,
         39.0 * k,
         52.0 * k,
         skin.badge
-    );
+    ).unwrap_or_default();
     let room = (width - 85.0 * k).max(0.0);
     let chars = u32::try_from(name.chars().count().max(1)).unwrap_or(u32::MAX);
     let name_size = (room / f64::from(chars) * 1.7).clamp(8.0 * k, 30.0 * k);
-    let _ = writeln!(
+    writeln!(
         out,
         r#"        <text x="{:.2}" y="{:.2}" fill="{accent}" font-size="{:.2}" font-weight="bold">{}</text>"#,
         75.0 * k,
         43.0 * k,
         24.0 * k,
         escape_xml(&skin.platform)
-    );
-    let _ = writeln!(
+    ).unwrap_or_default();
+    writeln!(
         out,
         r##"        <text x="{:.2}" y="{:.2}" fill="#f4f7fa" font-size="{name_size:.2}">{}</text>"##,
         75.0 * k,
         77.0 * k,
         escape_xml(name)
-    );
+    ).unwrap_or_default();
 }
 
 fn emit_shadow(out: &mut String, node: &NodeLayout, height: f64) {
     let b = node.bbox;
     let reach = height * 0.45;
-    let _ = writeln!(
+    writeln!(
         out,
         r##"    <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="4" fill="#0f172a" fill-opacity="0.16" filter="url(#gl-iso-blur)" />"##,
         b.x + 2.0,
         b.y + 2.0,
         b.width + reach,
         b.height
-    );
+    ).unwrap_or_default();
 }
 
 /// `polyline` with a step down every plate side it crosses, and `hops` moved onto the pieces
@@ -1433,9 +1487,9 @@ fn step_over_plates(
     // The original segment each segment of `points` lies on.
     let mut origin: Vec<usize> = (0..points.len().saturating_sub(1)).collect();
     for &(b, h) in plates {
-        let mut i = 0;
-        while i + 1 < points.len() {
-            let (Some(&a), Some(&c)) = (points.get(i), points.get(i + 1)) else {
+        let mut i = 0_usize;
+        while i.saturating_add(1) < points.len() {
+            let (Some(&a), Some(&c)) = (points.get(i), points.get(i.saturating_add(1))) else {
                 break;
             };
             let step = if (a.x - c.x).abs() < 0.01 && a.x > b.x && a.x < b.right() {
@@ -1461,7 +1515,7 @@ fn step_over_plates(
                 None
             };
             let Some(mut step) = step else {
-                i += 1;
+                i = i.saturating_add(1);
                 continue;
             };
             // Entering the plate, the edge climbs the step instead.
@@ -1476,9 +1530,9 @@ fn step_over_plates(
                 .collect();
             let o = origin.get(i).copied().unwrap_or(0);
             let added = step.len();
-            points.splice((i + 1)..=i, step);
-            origin.splice(i..=i, std::iter::repeat_n(o, added + 1));
-            i += added + 1;
+            points.splice(i.saturating_add(1)..=i, step);
+            origin.splice(i..=i, std::iter::repeat_n(o, added.saturating_add(1)));
+            i = i.saturating_add(added.saturating_add(1));
         }
     }
     if points.len() == polyline.len() {
@@ -1489,7 +1543,7 @@ fn step_over_plates(
         for hop in list {
             let piece = origin.iter().enumerate().position(|(j, &oj)| {
                 oj == o
-                    && match (points.get(j), points.get(j + 1)) {
+                    && match (points.get(j), points.get(j.saturating_add(1))) {
                         (Some(&p), Some(&q)) => {
                             (p.distance(hop.center) + hop.center.distance(q) - p.distance(q)).abs()
                                 < 0.01
@@ -1521,7 +1575,7 @@ fn emit_floor_edge(
         .style
         .stroke_dash
         .map_or_else(String::new, |d| format!(r#" stroke-dasharray="{d:.1}""#));
-    let _ = writeln!(
+    writeln!(
         out,
         r#"    <g data-edge-id="{}" data-edge-src="{}" data-edge-dst="{}" data-edge-directed="{}"{}>"#,
         escape_xml(&edge.id),
@@ -1529,7 +1583,7 @@ fn emit_floor_edge(
         escape_xml(&edge.target.node_id),
         edge.directed,
         diff::attrs(edge.style.change)
-    );
+    ).unwrap_or_default();
     let d = polyline_path_d(
         &EdgeLayout {
             polyline: polyline.to_vec(),
@@ -1542,17 +1596,18 @@ fn emit_floor_edge(
         Some(Flow::Dashes { attrs }) => attrs.clone(),
         _ => String::new(),
     };
-    let _ = writeln!(
+    writeln!(
         out,
         r#"      <path d="{d}" fill="none" stroke="{}" stroke-width="{sw:.1}" stroke-linejoin="round"{dash}{flow_class} />"#,
         escape_xml(stroke)
-    );
+    ).unwrap_or_default();
     if let Some(Flow::Beads { attrs }) = flow {
-        let _ = writeln!(
+        writeln!(
             out,
             r#"      <path d="{d}" stroke="{}"{attrs} />"#,
             escape_xml(stroke)
-        );
+        )
+        .unwrap_or_default();
     }
     if edge.directed || edge.bidirectional {
         emit_badge(out, edge, stroke);
@@ -1661,11 +1716,11 @@ fn emit_badge(out: &mut String, edge: &EdgeLayout, stroke: &str) {
             format!(r##"<circle r="3.8" fill="#ffffff" stroke="{color}" stroke-width="1.4" />"##)
         }
     };
-    let _ = writeln!(
+    writeln!(
         out,
         r##"      <g transform="translate({:.2} {:.2}) rotate({angle:.1})"><circle r="9" fill="#ffffff" stroke="{color}" stroke-width="1.2" />{glyph}</g>"##,
         mid.x, mid.y,
-    );
+    ).unwrap_or_default();
 }
 
 /// Labels lie on the floor: in front of a block's footprint, or centered for text nodes.
@@ -1680,14 +1735,9 @@ fn emit_floor_label(out: &mut String, node: &NodeLayout) {
         let b = node.bbox;
         // A label may run a little past its block, but not into the next one.
         let max_chars = ((b.width + LABEL_OVERHANG) / (size * CHAR_WIDTH)).floor();
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a small positive character count"
-        )]
         let wrapped = wrap_label(
             &text,
-            (max_chars.max(8.0)) as usize,
+            (max_chars.max(8.0)).to_usize(),
             MAX_LABEL_LINES,
             MAX_LABEL_TOTAL,
         );
@@ -1731,7 +1781,7 @@ fn wrap_label(text: &str, max_chars: usize, max_lines: usize, max_total: usize) 
             let cut = (max_chars / 3..max_chars)
                 .rev()
                 .find(|&i| rest.get(i).is_some_and(|c| "/-_. ,:".contains(*c)))
-                .map_or(max_chars, |i| i + 1);
+                .map_or(max_chars, |i| i.saturating_add(1));
             let tail = rest.split_off(cut);
             lines.push(rest.iter().collect::<String>().trim_end().to_owned());
             rest = tail;
@@ -1781,21 +1831,22 @@ fn emit_text_lines(
     let (x, mut y) = (first.x, first.y);
     // No whitespace between the children: it would render as a trailing space on each line and
     // push a centred or end-anchored line off its anchor.
-    let _ = write!(
+    write!(
         out,
         r#"    <text data-label-for="{}" x="{x:.2}" font-size="{size:.1}" font-weight="{weight}" fill="{}" text-anchor="{anchor}">"#,
         escape_xml(&node.id),
         escape_xml(color)
-    );
+    ).unwrap_or_default();
     if let Some(title) = title {
-        let _ = write!(out, "<title>{}</title>", escape_xml(title));
+        write!(out, "<title>{}</title>", escape_xml(title)).unwrap_or_default();
     }
     for line in text.lines() {
-        let _ = write!(
+        write!(
             out,
             r#"<tspan x="{x:.2}" y="{y:.2}">{}</tspan>"#,
             escape_xml(line)
-        );
+        )
+        .unwrap_or_default();
         y += line_h;
     }
     out.push_str("</text>\n");
@@ -1814,14 +1865,14 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
     }
     let color = edge.style.font_color.as_deref().unwrap_or("#334155");
     diff::with_its_owner(out, edge.style.change, |out| {
-        let _ = writeln!(
+        writeln!(
             out,
             r##"    <text x="{:.2}" y="{:.2}" font-size="11" fill="{}" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">{}</text>"##,
             pos.x,
             pos.y - 12.0,
             escape_xml(color),
             escape_xml(first)
-        );
+        ).unwrap_or_default();
     });
 }
 
@@ -1843,13 +1894,14 @@ fn emit_block(
     node_motion: &NodeMotion,
     bounds: &mut Bounds,
 ) {
-    let _ = writeln!(
+    writeln!(
         out,
         r#"    <g data-node-id="{}"{}{}>"#,
         escape_xml(&node.id),
         node_motion.group_attr,
         diff::attrs(node.style.change)
-    );
+    )
+    .unwrap_or_default();
     let pad = emit_change_pad(out, node, View::Isometric);
     if let Some((key, icon)) = node_icon(node, options) {
         if let (Some(dash), Some(_)) = (
@@ -1868,12 +1920,12 @@ fn emit_block(
                 let q = project(p, 0.0);
                 format!("{:.2},{:.2}", q.x, q.y)
             });
-            let _ = writeln!(
+            writeln!(
                 out,
                 r#"      <polygon points="{}" fill="none" stroke="{}" stroke-width="1.2" stroke-dasharray="{dash:.1}" />"#,
                 corners.join(" "),
                 escape_xml(node.style.stroke.as_deref().unwrap_or("#757575"))
-            );
+            ).unwrap_or_default();
         }
         let ghost = ghost_open(out, node);
         emit_icon(
@@ -1964,7 +2016,12 @@ fn reach_bodies(edges: &mut [EdgeLayout], layout: &LayoutResult, options: &IsoRe
         // (body, end index, the point before it, the point before that)
         let ends = [
             (body(&edge.source.node_id), 0, 1, 2),
-            (body(&edge.target.node_id), n - 1, n - 2, n.wrapping_sub(3)),
+            (
+                body(&edge.target.node_id),
+                n.saturating_sub(1),
+                n.saturating_sub(2),
+                n.wrapping_sub(3),
+            ),
         ];
         for (rect, end, before, corner) in ends {
             if let Some(rect) = rect {
@@ -2051,7 +2108,7 @@ fn reach(polyline: &mut [Point], rect: Rect, [end, before, corner]: [usize; 3]) 
             if let Some(slot) = polyline.get_mut(before) {
                 *slot = q2;
             }
-            target = ray_into(p2, dir, rect).or(Some(p2).filter(|p| inside(*p, rect)));
+            target = ray_into(p2, dir, rect).or_else(|| Some(p2).filter(|p| inside(*p, rect)));
         }
     }
     if let (Some(hit), Some(slot)) = (target, polyline.get_mut(end)) {
@@ -2139,14 +2196,14 @@ fn emit_members(out: &mut String, node: &NodeLayout, icon: &IsoIcon, view: View)
             .iter()
             .map(|p| format!("{:.2},{:.2}", p.x, p.y))
             .collect();
-        let _ = writeln!(
+        writeln!(
             out,
             r##"      <g data-node-id="{}" data-member-of="{}"><title>{}</title><polygon points="{}" fill="#000" fill-opacity="0" /></g>"##,
             escape_xml(&b.member.id),
             escape_xml(&node.id),
             escape_xml(&b.member.label),
             points.join(" "),
-        );
+        ).unwrap_or_default();
     }
 }
 
@@ -2186,13 +2243,14 @@ fn emit_tile(
     symbols: &Symbols,
     node_motion: &NodeMotion,
 ) {
-    let _ = writeln!(
+    writeln!(
         out,
         r#"    <g data-node-id="{}"{}{}>"#,
         escape_xml(&node.id),
         node_motion.group_attr,
         diff::attrs(node.style.change)
-    );
+    )
+    .unwrap_or_default();
     let pad = emit_change_pad(out, node, View::Plan);
     let icon =
         node_icon(node, options).and_then(|(key, icon)| Some((key, icon, icon.floor_extent()?)));
@@ -2270,11 +2328,11 @@ fn emit_change_pad(out: &mut String, node: &NodeLayout, view: View) -> Option<Po
     } else {
         ""
     };
-    let _ = writeln!(
+    writeln!(
         out,
         r#"      <polygon data-diff-pad="true" points="{}" fill="{stroke}" fill-opacity="0.2" stroke="{stroke}" stroke-width="2.5"{dash} />"#,
         points.join(" ")
-    );
+    ).unwrap_or_default();
     Some(place(Point::new(b.right(), b.y)))
 }
 
@@ -2284,7 +2342,7 @@ fn ghost_open(out: &mut String, node: &NodeLayout) -> bool {
     let Some(opacity) = node.style.opacity.filter(|o| *o < 1.0) else {
         return false;
     };
-    let _ = writeln!(out, r#"      <g opacity="{:.2}">"#, opacity.clamp(0.0, 1.0));
+    writeln!(out, r#"      <g opacity="{:.2}">"#, opacity.clamp(0.0, 1.0)).unwrap_or_default();
     true
 }
 
@@ -2399,11 +2457,12 @@ fn emit_prism(out: &mut String, node: &NodeLayout, height: f64, bounds: &mut Bou
             .clone()
             .unwrap_or_else(|| contrast_text(fill).to_owned());
         // Lift the floor projection to the top face so the label lies on it.
-        let _ = writeln!(
+        writeln!(
             out,
             r#"      <g transform="matrix({COS:.6} {SIN:.6} {:.6} {SIN:.6} 0 {:.2})">"#,
             -COS, -height
-        );
+        )
+        .unwrap_or_default();
         emit_centered_text(out, node, &text, &color);
         out.push_str("      </g>\n");
     }
@@ -2413,7 +2472,7 @@ fn emit_prism(out: &mut String, node: &NodeLayout, height: f64, bounds: &mut Bou
 fn contrast_text(fill: &str) -> &'static str {
     let hex = shade(fill, 1.0);
     let channel = |i: usize| {
-        hex.get(i..i + 2)
+        hex.get(i..i.saturating_add(2))
             .and_then(|s| u8::from_str_radix(s, 16).ok())
             .map_or(0.0, f64::from)
     };
@@ -2427,21 +2486,22 @@ fn contrast_text(fill: &str) -> &'static str {
 fn emit_polygon(out: &mut String, points: &[Point], fill: &str, stroke: &str, sw: f64) {
     let mut d = String::new();
     for (i, p) in points.iter().enumerate() {
-        let _ = write!(
+        write!(
             d,
             "{}{:.2} {:.2} ",
             if i == 0 { "M " } else { "L " },
             p.x,
             p.y
-        );
+        )
+        .unwrap_or_default();
     }
     d.push('Z');
-    let _ = writeln!(
+    writeln!(
         out,
         r#"      <path d="{d}" fill="{}" stroke="{}" stroke-width="{sw:.1}" stroke-linejoin="round" />"#,
         escape_xml(fill),
         escape_xml(stroke)
-    );
+    ).unwrap_or_default();
 }
 
 /// Scale a `#rgb` / `#rrggbb` color's channels by `factor` (`1.0` = unchanged). Colors that are
@@ -2458,7 +2518,7 @@ fn shade(color: &str, factor: f64) -> String {
     }
     let channel = |i: usize| {
         expanded
-            .get(i..i + 2)
+            .get(i..i.saturating_add(2))
             .and_then(|s| u8::from_str_radix(s, 16).ok())
     };
     let (Some(r), Some(g), Some(b)) = (channel(0), channel(2), channel(4)) else {
@@ -2467,13 +2527,7 @@ fn shade(color: &str, factor: f64) -> String {
     let scale = |c: u8| {
         let v = (f64::from(c) * factor).round().clamp(0.0, 255.0);
         // Clamped to the u8 range above.
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "clamped"
-        )]
-        let byte = v as u8;
-        byte
+        v.to_u8()
     };
     format!("#{:02x}{:02x}{:02x}", scale(r), scale(g), scale(b))
 }
@@ -2702,7 +2756,7 @@ fn switch_style(center: Point, animated: bool) -> String {
          svg[data-view=plan] .gl-sw-plan{{opacity:1}}"
     );
     if animated {
-        let _ = write!(
+        write!(
             css,
             "@keyframes gl-sw-floor{{0%,22%,97%,100%{{transform:matrix({fi})}}34.5%,84.5%{{transform:matrix({fm})}}47%,72%{{transform:matrix({fp})}}}}\
              @keyframes gl-sw-blocks{{0%,22%,97%,100%{{transform:matrix({bi})}}34.5%,84.5%{{transform:matrix({bm})}}47%,72%{{transform:matrix({bp})}}}}\
@@ -2713,7 +2767,7 @@ fn switch_style(center: Point, animated: bool) -> String {
              svg[data-view=auto] .gl-sw-iso{{animation:gl-sw-iso 6s ease infinite}}\
              svg[data-view=auto] .gl-sw-plan{{animation:gl-sw-plan 6s ease infinite}}\
              @media (prefers-reduced-motion:reduce){{svg[data-view=auto] .gl-sw-floor,svg[data-view=auto] .gl-sw-blocks,svg[data-view=auto] .gl-sw-iso,svg[data-view=auto] .gl-sw-plan{{animation:none}}}}"
-        );
+        ).unwrap_or_default();
     }
     format!("  <style>{}</style>\n", escape_xml(&css))
 }
@@ -3007,8 +3061,7 @@ mod tests {
             .into_iter()
             .enumerate()
         {
-            #[expect(clippy::cast_precision_loss, reason = "four nodes")]
-            let mut n = node(&format!("n{i}"), 200.0 * i as f64, 0.0);
+            let mut n = node(&format!("n{i}"), 200.0 * i.to_f64(), 0.0);
             n.bbox.width = 160.0;
             n.style.icon = Some("lit".to_owned());
             n.style.led = led.into_iter().map(str::to_owned).collect();
@@ -3212,9 +3265,9 @@ mod tests {
             p(100.0, 100.0),
             p(200.0, 100.0),
         ];
-        let (at, dir) = polyline_corner(&bent).unwrap_or((p(-1.0, -1.0), p(0.0, 0.0)));
+        let (at, dir) = polyline_corner(&bent).unwrap_or_else(|| (p(-1.0, -1.0), p(0.0, 0.0)));
         assert_eq!((at, dir), (p(100.0, 0.0), p(0.0, 1.0)));
-        let (at, dir) = polyline_corner(&bent[1..]).unwrap_or((p(-1.0, -1.0), p(0.0, 0.0)));
+        let (at, dir) = polyline_corner(&bent[1..]).unwrap_or_else(|| (p(-1.0, -1.0), p(0.0, 0.0)));
         assert_eq!((at, dir), (p(100.0, 100.0), p(1.0, 0.0)));
         // Collinear points are no corner: a straight edge keeps its badge at the midpoint.
         assert!(polyline_corner(&[p(0.0, 0.0), p(50.0, 0.0), p(80.0, 0.0)]).is_none());

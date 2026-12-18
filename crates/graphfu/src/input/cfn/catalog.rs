@@ -4,6 +4,7 @@ use graphfu_engine::NodeShape;
 
 /// The AWS service category colors: `(fill, stroke)` of a flat drawing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Palette {
     /// Fill color.
     pub fill: &'static str,
@@ -307,6 +308,7 @@ fn service_icon(service: &str) -> Option<&'static str> {
 
 /// A type that is not drawn as a node but becomes edges, or details of what it configures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Fold {
     /// The resource says how two others are related: it is drawn as edges between them.
     Edges,

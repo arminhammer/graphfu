@@ -1,10 +1,10 @@
 //! Pure-Rust lexical scanner and statement AST builder for D2 source files.
 
-use crate::error::LayoutError;
+use crate::error::ParseError;
 
 /// Edge direction operator recognized in D2 statements.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EdgeOp {
+pub(super) enum EdgeOp {
     /// `->`
     Forward,
     /// `<-`
@@ -17,7 +17,7 @@ pub enum EdgeOp {
 
 /// One node segment along an edge chain.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AstEdgeHop {
+pub(super) struct AstEdgeHop {
     /// Operator connecting the previous hop to this hop (`None` for first hop).
     pub op_from_prev: Option<EdgeOp>,
     /// Dotted endpoint path segments (for example `["fleet", "dispatch"]`).
@@ -26,7 +26,7 @@ pub struct AstEdgeHop {
 
 /// Parsed property/value payload after `:`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AstValue {
+pub(super) enum AstValue {
     /// Single string / scalar value (stripped of quotes or pipe wrapper).
     Scalar {
         /// Decoded scalar text.
@@ -40,7 +40,7 @@ pub enum AstValue {
 
 /// Parsed D2 statement inside a block.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AstStmt {
+pub(super) enum AstStmt {
     /// Object / property assignment statement (`path: value { block }`).
     Assign {
         /// 1-based starting line number.
@@ -50,7 +50,7 @@ pub enum AstStmt {
         /// Optional scalar/array value after `:`.
         value: Option<AstValue>,
         /// Optional nested `{ ... }` block.
-        block: Option<Vec<AstStmt>>,
+        block: Option<Vec<Self>>,
     },
     /// Connection statement (`a -> b -> c: label { block }`).
     Edge {
@@ -61,7 +61,7 @@ pub enum AstStmt {
         /// Optional label after `:`.
         label: Option<String>,
         /// Optional edge attribute `{ ... }` block.
-        block: Option<Vec<AstStmt>>,
+        block: Option<Vec<Self>>,
     },
     /// Glob / indexed edge selector skipped during topology construction.
     Glob {
@@ -101,18 +101,18 @@ impl<'a> Cursor<'a> {
 
     fn advance_byte(&mut self) -> Option<u8> {
         let b = self.peek()?;
-        self.pos += 1;
+        self.pos = self.pos.saturating_add(1);
         if b == b'\n' {
-            self.line += 1;
+            self.line = self.line.saturating_add(1);
         }
         Some(b)
     }
 
     fn advance_char(&mut self) -> Option<char> {
         let ch = self.rest().chars().next()?;
-        self.pos += ch.len_utf8();
+        self.pos = self.pos.saturating_add(ch.len_utf8());
         if ch == '\n' {
-            self.line += 1;
+            self.line = self.line.saturating_add(1);
         }
         Some(ch)
     }
@@ -152,23 +152,20 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    fn read_quoted(&mut self, quote: u8) -> Result<String, LayoutError> {
+    fn read_quoted(&mut self, quote: u8) -> Result<String, ParseError> {
         let start_line = self.line;
         self.advance_byte(); // opening quote
         let mut out = String::new();
         loop {
             let Some(ch) = self.advance_char() else {
-                return Err(LayoutError::Parse {
-                    line: start_line,
-                    message: "unterminated string literal".to_owned(),
-                });
+                return Err(ParseError::new(start_line, "unterminated string literal"));
             };
             if ch == '\\' && quote == b'"' {
                 let Some(esc) = self.advance_char() else {
-                    return Err(LayoutError::Parse {
-                        line: start_line,
-                        message: "unterminated escape in string literal".to_owned(),
-                    });
+                    return Err(ParseError::new(
+                        start_line,
+                        "unterminated escape in string literal",
+                    ));
                 };
                 match esc {
                     'n' => out.push('\n'),
@@ -183,19 +180,19 @@ impl<'a> Cursor<'a> {
                 }
                 continue;
             }
-            if u8::try_from(ch as u32).is_ok_and(|b| b == quote) {
+            if u8::try_from(u32::from(ch)).is_ok_and(|b| b == quote) {
                 return Ok(out);
             }
             out.push(ch);
         }
     }
 
-    fn read_pipe_block(&mut self) -> Result<String, LayoutError> {
+    fn read_pipe_block(&mut self) -> Result<String, ParseError> {
         let start_line = self.line;
         let mut delim_len = 0_usize;
         while self.peek() == Some(b'|') {
             self.advance_byte();
-            delim_len += 1;
+            delim_len = delim_len.saturating_add(1);
         }
         // Skip optional language/tag identifier (`|md`, `|ts`, etc.) up to whitespace/newline.
         while let Some(b) = self.peek() {
@@ -215,10 +212,10 @@ impl<'a> Cursor<'a> {
         let mut raw = String::new();
         loop {
             let Some(b) = self.peek() else {
-                return Err(LayoutError::Parse {
-                    line: start_line,
-                    message: "unterminated pipe block string".to_owned(),
-                });
+                return Err(ParseError::new(
+                    start_line,
+                    "unterminated pipe block string",
+                ));
             };
             if b == b'|' && self.has_pipe_run(delim_len) {
                 for _ in 0..delim_len {
@@ -265,16 +262,13 @@ fn dedent_block(raw: &str) -> String {
 ///
 /// # Errors
 ///
-/// Returns [`LayoutError::Parse`] on unmatched braces, brackets, strings, or pipe blocks.
-pub fn parse_statements(input: &str) -> Result<Vec<AstStmt>, LayoutError> {
+/// Returns [`ParseError`] on unmatched braces, brackets, strings, or pipe blocks.
+pub(super) fn parse_statements(input: &str) -> Result<Vec<AstStmt>, ParseError> {
     let mut cur = Cursor::new(input);
     parse_block_body(&mut cur, false)
 }
 
-fn parse_block_body(
-    cur: &mut Cursor<'_>,
-    stop_at_brace: bool,
-) -> Result<Vec<AstStmt>, LayoutError> {
+fn parse_block_body(cur: &mut Cursor<'_>, stop_at_brace: bool) -> Result<Vec<AstStmt>, ParseError> {
     let open_line = cur.line;
     let mut stmts = Vec::new();
     loop {
@@ -282,10 +276,7 @@ fn parse_block_body(
         match cur.peek() {
             None => {
                 if stop_at_brace {
-                    return Err(LayoutError::Parse {
-                        line: open_line,
-                        message: "unclosed `{` block".to_owned(),
-                    });
+                    return Err(ParseError::new(open_line, "unclosed `{` block"));
                 }
                 return Ok(stmts);
             }
@@ -294,10 +285,7 @@ fn parse_block_body(
                     cur.advance_byte();
                     return Ok(stmts);
                 }
-                return Err(LayoutError::Parse {
-                    line: cur.line,
-                    message: "unexpected `}` at top level".to_owned(),
-                });
+                return Err(ParseError::new(cur.line, "unexpected `}` at top level"));
             }
             Some(_) => {
                 if let Some(stmt) = parse_single_stmt(cur)? {
@@ -308,7 +296,7 @@ fn parse_block_body(
     }
 }
 
-fn parse_single_stmt(cur: &mut Cursor<'_>) -> Result<Option<AstStmt>, LayoutError> {
+fn parse_single_stmt(cur: &mut Cursor<'_>) -> Result<Option<AstStmt>, ParseError> {
     let stmt_line = cur.line;
     let head = read_head_until_colon_brace_or_end(cur)?;
     cur.skip_ws_no_newline();
@@ -345,7 +333,7 @@ enum HeadChunk {
     Group(String),
 }
 
-fn read_head_until_colon_brace_or_end(cur: &mut Cursor<'_>) -> Result<Vec<HeadChunk>, LayoutError> {
+fn read_head_until_colon_brace_or_end(cur: &mut Cursor<'_>) -> Result<Vec<HeadChunk>, ParseError> {
     let mut chunks = Vec::new();
     let mut buf = String::new();
     let mut bracket_depth = 0_usize;
@@ -379,7 +367,7 @@ fn read_head_until_colon_brace_or_end(cur: &mut Cursor<'_>) -> Result<Vec<HeadCh
                 chunks.push(HeadChunk::Group(group));
             }
             Some(b'[') => {
-                bracket_depth += 1;
+                bracket_depth = bracket_depth.saturating_add(1);
                 if let Some(ch) = cur.advance_char() {
                     buf.push(ch);
                 }
@@ -407,16 +395,16 @@ fn flush_buf(buf: &mut String, chunks: &mut Vec<HeadChunk>) {
     }
 }
 
-fn read_balanced_group(cur: &mut Cursor<'_>, open: u8, close: u8) -> Result<String, LayoutError> {
+fn read_balanced_group(cur: &mut Cursor<'_>, open: u8, close: u8) -> Result<String, ParseError> {
     let start_line = cur.line;
     let mut depth = 0_usize;
     let mut out = String::new();
     loop {
         let Some(b) = cur.peek() else {
-            return Err(LayoutError::Parse {
-                line: start_line,
-                message: "unclosed group delimiter in statement head".to_owned(),
-            });
+            return Err(ParseError::new(
+                start_line,
+                "unclosed group delimiter in statement head",
+            ));
         };
         if b == b'"' || b == b'\'' {
             let q_char = char::from(b);
@@ -427,14 +415,14 @@ fn read_balanced_group(cur: &mut Cursor<'_>, open: u8, close: u8) -> Result<Stri
             continue;
         }
         let Some(ch) = cur.advance_char() else {
-            return Err(LayoutError::Parse {
-                line: start_line,
-                message: "unclosed group delimiter in statement head".to_owned(),
-            });
+            return Err(ParseError::new(
+                start_line,
+                "unclosed group delimiter in statement head",
+            ));
         };
         out.push(ch);
         if b == open {
-            depth += 1;
+            depth = depth.saturating_add(1);
         } else if b == close {
             depth = depth.saturating_sub(1);
             if depth == 0 {
@@ -444,7 +432,7 @@ fn read_balanced_group(cur: &mut Cursor<'_>, open: u8, close: u8) -> Result<Stri
     }
 }
 
-fn read_value(cur: &mut Cursor<'_>) -> Result<AstValue, LayoutError> {
+fn read_value(cur: &mut Cursor<'_>) -> Result<AstValue, ParseError> {
     cur.skip_horizontal_ws();
     match cur.peek() {
         Some(q @ (b'"' | b'\'')) => {
@@ -475,7 +463,7 @@ fn read_value(cur: &mut Cursor<'_>) -> Result<AstValue, LayoutError> {
     }
 }
 
-fn read_array_value(cur: &mut Cursor<'_>) -> Result<Vec<String>, LayoutError> {
+fn read_array_value(cur: &mut Cursor<'_>) -> Result<Vec<String>, ParseError> {
     let start_line = cur.line;
     cur.advance_byte(); // `[`
     let mut items = Vec::new();
@@ -483,10 +471,7 @@ fn read_array_value(cur: &mut Cursor<'_>) -> Result<Vec<String>, LayoutError> {
     loop {
         match cur.peek() {
             None => {
-                return Err(LayoutError::Parse {
-                    line: start_line,
-                    message: "unclosed `[` array literal".to_owned(),
-                });
+                return Err(ParseError::new(start_line, "unclosed `[` array literal"));
             }
             Some(b']') => {
                 cur.advance_byte();
@@ -518,7 +503,7 @@ fn read_array_value(cur: &mut Cursor<'_>) -> Result<Vec<String>, LayoutError> {
     }
 }
 
-fn read_unquoted_value_text(cur: &mut Cursor<'_>) -> Result<String, LayoutError> {
+fn read_unquoted_value_text(cur: &mut Cursor<'_>) -> Result<String, ParseError> {
     let mut out = String::new();
     loop {
         match cur.peek() {
@@ -555,7 +540,7 @@ fn build_stmt(
     chunks: &[HeadChunk],
     value: Option<AstValue>,
     block: Option<Vec<AstStmt>>,
-) -> Result<Option<AstStmt>, LayoutError> {
+) -> Result<Option<AstStmt>, ParseError> {
     if chunks.is_empty() {
         return Ok(None);
     }
@@ -585,10 +570,7 @@ fn build_stmt(
         for (op, ch) in hops {
             let path = extract_dotted_path(&ch);
             if path.is_empty() {
-                return Err(LayoutError::Parse {
-                    line,
-                    message: "empty endpoint in edge statement".to_owned(),
-                });
+                return Err(ParseError::new(line, "empty endpoint in edge statement"));
             }
             chain.push(AstEdgeHop {
                 op_from_prev: op,
@@ -653,10 +635,10 @@ fn split_text_by_edge_ops(
             }
             hops.push((*current_op, std::mem::take(current_chunks)));
             *current_op = Some(op);
-            i += len;
+            i = i.saturating_add(len);
             start = i;
         } else {
-            i += 1;
+            i = i.saturating_add(1);
         }
     }
     if let Some(tail) = text.get(start..)

@@ -30,6 +30,7 @@ use crate::input::mermaid::text::{Cursor, Fail, Statement, clean_label, locate, 
 
 /// A side of a service an edge attaches to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[non_exhaustive]
 pub enum Side {
     /// `L`
     Left,
@@ -66,7 +67,8 @@ impl Side {
 }
 
 /// A group of services.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Group {
     /// ID in the source.
     pub id: String,
@@ -79,7 +81,8 @@ pub struct Group {
 }
 
 /// A service.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Service {
     /// ID in the source.
     pub id: String,
@@ -92,7 +95,8 @@ pub struct Service {
 }
 
 /// A junction: a point edges meet at.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Junction {
     /// ID in the source.
     pub id: String,
@@ -102,6 +106,7 @@ pub struct Junction {
 
 /// One end of an edge.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct End {
     /// The service, junction or group.
     pub id: String,
@@ -113,6 +118,7 @@ pub struct End {
 
 /// An edge.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Edge {
     /// Where it starts.
     pub from: End,
@@ -125,7 +131,8 @@ pub struct Edge {
 }
 
 /// An architecture diagram as written.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct Architecture {
     /// `title` of the front matter.
     pub title: Option<String>,
@@ -155,7 +162,7 @@ pub fn parse(text: &str) -> Result<Architecture, MermaidError> {
     };
     let mut statements = statements.into_iter();
     let Some(header) = statements.next() else {
-        return Err(MermaidError::Empty);
+        return Err(MermaidError::empty());
     };
     parser.run(&header, |_, cur| Parser::header(cur))?;
     for statement in statements {
@@ -163,6 +170,9 @@ pub fn parse(text: &str) -> Result<Architecture, MermaidError> {
     }
     Ok(parser.chart)
 }
+
+/// Marks an edge end as a whole group.
+const GROUP_MARK: &str = "{group}";
 
 /// What an ID names.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -244,8 +254,7 @@ impl Parser {
             icon = Some(name.trim().to_owned()).filter(|n| !n.is_empty());
             cur.skip_ws();
         }
-        let mut title = None;
-        if cur.peek() == Some('[') {
+        let title = if cur.peek() == Some('[') {
             cur.advance(1);
             let mut quoted = false;
             let text = cur.take_while(|c| {
@@ -256,8 +265,10 @@ impl Parser {
                 return cur.fail("the title is not closed with `]`");
             }
             cur.advance(1);
-            title = Some(clean_label(&text));
-        }
+            Some(clean_label(&text))
+        } else {
+            None
+        };
         Ok((id, icon, title))
     }
 
@@ -349,9 +360,9 @@ impl Parser {
         if id.is_empty() {
             return cur.fail("expected a service, junction or group");
         }
-        let group = cur.starts_with("{group}");
+        let group = cur.starts_with(GROUP_MARK);
         if group {
-            cur.advance("{group}".len());
+            cur.advance(GROUP_MARK.len());
         }
         match (self.names.get(&id), group) {
             (Some(Named::Group), true) | (Some(Named::Node), false) => Ok((id, group)),
@@ -571,7 +582,7 @@ pub fn to_document(chart: &Architecture) -> Graph {
         .iter()
         .filter(|e| e.from.side.horizontal() && e.to.side.horizontal())
         .count();
-    let direction = if horizontal * 2 > chart.edges.len() {
+    let direction = if horizontal.saturating_mul(2) > chart.edges.len() {
         FlowDirection::Right
     } else {
         FlowDirection::Down

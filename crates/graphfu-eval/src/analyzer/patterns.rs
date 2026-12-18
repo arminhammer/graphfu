@@ -1,5 +1,6 @@
 //! Geometric diagnostics for comparing layouts before fitting preference weights.
 
+use crate::num::Cast as _;
 use std::collections::BTreeMap;
 
 use crate::analyzer::extract::{ExtractedNode, ExtractedScene};
@@ -12,6 +13,7 @@ const CHANNEL_ORTHO_TAN: f64 = 0.087_488_663_5;
 
 /// Scores in `[0, 1]`. Missing observations serialize as `null`.
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct LayoutPatterns {
     /// Mean fraction of matching leaf centers across horizontal and vertical scope axes.
     pub reflection_symmetry: Option<f64>,
@@ -128,8 +130,7 @@ fn collect_grid_steps(
         if let Some(last) = groups.last_mut()
             && (cross - group_mean).abs() <= tol
         {
-            #[expect(clippy::cast_precision_loss, reason = "small group length fits in f64")]
-            let n = last.len() as f64;
+            let n = last.len().to_f64();
             group_mean = (group_mean * n + cross) / (n + 1.0);
             last.push(along);
         } else {
@@ -191,7 +192,7 @@ fn container_pattern_similarity(
 
     let mut sims = Vec::new();
     for (i, a) in normalized.iter().enumerate() {
-        for b in normalized.iter().skip(i + 1) {
+        for b in normalized.iter().skip(i.saturating_add(1)) {
             if a.len() != b.len() {
                 continue;
             }
@@ -219,8 +220,7 @@ fn translational_symmetry_score(leaves: &[&ExtractedNode], char_size: f64) -> Op
             let matches = steps.iter().filter(|&&s| (s - cand).abs() <= tol).count();
             best_matches = best_matches.max(matches);
         }
-        #[expect(clippy::cast_precision_loss, reason = "step counts fit in f64")]
-        Some((best_matches as f64) / (steps.len() as f64))
+        Some(best_matches.to_f64() / steps.len().to_f64())
     } else {
         None
     };
@@ -229,7 +229,7 @@ fn translational_symmetry_score(leaves: &[&ExtractedNode], char_size: f64) -> Op
     mean([step_score, container_sim].into_iter().flatten())
 }
 
-fn axis(r: Rect, vertical: bool) -> (f64, f64, f64, f64) {
+const fn axis(r: Rect, vertical: bool) -> (f64, f64, f64, f64) {
     if vertical {
         (r.min_y, r.max_y, r.min_x, r.max_x)
     } else {
@@ -444,13 +444,13 @@ fn order_preservation_score(
         });
 
         for (i, &(_, ri)) in items.iter().enumerate() {
-            for &(_, rj) in items.iter().skip(i + 1) {
+            for &(_, rj) in items.iter().skip(i.saturating_add(1)) {
                 if ri == rj {
                     continue;
                 }
-                total_pairs += 1;
+                total_pairs = total_pairs.saturating_add(1);
                 if ri < rj {
-                    concordant += 1;
+                    concordant = concordant.saturating_add(1);
                 }
             }
         }
@@ -459,8 +459,7 @@ fn order_preservation_score(
     if total_pairs == 0 {
         None
     } else {
-        #[expect(clippy::cast_precision_loss, reason = "pair counts fit in f64")]
-        Some((concordant as f64) / (total_pairs as f64))
+        Some(concordant.to_f64() / total_pairs.to_f64())
     }
 }
 

@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "Pure-Rust multi-strategy orthogonal and compound graph layout engine"
+repository = "https://github.com/arminhammer/graphfu"
+readme = "../../README.md"
+keywords = ["graph", "layout", "d2", "diagram", "svg"]
+categories = ["visualization"]
 autoexamples = false
 
 [[test]]
@@ -15,7 +19,6 @@ harness = false
 kurbo.workspace = true
 rayon.workspace = true
 serde.workspace = true
-thiserror.workspace = true
 
 [dev-dependencies]
 cucumber.workspace = true

@@ -3,6 +3,7 @@
 //! A [`PreferenceSet`] records "which of these two renders is better?" judgments. Evaluating it
 //! against the analyzer compares human judgments with the scores before the display clamp.
 
+use crate::num::Cast as _;
 use std::collections::BTreeMap;
 use std::path::{Component, Path};
 
@@ -13,6 +14,7 @@ use crate::analyzer::{AnalyzeConfig, AnalyzeError, analyze_svg_file_with_rank};
 /// Which side a human preferred.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum Winner {
     /// The first SVG (`a`) is better.
     A,
@@ -24,6 +26,7 @@ pub enum Winner {
 
 /// One human judgment between two SVG renders of the same graph.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Preference {
     /// First SVG path, relative to the preference file's directory.
     pub a: String,
@@ -78,12 +81,12 @@ fn infer_path_group(path: &str) -> Option<String> {
         })
         .collect();
     if let Some(pos) = parts.iter().position(|&seg| seg == "tala-layouts")
-        && let Some(&name) = parts.get(pos + 1)
+        && let Some(&name) = parts.get(pos.saturating_add(1))
     {
         return Some(format!("preset/{name}"));
     }
     if let Some(pos) = parts.iter().position(|&seg| seg == "tala-real-world")
-        && let Some(&file) = parts.get(pos + 1)
+        && let Some(&file) = parts.get(pos.saturating_add(1))
     {
         let stem = Path::new(file)
             .file_stem()
@@ -158,6 +161,7 @@ pub fn diagram_group(path_a: &str, path_b: &str) -> String {
 
 /// A set of pairwise preferences (`preferences.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct PreferenceSet {
     /// All recorded judgments.
     pub preferences: Vec<Preference>,
@@ -170,7 +174,7 @@ impl PreferenceSet {
     ///
     /// Returns [`AnalyzeError::Preferences`] on malformed JSON.
     pub fn from_json(json: &str) -> Result<Self, AnalyzeError> {
-        serde_json::from_str(json).map_err(|e| AnalyzeError::Preferences(e.to_string()))
+        serde_json::from_str(json).map_err(|e| AnalyzeError::preferences(e.to_string()))
     }
 
     /// Load a preference set from a JSON file.
@@ -187,6 +191,7 @@ impl PreferenceSet {
 
 /// Scorer verdict for one preference.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct PairOutcome {
     /// First SVG path (as recorded).
     pub a: String,
@@ -221,7 +226,7 @@ impl PairOutcome {
 
     /// Scorer score of the human-preferred SVG (`NaN` for ties).
     #[must_use]
-    pub fn winner_score(&self) -> f64 {
+    pub const fn winner_score(&self) -> f64 {
         match self.winner {
             Winner::A => self.score_a,
             Winner::B => self.score_b,
@@ -231,7 +236,7 @@ impl PairOutcome {
 
     /// Scorer score of the SVG the human did not prefer (`NaN` for ties).
     #[must_use]
-    pub fn loser_score(&self) -> f64 {
+    pub const fn loser_score(&self) -> f64 {
         match self.winner {
             Winner::A => self.score_b,
             Winner::B => self.score_a,
@@ -242,6 +247,7 @@ impl PairOutcome {
 
 /// Agreement between the scorer and human preferences.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CalibrationReport {
     /// Pairs with a human winner (ties excluded).
     pub decided: usize,
@@ -266,10 +272,6 @@ pub struct CalibrationReport {
 /// # Errors
 ///
 /// Returns any [`AnalyzeError`] from loading or analyzing an SVG.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "pair counts are tiny and exactly representable"
-)]
 pub fn evaluate_preferences(
     set: &PreferenceSet,
     base_dir: &Path,
@@ -291,18 +293,18 @@ pub fn evaluate_preferences(
         };
         match agrees {
             Some(true) => {
-                decided += 1;
-                agreements += 1;
+                decided = decided.saturating_add(1);
+                agreements = agreements.saturating_add(1);
                 let entry = group_stats.entry(group.clone()).or_default();
-                entry.0 += 1;
-                entry.1 += 1;
+                entry.0 = entry.0.saturating_add(1);
+                entry.1 = entry.1.saturating_add(1);
             }
             Some(false) => {
-                decided += 1;
+                decided = decided.saturating_add(1);
                 let entry = group_stats.entry(group.clone()).or_default();
-                entry.0 += 1;
+                entry.0 = entry.0.saturating_add(1);
             }
-            None => ties += 1,
+            None => ties = ties.saturating_add(1),
         }
         outcomes.push(PairOutcome {
             a: p.a.clone(),
@@ -318,7 +320,7 @@ pub fn evaluate_preferences(
     let agreement = if decided == 0 {
         1.0
     } else {
-        agreements as f64 / decided as f64
+        agreements.to_f64() / decided.to_f64()
     };
     let group_count = group_stats.len();
     let groups_fully_agreed = group_stats
@@ -392,6 +394,10 @@ mod tests {
     #[test]
     fn evaluate_preferences_reports_group_counts_and_full_agreements() {
         let dir = std::env::temp_dir().join(format!("gl-prefs-test-{}", std::process::id()));
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the directory may not exist"
+        )]
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 
@@ -444,6 +450,10 @@ mod tests {
         assert_eq!(report.outcomes[0].group, "corpus/0001");
         assert_eq!(report.outcomes[3].group, "preset/demo");
 
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the directory may not exist"
+        )]
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

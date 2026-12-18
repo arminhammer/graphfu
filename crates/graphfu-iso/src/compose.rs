@@ -1,6 +1,7 @@
 //! Combine hosts with their workloads, and replica groups, into single blocks before layout.
 use crate::icon::{CELL, Host, Placed, StackIcon, place_host, platform, tone};
 use crate::{Icons, Kind, Registry, Role, generate_icons, size_leaves, to_iso_icon};
+use graphfu_engine::num::Cast as _;
 use graphfu_engine::{
     Change, ContainerSpec, EdgeSpec, EndpointRef, GraphDocument, GridSpec, IconMember, NodeShape,
     NodeSpec, PlateSkin, VisualStyle,
@@ -29,9 +30,9 @@ fn kind_role(ctx: &Context<'_>, style: &VisualStyle) -> Option<Role> {
 
 /// Nearly square rows for the pods of a set.
 fn square_grid(count: usize, side: f64) -> GridSpec {
-    let mut columns = 1;
-    while columns * columns < count {
-        columns += 1;
+    let mut columns = 1_usize;
+    while columns.saturating_mul(columns) < count {
+        columns = columns.saturating_add(1);
     }
     GridSpec {
         columns: Some(columns),
@@ -46,13 +47,7 @@ fn mix(color: [u8; 3], amount: f64) -> [u8; 3] {
     color.map(|c| {
         let c = f64::from(c);
         // In 0..=255 by construction.
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "0..=255"
-        )]
-        let mixed = (c + (255.0 - c) * amount).round() as u8;
-        mixed
+        (c + (255.0 - c) * amount).round().to_u8()
     })
 }
 
@@ -67,6 +62,7 @@ const GROUP_TONES: [&str; 6] = [
 /// Where a node of the source document went when it was combined into a host block.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Member {
     /// ID of the composite block (the host container's ID).
     pub composite: String,
@@ -77,6 +73,7 @@ pub struct Member {
 
 /// A document rewritten for a spatial layout.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Composition {
     /// The rewritten document: blocks are leaf nodes with their size set, levels are
     /// containers with `style.elevation`.
@@ -252,12 +249,12 @@ fn fan_out(edges: &[EdgeSpec], copies: &BTreeMap<String, Vec<String>>) -> Vec<Ed
         }
         let n = source.map_or(1, Vec::len).max(target.map_or(1, Vec::len));
         let pick = |list: Option<&Vec<String>>, i: usize, own: &str| {
-            list.and_then(|l| l.get(i % l.len().max(1)))
+            list.and_then(|l| l.get(i.checked_rem(l.len().max(1)).unwrap_or(0)))
                 .map_or_else(|| own.to_owned(), Clone::clone)
         };
         for i in 0..n {
             let mut copy = edge.clone();
-            copy.id = format!("{}#{}", edge.id, i + 1);
+            copy.id = format!("{}#{}", edge.id, i.saturating_add(1));
             copy.source.node_id = pick(source, i, &edge.source.node_id);
             copy.target.node_id = pick(target, i, &edge.target.node_id);
             out.push(copy);
@@ -440,7 +437,7 @@ impl Context<'_> {
                     containers: Vec::new(),
                 });
             } else {
-                i += 1;
+                i = i.saturating_add(1);
             }
         }
         let hosts: Vec<bool> = containers.iter().map(|c| is_host(self, &c.style)).collect();
@@ -688,7 +685,7 @@ impl Context<'_> {
             return Some(*tint);
         }
         let tone = GROUP_TONES
-            .get(self.tints.len() % GROUP_TONES.len())
+            .get(self.tints.len().checked_rem(GROUP_TONES.len()).unwrap_or(0))
             .and_then(|name| tone(name))?;
         self.tints.insert(name.to_owned(), tone);
         Some(tone)

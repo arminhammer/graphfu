@@ -4,6 +4,7 @@ use serde_json::Value;
 
 /// How a property refers to something.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum Via {
     /// `Ref`.
     Ref,
@@ -17,6 +18,7 @@ pub enum Via {
 
 /// One reference found in a resource.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub struct Reference {
     /// Logical ID of a resource or parameter in the template.
     pub target: String,
@@ -31,6 +33,7 @@ pub struct Reference {
 
 /// What a resource imports from another stack (`Fn::ImportValue`).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub struct Import {
     /// The export name, as far as it can be read without evaluating the template.
     pub name: String,
@@ -172,14 +175,14 @@ fn walk(
 fn substitutions(text: &str) -> Vec<String> {
     let mut names = Vec::new();
     let mut rest = text;
-    while let Some(start) = rest.find("${") {
-        let after = &rest[start + 2..];
-        let Some(end) = after.find('}') else { break };
-        let name = &after[..end];
+    while let Some((_, after)) = rest.split_once("${") {
+        let Some((name, tail)) = after.split_once('}') else {
+            break;
+        };
         if !name.starts_with('!') && !name.is_empty() {
             names.push(name.to_owned());
         }
-        rest = &after[end + 1..];
+        rest = tail;
     }
     names
 }

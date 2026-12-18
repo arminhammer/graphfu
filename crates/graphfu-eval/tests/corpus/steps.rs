@@ -7,8 +7,10 @@
     clippy::indexing_slicing,
     clippy::needless_pass_by_value,
     clippy::used_underscore_binding,
+    clippy::needless_pass_by_ref_mut,
     reason = "BDD steps assert by panicking, and cucumber fixes step signatures"
 )]
+use graphfu_eval::num::Cast as _;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -54,7 +56,7 @@ struct PresetFixtureEntry {
 }
 
 #[derive(Debug, Default, cucumber::World)]
-pub struct TestWorld {
+pub(crate) struct TestWorld {
     dir_a: Option<TempDir>,
     dir_b: Option<TempDir>,
     manifest: Option<Manifest>,
@@ -80,7 +82,7 @@ impl TestWorld {
             .path()
     }
 
-    fn manifest(&self) -> &Manifest {
+    const fn manifest(&self) -> &Manifest {
         self.manifest
             .as_ref()
             .expect("manifest must have been generated or loaded")
@@ -131,7 +133,7 @@ impl D2Runner for MockD2Runner {
                 std::fs::write(output_path, svg).map_err(|e| CorpusError::io(output_path, e))?;
                 Ok(RenderOutcome::Succeeded {
                     duration_ms: 4,
-                    output_bytes: svg.len() as u64,
+                    output_bytes: svg.len().to_u64(),
                     viewbox: Some([0.0, 0.0, 320.0, 240.0]),
                     png_dimensions: None,
                 })
@@ -141,12 +143,14 @@ impl D2Runner for MockD2Runner {
                 std::fs::write(output_path, &png).map_err(|e| CorpusError::io(output_path, e))?;
                 Ok(RenderOutcome::Succeeded {
                     duration_ms: 6,
-                    output_bytes: png.len() as u64,
+                    output_bytes: png.len().to_u64(),
                     viewbox: None,
                     png_dimensions: Some([320, 240]),
                 })
             }
-            _ => unreachable!("unsupported OutputFormat in mock runner"),
+            other => Err(CorpusError::invalid_config(format!(
+                "unsupported format in mock runner: {other:?}"
+            ))),
         }
     }
 }
@@ -528,7 +532,7 @@ fn assert_all_ok_format_metadata(world: &mut TestWorld, expected: usize, _status
                     r.output_path
                 );
             }
-            _ => unreachable!("unsupported OutputFormat"),
+            _ => panic!("unsupported OutputFormat"),
         }
     }
 }
@@ -966,7 +970,12 @@ fn load_all_preset_entries(root: &Path) -> Vec<PresetFixtureEntry> {
     let pos_json = std::fs::read_to_string(&pos_path).unwrap();
     let pos_manifest: UpstreamManifest = serde_json::from_str(&pos_json).unwrap();
 
-    let mut entries = Vec::with_capacity(rw_manifest.renders.len() + pos_manifest.renders.len());
+    let mut entries = Vec::with_capacity(
+        rw_manifest
+            .renders
+            .len()
+            .saturating_add(pos_manifest.renders.len()),
+    );
     for item in rw_manifest.renders {
         entries.push(PresetFixtureEntry {
             is_positioning: false,
@@ -1257,11 +1266,11 @@ fn assert_classed_presets_detected(
     for (label, report) in &world.preset_reports {
         let fixture_name = label.split(':').next().unwrap_or(label);
         if fixture_name == fix_a {
-            matched_a += 1;
+            matched_a = matched_a.saturating_add(1);
         } else if fixture_name == fix_b {
-            matched_b += 1;
+            matched_b = matched_b.saturating_add(1);
         } else if fixture_name == fix_c {
-            matched_c += 1;
+            matched_c = matched_c.saturating_add(1);
         } else {
             continue;
         }

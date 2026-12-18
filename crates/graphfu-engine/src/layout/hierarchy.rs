@@ -1,5 +1,6 @@
 //! Cross-hierarchy container refinement and placer-assigned container border ports (Phase 7F).
 
+use crate::num::Cast as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ir::{EdgeSpec, GraphDocument, Point, PortSide, Rect};
@@ -8,6 +9,7 @@ use crate::layout::{LayoutConfig, NodeLayout};
 
 /// A placer-assigned attachment point on a container's facing border.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ContainerBorderPort {
     /// Container node ID whose border this port sits on.
     pub container_id: String,
@@ -21,6 +23,7 @@ pub struct ContainerBorderPort {
 
 /// Placer-assigned container border ports for one edge.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct EdgeBorderPlan {
     /// Outgoing border port on the outermost exited container (if any).
     pub src_border: Option<ContainerBorderPort>,
@@ -236,7 +239,7 @@ fn sorted_containers_shallow_first(nodes: &[NodeLayout]) -> Vec<usize> {
             let mut d = 0_usize;
             let mut cur = n.parent_id.as_deref();
             while let Some(pid) = cur {
-                d += 1;
+                d = d.saturating_add(1);
                 cur = parent_map.get(pid).copied().flatten();
                 if d > nodes.len() {
                     break;
@@ -301,7 +304,7 @@ fn cost_strictly_better(after: HierarchyCost, before: HierarchyCost) -> bool {
         || (after.0 == before.0 && after.1 == before.1 && after.2 + 1.0 < before.2)
 }
 
-fn side_index(side: PortSide) -> usize {
+const fn side_index(side: PortSide) -> usize {
     match side {
         PortSide::Left => 0,
         PortSide::Right => 1,
@@ -353,9 +356,9 @@ fn container_border_inversions(
     for pairs in &by_face {
         for i in 0..pairs.len() {
             let Some(&a) = pairs.get(i) else { continue };
-            for &b in pairs.get(i + 1..).unwrap_or(&[]) {
+            for &b in pairs.get(i.saturating_add(1)..).unwrap_or(&[]) {
                 if (a.0 - b.0) * (a.1 - b.1) < -1.0 {
-                    inversions += 1;
+                    inversions = inversions.saturating_add(1);
                 }
             }
         }
@@ -431,7 +434,7 @@ fn affected_hierarchy_cost(
             if ((o1 > 1e-6 && o2 < -1e-6) || (o1 < -1e-6 && o2 > 1e-6))
                 && ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6))
             {
-                cross += 1;
+                cross = cross.saturating_add(1);
                 // Already worse than the caller's bound, whatever the other terms are.
                 if cross > max_crossings {
                     return (cross, usize::MAX, f64::INFINITY);
@@ -534,16 +537,16 @@ fn collect_axis_bands(nodes: &[NodeLayout], direct: &[usize], horizontal: bool) 
     let mut i = 0_usize;
     while i < order.len() {
         let anchor = order.get(i).map_or(0.0, |&k| coord(k));
-        let mut j = i + 1;
+        let mut j = i.saturating_add(1);
         while j < order.len() {
             let cy = order.get(j).map_or(anchor, |&k| coord(k));
             if (cy - anchor).abs() <= 28.0 {
-                j += 1;
+                j = j.saturating_add(1);
             } else {
                 break;
             }
         }
-        if j - i >= 2
+        if j.saturating_sub(i) >= 2
             && let Some(slice) = order.get(i..j)
         {
             let mut track = slice.to_vec();
@@ -685,7 +688,7 @@ fn try_swap_container_subtrees(
     let mut changed = false;
 
     for i in 0..direct.len() {
-        for j in (i + 1)..direct.len() {
+        for j in i.saturating_add(1)..direct.len() {
             let (Some(bi), Some(bj)) = (
                 direct.get(i).and_then(|&d| nodes.get(d)).map(|n| n.bbox),
                 direct.get(j).and_then(|&d| nodes.get(d)).map(|n| n.bbox),
@@ -717,7 +720,7 @@ fn try_swap_container_subtrees(
                 continue;
             }
 
-            if direct.len() > 16 && j >= i + 6 {
+            if direct.len() > 16 && j >= i.saturating_add(6) {
                 continue;
             }
 
@@ -753,7 +756,7 @@ fn try_swap_container_subtrees(
             let (Some(ti), Some(tj)) = (subtrees.get(i), subtrees.get(j)) else {
                 continue;
             };
-            let mut moved_pair = Vec::with_capacity(ti.len() + tj.len());
+            let mut moved_pair = Vec::with_capacity(ti.len().saturating_add(tj.len()));
             moved_pair.extend_from_slice(ti);
             moved_pair.extend_from_slice(tj);
 
@@ -908,7 +911,7 @@ fn try_commit_track_permutation<F: Fn(Rect) -> bool>(
         let (cand_r, dx, dy) = if horizontal {
             let cy = orig_rects
                 .get(slot)
-                .map_or(old_r.center().y, |r| r.center().y);
+                .map_or_else(|| old_r.center().y, |r| r.center().y);
             let ny = cy - old_r.height * 0.5;
             let nr = Rect::new(cursor, ny, old_r.width, old_r.height);
             cursor += old_r.width + gaps.get(slot).copied().unwrap_or(0.0);
@@ -916,7 +919,7 @@ fn try_commit_track_permutation<F: Fn(Rect) -> bool>(
         } else {
             let cx = orig_rects
                 .get(slot)
-                .map_or(old_r.center().x, |r| r.center().x);
+                .map_or_else(|| old_r.center().x, |r| r.center().x);
             let nx = cx - old_r.width * 0.5;
             let nr = Rect::new(nx, cursor, old_r.width, old_r.height);
             cursor += old_r.height + gaps.get(slot).copied().unwrap_or(0.0);
@@ -1108,7 +1111,7 @@ pub fn assign_container_border_ports(
         let da = ancestry_outer_to_inner(&dst_n.id, &parent_of);
         let mut lca = 0_usize;
         while lca < sa.len() && lca < da.len() && sa.get(lca) == da.get(lca) {
-            lca += 1;
+            lca = lca.saturating_add(1);
         }
         let (Some(&sb_id), Some(&db_id)) = (sa.get(lca), da.get(lca)) else {
             continue;
@@ -1185,15 +1188,13 @@ pub fn assign_container_border_ports(
         let step = if k <= 1 {
             0.0
         } else {
-            #[expect(clippy::cast_precision_loss, reason = "port count fits in f64")]
-            let raw = (span / (k as f64)).clamp(6.0, 14.0);
-            #[expect(clippy::cast_precision_loss, reason = "port count fits in f64")]
-            raw.min(span / ((k - 1) as f64))
+            let raw = (span / k.to_f64()).clamp(6.0, 14.0);
+            raw.min(span / (k.saturating_sub(1).to_f64()))
         };
 
         let mut coords: Vec<f64> = items.iter().map(|it| it.desired.clamp(lo, hi)).collect();
         for i in 1..k {
-            let prev = coords.get(i - 1).copied();
+            let prev = coords.get(i.saturating_sub(1)).copied();
             if let (Some(p), Some(cur)) = (prev, coords.get_mut(i)) {
                 *cur = (*cur).max(p + step);
             }
@@ -1202,7 +1203,7 @@ pub fn assign_container_border_ports(
             *last = (*last).min(hi);
         }
         for i in (0..k.saturating_sub(1)).rev() {
-            let next = coords.get(i + 1).copied();
+            let next = coords.get(i.saturating_add(1)).copied();
             if let (Some(nx), Some(cur)) = (next, coords.get_mut(i)) {
                 *cur = (*cur).min(nx - step).clamp(lo, hi);
             }
@@ -1256,15 +1257,17 @@ pub(crate) fn crosses_border_on_side(
     let on_span_y = |y: f64| y >= container_bbox.y - 0.5 && y <= container_bbox.bottom() + 0.5;
     let on_span_x = |x: f64| x >= container_bbox.x - 0.5 && x <= container_bbox.right() + 0.5;
 
-    for step in 0..(n - 1) {
+    for step in 0..n.saturating_sub(1) {
         let (from, to) = if outgoing {
-            let (Some(&a), Some(&b)) = (polyline.get(step), polyline.get(step + 1)) else {
+            let (Some(&a), Some(&b)) = (polyline.get(step), polyline.get(step.saturating_add(1)))
+            else {
                 continue;
             };
             (a, b)
         } else {
-            let idx = n - 1 - step;
-            let (Some(&b), Some(&a)) = (polyline.get(idx), polyline.get(idx - 1)) else {
+            let idx = n.saturating_sub(1).saturating_sub(step);
+            let (Some(&b), Some(&a)) = (polyline.get(idx), polyline.get(idx.saturating_sub(1)))
+            else {
                 continue;
             };
             (b, a)

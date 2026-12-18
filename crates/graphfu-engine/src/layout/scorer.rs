@@ -1,5 +1,6 @@
 //! Multi-objective portfolio candidate scorer aligned with analyzer aesthetics.
 
+use crate::num::Cast as _;
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
@@ -22,9 +23,8 @@ pub fn score_placement_only(
     let leaves: Vec<&NodeLayout> = nodes.iter().filter(|n| !n.is_container).collect();
     let mut score = 100.0_f64;
 
-    #[expect(clippy::cast_precision_loss, reason = "overlap count fits in f64")]
     {
-        score -= (count_leaf_overlaps(&leaves) as f64) * 28.0;
+        score -= (count_leaf_overlaps(&leaves).to_f64()) * 28.0;
     }
 
     let mut consistent = 0_usize;
@@ -43,9 +43,9 @@ pub fn score_placement_only(
         let dc = dst.bbox.center();
         total_manhattan += sc.manhattan(dc);
         if edge.directed && !edge.bidirectional {
-            directed_total += 1;
+            directed_total = directed_total.saturating_add(1);
             if moves_along_direction(sc, dc, direction) {
-                consistent += 1;
+                consistent = consistent.saturating_add(1);
             }
         }
         if si != di {
@@ -54,23 +54,20 @@ pub fn score_placement_only(
     }
 
     let straight_crossings = count_straight_crossings(&segs);
-    #[expect(clippy::cast_precision_loss, reason = "crossing count fits in f64")]
     {
-        let denom_edges = doc.edges.len().max(1) as f64;
-        let cross_pen = (35.0 * (straight_crossings as f64 / denom_edges)).min(35.0)
-            + (straight_crossings as f64) * 0.25;
+        let denom_edges = doc.edges.len().max(1).to_f64();
+        let cross_pen = (35.0 * (straight_crossings.to_f64() / denom_edges)).min(35.0)
+            + straight_crossings.to_f64() * 0.25;
         score -= cross_pen;
     }
 
     if directed_total > 0 {
-        #[expect(clippy::cast_precision_loss, reason = "edge counts fit in f64")]
-        let consistency = (consistent as f64) / (directed_total as f64);
+        let consistency = consistent.to_f64() / directed_total.to_f64();
         score -= (1.0 - consistency) * 16.0;
     }
 
     if !doc.edges.is_empty() {
-        #[expect(clippy::cast_precision_loss, reason = "edge counts fit in f64")]
-        let mean_len = total_manhattan / (doc.edges.len() as f64);
+        let mean_len = total_manhattan / doc.edges.len().to_f64();
         score -= (mean_len / 48.0).min(18.0);
     }
 
@@ -85,7 +82,7 @@ fn count_straight_crossings(segs: &[(usize, usize, Point, Point)]) -> usize {
     for (i, &(sa, da, a1, a2)) in segs.iter().enumerate() {
         let (ax0, ax1) = (a1.x.min(a2.x), a1.x.max(a2.x));
         let (ay0, ay1) = (a1.y.min(a2.y), a1.y.max(a2.y));
-        for &(sb, db, b1, b2) in segs.iter().skip(i + 1) {
+        for &(sb, db, b1, b2) in segs.iter().skip(i.saturating_add(1)) {
             if sa == sb || sa == db || da == sb || da == db {
                 continue;
             }
@@ -97,7 +94,7 @@ fn count_straight_crossings(segs: &[(usize, usize, Point, Point)]) -> usize {
                 continue;
             }
             if segments_cross_strict(a1, a2, b1, b2) {
-                count += 1;
+                count = count.saturating_add(1);
             }
         }
     }
@@ -116,10 +113,13 @@ fn segments_cross_strict(a1: Point, a2: Point, b1: Point, b2: Point) -> bool {
         && ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6))
 }
 
+/// The engine's rank penalties.
+///
 /// The rank penalties the engine subtracts from `100`, one per readability criterion. Field for
 /// field the same criteria as the analyzer's `graphfu_eval::analyzer::score::RankTerms`, computed
 /// from the engine's own geometry instead of a rendered SVG.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub struct RankTerms {
     /// Edge crossings (hop-bridged ones at a fraction).
     pub crossings: f64,
@@ -158,7 +158,7 @@ pub struct RankTerms {
 impl RankTerms {
     /// Each term with its name, in the analyzer's order.
     #[must_use]
-    pub fn named(&self) -> [(&'static str, f64); 16] {
+    pub const fn named(&self) -> [(&'static str, f64); 16] {
         [
             ("crossings", self.crossings),
             ("collinear", self.collinear),
@@ -212,9 +212,8 @@ pub fn rank_terms(
         .collect();
     let mut terms = RankTerms::default();
 
-    #[expect(clippy::cast_precision_loss, reason = "defect counts fit in f64")]
     {
-        terms.node_overlap = (count_leaf_overlaps(&leaves) as f64) * 30.0;
+        terms.node_overlap = (count_leaf_overlaps(&leaves).to_f64()) * 30.0;
     }
 
     // Judge edge pairs as painted, ending on shape outlines rather than routing anchors (`0045`).
@@ -230,34 +229,32 @@ pub fn rank_terms(
         .iter()
         .filter(|e| e.label.is_some() && e.label_pos.is_some())
         .count()
-        + nodes
-            .iter()
-            .map(|n| usize::from(!n.label.is_empty()) + n.detail_lines.len())
-            .sum::<usize>();
+        .saturating_add(
+            nodes
+                .iter()
+                .map(|n| usize::from(!n.label.is_empty()).saturating_add(n.detail_lines.len()))
+                .sum::<usize>(),
+        );
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "crossing/overlap counts fit in f64"
-    )]
     {
-        let denom_edges = edges.len().max(1) as f64;
-        let denom_labels = label_count.max(1) as f64;
+        let denom_edges = edges.len().max(1).to_f64();
+        let denom_labels = label_count.max(1).to_f64();
         let effective_crossings =
-            real_crossings as f64 + BRIDGED_CROSSING_WEIGHT * (bridged as f64);
+            real_crossings.to_f64() + BRIDGED_CROSSING_WEIGHT * bridged.to_f64();
         // The analyzer's formulas and caps (`graphfu_eval::analyzer::score::compute_rank_terms`).
         let cross_pen = (35.0 * (effective_crossings / denom_edges)).min(35.0);
-        let col_pen = (18.0 * (pair_metrics.col_pairs as f64 / denom_edges)
-            + 3.5 * (pair_metrics.col_pairs.min(3) as f64))
-            .min(20.0);
-        let crowd_pen = (4.0 * (pair_metrics.crowded_pairs as f64 / denom_edges)
-            + 1.0 * (pair_metrics.crowded_pairs.min(4) as f64))
-            .min(5.0);
-        let edge_node_pen = (22.0 * (edge_node_hits as f64 / denom_edges)
-            + 6.0 * (edge_node_hits.min(4) as f64))
-            .min(34.0);
-        let label_pen = (14.0 * (label_hits as f64 / denom_labels)
-            + 2.5 * (label_hits.min(6) as f64))
-            .min(22.0);
+        let col_pen = (18.0 * (pair_metrics.col_pairs.to_f64() / denom_edges)
+            + 3.5 * (pair_metrics.col_pairs.min(3).to_f64()))
+        .min(20.0);
+        let crowd_pen = (4.0 * (pair_metrics.crowded_pairs.to_f64() / denom_edges)
+            + 1.0 * (pair_metrics.crowded_pairs.min(4).to_f64()))
+        .min(5.0);
+        let edge_node_pen = (22.0 * (edge_node_hits.to_f64() / denom_edges)
+            + 6.0 * (edge_node_hits.min(4).to_f64()))
+        .min(34.0);
+        let label_pen = (14.0 * (label_hits.to_f64() / denom_labels)
+            + 2.5 * (label_hits.min(6).to_f64()))
+        .min(22.0);
         terms.crossings = cross_pen;
         terms.collinear = col_pen;
         terms.crowding = crowd_pen;
@@ -271,7 +268,7 @@ pub fn rank_terms(
     let mut detour_count = 0_usize;
 
     for edge in edges {
-        total_bends += count_bends(&edge.polyline);
+        total_bends = total_bends.saturating_add(count_bends(&edge.polyline));
         let mut edge_len = 0.0_f64;
         for win in edge.polyline.windows(2) {
             if let (Some(&a), Some(&b)) = (win.first(), win.get(1)) {
@@ -283,7 +280,7 @@ pub fn rank_terms(
             let span = (last.x - first.x).hypot(last.y - first.y);
             if span > 1.0 {
                 detour_sum += (edge_len / span - 1.0).max(0.0);
-                detour_count += 1;
+                detour_count = detour_count.saturating_add(1);
             }
         }
     }
@@ -293,20 +290,17 @@ pub fn rank_terms(
     }
 
     if !edges.is_empty() {
-        #[expect(clippy::cast_precision_loss, reason = "edge counts fit in f64")]
-        let denom = edges.len() as f64;
-        #[expect(clippy::cast_precision_loss, reason = "bends fit in f64")]
-        let mean_bends = (total_bends as f64) / denom;
+        let denom = edges.len().to_f64();
+        let mean_bends = total_bends.to_f64() / denom;
         let mean_len = total_len / denom;
         let bend_score = 1.0 / (1.0 + mean_bends / 2.0);
         terms.bends = 6.0 * (1.0 - bend_score);
 
         let char_size = leaf_characteristic_size(&leaves);
-        #[expect(clippy::cast_precision_loss, reason = "detour count fits in f64")]
         let mean_detour_excess = if detour_count == 0 {
             0.0
         } else {
-            detour_sum / (detour_count as f64)
+            detour_sum / detour_count.to_f64()
         };
         let relative_span = (mean_len / (2.0 * char_size) - 1.0).max(0.0);
         let edge_length_score = 1.0 / (1.0 + 0.5 * mean_detour_excess + 0.5 * relative_span);
@@ -465,8 +459,7 @@ fn compactness_penalty(nodes: &[NodeLayout], edges: &[EdgeLayout], leaves: &[&No
     let economy = if edges.is_empty() {
         1.0
     } else {
-        #[expect(clippy::cast_precision_loss, reason = "edge count fits in f64")]
-        let mean_len = total_len / (edges.len() as f64);
+        let mean_len = total_len / edges.len().to_f64();
         1.0 - ((mean_len / area.sqrt() - ECONOMY_FLOOR) / ECONOMY_SPAN).clamp(0.0, 1.0)
     };
     COMPACTNESS_WEIGHT * (1.0 - (density * economy).sqrt())
@@ -503,9 +496,9 @@ pub fn score_routed_candidate(
 fn count_leaf_overlaps(leaves: &[&NodeLayout]) -> usize {
     let mut count = 0_usize;
     for (i, a) in leaves.iter().enumerate() {
-        for b in leaves.iter().skip(i + 1) {
+        for b in leaves.iter().skip(i.saturating_add(1)) {
             if a.bbox.overlaps_with_margin(b.bbox, -1e-3) {
-                count += 1;
+                count = count.saturating_add(1);
             }
         }
     }
@@ -582,7 +575,7 @@ fn scope_aware_flow_consistency(
         if src == dst {
             continue;
         }
-        non_self += 1;
+        non_self = non_self.saturating_add(1);
         // The analyzer reads any arrowhead as direction, source to target, so a two-headed edge
         // counts as directed there too.
         if !edge.directed && !edge.bidirectional {
@@ -617,7 +610,7 @@ fn scope_aware_flow_consistency(
     };
     let mut consistent = 0_usize;
     for (scope, pairs) in &by_scope {
-        consistent += if scope.is_some() && pairs.len() >= 2 {
+        consistent = consistent.saturating_add(if scope.is_some() && pairs.len() >= 2 {
             [
                 FlowDirection::Down,
                 FlowDirection::Right,
@@ -630,15 +623,14 @@ fn scope_aware_flow_consistency(
             .unwrap_or(0)
         } else {
             aligned(pairs, direction)
-        };
+        });
     }
 
-    #[expect(clippy::cast_precision_loss, reason = "edge counts fit in f64")]
     {
-        let dir_count = directed_pairs.len() as f64;
-        let raw = consistent as f64 / dir_count;
-        let acyclic_ratio = greedy_forward_edges(&directed_pairs) as f64 / dir_count;
-        let dir_share = dir_count / non_self.max(1) as f64;
+        let dir_count = directed_pairs.len().to_f64();
+        let raw = consistent.to_f64() / dir_count;
+        let acyclic_ratio = greedy_forward_edges(&directed_pairs).to_f64() / dir_count;
+        let dir_share = dir_count / non_self.max(1).to_f64();
         let dag_likeness = (dir_share * (2.0 * acyclic_ratio - 1.0).max(0.0)).clamp(0.0, 1.0);
         Some((1.0 - dag_likeness * (1.0 - raw)).clamp(0.0, 1.0))
     }
@@ -690,7 +682,7 @@ fn greedy_forward_edges(pairs: &[(&str, &str)]) -> usize {
                 if let Some(slot) = active.get_mut(v) {
                     *slot = false;
                 }
-                remaining -= 1;
+                remaining = remaining.saturating_sub(1);
                 removed = true;
             }
         }
@@ -701,14 +693,17 @@ fn greedy_forward_edges(pairs: &[(&str, &str)]) -> usize {
             .filter(|&v| active.get(v).copied().unwrap_or(false))
             .max_by_key(|&v| {
                 let (inn, out) = degree(&active, v);
-                (out.cast_signed() - inn.cast_signed(), std::cmp::Reverse(v))
+                (
+                    out.cast_signed().saturating_sub(inn.cast_signed()),
+                    std::cmp::Reverse(v),
+                )
             });
         if let Some(v) = pick {
             left.push(v);
             if let Some(slot) = active.get_mut(v) {
                 *slot = false;
             }
-            remaining -= 1;
+            remaining = remaining.saturating_sub(1);
         }
     }
     let mut pos = vec![0_usize; n];
@@ -846,8 +841,13 @@ fn directed_segments_from_end(pts: &[Point], from_start: bool) -> Vec<DirectedSe
     let n_segs = pts.len().saturating_sub(1);
     let mut out = Vec::with_capacity(n_segs);
     for k in 0..n_segs {
-        let orig_idx = if from_start { k } else { n_segs - 1 - k };
-        let (Some(&raw_first), Some(&raw_second)) = (pts.get(orig_idx), pts.get(orig_idx + 1))
+        let orig_idx = if from_start {
+            k
+        } else {
+            n_segs.saturating_sub(1).saturating_sub(k)
+        };
+        let (Some(&raw_first), Some(&raw_second)) =
+            (pts.get(orig_idx), pts.get(orig_idx.saturating_add(1)))
         else {
             continue;
         };
@@ -876,8 +876,7 @@ fn directed_segments_from_end(pts: &[Point], from_start: bool) -> Vec<DirectedSe
 fn shared_bus_end(a: &EdgeLayout, b: &EdgeLayout) -> Option<(bool, bool)> {
     const BUS_END_PROXIMITY_PX: f64 = 8.0;
     let same_src = a.source.node_id == b.source.node_id
-        && a.target.node_id != b.target.node_id
-        && a.source.node_id != b.target.node_id
+        && ![&a.source.node_id, &a.target.node_id].contains(&&b.target.node_id)
         && a.target.node_id != b.source.node_id
         && a.polyline
             .first()
@@ -887,9 +886,8 @@ fn shared_bus_end(a: &EdgeLayout, b: &EdgeLayout) -> Option<(bool, bool)> {
         return Some((true, true));
     }
     let same_dst = a.target.node_id == b.target.node_id
-        && a.source.node_id != b.source.node_id
-        && a.source.node_id != b.target.node_id
-        && a.target.node_id != b.source.node_id
+        && ![&a.source.node_id, &a.target.node_id].contains(&&b.source.node_id)
+        && a.source.node_id != a.target.node_id
         && a.polyline
             .last()
             .zip(b.polyline.last())
@@ -962,11 +960,11 @@ fn shared_bus_trunk_ranges(
 
         if !started {
             if a1 <= b0 + 0.5 && (b0 - a1).abs() <= 10.0 && sa.p1.distance(sb.p0) <= 12.0 {
-                ka += 1;
+                ka = ka.saturating_add(1);
                 continue;
             }
             if b1 <= a0 + 0.5 && (a0 - b1).abs() <= 10.0 && sb.p1.distance(sa.p0) <= 12.0 {
-                kb += 1;
+                kb = kb.saturating_add(1);
                 continue;
             }
         }
@@ -994,12 +992,12 @@ fn shared_bus_trunk_ranges(
         max_b = max_b.max(sb.orig_idx);
 
         if (a1 - b1).abs() <= 1.0 {
-            ka += 1;
-            kb += 1;
+            ka = ka.saturating_add(1);
+            kb = kb.saturating_add(1);
         } else if a1 < b1 {
-            ka += 1;
+            ka = ka.saturating_add(1);
         } else {
-            kb += 1;
+            kb = kb.saturating_add(1);
         }
     }
 
@@ -1164,7 +1162,7 @@ fn measure_crossings(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> (usize, usiz
         let Some(box_a) = boxes.get(i).and_then(|b| *b) else {
             continue;
         };
-        for (j, eb) in edges.iter().enumerate().skip(i + 1) {
+        for (j, eb) in edges.iter().enumerate().skip(i.saturating_add(1)) {
             let Some(box_b) = boxes.get(j).and_then(|b| *b) else {
                 continue;
             };
@@ -1178,8 +1176,13 @@ fn measure_crossings(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> (usize, usiz
             let trunk: Option<Vec<Point>> = shared_bus_end(ea, eb).and_then(|(a_s, b_s)| {
                 let (ra, _) = shared_bus_trunk_ranges(pa, pb, a_s, b_s)?;
                 Some(
-                    pa.get(*ra.start()..=(*ra.end() + 1).min(pa.len() - 1))?
-                        .to_vec(),
+                    pa.get(
+                        *ra.start()
+                            ..=(*ra.end())
+                                .saturating_add(1)
+                                .min(pa.len().saturating_sub(1)),
+                    )?
+                    .to_vec(),
                 )
             });
             let mut hits: Vec<Point> = Vec::new();
@@ -1216,15 +1219,15 @@ fn measure_crossings(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> (usize, usiz
             for hit in hits {
                 let is_bridged = [i, j].iter().any(|&k| {
                     hop_spans.get(k).is_some_and(|hs| {
-                        hs.iter().any(|&(s, e)| {
-                            distance_to_polyline(hit, &[s, e]) <= HOP_MATCH_RADIUS_PX
+                        hs.iter().any(|&span| {
+                            distance_to_polyline(hit, &<[_; 2]>::from(span)) <= HOP_MATCH_RADIUS_PX
                         })
                     })
                 });
                 if is_bridged {
-                    bridged += 1;
+                    bridged = bridged.saturating_add(1);
                 } else {
-                    real += 1;
+                    real = real.saturating_add(1);
                 }
             }
         }
@@ -1255,7 +1258,7 @@ fn raw_pair_crossings(ea: &EdgeLayout, eb: &EdgeLayout) -> usize {
                     && y > b1.y.min(b2.y) + 1.0
                     && y < b1.y.max(b2.y) - 1.0
                 {
-                    hits += 1;
+                    hits = hits.saturating_add(1);
                 }
             } else {
                 let x = a1.x;
@@ -1265,7 +1268,7 @@ fn raw_pair_crossings(ea: &EdgeLayout, eb: &EdgeLayout) -> usize {
                     && y > a1.y.min(a2.y) + 1.0
                     && y < a1.y.max(a2.y) - 1.0
                 {
-                    hits += 1;
+                    hits = hits.saturating_add(1);
                 }
             }
         }
@@ -1296,11 +1299,11 @@ fn count_edge_crossings_and_collinear(edges: &[EdgeLayout]) -> EdgePairMetrics {
         };
         let trim_a = trimmed.get(i).map_or(&[][..], Vec::as_slice);
         let tbox_a = trimmed_boxes.get(i).and_then(|b| *b);
-        for (j, eb) in edges.iter().enumerate().skip(i + 1) {
+        for (j, eb) in edges.iter().enumerate().skip(i.saturating_add(1)) {
             if let Some(raw_b) = raw_boxes.get(j).and_then(|b| *b)
                 && raw_a.overlaps_with_margin(raw_b, 2.0)
             {
-                crossings += raw_pair_crossings(ea, eb);
+                crossings = crossings.saturating_add(raw_pair_crossings(ea, eb));
             }
 
             let (Some(ba), Some(bb)) = (tbox_a, trimmed_boxes.get(j).and_then(|b| *b)) else {
@@ -1335,9 +1338,9 @@ fn count_edge_crossings_and_collinear(edges: &[EdgeLayout]) -> EdgePairMetrics {
                 }
             }
             if pair_collinear_px > 0.0 {
-                col_pairs += 1;
+                col_pairs = col_pairs.saturating_add(1);
             } else if pair_crowded_px >= NEAR_PARALLEL_MIN_LEN_PX {
-                crowded_pairs += 1;
+                crowded_pairs = crowded_pairs.saturating_add(1);
             }
         }
     }
@@ -1397,8 +1400,7 @@ fn rendered_text_box(text: &str, font_size: f64, bold: bool, line_gap: f64) -> (
         .map(|line| line.chars().map(|c| u32::from(advance(c))).sum::<u32>())
         .max()
         .unwrap_or(0);
-    #[expect(clippy::cast_precision_loss, reason = "line count fits in f64")]
-    let lines = text.lines().count().max(1) as f64;
+    let lines = text.lines().count().max(1).to_f64();
     (
         f64::from(widest) * font_size / 1000.0,
         (lines - 1.0) * line_gap + (SANS_ASCENT + SANS_DESCENT) * font_size,
@@ -1435,21 +1437,25 @@ fn leaf_caption_boxes(nodes: &[NodeLayout]) -> Vec<Rect> {
         .collect()
 }
 
+/// `r` inset by `m` on every side, unless nothing would be left.
+fn shrink(r: Rect, m: f64) -> Option<Rect> {
+    (r.width > 2.0 * m && r.height > 2.0 * m)
+        .then(|| Rect::new(r.x + m, r.y + m, r.width - 2.0 * m, r.height - 2.0 * m))
+}
+
+/// The overlap of two boxes.
+fn intersection(a: Rect, b: Rect) -> Option<Rect> {
+    let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));
+    let (x1, y1) = (a.right().min(b.right()), a.bottom().min(b.bottom()));
+    (x1 > x0 && y1 > y0).then(|| Rect::new(x0, y0, x1 - x0, y1 - y0))
+}
+
 /// Label collisions counted the analyzer's way (`count_label_pair_overlaps`,
 /// `count_label_edge_overlaps`, `count_label_node_overlaps`) on the unpadded text boxes: label
 /// pairs overlapping by more than 5% of the smaller one, labels crossed by an edge other than
 /// their own, edge labels on a leaf or on a container the edge does not belong to, and container
 /// titles that overflow their frame or sit on a node.
 fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
-    let shrink = |r: Rect, m: f64| {
-        (r.width > 2.0 * m && r.height > 2.0 * m)
-            .then(|| Rect::new(r.x + m, r.y + m, r.width - 2.0 * m, r.height - 2.0 * m))
-    };
-    let intersection = |a: Rect, b: Rect| {
-        let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));
-        let (x1, y1) = (a.right().min(b.right()), a.bottom().min(b.bottom()));
-        (x1 > x0 && y1 > y0).then(|| Rect::new(x0, y0, x1 - x0, y1 - y0))
-    };
     let parent_of: BTreeMap<&str, Option<&str>> = nodes
         .iter()
         .map(|n| (n.id.as_str(), n.parent_id.as_deref()))
@@ -1500,40 +1506,44 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
         .chain(captions.iter().copied())
         .collect();
     for (i, &a) in all_boxes.iter().enumerate() {
-        for &b in all_boxes.iter().skip(i + 1) {
+        for &b in all_boxes.iter().skip(i.saturating_add(1)) {
             if let Some(inter) = intersection(a, b)
                 && inter.width > 2.0
                 && inter.height > 2.0
                 && inter.area() > 0.05 * a.area().min(b.area())
             {
-                hits += 1;
+                hits = hits.saturating_add(1);
             }
         }
     }
     for &caption in &captions {
         if let Some(inner) = shrink(caption, 1.5) {
-            hits += trimmed
-                .iter()
-                .filter(|pts| {
-                    pts.windows(2)
-                        .any(|w| matches!(*w, [a, b] if segment_clips_rect(a, b, inner)))
-                })
-                .count();
+            hits = hits.saturating_add(
+                trimmed
+                    .iter()
+                    .filter(|pts| {
+                        pts.windows(2)
+                            .any(|w| matches!(*w, [a, b] if segment_clips_rect(a, b, inner)))
+                    })
+                    .count(),
+            );
         }
     }
     for &(bbox, owner_edge, owner_node) in &labels {
         if let Some(inner) = shrink(bbox, 1.5) {
             // The renderer haloes edge labels, so only other edges count against them.
-            hits += trimmed
-                .iter()
-                .enumerate()
-                .filter(|&(e_idx, pts)| {
-                    Some(e_idx) != owner_edge
-                        && pts
-                            .windows(2)
-                            .any(|w| matches!(*w, [a, b] if segment_clips_rect(a, b, inner)))
-                })
-                .count();
+            hits = hits.saturating_add(
+                trimmed
+                    .iter()
+                    .enumerate()
+                    .filter(|&(e_idx, pts)| {
+                        Some(e_idx) != owner_edge
+                            && pts
+                                .windows(2)
+                                .any(|w| matches!(*w, [a, b] if segment_clips_rect(a, b, inner)))
+                    })
+                    .count(),
+            );
         }
         if let Some(container) = owner_node {
             let allowed = container.bbox.expand(4.0);
@@ -1542,7 +1552,7 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
                 || bbox.y < allowed.y
                 || bbox.bottom() > allowed.bottom()
             {
-                hits += 1;
+                hits = hits.saturating_add(1);
             }
             let Some(inner) = shrink(bbox, 1.5) else {
                 continue;
@@ -1563,7 +1573,7 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
                         .and_then(|n| intersection(inner, n))
                         .is_some()
                 {
-                    hits += 1;
+                    hits = hits.saturating_add(1);
                 }
             }
             continue;
@@ -1590,7 +1600,7 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
                 .and_then(|n| intersection(inner, n))
                 .is_some()
             {
-                hits += 1;
+                hits = hits.saturating_add(1);
             }
         }
     }
@@ -1598,8 +1608,8 @@ fn count_label_defects(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
 }
 
 fn count_edge_node_hits(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> usize {
-    let mut hits = 0;
-    visit_edge_node_hits(nodes, edges, |_, _| hits += 1);
+    let mut hits = 0_usize;
+    visit_edge_node_hits(nodes, edges, |_, _| hits = hits.saturating_add(1));
     hits
 }
 
@@ -1748,10 +1758,6 @@ fn aspect_penalty(cw: f64, ch: f64, target_ar: Option<f64>) -> f64 {
 /// The analyzer's whitespace term over a 32x32 occupancy grid of the canvas: a cell counts fully
 /// when a padded leaf or label touches it and a quarter when only an edge passes through it;
 /// `4 * max(0, wasted - 0.4) / 0.6`.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "fixed 32x32 occupancy grid indices and cell counts fit in f64"
-)]
 fn whitespace_penalty(nodes: &[NodeLayout], edges: &[EdgeLayout], leaves: &[&NodeLayout]) -> f64 {
     if leaves.is_empty() && edges.is_empty() {
         return 0.0;
@@ -1797,14 +1803,14 @@ fn whitespace_penalty(nodes: &[NodeLayout], edges: &[EdgeLayout], leaves: &[&Nod
         .iter()
         .map(|e| polyline_bbox(&e.polyline).map(|r| r.expand(6.0)))
         .collect();
-    let cell_w = cw / OCCUPANCY_GRID_DIM as f64;
-    let cell_h = ch / OCCUPANCY_GRID_DIM as f64;
+    let cell_w = cw / OCCUPANCY_GRID_DIM.to_f64();
+    let cell_h = ch / OCCUPANCY_GRID_DIM.to_f64();
     let mut occupied = 0.0_f64;
     for row in 0..OCCUPANCY_GRID_DIM {
         for col in 0..OCCUPANCY_GRID_DIM {
             let cell = Rect::new(
-                origin.x + col as f64 * cell_w,
-                origin.y + row as f64 * cell_h,
+                origin.x + col.to_f64() * cell_w,
+                origin.y + row.to_f64() * cell_h,
                 cell_w,
                 cell_h,
             );
@@ -1824,7 +1830,7 @@ fn whitespace_penalty(nodes: &[NodeLayout], edges: &[EdgeLayout], leaves: &[&Nod
             }
         }
     }
-    let total = (OCCUPANCY_GRID_DIM * OCCUPANCY_GRID_DIM) as f64;
+    let total = (OCCUPANCY_GRID_DIM * OCCUPANCY_GRID_DIM).to_f64();
     let wasted = 1.0 - (occupied / total).clamp(0.0, 1.0);
     4.0 * ((wasted - 0.40).max(0.0) / 0.60)
 }
@@ -1858,10 +1864,6 @@ fn segment_touches_rect(a: Point, b: Point, r: Rect) -> bool {
 /// The analyzer's grid term: `5.5 * (1 - alignment)`, where alignment compares the x and y
 /// tracks the leaf centres cluster into (tolerance from the characteristic leaf size) with the
 /// fewest a grid of that many nodes could use.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "track counts converted to a bounded f64 ratio"
-)]
 fn grid_track_penalty(leaves: &[&NodeLayout]) -> f64 {
     fn tracks(mut coords: Vec<f64>, tol: f64) -> usize {
         coords.sort_by(f64::total_cmp);
@@ -1871,11 +1873,11 @@ fn grid_track_penalty(leaves: &[&NodeLayout]) -> f64 {
         };
         let (mut count, mut sum, mut members) = (1_usize, first, 1_usize);
         for v in iter {
-            if (v - sum / members as f64).abs() <= tol {
+            if (v - sum / members.to_f64()).abs() <= tol {
                 sum += v;
-                members += 1;
+                members = members.saturating_add(1);
             } else {
-                count += 1;
+                count = count.saturating_add(1);
                 sum = v;
                 members = 1;
             }
@@ -1889,9 +1891,15 @@ fn grid_track_penalty(leaves: &[&NodeLayout]) -> f64 {
     let tol = (0.08 * leaf_characteristic_size(leaves)).clamp(4.0, 12.0);
     let tx = tracks(leaves.iter().map(|l| l.bbox.center().x).collect(), tol);
     let ty = tracks(leaves.iter().map(|l| l.bbox.center().y).collect(), tol);
-    let t_min = (1..=n).map(|r| r + n.div_ceil(r)).min().unwrap_or(2);
-    let denom = (2 * n).saturating_sub(t_min).max(1) as f64;
-    let numer = (2 * n).saturating_sub(tx + ty) as f64;
+    let t_min = (1..=n)
+        .map(|r| r.saturating_add(n.div_ceil(r)))
+        .min()
+        .unwrap_or(2);
+    let denom = n.saturating_mul(2).saturating_sub(t_min).max(1).to_f64();
+    let numer = n
+        .saturating_mul(2)
+        .saturating_sub(tx.saturating_add(ty))
+        .to_f64();
     5.5 * (1.0 - (numer / denom).clamp(0.0, 1.0))
 }
 

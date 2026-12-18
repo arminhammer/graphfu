@@ -1,0 +1,24 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # rustup installs the toolchain pinned in rust-toolchain.toml.
+      - run: rustup show
+      # Installs the tools pinned in mise.toml.
+      - uses: jdx/mise-action@v5
+      - run: mise run fixtures
+      - run: |
+          for task in fmt lint lint-wasm hack test doc deny audit; do
+            mise run "$task"
+          done
+      - run: mise run semver "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}

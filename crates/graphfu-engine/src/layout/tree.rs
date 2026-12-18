@@ -1,6 +1,7 @@
 //! Symmetric Orthogonal Tree expert (`OrthoTree`) with Reingold-Tilford contours
 //! and balanced hub-star wrapping.
 
+use crate::num::Cast as _;
 use std::collections::VecDeque;
 
 use crate::ir::{FlowDirection, Point};
@@ -202,17 +203,17 @@ fn choose_tree_root(n: usize, edges: &[PlaceEdge]) -> usize {
             continue;
         }
         if let Some(d) = tot_deg.get_mut(e.src) {
-            *d += 1;
+            *d = d.saturating_add(1);
         }
         if let Some(d) = tot_deg.get_mut(e.dst) {
-            *d += 1;
+            *d = d.saturating_add(1);
         }
         if e.directed {
             if let Some(d) = out_deg.get_mut(e.src) {
-                *d += 1;
+                *d = d.saturating_add(1);
             }
             if let Some(d) = in_deg.get_mut(e.dst) {
-                *d += 1;
+                *d = d.saturating_add(1);
             }
         }
     }
@@ -374,7 +375,7 @@ fn build_subtree_box(
         );
     }
 
-    let mut sub_boxes: Vec<SubtreeBox> = root_children
+    let sub_boxes: Vec<SubtreeBox> = root_children
         .iter()
         .map(|&c| {
             build_subtree_box(
@@ -440,7 +441,7 @@ fn build_subtree_box(
     let global_shift = if root_left < 0.0 { -root_left } else { 0.0 };
 
     let prim_offset = root_prim + layer_gap;
-    let mut out_rects = Vec::with_capacity(merged_rects.len() + 1);
+    let mut out_rects = Vec::with_capacity(merged_rects.len().saturating_add(1));
     let root_l = root_left + global_shift;
     out_rects.push(PlacedRect {
         sec_lo: root_l,
@@ -459,7 +460,7 @@ fn build_subtree_box(
 
     let mut nodes = Vec::new();
     nodes.push((root, desired_root_center + global_shift, 0.0));
-    for (sub, shift) in sub_boxes.drain(..).zip(child_shifts) {
+    for (sub, shift) in sub_boxes.into_iter().zip(child_shifts) {
         let total_s = shift + global_shift;
         for (v, sec_c, prim_p) in sub.nodes {
             nodes.push((v, sec_c + total_s, prim_offset + prim_p));
@@ -488,24 +489,19 @@ fn layout_wrapped_leaf_hub(
     target_ar: f64,
 ) -> SubtreeBox {
     let m = leaves.len();
-    #[expect(
-        clippy::cast_precision_loss,
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "hub column count fits cleanly in usize"
-    )]
-    let cols = ((m as f64) * target_ar.clamp(0.6, 2.0))
+    let cols = (m.to_f64() * target_ar.clamp(0.6, 2.0))
         .sqrt()
         .ceil()
-        .clamp(2.0, 5.0) as usize;
+        .clamp(2.0, 5.0)
+        .to_usize();
     let cols = cols.min(m).max(2);
     let rows = m.div_ceil(cols);
 
     let mut col_w = vec![0.0_f64; cols];
     let mut row_h = vec![0.0_f64; rows];
     for (idx, &v) in leaves.iter().enumerate() {
-        let c = idx % cols;
-        let r = idx / cols;
+        let c = idx.checked_rem(cols).unwrap_or(0);
+        let r = idx.checked_div(cols).unwrap_or(0);
         if let Some(it) = items.get(v) {
             let (s_dim, p_dim) = if horizontal_flow {
                 (it.height, it.width)
@@ -543,8 +539,8 @@ fn layout_wrapped_leaf_hub(
         prim_acc += row_h.get(r).copied().unwrap_or(44.0) + node_gap * 0.85;
     }
 
-    let mut nodes = Vec::with_capacity(m + 1);
-    let mut rects = Vec::with_capacity(m + 1);
+    let mut nodes = Vec::with_capacity(m.saturating_add(1));
+    let mut rects = Vec::with_capacity(m.saturating_add(1));
     nodes.push((root, hub_center, 0.0));
     rects.push(PlacedRect {
         sec_lo: hub_center - root_sec * 0.5,
@@ -554,8 +550,8 @@ fn layout_wrapped_leaf_hub(
     });
 
     for (idx, &v) in leaves.iter().enumerate() {
-        let c = idx % cols;
-        let r = idx / cols;
+        let c = idx.checked_rem(cols).unwrap_or(0);
+        let r = idx.checked_div(cols).unwrap_or(0);
         let sc = col_center.get(c).copied().unwrap_or(hub_center) + shift_grid;
         let pt = row_top.get(r).copied().unwrap_or(root_prim + layer_gap);
         let (s_dim, p_dim) = items.get(v).map_or((96.0, 44.0), |it| {

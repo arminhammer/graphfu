@@ -31,7 +31,8 @@ use crate::input::cfn::template::{Resource, Template};
 type RouteTable = (Vec<Endpoint>, Vec<(Endpoint, String)>);
 
 /// One stack: a template with a name.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Stack {
     /// Stack name.
     pub name: String,
@@ -41,6 +42,7 @@ pub struct Stack {
 
 /// Identifies one resource: its stack and logical ID.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub struct ResourceKey {
     /// Stack name.
     pub stack: String,
@@ -67,6 +69,7 @@ impl fmt::Display for ResourceKey {
 
 /// Something outside the stacks that resources refer to.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub struct Outside {
     /// What it is: `Anywhere`, `CIDR`, `Import`.
     pub kind: String,
@@ -87,6 +90,7 @@ impl Outside {
 
 /// One end of a relation.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum Endpoint {
     /// A resource.
     Resource(ResourceKey),
@@ -100,6 +104,7 @@ pub enum Endpoint {
 
 /// How one end relates to the other.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum RelationKind {
     /// A resource refers to another through a property.
     Uses {
@@ -159,6 +164,7 @@ impl RelationKind {
 
 /// A directed relation between two endpoints.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub struct Relation {
     /// Where the edge starts: who acts, or what happens first.
     pub from: Endpoint,
@@ -170,6 +176,7 @@ pub struct Relation {
 
 /// A resource that is not drawn as a node, and what it became.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Folded {
     /// How it is folded.
     pub fold: Fold,
@@ -179,6 +186,7 @@ pub struct Folded {
 
 /// Where a resource stands: in a network, and in the group of resources made together.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Home {
     /// The VPC it runs in.
     pub vpc: Option<ResourceKey>,
@@ -190,6 +198,7 @@ pub struct Home {
 
 /// An ECS container.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ContainerDef {
     /// `Name`.
     pub name: String,
@@ -199,6 +208,7 @@ pub struct ContainerDef {
 
 /// What an ECS task definition runs.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct Task {
     /// Its containers.
     pub containers: Vec<ContainerDef>,
@@ -207,7 +217,8 @@ pub struct Task {
 }
 
 /// The stacks' resources and relations.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct Model {
     /// The stacks, in the order given.
     pub stacks: Vec<Stack>,
@@ -461,10 +472,10 @@ impl<'a> Builder<'a> {
         let keys: Vec<ResourceKey> = self.parents.keys().cloned().collect();
         for key in keys {
             let mut at = key.clone();
-            let mut steps = 0;
+            let mut steps = 0_usize;
             while let Some(next) = self.parents.get(&at) {
                 at = next.clone();
-                steps += 1;
+                steps = steps.saturating_add(1);
                 if at == key || steps > 16 {
                     self.parents.remove(&key);
                     break;
@@ -638,7 +649,10 @@ impl<'a> Builder<'a> {
             if let (Some(c), Some(v)) = (component(self, key), vpc.get(key))
                 && !self.is_folded(key)
             {
-                *networks.entry(c).or_default().entry(v.clone()).or_default() += 1;
+                {
+                    let slot = &mut *networks.entry(c).or_default().entry(v.clone()).or_default();
+                    *slot = slot.saturating_add(1);
+                };
             }
         }
         for key in &keys {
@@ -671,14 +685,17 @@ impl<'a> Builder<'a> {
                 component: own,
             };
             if let Some(c) = &home.component {
-                *sizes
-                    .entry((
-                        key.stack.clone(),
-                        home.vpc.clone(),
-                        home.subnet.clone(),
-                        c.clone(),
-                    ))
-                    .or_default() += 1;
+                {
+                    let slot = &mut *sizes
+                        .entry((
+                            key.stack.clone(),
+                            home.vpc.clone(),
+                            home.subnet.clone(),
+                            c.clone(),
+                        ))
+                        .or_default();
+                    *slot = slot.saturating_add(1);
+                };
             }
             homes.insert(key.clone(), home);
         }

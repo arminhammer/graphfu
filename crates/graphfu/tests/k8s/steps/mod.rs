@@ -9,6 +9,7 @@
     clippy::expect_used,
     clippy::panic,
     clippy::needless_pass_by_value,
+    clippy::needless_pass_by_ref_mut,
     reason = "BDD steps assert by panicking, and cucumber fixes step signatures"
 )]
 
@@ -16,6 +17,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use cucumber::gherkin::Step;
 use cucumber::{given, then, when};
 use graphfu::input::k8s::helm::Chart;
 use graphfu::input::k8s::model::Outside;
@@ -31,7 +33,7 @@ use graphfu_iso::{Composition, Registry, prepare};
 use serde_json::Value;
 
 #[derive(Debug, Default, cucumber::World)]
-pub struct ChartWorld {
+pub(crate) struct ChartWorld {
     chart: Option<Chart>,
     grouping: Grouping,
     model: Option<Model>,
@@ -83,15 +85,15 @@ fn ensure_dependencies(chart: &Path) {
 }
 
 impl ChartWorld {
-    fn chart_mut(&mut self) -> &mut Chart {
+    const fn chart_mut(&mut self) -> &mut Chart {
         self.chart.as_mut().expect("no chart given")
     }
 
-    fn model(&self) -> &Model {
+    const fn model(&self) -> &Model {
         self.model.as_ref().expect("the chart was not rendered")
     }
 
-    fn graph(&self) -> &Graph {
+    const fn graph(&self) -> &Graph {
         self.graph.as_ref().expect("the chart was not rendered")
     }
 
@@ -269,6 +271,21 @@ fn given_grouping(world: &mut ChartWorld) {
     world.name = format!("{}-by-namespace", world.name);
 }
 
+#[given("the manifests")]
+fn given_manifests(world: &mut ChartWorld, step: &Step) {
+    let yaml = step.docstring.as_deref().expect("a docstring");
+    let resources = parse_manifests(yaml, "default").expect("manifests parse");
+    let model = Model::new(resources);
+    let graph = to_document(
+        &model,
+        &GraphOptions {
+            grouping: world.grouping,
+        },
+    );
+    world.model = Some(model);
+    world.graph = Some(graph);
+}
+
 // ---------------------------------------------------------------- When
 
 #[when("the chart is rendered")]
@@ -389,7 +406,7 @@ fn containers_inside(world: &mut ChartWorld) {
 #[then("every volume mount is a node of its container, mounting its pod volume")]
 fn every_mount(world: &mut ChartWorld) {
     let doc = &world.graph().doc;
-    let mut checked = 0;
+    let mut checked = 0_usize;
     for resource in &world.model().resources {
         let Some(spec) = raw_pod_spec(resource) else {
             continue;
@@ -421,7 +438,7 @@ fn every_mount(world: &mut ChartWorld) {
                         let from = Endpoint::Volume(resource.key.clone(), volume.to_owned());
                         world.assert_linked(&from, &at);
                     }
-                    checked += 1;
+                    checked = checked.saturating_add(1);
                 }
             }
         }
@@ -431,7 +448,7 @@ fn every_mount(world: &mut ChartWorld) {
 
 #[then("every volume backed by a config map, secret or claim is fed by it")]
 fn every_backed_volume(world: &mut ChartWorld) {
-    let mut checked = 0;
+    let mut checked = 0_usize;
     for resource in &world.model().resources {
         let Some(spec) = raw_pod_spec(resource) else {
             continue;
@@ -465,7 +482,7 @@ fn every_backed_volume(world: &mut ChartWorld) {
             }
             for source in sources {
                 world.assert_linked(&Endpoint::Resource(source), &to);
-                checked += 1;
+                checked = checked.saturating_add(1);
             }
         }
     }
@@ -546,7 +563,7 @@ fn kind_count(world: &mut ChartWorld, count: usize, kind: String) {
 #[then(expr = "every {string} is drawn as {string}")]
 fn kind_icon(world: &mut ChartWorld, kind: String, icon: String) {
     let doc = &world.graph().doc;
-    let mut checked = 0;
+    let mut checked = 0_usize;
     for resource in world.model().resources.iter().filter(|r| r.kind() == kind) {
         let id = world.id(&Endpoint::Resource(resource.key.clone()));
         let drawn = find_container(doc, &id)
@@ -559,7 +576,7 @@ fn kind_icon(world: &mut ChartWorld, kind: String, icon: String) {
             })
             .expect("drawn");
         assert_eq!(drawn.as_deref(), Some(icon.as_str()), "{}", resource.key);
-        checked += 1;
+        checked = checked.saturating_add(1);
     }
     assert!(checked > 0, "no {kind} was checked");
 }
@@ -603,15 +620,18 @@ fn reads_env(
 ) {
     let to = Endpoint::Container(world.key(&workload), container);
     let from = Endpoint::Resource(world.key(&source));
-    let relation = world
+    let vars = world
         .model()
         .relations
         .iter()
-        .find(|r| r.from == from && r.to == to && matches!(r.kind, RelationKind::Env { .. }))
+        .filter(|r| r.from == from && r.to == to)
+        .find_map(|r| {
+            let RelationKind::Env { vars } = &r.kind else {
+                return None;
+            };
+            Some(vars)
+        })
         .unwrap_or_else(|| panic!("no env relation {from:?} -> {to:?}"));
-    let RelationKind::Env { vars } = &relation.kind else {
-        unreachable!()
-    };
     assert_eq!(vars.len(), count, "{vars:?}");
 }
 
@@ -651,6 +671,26 @@ fn from_outside(world: &mut ChartWorld, kind: String, name: String, to: String, 
     let from = Endpoint::Outside(Outside::new(&kind, &name));
     let to = Endpoint::Resource(world.key(&to));
     world.assert_edge(&from, &to, &label);
+}
+
+#[then(expr = "{string} points to {word} {string} outside the release as {string}")]
+fn to_outside(world: &mut ChartWorld, from: String, kind: String, name: String, label: String) {
+    let from = Endpoint::Resource(world.key(&from));
+    let to = Endpoint::Outside(Outside::new(&kind, &name));
+    world.assert_edge(&from, &to, &label);
+}
+
+#[then(expr = "{string} has no edge to the pod of {string}")]
+fn not_to_pod(world: &mut ChartWorld, from: String, to: String) {
+    let from = Endpoint::Resource(world.key(&from));
+    let labels = world.edge_labels(&from, &Endpoint::Pod(world.key(&to)));
+    assert!(labels.is_empty(), "{labels:?}");
+}
+
+#[then(expr = "{string} backs the volume {string} of {string}")]
+fn backs(world: &mut ChartWorld, source: String, volume: String, workload: String) {
+    let to = Endpoint::Volume(world.key(&workload), volume);
+    world.assert_linked(&Endpoint::Resource(world.key(&source)), &to);
 }
 
 #[then(expr = "{string} selects every pod of its namespace")]
@@ -813,7 +853,7 @@ fn no_overlap(world: &mut ChartWorld) {
     let layout = world.layout.as_ref().expect("not laid out");
     let leaves: Vec<_> = layout.nodes.iter().filter(|n| !n.is_container).collect();
     for (i, a) in leaves.iter().enumerate() {
-        for b in leaves.iter().skip(i + 1) {
+        for b in leaves.iter().skip(i.saturating_add(1)) {
             assert!(
                 !a.bbox.overlaps_with_margin(b.bbox, -0.5),
                 "{} overlaps {}",

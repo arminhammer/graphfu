@@ -1,5 +1,6 @@
 //! Aspect-ratio-aware `GridPack` layout expert with directional seeding and crossing optimization.
 
+use crate::num::Cast as _;
 use std::collections::VecDeque;
 
 use crate::ir::{FlowDirection, GridSpec, Point};
@@ -61,23 +62,18 @@ fn choose_grid_dims(items: &[PlaceItem], grid: Option<GridSpec>, target_ar: f64)
         }
     }
 
-    #[expect(clippy::cast_precision_loss, reason = "item count fits in f64")]
-    let avg_w = items.iter().map(|i| i.width).sum::<f64>() / (items.len().max(1) as f64);
-    #[expect(clippy::cast_precision_loss, reason = "item count fits in f64")]
-    let avg_h = items.iter().map(|i| i.height).sum::<f64>() / (items.len().max(1) as f64);
+    let avg_w = items.iter().map(|i| i.width).sum::<f64>() / (items.len().max(1).to_f64());
+    let avg_h = items.iter().map(|i| i.height).sum::<f64>() / (items.len().max(1).to_f64());
 
     let mut best_cols = 1_usize;
     let mut best_cost = f64::INFINITY;
     for cols in 1..=n {
         let rows = n.div_ceil(cols);
-        #[expect(clippy::cast_precision_loss, reason = "grid dims fit in f64")]
-        let est_w = (cols as f64) * (avg_w + 28.0);
-        #[expect(clippy::cast_precision_loss, reason = "grid dims fit in f64")]
-        let est_h = (rows as f64) * (avg_h + 28.0);
+        let est_w = cols.to_f64() * (avg_w + 28.0);
+        let est_h = rows.to_f64() * (avg_h + 28.0);
         let ar = est_w / est_h.max(1.0);
         let ar_err = (ar / target_ar.max(0.2)).ln().abs();
-        #[expect(clippy::cast_precision_loss, reason = "cell counts fit in f64")]
-        let empty_slots = (cols * rows - n) as f64;
+        let empty_slots = cols.saturating_mul(rows).saturating_sub(n).to_f64();
         let cost = ar_err + 0.08 * empty_slots;
         if cost < best_cost {
             best_cost = cost;
@@ -100,7 +96,7 @@ fn topo_flow_order(n: usize, edges: &[PlaceEdge]) -> Vec<usize> {
             a.push(edge.dst);
         }
         if let Some(d) = in_deg.get_mut(edge.dst) {
-            *d += 1;
+            *d = d.saturating_add(1);
         }
         if let Some(a) = undir_adj.get_mut(edge.src) {
             a.push(edge.dst);
@@ -182,39 +178,55 @@ fn center_dominant_hub(
             continue;
         }
         if let Some(d) = deg.get_mut(e.src) {
-            *d += 1;
+            *d = d.saturating_add(1);
         }
         if let Some(d) = deg.get_mut(e.dst) {
-            *d += 1;
+            *d = d.saturating_add(1);
         }
         if e.directed {
             if let Some(d) = dir_deg.get_mut(e.src) {
-                *d += 1;
+                *d = d.saturating_add(1);
             }
             if let Some(d) = dir_deg.get_mut(e.dst) {
-                *d += 1;
+                *d = d.saturating_add(1);
             }
         }
     }
     let Some((hub_node, &max_deg)) = deg.iter().enumerate().max_by_key(|&(_, d)| *d) else {
         return;
     };
-    if max_deg < 5 || max_deg * 5 < n * 2 {
+    if max_deg < 5 || max_deg.saturating_mul(5) < n.saturating_mul(2) {
         return;
     }
     let Some(cur_pos) = order.iter().position(|&id| id == hub_node) else {
         return;
     };
-    let mostly_directed = dir_deg.get(hub_node).copied().unwrap_or(0) * 2 > max_deg;
+    let mostly_directed = dir_deg
+        .get(hub_node)
+        .copied()
+        .unwrap_or(0)
+        .saturating_mul(2)
+        > max_deg;
     let target_cell = if mostly_directed {
         match direction {
-            FlowDirection::Down => (cols / 2).min(n - 1),
-            FlowDirection::Up => ((rows - 1) * cols + cols / 2).min(n - 1),
-            FlowDirection::Right => ((rows / 2) * cols).min(n - 1),
-            FlowDirection::Left => ((rows / 2) * cols + cols - 1).min(n - 1),
+            FlowDirection::Down => (cols / 2).min(n.saturating_sub(1)),
+            FlowDirection::Up => rows
+                .saturating_sub(1)
+                .saturating_mul(cols)
+                .saturating_add(cols / 2)
+                .min(n.saturating_sub(1)),
+            FlowDirection::Right => (rows / 2).saturating_mul(cols).min(n.saturating_sub(1)),
+            FlowDirection::Left => (rows / 2)
+                .saturating_mul(cols)
+                .saturating_add(cols)
+                .saturating_sub(1)
+                .min(n.saturating_sub(1)),
         }
     } else {
-        ((rows / 2) * cols + (cols / 2)).min(n - 1)
+        (rows / 2)
+            .saturating_mul(cols)
+            .saturating_add(cols / 2)
+            .min(n.saturating_sub(1))
     };
     if cur_pos != target_cell {
         order.swap(cur_pos, target_cell);
@@ -261,7 +273,7 @@ fn optimize_cell_assignment(
         for _pass in 0..3 {
             let mut changed = false;
             for i in 0..n {
-                for j in (i + 1)..n {
+                for j in i.saturating_add(1)..n {
                     let (Some(&a), Some(&b)) = (order.get(i), order.get(j)) else {
                         continue;
                     };
@@ -375,14 +387,10 @@ fn edge_grid_cost(
     let Some(&cb) = cell_of.get(edge.dst) else {
         return 0.0;
     };
-    #[expect(clippy::cast_precision_loss, reason = "cell coords fit in f64")]
-    let ax = (ca % cols) as f64;
-    #[expect(clippy::cast_precision_loss, reason = "cell coords fit in f64")]
-    let ay = (ca / cols) as f64;
-    #[expect(clippy::cast_precision_loss, reason = "cell coords fit in f64")]
-    let bx = (cb % cols) as f64;
-    #[expect(clippy::cast_precision_loss, reason = "cell coords fit in f64")]
-    let by = (cb / cols) as f64;
+    let ax = ca.checked_rem(cols).unwrap_or(0).to_f64();
+    let ay = ca.checked_div(cols).unwrap_or(0).to_f64();
+    let bx = cb.checked_rem(cols).unwrap_or(0).to_f64();
+    let by = cb.checked_div(cols).unwrap_or(0).to_f64();
 
     let manhattan = (ax - bx).abs() + (ay - by).abs();
     let bend_pen = if (ax - bx).abs() > 0.1 && (ay - by).abs() > 0.1 {
@@ -440,22 +448,33 @@ fn total_assignment_cost(
         let (Some(&ca1), Some(&ca2)) = (cell_of.get(ea.src), cell_of.get(ea.dst)) else {
             continue;
         };
-        #[expect(clippy::cast_precision_loss, reason = "grid coords fit in f64")]
         let (a1, a2) = (
-            Point::new((ca1 % cols) as f64, (ca1 / cols) as f64),
-            Point::new((ca2 % cols) as f64, (ca2 / cols) as f64),
+            Point::new(
+                ca1.checked_rem(cols).unwrap_or(0).to_f64(),
+                ca1.checked_div(cols).unwrap_or(0).to_f64(),
+            ),
+            Point::new(
+                ca2.checked_rem(cols).unwrap_or(0).to_f64(),
+                ca2.checked_div(cols).unwrap_or(0).to_f64(),
+            ),
         );
-        for eb in edges.iter().skip(i + 1) {
-            if ea.src == eb.src || ea.src == eb.dst || ea.dst == eb.src || ea.dst == eb.dst {
+        for eb in edges.iter().skip(i.saturating_add(1)) {
+            let ends = [eb.src, eb.dst];
+            if ends.contains(&ea.src) || ends.contains(&ea.dst) {
                 continue;
             }
             let (Some(&cb1), Some(&cb2)) = (cell_of.get(eb.src), cell_of.get(eb.dst)) else {
                 continue;
             };
-            #[expect(clippy::cast_precision_loss, reason = "grid coords fit in f64")]
             let (b1, b2) = (
-                Point::new((cb1 % cols) as f64, (cb1 / cols) as f64),
-                Point::new((cb2 % cols) as f64, (cb2 / cols) as f64),
+                Point::new(
+                    cb1.checked_rem(cols).unwrap_or(0).to_f64(),
+                    cb1.checked_div(cols).unwrap_or(0).to_f64(),
+                ),
+                Point::new(
+                    cb2.checked_rem(cols).unwrap_or(0).to_f64(),
+                    cb2.checked_div(cols).unwrap_or(0).to_f64(),
+                ),
             );
             if grid_segments_cross(a1, a2, b1, b2) {
                 cost += 0.95;
@@ -498,8 +517,8 @@ fn place_onto_tracks(
         let Some(item) = items.get(item_idx) else {
             continue;
         };
-        let c = cell_idx % cols;
-        let r = cell_idx / cols;
+        let c = cell_idx.checked_rem(cols).unwrap_or(0);
+        let r = cell_idx.checked_div(cols).unwrap_or(0);
         if let Some(cw) = col_w.get_mut(c) {
             *cw = (*cw).max(item.width);
         }
@@ -530,8 +549,8 @@ fn place_onto_tracks(
 
     let mut origins = vec![Point::new(0.0, 0.0); items.len()];
     for (cell_idx, &item_idx) in order.iter().enumerate() {
-        let c = cell_idx % cols;
-        let r = cell_idx / cols;
+        let c = cell_idx.checked_rem(cols).unwrap_or(0);
+        let r = cell_idx.checked_div(cols).unwrap_or(0);
         let cx = col_center_x.get(c).copied().unwrap_or(0.0);
         let cy = row_center_y.get(r).copied().unwrap_or(0.0);
         if let (Some(item), Some(out)) = (items.get(item_idx), origins.get_mut(item_idx)) {

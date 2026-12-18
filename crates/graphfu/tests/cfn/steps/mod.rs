@@ -9,6 +9,7 @@
     clippy::expect_used,
     clippy::panic,
     clippy::needless_pass_by_value,
+    clippy::needless_pass_by_ref_mut,
     reason = "BDD steps assert by panicking, and cucumber fixes step signatures"
 )]
 
@@ -27,7 +28,7 @@ use graphfu_engine::{
 use graphfu_iso::{Composition, Registry, prepare};
 
 #[derive(Debug, Default, cucumber::World)]
-pub struct StackWorld {
+pub(crate) struct StackWorld {
     text: String,
     grouping: Option<Grouping>,
     model: Option<Model>,
@@ -41,11 +42,11 @@ fn workspace() -> PathBuf {
 }
 
 impl StackWorld {
-    fn model(&self) -> &Model {
+    const fn model(&self) -> &Model {
         self.model.as_ref().expect("the stacks were not drawn")
     }
 
-    fn graph(&self) -> &Graph {
+    const fn graph(&self) -> &Graph {
         self.graph.as_ref().expect("the stacks were not drawn")
     }
 
@@ -116,7 +117,7 @@ fn given_template(world: &mut StackWorld, step: &cucumber::gherkin::Step) {
 }
 
 #[given("resources are not grouped by construct")]
-fn given_stack_grouping(world: &mut StackWorld) {
+const fn given_stack_grouping(world: &mut StackWorld) {
     world.grouping = Some(Grouping::Stack);
 }
 
@@ -315,6 +316,15 @@ fn has_edge(world: &mut StackWorld, from: String, to: String, label: String) {
     );
 }
 
+#[then(expr = "{string} is connected to {string}")]
+fn connected(world: &mut StackWorld, one: String, other: String) {
+    let (a, b) = (world.id(&one), world.id(&other));
+    assert!(
+        !world.edges_between(&a, &b).is_empty() || !world.edges_between(&b, &a).is_empty(),
+        "no edge between {one} and {other}"
+    );
+}
+
 #[then(expr = "{string} is a container")]
 fn is_container(world: &mut StackWorld, spec: String) {
     fn find<'a>(c: &'a ContainerSpec, id: &str) -> Option<&'a ContainerSpec> {
@@ -394,7 +404,7 @@ fn no_overlap(world: &mut StackWorld) {
     let layout = world.layout.as_ref().expect("not laid out");
     let leaves: Vec<_> = layout.nodes.iter().filter(|n| !n.is_container).collect();
     for (i, a) in leaves.iter().enumerate() {
-        for b in leaves.iter().skip(i + 1) {
+        for b in leaves.iter().skip(i.saturating_add(1)) {
             assert!(
                 !a.bbox.overlaps_with_margin(b.bbox, -0.5),
                 "{} overlaps {}",

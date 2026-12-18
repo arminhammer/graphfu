@@ -18,6 +18,7 @@ use crate::input::mermaid::flowchart::{Flowchart, Node as FlowNode, Props, Strok
 
 /// The drawn graph.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Graph {
     /// The document to lay out.
     pub doc: GraphDocument,
@@ -77,9 +78,9 @@ impl<'a> Drawing<'a> {
         let mut by_name = BTreeMap::new();
         for subgraph in &chart.subgraphs {
             let mut id = subgraph.id.clone();
-            let mut n = 1;
+            let mut n = 1_usize;
             while !taken.insert(id.clone()) {
-                n += 1;
+                n = n.saturating_add(1);
                 id = format!("{}_{n}", subgraph.id);
             }
             by_name

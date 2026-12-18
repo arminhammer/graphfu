@@ -261,8 +261,8 @@ toggle with no new layout. It only requires keeping the two views structurally p
 ### Phase 1: done
 - Client: `LayoutProfile { Diagram, Spatial }`, `LayoutOptions.profile` (when unset,
   `isometric` implies `spatial` and `flat` implies `diagram`), `Scene { profile, layout }`,
-  `layout_scene`, `render_scene` and `render_scene_with_icons`. `layout_geometry`, `layout_svg`
-  and `layout_svg_with_icons` are thin wrappers over them.
+  `layout_scene`, `render_scene` and `render_scene_with_icons`. `layout_geometry` and `layout_svg`
+  are thin wrappers over them.
 - `square_footprints` and `iso_spacing` depend on the profile only.
 - CLI: `--profile diagram|spatial`.
 - wasm: `layoutScene(source, options)` returns a `Scene` handle with `render(options)`,

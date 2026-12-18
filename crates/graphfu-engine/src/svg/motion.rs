@@ -32,6 +32,7 @@
 //! Each period is stretched or squeezed slightly to divide the clock's loop, so frames taken
 //! across one loop repeat seamlessly (an animated PNG, for example).
 
+use crate::num::Cast as _;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
@@ -134,34 +135,40 @@ pub fn play_diff(svg: &str, clock: Option<Clock>) -> String {
     if let Some(clock) = clock {
         let t = clock.progress(PLAYBACK_SECS, 0.0);
         for (_, selector, keys) in PLAYBACK {
-            let _ = write!(css, "{selector}{{opacity:{:.3}}}", keyframed(keys, t));
+            write!(css, "{selector}{{opacity:{:.3}}}", keyframed(keys, t)).unwrap_or_default();
         }
     } else {
         for (name, selector, keys) in PLAYBACK {
-            let _ = write!(css, "@keyframes gl-diff-{name}{{");
+            write!(css, "@keyframes gl-diff-{name}{{").unwrap_or_default();
             for (at, opacity) in keys {
-                let _ = write!(css, "{:.0}%{{opacity:{opacity}}}", at * 100.0);
+                write!(css, "{:.0}%{{opacity:{opacity}}}", at * 100.0).unwrap_or_default();
             }
-            let _ = write!(
+            write!(
                 css,
                 "}}{selector}{{animation:gl-diff-{name} {PLAYBACK_SECS}s linear infinite}}"
-            );
+            )
+            .unwrap_or_default();
         }
         let selectors: Vec<&str> = PLAYBACK.iter().map(|(_, selector, _)| *selector).collect();
-        let _ = write!(
+        write!(
             css,
             "@media (prefers-reduced-motion:reduce){{{}{{animation:none!important}}}}",
             selectors.join(",")
-        );
+        )
+        .unwrap_or_default();
     }
     // Straight after the opening `<svg …>` tag.
-    let at = svg.find('>').map_or(0, |end| end + 1);
+    let at = svg.find('>').map_or(0, |end| end.saturating_add(1));
     let (head, rest) = svg.split_at(at);
     format!("{head}\n  <style>{css}</style>{rest}")
 }
 
 /// A moment of an animation loop, to draw a still frame of it.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct Clock {
     /// Seconds into the loop.
     pub at: f64,
@@ -186,7 +193,8 @@ impl Clock {
 }
 
 /// How an animated edge is drawn moving.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Flow {
     /// The edge's own dashes march: add `attrs` to its path.
     Dashes {
@@ -216,6 +224,7 @@ pub struct NodeMotion {
 
 /// How a node's status lights look.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Light {
     /// Color they are lit in, or `None` for the artwork's own.
     pub fill: Option<String>,
@@ -229,7 +238,7 @@ const DIM_OPACITY: &str = ".25";
 impl Light {
     /// `opacity` attribute value for the light, if it changes it.
     #[must_use]
-    pub fn opacity(&self) -> Option<&'static str> {
+    pub const fn opacity(&self) -> Option<&'static str> {
         if self.dim {
             Some(DIM_OPACITY)
         } else if self.fill.is_some() {
@@ -245,12 +254,14 @@ impl Light {
     #[must_use]
     pub fn apply(&self, doc: &str, suffix: &str) -> String {
         let fill = self.fill.as_deref().map(|c| escape_xml(&css_value(c)));
-        let mut out = String::with_capacity(doc.len() + 64);
+        let mut out = String::with_capacity(doc.len().saturating_add(64));
         let mut rest = doc;
         while let Some(start) = rest.find('<') {
             let (before, tag_on) = rest.split_at(start);
             out.push_str(before);
-            let end = tag_on.find('>').map_or(tag_on.len(), |e| e + 1);
+            let end = tag_on
+                .find('>')
+                .map_or(tag_on.len(), |e| e.saturating_add(1));
             let (tag, after) = tag_on.split_at(end);
             if tag_classes(tag).is_some_and(|c| c.split_whitespace().any(|c| c == LED_CLASS)) {
                 let mut tag = tag.to_owned();
@@ -362,15 +373,9 @@ impl Motion {
         }
         if let Some(clock) = self.clock {
             let light = if style.led.len() > 1 {
-                #[expect(clippy::cast_precision_loss, reason = "a handful of colors")]
-                let n = style.led.len() as f64;
+                let n = style.led.len().to_f64();
                 let progress = clock.progress(CYCLE_STEP_SECS * n, phase);
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "progress is in [0, 1)"
-                )]
-                let step = ((progress * n) as usize).min(style.led.len() - 1);
+                let step = ((progress * n).to_usize()).min(style.led.len().saturating_sub(1));
                 Light {
                     fill: style.led.get(step).cloned(),
                     dim: false,
@@ -393,10 +398,9 @@ impl Motion {
                 idx
             } else {
                 self.cycles.push(style.led.clone());
-                self.cycles.len() - 1
+                self.cycles.len().saturating_sub(1)
             };
-            #[expect(clippy::cast_precision_loss, reason = "a handful of colors")]
-            let secs = CYCLE_STEP_SECS * style.led.len() as f64;
+            let secs = CYCLE_STEP_SECS * style.led.len().to_f64();
             format!(
                 "gl-led-cycle-{idx} {secs:.2}s step-end {:.2}s infinite",
                 -phase * secs
@@ -417,12 +421,7 @@ impl Motion {
     }
 
     fn flow_class(&mut self, period: f64) -> String {
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "dash periods are small positive numbers"
-        )]
-        let key = (period * 100.0).round().max(1.0) as u64;
+        let key = (period * 100.0).round().max(1.0).to_u64();
         self.flows.insert(key);
         format!("gl-flow-{key}")
     }
@@ -436,13 +435,12 @@ impl Motion {
         let mut css = String::new();
         let mut animated = Vec::new();
         for key in &self.flows {
-            #[expect(clippy::cast_precision_loss, reason = "small periods")]
-            let period = *key as f64 / 100.0;
-            let _ = write!(
+            let period = (*key).to_f64() / 100.0;
+            write!(
                 css,
                 "@keyframes gl-flow-{key}{{to{{stroke-dashoffset:-{period:.2}}}}}.gl-flow-{key}{{animation:gl-flow-{key} {:.2}s linear infinite}}",
                 period / FLOW_SPEED
-            );
+            ).unwrap_or_default();
             animated.push(format!(".gl-flow-{key}"));
         }
         let blink = self.effects.contains(&Effect::Blink);
@@ -454,35 +452,34 @@ impl Motion {
             css.push_str("@keyframes gl-led-blink{50%{opacity:.25}}");
         }
         for (idx, colors) in self.cycles.iter().enumerate() {
-            let _ = write!(css, "@keyframes gl-led-cycle-{idx}{{");
-            #[expect(clippy::cast_precision_loss, reason = "a handful of colors")]
-            let step = 100.0 / colors.len() as f64;
+            write!(css, "@keyframes gl-led-cycle-{idx}{{").unwrap_or_default();
+            let step = 100.0 / colors.len().to_f64();
             for (i, color) in colors.iter().enumerate() {
-                #[expect(clippy::cast_precision_loss, reason = "a handful of colors")]
-                let at = step * i as f64;
-                let _ = write!(css, "{at:.2}%{{fill:{};opacity:1}}", css_value(color));
+                let at = step * i.to_f64();
+                write!(css, "{at:.2}%{{fill:{};opacity:1}}", css_value(color)).unwrap_or_default();
             }
             css.push('}');
         }
         if self.effects.contains(&Effect::Pulse) {
-            let _ = write!(
+            write!(
                 css,
                 "@keyframes gl-pulse{{from{{stroke-opacity:.55;stroke-width:2}}to{{stroke-opacity:0;stroke-width:22}}}}.gl-pulse{{animation:gl-pulse {PULSE_SECS:.1}s ease-out var(--gl-delay,0s) infinite}}"
-            );
+            ).unwrap_or_default();
             animated.push(".gl-pulse".to_owned());
         }
         if self.effects.contains(&Effect::Ripple) {
-            let _ = write!(
+            write!(
                 css,
                 "@keyframes gl-ripple{{from{{stroke-opacity:.7;transform:scale(1)}}to{{stroke-opacity:0;transform:scale(1.7)}}}}.gl-ripple{{transform-box:fill-box;transform-origin:center;animation:gl-ripple {PULSE_SECS:.1}s ease-out var(--gl-delay,0s) infinite}}"
-            );
+            ).unwrap_or_default();
             animated.push(".gl-ripple".to_owned());
         }
-        let _ = write!(
+        write!(
             css,
             "@media (prefers-reduced-motion:reduce){{{}{{animation:none!important}}}}",
             animated.join(",")
-        );
+        )
+        .unwrap_or_default();
         format!("  <style>{}</style>\n", escape_xml(&css))
     }
 }
@@ -587,9 +584,9 @@ fn attr_value<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
 fn attr_span<'a>(tag: &'a str, name: &str) -> Option<(usize, &'a str, usize)> {
     let mut from = 0;
     while let Some(found) = tag.get(from..)?.find(name) {
-        let at = from + found;
-        from = at + name.len();
-        let preceded = tag[..at].ends_with(|c: char| c.is_ascii_whitespace());
+        let at = from.saturating_add(found);
+        from = at.saturating_add(name.len());
+        let preceded = tag.get(..at)?.ends_with(|c: char| c.is_ascii_whitespace());
         let after = tag.get(from..)?;
         let Some(eq) = after.strip_prefix('=') else {
             continue;
@@ -603,11 +600,11 @@ fn attr_span<'a>(tag: &'a str, name: &str) -> Option<(usize, &'a str, usize)> {
         }
         let body = eq.get(1..)?;
         let close = body.find(quote)?;
-        let value_start = from + 2;
+        let value_start = from.saturating_add(2);
         return Some((
             at,
-            &tag[value_start..value_start + close],
-            value_start + close + 1,
+            body.get(..close)?,
+            value_start.saturating_add(close).saturating_add(1),
         ));
     }
     None
@@ -616,18 +613,17 @@ fn attr_span<'a>(tag: &'a str, name: &str) -> Option<(usize, &'a str, usize)> {
 /// `tag` with attribute `name` set to `value`.
 fn set_attr(tag: &str, name: &str, value: &str) -> String {
     if let Some((start, _, end)) = attr_span(tag, name) {
-        format!("{}{name}=\"{value}\"{}", &tag[..start], &tag[end..])
+        let head = tag.get(..start).unwrap_or_default();
+        let tail = tag.get(end..).unwrap_or_default();
+        format!("{head}{name}=\"{value}\"{tail}")
     } else {
         let close = if tag.ends_with("/>") {
-            tag.len() - 2
+            tag.len().saturating_sub(2)
         } else {
-            tag.len() - 1
+            tag.len().saturating_sub(1)
         };
-        format!(
-            "{} {name}=\"{value}\"{}",
-            tag[..close].trim_end(),
-            &tag[close..]
-        )
+        let (head, tail) = tag.split_at_checked(close).unwrap_or((tag, ""));
+        format!("{} {name}=\"{value}\"{tail}", head.trim_end())
     }
 }
 
@@ -636,13 +632,12 @@ fn set_attr(tag: &str, name: &str, value: &str) -> String {
 fn suffix_ids(doc: &str, suffix: &str) -> String {
     let mut ids = Vec::new();
     let mut rest = doc;
-    while let Some(at) = rest.find(" id=\"") {
-        let value = &rest[at + 5..];
-        let Some(close) = value.find('"') else {
+    while let Some((_, value)) = rest.split_once(" id=\"") {
+        let Some((id, after)) = value.split_once('"') else {
             break;
         };
-        ids.push(&value[..close]);
-        rest = &value[close..];
+        ids.push(id);
+        rest = after;
     }
     ids.sort_unstable_by_key(|id| std::cmp::Reverse(id.len()));
     let mut out = doc.to_owned();

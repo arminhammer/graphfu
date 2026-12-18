@@ -587,7 +587,10 @@ fn print_analysis_table(reports: &[LayoutQualityReport]) {
             .and_then(|s| std::path::Path::new(s).file_name())
             .and_then(|n| n.to_str())
             .unwrap_or("<memory>");
-        let lbl_ov = r.label_overlaps + r.label_edge_overlaps + r.label_node_overlaps;
+        let lbl_ov = r
+            .label_overlaps
+            .saturating_add(r.label_edge_overlaps)
+            .saturating_add(r.label_node_overlaps);
         println!(
             "{:<24} {:<11} {:>5} {:>5} {:>5} {:>5} {:>5} {:>5} {:>5} {:>5.3} {:>5.3} {:>5.3} {:>5.3} {:>5.3} {:>5.3} {:>5.1}",
             name,

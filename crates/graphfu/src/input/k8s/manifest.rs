@@ -1,35 +1,100 @@
 //! Multi-document Kubernetes YAML, as rendered by `helm template` or `kubectl kustomize`.
 
+use std::backtrace::Backtrace;
 use std::collections::{BTreeMap, BTreeSet};
+use std::error::Error;
 use std::fmt;
 
 use serde::Deserialize as _;
 use serde_json::Value;
 
-/// Errors reading manifests.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum ManifestError {
-    /// A document is not valid YAML.
-    #[error("document {index}: {source}")]
+/// Kubernetes manifests could not be read.
+#[derive(Debug)]
+pub struct ManifestError {
+    kind: Box<ManifestErrorKind>,
+    captured: Backtrace,
+}
+
+/// What went wrong.
+#[derive(Debug)]
+enum ManifestErrorKind {
     Yaml {
-        /// Zero-based position of the document in the stream.
         index: usize,
-        /// The parser's error.
         source: serde_norway::Error,
     },
-    /// A document is not a Kubernetes object.
-    #[error("document {index}: {reason}")]
     NotAnObject {
-        /// Zero-based position of the document in the stream.
         index: usize,
-        /// What is missing.
         reason: String,
     },
 }
 
+impl ManifestError {
+    fn of(kind: ManifestErrorKind) -> Self {
+        Self {
+            kind: Box::new(kind),
+            captured: Backtrace::capture(),
+        }
+    }
+
+    pub(crate) fn yaml(index: usize, source: serde_norway::Error) -> Self {
+        Self::of(ManifestErrorKind::Yaml { index, source })
+    }
+
+    pub(crate) fn not_an_object(index: usize, reason: String) -> Self {
+        Self::of(ManifestErrorKind::NotAnObject { index, reason })
+    }
+
+    /// A document is not valid YAML.
+    #[must_use]
+    pub fn is_yaml(&self) -> bool {
+        matches!(*self.kind, ManifestErrorKind::Yaml { .. })
+    }
+
+    /// A document is not a Kubernetes object.
+    #[must_use]
+    pub fn is_not_an_object(&self) -> bool {
+        matches!(*self.kind, ManifestErrorKind::NotAnObject { .. })
+    }
+
+    /// The zero-based position of the document in the stream.
+    #[must_use]
+    pub const fn index(&self) -> usize {
+        match *self.kind {
+            ManifestErrorKind::Yaml { index, .. }
+            | ManifestErrorKind::NotAnObject { index, .. } => index,
+        }
+    }
+
+    /// Where the error was created; empty unless `RUST_BACKTRACE` is set.
+    #[must_use]
+    pub const fn backtrace(&self) -> &Backtrace {
+        &self.captured
+    }
+}
+
+impl fmt::Display for ManifestError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &*self.kind {
+            ManifestErrorKind::Yaml { index, source } => write!(f, "document {index}: {source}"),
+            ManifestErrorKind::NotAnObject { index, reason } => {
+                write!(f, "document {index}: {reason}")
+            }
+        }
+    }
+}
+
+impl Error for ManifestError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match &*self.kind {
+            ManifestErrorKind::Yaml { source, .. } => Some(source),
+            ManifestErrorKind::NotAnObject { .. } => None,
+        }
+    }
+}
+
 /// Identifies one resource: its kind, namespace (`None` when cluster-scoped) and name.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub struct ResourceKey {
     /// Resource kind, e.g. `Deployment`.
     pub kind: String,
@@ -61,7 +126,8 @@ impl fmt::Display for ResourceKey {
 }
 
 /// One Kubernetes object.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Resource {
     /// Where it is.
     pub key: ResourceKey,
@@ -157,7 +223,7 @@ pub fn parse_manifests(
     let mut objects = Vec::new();
     for (index, document) in serde_norway::Deserializer::from_str(text).enumerate() {
         let value =
-            Value::deserialize(document).map_err(|source| ManifestError::Yaml { index, source })?;
+            Value::deserialize(document).map_err(|source| ManifestError::yaml(index, source))?;
         flatten(value, index, &mut objects)?;
     }
     let cluster_crds: BTreeSet<String> = objects
@@ -169,10 +235,7 @@ pub fn parse_manifests(
     objects
         .into_iter()
         .map(|(index, body)| {
-            let missing = |what: &str| ManifestError::NotAnObject {
-                index,
-                reason: format!("no {what}"),
-            };
+            let missing = |what: &str| ManifestError::not_an_object(index, format!("no {what}"));
             let kind = str_at(&body, "/kind").ok_or_else(|| missing("kind"))?;
             let name = str_at(&body, "/metadata/name").ok_or_else(|| missing("metadata.name"))?;
             let namespace = if CLUSTER_SCOPED.contains(&kind) || cluster_crds.contains(kind) {
@@ -222,12 +285,9 @@ fn flatten(value: Value, index: usize, out: &mut Vec<(usize, Value)>) -> Result<
             out.push((index, value));
             Ok(())
         }
-        Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
-            Err(ManifestError::NotAnObject {
-                index,
-                reason: "not a mapping".to_owned(),
-            })
-        }
+        Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => Err(
+            ManifestError::not_an_object(index, "not a mapping".to_owned()),
+        ),
     }
 }
 

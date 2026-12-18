@@ -42,6 +42,7 @@ use crate::input::mermaid::text::{
 
 /// What is at the end of a relationship line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Head {
     /// Nothing.
     None,
@@ -71,6 +72,7 @@ impl Head {
 
 /// A class.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Class {
     /// ID the class is drawn with.
     pub id: String,
@@ -90,6 +92,7 @@ pub struct Class {
 
 /// A namespace.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Namespace {
     /// Its name, also its ID.
     pub name: String,
@@ -97,6 +100,7 @@ pub struct Namespace {
 
 /// A relationship.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Relation {
     /// The class written first.
     pub from: String,
@@ -118,6 +122,7 @@ pub struct Relation {
 
 /// A note, free or attached to a class.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Note {
     /// Its text.
     pub text: String,
@@ -126,7 +131,8 @@ pub struct Note {
 }
 
 /// A class diagram as written.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct ClassDiagram {
     /// `title` of the front matter.
     pub title: Option<String>,
@@ -171,7 +177,7 @@ pub fn parse(text: &str) -> Result<ClassDiagram, MermaidError> {
     };
     let mut statements = statements.into_iter();
     let Some(header) = statements.next() else {
-        return Err(MermaidError::Empty);
+        return Err(MermaidError::empty());
     };
     parser.run(&header, |_, cur| Parser::header(cur))?;
     for statement in statements {
@@ -312,8 +318,9 @@ impl Parser {
             return cur.fail("expected the end of the line after `{`");
         }
         self.chart.namespaces.push(Namespace { name });
-        self.open
-            .push(Open::Namespace(self.chart.namespaces.len() - 1));
+        self.open.push(Open::Namespace(
+            self.chart.namespaces.len().saturating_sub(1),
+        ));
         Ok(())
     }
 
@@ -366,7 +373,7 @@ impl Parser {
                 namespace: None,
                 classes: Vec::new(),
             });
-            self.chart.classes.len() - 1
+            self.chart.classes.len().saturating_sub(1)
         };
         if let Some(class) = self.chart.classes.get_mut(index) {
             if class.namespace.is_none() {
@@ -383,16 +390,17 @@ impl Parser {
     fn class(&mut self, cur: &mut Cursor) -> Result<(), Fail> {
         cur.skip_ws();
         let (name, generic_label) = Self::name(cur)?;
-        let mut label = (generic_label != name).then_some(generic_label);
-        if cur.peek() == Some('[') {
+        let label = if cur.peek() == Some('[') {
             cur.advance(1);
             let text = cur.take_while(|c| c != ']');
             if cur.peek() != Some(']') {
                 return cur.fail("the label is not closed with `]`");
             }
             cur.advance(1);
-            label = Some(clean_label(&text));
-        }
+            Some(clean_label(&text))
+        } else {
+            (generic_label != name).then_some(generic_label)
+        };
         let index = self.class_named(&name, label);
         let mut classes = Vec::new();
         while cur.starts_with(":::") {
@@ -421,10 +429,10 @@ impl Parser {
         cur.skip_ws();
         let rest = cur.rest();
         let line = rest.trim_end();
-        let (line, closes) = match line.strip_suffix('}') {
-            Some(inner) => (inner.trim_end().to_owned(), true),
-            None => (line.to_owned(), false),
-        };
+        let (line, closes) = line.strip_suffix('}').map_or_else(
+            || (line.to_owned(), false),
+            |inner| (inner.trim_end().to_owned(), true),
+        );
         if line.starts_with("<<") {
             let mut inner = Cursor::new(&line);
             let offset = cur.pos();
@@ -562,19 +570,17 @@ impl Parser {
 
     /// The heads and line of an arrow such as `<|--`, `*..`, `--o`.
     fn arrow(token: &str) -> Option<(Head, bool, Head)> {
-        let (left, rest) = if let Some(rest) = token.strip_prefix("<|") {
-            (Head::Triangle, rest)
-        } else if let Some(rest) = token.strip_prefix('<') {
-            (Head::Arrow, rest)
-        } else if let Some(rest) = token.strip_prefix('*') {
-            (Head::DiamondFilled, rest)
-        } else if let Some(rest) = token.strip_prefix('o') {
-            (Head::Diamond, rest)
-        } else if let Some(rest) = token.strip_prefix("()") {
-            (Head::Lollipop, rest)
-        } else {
-            (Head::None, token)
-        };
+        // Longest first, so `<|` is not read as `<`.
+        let (left, rest) = [
+            ("<|", Head::Triangle),
+            ("<", Head::Arrow),
+            ("*", Head::DiamondFilled),
+            ("o", Head::Diamond),
+            ("()", Head::Lollipop),
+        ]
+        .into_iter()
+        .find_map(|(mark, head)| token.strip_prefix(mark).map(|rest| (head, rest)))
+        .unwrap_or((Head::None, token));
         let (dashed, rest) = if let Some(rest) = rest.strip_prefix("--") {
             (false, rest)
         } else {
@@ -745,7 +751,7 @@ pub fn to_document(chart: &ClassDiagram) -> Graph {
 
     // A note is a flag, beside the class it is for (and in its namespace).
     for (index, note) in chart.notes.iter().enumerate() {
-        let id = format!("note{}", index + 1);
+        let id = format!("note{}", index.saturating_add(1));
         let spec = NodeSpec {
             id: id.clone(),
             label: note.text.clone(),

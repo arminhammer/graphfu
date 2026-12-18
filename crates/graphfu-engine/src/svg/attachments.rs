@@ -188,7 +188,7 @@ pub(crate) fn paint_edges(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> Vec<Edg
                     if source {
                         edge.polyline.splice(1..1, [far, near]);
                     } else {
-                        let i = edge.polyline.len() - 1;
+                        let i = edge.polyline.len().saturating_sub(1);
                         edge.polyline.splice(i..i, [near, far]);
                     }
                 }

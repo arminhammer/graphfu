@@ -34,6 +34,7 @@ const fn default_output_format() -> OutputFormat {
 
 /// Single engine/algorithm render specification and recorded outcome.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct RenderEntry {
     /// Layout engine and algorithm variant.
     pub variant: LayoutVariant,
@@ -69,6 +70,7 @@ pub struct RenderEntry {
 
 /// Ground-truth structural metrics computed directly from a generated diagram.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct DiagramMetrics {
     /// Total node count (standard + `sql-table` + `class`).
     pub nodes: usize,
@@ -106,6 +108,7 @@ pub struct DiagramMetrics {
 
 /// Metadata and render plan for one generated `.d2` file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct DiagramEntry {
     /// Zero-padded diagram ID (e.g. `"0001"`).
     pub id: String,
@@ -131,6 +134,7 @@ pub struct DiagramEntry {
 
 /// Top-level `manifest.json` index linking `.d2` sources, metrics, CLI args, and SVGs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Manifest {
     /// Schema revision (`1`).
     pub schema_version: u32,
@@ -181,7 +185,7 @@ fn build_render_entries(
         }
     }
 
-    let mut entries = Vec::with_capacity(ordered_formats.len() * variants.len());
+    let mut entries = Vec::with_capacity(ordered_formats.len().saturating_mul(variants.len()));
     for format in ordered_formats {
         for &variant in variants {
             let mut args = variant.d2_args();
@@ -230,7 +234,7 @@ pub fn generate_corpus(config: &GenerateConfig) -> Result<Manifest, CorpusError>
     let mut diagrams = Vec::with_capacity(config.count);
 
     for index in 0..config.count {
-        let id = format!("{:0>width$}", index + 1, width = id_width);
+        let id = format!("{:0>width$}", index.saturating_add(1), width = id_width);
         let tier = tier_for_slot(index, config.count, &config.tiers);
         let archetype = archetype_for_slot(config.seed, index, config.structured_shapes);
         let spec = generate_diagram(config, index, id.clone(), tier, archetype)?;
@@ -339,7 +343,7 @@ pub fn analyze_manifest(
 
         let outcomes = results
             .into_inner()
-            .map_err(|_| CorpusError::InvalidConfig("analyze worker lock poisoned".to_owned()))?;
+            .map_err(|e| CorpusError::invalid_config(format!("analyze worker lock: {e}")))?;
         for ((d_idx, r_idx, _, _), maybe_res) in jobs.into_iter().zip(outcomes) {
             let Some(res) = maybe_res else {
                 continue;

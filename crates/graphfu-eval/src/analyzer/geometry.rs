@@ -10,6 +10,10 @@ const MIN_COLLINEAR_OVERLAP_PX: f64 = 6.0;
 
 /// 2D Cartesian point in SVG user-space coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "sibling crates build this field by field"
+)]
 pub struct Point {
     /// Horizontal coordinate.
     pub x: f64,
@@ -61,6 +65,7 @@ impl Point {
 
 /// Axis-aligned bounding rectangle in SVG user-space coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Rect {
     /// Left edge.
     pub min_x: f64,
@@ -129,7 +134,7 @@ impl Rect {
 
     /// Geometric center of `self`.
     #[must_use]
-    pub fn center(self) -> Point {
+    pub const fn center(self) -> Point {
         Point::new(
             f64::midpoint(self.min_x, self.max_x),
             f64::midpoint(self.min_y, self.max_y),
@@ -236,6 +241,7 @@ impl Rect {
 
 /// Flattened subpath polyline extracted from a vector path.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct FlattenedSubpath {
     /// World-space vertices along the subpath.
     pub points: Vec<Point>,
@@ -322,8 +328,8 @@ fn flatten_quad(p0: Point, p1: Point, p2: Point, depth: u8, out: &mut Vec<Point>
     let q0 = p0.lerp(p1, 0.5);
     let q1 = p1.lerp(p2, 0.5);
     let r = q0.lerp(q1, 0.5);
-    flatten_quad(p0, q0, r, depth + 1, out);
-    flatten_quad(r, q1, p2, depth + 1, out);
+    flatten_quad(p0, q0, r, depth.saturating_add(1), out);
+    flatten_quad(r, q1, p2, depth.saturating_add(1), out);
 }
 
 fn flatten_cubic(p0: Point, p1: Point, p2: Point, p3: Point, depth: u8, out: &mut Vec<Point>) {
@@ -339,8 +345,8 @@ fn flatten_cubic(p0: Point, p1: Point, p2: Point, p3: Point, depth: u8, out: &mu
     let n012 = m01.lerp(m12, 0.5);
     let n123 = m12.lerp(m23, 0.5);
     let mid = n012.lerp(n123, 0.5);
-    flatten_cubic(p0, m01, n012, mid, depth + 1, out);
-    flatten_cubic(mid, n123, m23, p3, depth + 1, out);
+    flatten_cubic(p0, m01, n012, mid, depth.saturating_add(1), out);
+    flatten_cubic(mid, n123, m23, p3, depth.saturating_add(1), out);
 }
 
 /// Split `path` on `MoveTo` and flatten curves into world-space polylines.
@@ -561,7 +567,7 @@ pub(crate) fn collapse_hops_with_spans(
             i = end_idx;
             continue;
         }
-        i += 1;
+        i = i.saturating_add(1);
     }
     (out, hops, spans)
 }
@@ -581,18 +587,18 @@ fn has_curved_shoulders(
         })
     };
     let plateau_floor = peak - 0.3;
-    let first_peak = ((start + 1)..end).find(|&idx| off_at(idx) >= plateau_floor);
-    let last_peak = ((start + 1)..end)
+    let first_peak = (start.saturating_add(1)..end).find(|&idx| off_at(idx) >= plateau_floor);
+    let last_peak = (start.saturating_add(1)..end)
         .rev()
         .find(|&idx| off_at(idx) >= plateau_floor);
     let (Some(fp), Some(lp)) = (first_peak, last_peak) else {
         return false;
     };
-    let has_rise_shoulder = ((start + 1)..fp).any(|idx| {
+    let has_rise_shoulder = (start.saturating_add(1)..fp).any(|idx| {
         let d = off_at(idx);
         d > 0.3 && d < plateau_floor
     });
-    let has_fall_shoulder = ((lp + 1)..end).any(|idx| {
+    let has_fall_shoulder = (lp.saturating_add(1)..end).any(|idx| {
         let d = off_at(idx);
         d > 0.3 && d < plateau_floor
     });
@@ -602,7 +608,9 @@ fn has_curved_shoulders(
 /// Try to match a hop beginning at `points[start]`; returns `(end_index, hop_centre, baseline_span)`.
 fn detect_hop_at(points: &[Point], start: usize) -> Option<(usize, Point, (Point, Point))> {
     let p0 = *points.get(start)?;
-    let limit = (start + HOP_MAX_VERTICES).min(points.len() - 1);
+    let limit = start
+        .saturating_add(HOP_MAX_VERTICES)
+        .min(points.len().saturating_sub(1));
     for horizontal in [true, false] {
         // Baseline coordinate along the run axis (`along`) and offset axis (`across`).
         let across = |p: Point| if horizontal { p.y } else { p.x };
@@ -614,7 +622,7 @@ fn detect_hop_at(points: &[Point], start: usize) -> Option<(usize, Point, (Point
         let mut prev_along = along(p0);
         let mut dir = 0_i8;
         let mut left_baseline = false;
-        for end in (start + 1)..=limit {
+        for end in start.saturating_add(1)..=limit {
             let p = *points.get(end)?;
             let off = across(p) - base;
             let a = along(p);
@@ -640,12 +648,12 @@ fn detect_hop_at(points: &[Point], start: usize) -> Option<(usize, Point, (Point
             } else if left_baseline {
                 let width = (a - along(p0)).abs();
                 let height_ratio = peak / width.max(1e-9);
-                let is_narrow = end >= start + 3
+                let is_narrow = end >= start.saturating_add(3)
                     && (2.0..=22.0).contains(&width)
                     && (1.5..=10.0).contains(&peak)
                     && (0.28..=0.80).contains(&height_ratio);
                 // A narrow flat-top arch is still a bridge: two crossings 10px apart share a 20px stadium (`0027`).
-                let is_wide_stadium = end >= start + 5
+                let is_wide_stadium = end >= start.saturating_add(5)
                     && (STADIUM_MIN_WIDTH_PX..=200.0).contains(&width)
                     && (3.0..=10.0).contains(&peak)
                     && height_ratio <= 0.45
@@ -655,7 +663,7 @@ fn detect_hop_at(points: &[Point], start: usize) -> Option<(usize, Point, (Point
                     return Some((end, center, (p0, p)));
                 }
                 break;
-            } else if end > start + 1 {
+            } else if end > start.saturating_add(1) {
                 // Wandered along the baseline without leaving it: not a hop start.
                 break;
             }
@@ -682,7 +690,7 @@ pub fn count_bends(points: &[Point]) -> usize {
         }
         let cos_theta = (v1.dot(v2) / (l1 * l2)).clamp(-1.0, 1.0);
         if cos_theta.acos().to_degrees() >= 25.0 {
-            bends += 1;
+            bends = bends.saturating_add(1);
         }
     }
     bends
@@ -807,12 +815,12 @@ pub fn segment_intersects_rect(p1: Point, p2: Point, rect: Rect) -> bool {
 
 #[cfg(test)]
 mod tests {
-    #[expect(clippy::cast_precision_loss, reason = "tiny loop indices")]
+    use crate::num::Cast as _;
     fn hop_polyline(horizontal: bool, up: bool) -> Vec<Point> {
         let mut pts = vec![Point::new(0.0, 50.0)];
         let (r, n) = (5.0_f64, 8_usize);
         for k in 0..=n {
-            let theta = std::f64::consts::PI * (k as f64) / (n as f64);
+            let theta = std::f64::consts::PI * k.to_f64() / n.to_f64();
             let along = 40.0 - r * theta.cos();
             let off = r * theta.sin() * if up { -1.0 } else { 1.0 };
             pts.push(Point::new(along, 50.0 + off));

@@ -27,6 +27,7 @@ use crate::input::mermaid::text::{Cursor, Fail, Statement, clean_label, locate, 
 
 /// How many of an entity take part in a relationship.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Cardinality {
     /// `|o` / `o|`: zero or one.
     ZeroOrOne,
@@ -88,6 +89,7 @@ const CARDINALITY_WORDS: [(&str, Cardinality); 14] = [
 
 /// One attribute of an entity.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Attribute {
     /// Its type, as written (`string`, `varchar(255)`).
     pub ty: String,
@@ -113,6 +115,7 @@ impl Attribute {
 
 /// An entity.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Entity {
     /// The name relationships use.
     pub name: String,
@@ -124,6 +127,7 @@ pub struct Entity {
 
 /// A relationship.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Relationship {
     /// The entity on the left.
     pub left: String,
@@ -140,7 +144,8 @@ pub struct Relationship {
 }
 
 /// An entity-relationship diagram as written.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct ErDiagram {
     /// `title` of the front matter.
     pub title: Option<String>,
@@ -170,7 +175,7 @@ pub fn parse(text: &str) -> Result<ErDiagram, MermaidError> {
     };
     let mut statements = statements.into_iter();
     let Some(header) = statements.next() else {
-        return Err(MermaidError::Empty);
+        return Err(MermaidError::empty());
     };
     parser.run(&header, |_, cur| Parser::header(cur))?;
     for statement in statements {
@@ -285,22 +290,23 @@ impl Parser {
             alias: None,
             attributes: Vec::new(),
         });
-        self.chart.entities.len() - 1
+        self.chart.entities.len().saturating_sub(1)
     }
 
     /// `NAME`, `NAME["Alias"]`, `NAME {`, `A ||--o{ B : label`.
     fn entity_or_relationship(&mut self, cur: &mut Cursor) -> Result<(), Fail> {
         let left = Self::name(cur)?;
-        let mut alias = None;
-        if cur.peek() == Some('[') {
+        let alias = if cur.peek() == Some('[') {
             cur.advance(1);
             let text = cur.take_while(|c| c != ']');
             if cur.peek() != Some(']') {
                 return cur.fail("the alias is not closed with `]`");
             }
             cur.advance(1);
-            alias = Some(clean_label(&text)).filter(|a| !a.is_empty());
-        }
+            Some(clean_label(&text)).filter(|a| !a.is_empty())
+        } else {
+            None
+        };
         let index = self.entity(&left);
         if let Some(alias) = alias
             && let Some(entity) = self.chart.entities.get_mut(index)

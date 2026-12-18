@@ -4,7 +4,7 @@ use crate::icon::iso::{
     hull, lid, octagon, on_front, on_left, on_right, on_top, path, prism, project, rounded_rect,
     shade, top_down, walls,
 };
-use crate::icon::{Container, container, escape_title, kube, tone};
+use crate::icon::{Container, IconError, container, escape_title, kube, tone};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::fmt::Write as _;
 
@@ -73,6 +73,8 @@ const SERVERS: &[&str] = &[
 ];
 
 /// Built-in shape library; requires no icon-pack directory.
+#[derive(Debug)]
+#[non_exhaustive]
 pub struct Catalog;
 
 impl Catalog {
@@ -107,12 +109,12 @@ impl Catalog {
     ///
     /// # Errors
     /// Returns an error for unknown shapes.
-    pub fn load(name: &str) -> Result<CatalogIcon, crate::icon::Error> {
+    pub fn load(name: &str) -> Result<CatalogIcon, IconError> {
         let mut tile = "#eef3f6".to_owned();
         // Shapes standing on their own footprint are seen from above as their top faces;
         // the others say what they look like from above.
         let mut plan = None;
-        let (drawn, top) = top_down(|| -> Result<_, crate::icon::Error> {
+        let (drawn, top) = top_down(|| -> Result<_, IconError> {
             Ok(
                 if let Some(s) = name.strip_prefix("server/").filter(|s| SERVERS.contains(s)) {
                     server(s)
@@ -129,7 +131,7 @@ impl Catalog {
                         } else if let Some((_, fill)) = CLOUD_COLORS.iter().find(|p| p.0 == key) {
                             (*fill, String::new())
                         } else {
-                            return Err(crate::icon::Error::UnknownShape(name.to_owned()));
+                            return Err(IconError::unknown_shape(name));
                         };
                     plan = Some(cloud_plan(fill, &art));
                     cloud(side, fill, &art)
@@ -158,7 +160,7 @@ impl Catalog {
                     }
                     resource_icon(resource)
                 } else {
-                    return Err(crate::icon::Error::UnknownShape(name.to_owned()));
+                    return Err(IconError::unknown_shape(name));
                 },
             )
         });
@@ -181,6 +183,7 @@ impl Catalog {
 const DEFAULT_HEIGHT: f64 = 100.0;
 
 /// Generated vector artwork for standalone icons, shelves and hosts.
+#[derive(Debug)]
 pub struct CatalogIcon {
     pub(crate) body: String,
     /// Ground shadow, drawn only for standalone icons so stacks stay clean.
@@ -230,10 +233,10 @@ fn server(name: &str) -> (String, String) {
             let mut art = String::new();
             for row in [10.0, 25.0] {
                 for col in [20.0, 46.0, 72.0] {
-                    let _ = write!(
+                    write!(
                         art,
                         r##"<rect x="{col}" y="{row}" width="22" height="8" rx="3" fill="#b9c8d2" stroke="#7a909f"/>"##
-                    );
+                    ).unwrap_or_default();
                 }
             }
             on_right(&mut svg, LO, LO, 44.0, &art);
@@ -260,10 +263,10 @@ fn slab(svg: &mut String, h: f32, slots: u8) {
     let pitch = h / (f32::from(slots) + 1.0);
     for i in 1..=slots {
         let y = pitch * f32::from(i) - 3.5;
-        let _ = write!(
+        write!(
             art,
             r##"<rect x="28" y="{y:.1}" width="28" height="7" rx="3" fill="#b9c8d2" stroke="#7a909f"/>"##
-        );
+        ).unwrap_or_default();
     }
     on_right(svg, LO, LO, h, &art);
 }
@@ -292,12 +295,13 @@ fn server_cube(svg: &mut String) {
     let mut vents = String::from(r##"<path fill="#7f96a5" d=""##);
     for row in 0..9_u8 {
         for col in 0..12_u8 {
-            let _ = write!(
+            write!(
                 vents,
                 "M{} {}h3.4v3.4h-3.4Z",
-                22 + 6 * u16::from(col),
-                44 + 6 * u16::from(row)
-            );
+                (6 * u16::from(col)).saturating_add(22),
+                (6 * u16::from(row)).saturating_add(44)
+            )
+            .unwrap_or_default();
         }
     }
     vents.push_str(r##""/><rect x="24" y="14" width="56" height="8" rx="3" fill="#b9c8d2" stroke="#7a909f"/>"##);
@@ -365,20 +369,21 @@ fn vm(svg: &mut String, micro: bool) {
     if micro {
         let mut slats = String::new();
         for i in 0..5_u8 {
-            let _ = write!(
+            write!(
                 slats,
                 r##"<rect x="{}" y="10" width="4.5" height="58" rx="1" fill="#88a6ba"/>"##,
-                10 + 9 * u16::from(i)
-            );
+                (9 * u16::from(i)).saturating_add(10)
+            )
+            .unwrap_or_default();
         }
         on_left(svg, lo, hi, top, &slats);
         let mut vents = String::new();
         for i in 0..6_u8 {
-            let y = 10 + 10 * u16::from(i);
-            let _ = write!(
+            let y = (10 * u16::from(i)).saturating_add(10);
+            write!(
                 vents,
                 r##"<rect x="8" y="{y}" width="18" height="3.5" rx="1" fill="#6c8ba0"/><rect x="32" y="{y}" width="18" height="3.5" rx="1" fill="#6c8ba0"/>"##
-            );
+            ).unwrap_or_default();
         }
         on_right(svg, lo, lo, top, &vents);
     } else {
@@ -391,11 +396,12 @@ fn vm(svg: &mut String, micro: bool) {
         );
         let mut gear = String::from(r##"<g fill="#b4ccdb">"##);
         for i in 0..8_u16 {
-            let _ = write!(
+            write!(
                 gear,
                 r#"<rect x="-4.5" y="-25" width="9" height="12" rx="1.5" transform="rotate({})"/>"#,
-                i * 45
-            );
+                i.saturating_mul(45)
+            )
+            .unwrap_or_default();
         }
         gear.push_str(r##"<circle r="18"/></g><circle r="7" fill="#e5eef3"/>"##);
         on_top(svg, 65.0, 65.0, top, &gear);
@@ -407,10 +413,10 @@ fn vm(svg: &mut String, micro: bool) {
     svg.push_str("</g>");
     let rim = path(glass.iter().map(|p| project(p.0, p.1, 134.0)));
     let (fx, fy) = project(6.0, 6.0, 134.0);
-    let _ = write!(
+    write!(
         svg,
         r##"<path d="{rim}" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.4"/><path d="M{fx:.1} {fy:.1}v134" stroke="#fff" stroke-opacity=".6" stroke-width="1.4"/>"##
-    );
+    ).unwrap_or_default();
 }
 
 // ---------------------------------------------------------------- clouds
@@ -454,12 +460,13 @@ fn cloud(side_view: bool, front: Rgb, art: &str) -> (String, String) {
                 ground.push(project(x, y - 0.55 * z, 0.0));
             }
         }
-        let _ = write!(
+        write!(
             svg,
             r#"<path d="{}" fill="{}"/>"#,
             path(hull(pts)),
             hex(side)
-        );
+        )
+        .unwrap_or_default();
     }
     let shape = format!(
         r#"<circle cx="{}" cy="{}" r="{}"/><circle cx="{}" cy="{}" r="{}"/><circle cx="{}" cy="{}" r="{}"/><circle cx="{}" cy="{}" r="{}"/><rect x="{u0}" y="{v0}" width="{}" height="{}"/>"#,
@@ -532,16 +539,16 @@ fn logo(label: &str, accent: &str) -> String {
         "Kubernetes" => {
             let mut s = String::from(r##"<path fill="#326ce5" d="M86 34l21 10 5 23-14 18H74L60 67l5-23Z"/><g transform="translate(86 61)" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"><circle r="11"/>"##);
             for i in 0..7_u16 {
-                let _ = write!(s, r#"<path d="M0-4V-17" transform="rotate({})"/>"#, f32::from(i) * 360.0 / 7.0);
+                write!(s, r#"<path d="M0-4V-17" transform="rotate({})"/>"#, f32::from(i) * 360.0 / 7.0).unwrap_or_default();
             }
             s.push_str(r##"<circle r="3" fill="#fff"/></g>"##);
             s
         }
         _ => {
-            let size = (190 / label.chars().count().max(1)).clamp(14, 30);
+            let size = 190_usize.checked_div(label.chars().count().max(1)).unwrap_or(0).clamp(14, 30);
             format!(
                 r#"<text x="86" y="{}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="{size}" fill="{accent}">{}</text>"#,
-                62 + size / 3,
+                (size / 3).saturating_add(62),
                 escape_title(label)
             )
         }
@@ -563,12 +570,12 @@ fn ports(count: u8, start: f32, pitch: f32, v: f32) -> String {
     let mut art = String::new();
     for i in 0..count {
         let u = start + pitch * f32::from(i);
-        let _ = write!(
+        write!(
             art,
             r##"<rect x="{u:.1}" y="{v:.1}" width="10" height="8" rx="1" fill="#eceeef" stroke="#5f6469" stroke-width="1.1"/><circle class="gl-led" cx="{:.1}" cy="{:.1}" r="1.6" fill="#3d4246"/>"##,
             u + 5.0,
             v + 4.6
-        );
+        ).unwrap_or_default();
     }
     art
 }
@@ -627,7 +634,7 @@ impl Catalog {
     ///
     /// # Errors
     /// Returns an error for invalid SVG artwork.
-    pub fn network(artwork: &str, ink: Option<Rgb>) -> Result<CatalogIcon, crate::icon::Error> {
+    pub fn network(artwork: &str, ink: Option<Rgb>) -> Result<CatalogIcon, IconError> {
         crate::icon::validate_svg(artwork)?;
         let art = ink.map_or_else(|| artwork.to_owned(), |rgb| ink_glyph(artwork, rgb));
         let mut svg = String::new();
@@ -654,11 +661,7 @@ impl Catalog {
     ///
     /// # Errors
     /// Returns an error for invalid SVG artwork.
-    pub fn bucket(
-        artwork: &str,
-        accent: Rgb,
-        ink: Option<Rgb>,
-    ) -> Result<CatalogIcon, crate::icon::Error> {
+    pub fn bucket(artwork: &str, accent: Rgb, ink: Option<Rgb>) -> Result<CatalogIcon, IconError> {
         crate::icon::validate_svg(artwork)?;
         let art = ink.map_or_else(|| artwork.to_owned(), |rgb| ink_glyph(artwork, rgb));
         let mut svg = String::new();
@@ -698,11 +701,12 @@ impl Catalog {
                 .iter()
                 .map(|p| project(p.0, p.1, BUCKET_HEIGHT + lift))
                 .collect();
-            let _ = write!(
+            write!(
                 svg,
                 r#"<path d="{}" fill="{fill}"/>"#,
                 path(clip(&raised, &opening))
-            );
+            )
+            .unwrap_or_default();
         }
         // The artwork faces the viewer on the bucket's front, between the hoops.
         let z = BUCKET_HEIGHT * 0.52;
@@ -732,7 +736,7 @@ impl Catalog {
         artwork: &str,
         accent: Rgb,
         ink: Option<Rgb>,
-    ) -> Result<CatalogIcon, crate::icon::Error> {
+    ) -> Result<CatalogIcon, IconError> {
         crate::icon::validate_svg(artwork)?;
         let art = ink.map_or_else(|| artwork.to_owned(), |rgb| ink_glyph(artwork, rgb));
         let mut svg = String::new();
@@ -939,11 +943,12 @@ fn resource_icon(key: &str) -> (String, String) {
             lid(&mut svg, &inner, 41.0, [0xbf, 0xc4, 0xc8]);
             let top: Vec<Pt> = inner.iter().map(|p| project(p.0, p.1, 41.0)).collect();
             let floor: Vec<Pt> = inner.iter().map(|p| project(p.0, p.1, 31.0)).collect();
-            let _ = write!(
+            write!(
                 svg,
                 r##"<path d="{}" fill="#e9ebed"/>"##,
                 path(clip(&floor, &top))
-            );
+            )
+            .unwrap_or_default();
         }
         "pv" => {
             chassis(&mut svg, 24.0);
@@ -1073,16 +1078,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_builtin_is_inline_svg() -> Result<(), Box<dyn std::error::Error>> {
+    fn every_builtin_is_inline_svg() {
         let names: Vec<_> = Catalog::names().collect();
         assert_eq!(names.len(), 116);
         for name in names {
-            let svg = Catalog::load(&name)?.render(&name);
-            let doc = roxmltree::Document::parse(&svg)?;
+            let svg = Catalog::load(&name).unwrap().render(&name);
+            let doc = roxmltree::Document::parse(&svg).unwrap();
             assert!(doc.descendants().any(|n| n.has_tag_name("path")), "{name}");
             assert!(!svg.contains("href=") && !svg.contains("<image"), "{name}");
         }
-        Ok(())
     }
 
     #[test]

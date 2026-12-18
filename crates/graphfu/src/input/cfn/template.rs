@@ -1,27 +1,98 @@
 //! A `CloudFormation` template, as JSON or YAML (including the short intrinsic tags such as
 //! `!Ref` and `!GetAtt`), read into resources.
 
+use std::backtrace::Backtrace;
 use std::collections::BTreeMap;
+use std::error::Error;
+use std::fmt;
 
 use serde_json::{Map, Value};
 
-/// Errors reading a template.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum TemplateError {
-    /// The text is not JSON or YAML.
-    #[error("not a valid template: {0}")]
-    Syntax(String),
-    /// The document has no `Resources` mapping.
-    #[error("not a CloudFormation template: no `Resources`")]
+/// A `CloudFormation` template could not be read.
+#[derive(Debug)]
+pub struct TemplateError {
+    kind: Box<TemplateErrorKind>,
+    captured: Backtrace,
+}
+
+/// What went wrong.
+#[derive(Debug)]
+enum TemplateErrorKind {
+    Syntax { message: String },
     NoResources,
+    NoType { id: String },
+}
+
+impl TemplateError {
+    fn of(kind: TemplateErrorKind) -> Self {
+        Self {
+            kind: Box::new(kind),
+            captured: Backtrace::capture(),
+        }
+    }
+
+    pub(crate) fn syntax(message: String) -> Self {
+        Self::of(TemplateErrorKind::Syntax { message })
+    }
+
+    pub(crate) fn no_resources() -> Self {
+        Self::of(TemplateErrorKind::NoResources)
+    }
+
+    pub(crate) fn no_type(id: String) -> Self {
+        Self::of(TemplateErrorKind::NoType { id })
+    }
+
+    /// The text is not JSON or YAML.
+    #[must_use]
+    pub fn is_syntax(&self) -> bool {
+        matches!(*self.kind, TemplateErrorKind::Syntax { .. })
+    }
+
+    /// The document has no `Resources` mapping.
+    #[must_use]
+    pub fn is_no_resources(&self) -> bool {
+        matches!(*self.kind, TemplateErrorKind::NoResources)
+    }
+
     /// A resource has no `Type`.
-    #[error("resource `{0}` has no `Type`")]
-    NoType(String),
+    #[must_use]
+    pub fn is_no_type(&self) -> bool {
+        matches!(*self.kind, TemplateErrorKind::NoType { .. })
+    }
+
+    /// Where the error was created; empty unless `RUST_BACKTRACE` is set.
+    #[must_use]
+    pub const fn backtrace(&self) -> &Backtrace {
+        &self.captured
+    }
+}
+
+impl fmt::Display for TemplateError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &*self.kind {
+            TemplateErrorKind::Syntax { message } => write!(f, "not a valid template: {message}"),
+            TemplateErrorKind::NoResources => {
+                f.write_str("not a CloudFormation template: no `Resources`")
+            }
+            TemplateErrorKind::NoType { id } => write!(f, "resource `{id}` has no `Type`"),
+        }
+    }
+}
+
+impl Error for TemplateError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match &*self.kind {
+            TemplateErrorKind::Syntax { .. }
+            | TemplateErrorKind::NoResources
+            | TemplateErrorKind::NoType { .. } => None,
+        }
+    }
 }
 
 /// One resource of a template.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Resource {
     /// Logical ID.
     pub id: String,
@@ -71,7 +142,8 @@ impl Resource {
 }
 
 /// An output of a template.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Output {
     /// Name of the output.
     pub name: String,
@@ -82,7 +154,8 @@ pub struct Output {
 }
 
 /// A parsed template.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct Template {
     /// Resources in logical ID order.
     pub resources: Vec<Resource>,
@@ -100,23 +173,23 @@ impl Template {
     /// Returns [`TemplateError`] when `text` is not a template.
     pub fn parse(text: &str) -> Result<Self, TemplateError> {
         let root = if text.trim_start().starts_with('{') {
-            serde_json::from_str::<Value>(text).map_err(|e| TemplateError::Syntax(e.to_string()))?
+            serde_json::from_str::<Value>(text).map_err(|e| TemplateError::syntax(e.to_string()))?
         } else {
             let yaml = serde_norway::from_str::<serde_norway::Value>(text)
-                .map_err(|e| TemplateError::Syntax(e.to_string()))?;
+                .map_err(|e| TemplateError::syntax(e.to_string()))?;
             from_yaml(yaml)
         };
         let resources = root
             .get("Resources")
             .and_then(Value::as_object)
-            .ok_or(TemplateError::NoResources)?;
+            .ok_or_else(TemplateError::no_resources)?;
         let resources = resources
             .iter()
             .map(|(id, body)| {
                 let kind = body
                     .get("Type")
                     .and_then(Value::as_str)
-                    .ok_or_else(|| TemplateError::NoType(id.clone()))?;
+                    .ok_or_else(|| TemplateError::no_type(id.clone()))?;
                 let depends_on = match body.get("DependsOn") {
                     Some(Value::String(one)) => vec![one.clone()],
                     Some(Value::Array(many)) => many
@@ -173,7 +246,10 @@ impl Template {
     pub fn type_counts(&self) -> BTreeMap<&str, usize> {
         let mut counts = BTreeMap::new();
         for resource in &self.resources {
-            *counts.entry(resource.kind.as_str()).or_default() += 1;
+            {
+                let slot: &mut usize = counts.entry(resource.kind.as_str()).or_default();
+                *slot = slot.saturating_add(1);
+            };
         }
         counts
     }
@@ -243,6 +319,15 @@ fn from_yaml(value: serde_norway::Value) -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn counts_resources_by_type() {
+        let template = Template::parse(
+            r#"{"Resources": {"A": {"Type": "AWS::SQS::Queue"}, "B": {"Type": "AWS::SQS::Queue"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(template.type_counts().get("AWS::SQS::Queue"), Some(&2));
+    }
+
     use super::*;
 
     #[test]
@@ -267,13 +352,7 @@ mod tests {
         let json = r#"{"Resources": {"B": {"Type": "AWS::S3::Bucket", "Metadata": {"aws:cdk:path": "S/B/Resource"}}}}"#;
         let template = Template::parse(json).unwrap();
         assert_eq!(template.resources[0].cdk_path(), Some("S/B/Resource"));
-        assert!(matches!(
-            Template::parse("{}"),
-            Err(TemplateError::NoResources)
-        ));
-        assert!(matches!(
-            Template::parse(r#"{"Resources": {"A": {}}}"#),
-            Err(TemplateError::NoType(_))
-        ));
+        assert!(Template::parse("{}").is_err_and(|e| e.is_no_resources()));
+        assert!(Template::parse(r#"{"Resources": {"A": {}}}"#).is_err_and(|e| e.is_no_type()));
     }
 }

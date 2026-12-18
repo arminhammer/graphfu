@@ -47,7 +47,8 @@ Tasks are defined in [`mise.toml`](mise.toml); the toolchain is pinned in
 
 ```sh
 mise tasks          # list tasks
-mise run ci         # fmt, clippy (native + wasm), tests, docs
+mise run check        # the quality gate CI runs
+mise run coverage     # BDD coverage (slow, run by hand)
 mise run fixtures   # check out fixtures/argo-helm and fetch its subcharts
 mise run test       # unit, BDD and doc tests (the Helm features need `helm`: `mise install`)
 mise run helm-renders  # draw the argo-cd chart into out/helm/ for review

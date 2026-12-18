@@ -7,6 +7,7 @@
     clippy::indexing_slicing,
     clippy::needless_pass_by_value,
     clippy::used_underscore_binding,
+    clippy::needless_pass_by_ref_mut,
     reason = "BDD steps assert by panicking, and cucumber fixes step signatures"
 )]
 
@@ -21,7 +22,7 @@ use graphfu_eval::analyzer::{
 use tempfile::TempDir;
 
 #[derive(Debug, Default, cucumber::World)]
-pub struct TestWorld {
+pub(crate) struct TestWorld {
     dir: Option<TempDir>,
     last_svg: Option<String>,
     analysis_report: Option<LayoutQualityReport>,

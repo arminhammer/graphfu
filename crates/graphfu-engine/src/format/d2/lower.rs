@@ -1,5 +1,6 @@
 //! Lowering from parsed D2 statements into [`GraphDocument`].
 
+use crate::num::Cast as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::format::d2::lexer::{AstStmt, AstValue, EdgeOp};
@@ -32,7 +33,7 @@ struct DraftScope {
     id: String,
     props: DraftProps,
     child_order: Vec<String>,
-    children: BTreeMap<String, DraftScope>,
+    children: BTreeMap<String, Self>,
 }
 
 impl DraftScope {
@@ -89,7 +90,7 @@ struct LowerCtx {
 
 /// Convert parsed top-level D2 statements into a normalized [`GraphDocument`].
 #[must_use]
-pub fn lower_statements(stmts: &[AstStmt]) -> GraphDocument {
+pub(super) fn lower_statements(stmts: &[AstStmt]) -> GraphDocument {
     let mut ctx = LowerCtx::default();
     let mut root = DraftScope::new(String::new());
     let mut scope_path = Vec::new();
@@ -468,23 +469,13 @@ fn apply_property(
         }
         "grid-columns" => {
             if let Some(n) = parse_number(value).filter(|v| *v >= 1.0) {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "validated >= 1.0"
-                )]
-                let cols = n.round() as usize;
+                let cols = n.round().to_usize();
                 props.grid.get_or_insert_with(GridSpec::default).columns = Some(cols);
             }
         }
         "grid-rows" => {
             if let Some(n) = parse_number(value).filter(|v| *v >= 1.0) {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "validated >= 1.0"
-                )]
-                let rows = n.round() as usize;
+                let rows = n.round().to_usize();
                 props.grid.get_or_insert_with(GridSpec::default).rows = Some(rows);
             }
         }
@@ -733,7 +724,7 @@ fn resolve_endpoint(
         candidate.extend(endpoint.iter().cloned());
 
         if candidate.len() >= 2
-            && let Some(parent_path) = candidate.get(..candidate.len() - 1)
+            && let Some(parent_path) = candidate.get(..candidate.len().saturating_sub(1))
             && let Some(col_name) = candidate.last()
             && let Some(parent) = root.lookup_path(parent_path)
             && parent.props.shape == Some(NodeShape::SqlTable)
@@ -783,10 +774,10 @@ fn extract_edge_style(
 }
 
 fn lower_scope(scope: &DraftScope, parent_id: Option<&str>) -> LoweredItem {
-    let full_id = match parent_id {
-        Some(prefix) => format!("{prefix}.{}", scope.id),
-        None => scope.id.clone(),
-    };
+    let full_id = parent_id.map_or_else(
+        || scope.id.clone(),
+        |prefix| format!("{prefix}.{}", scope.id),
+    );
     let label = scope
         .props
         .label
@@ -862,10 +853,10 @@ fn lower_sql_table(
     for (idx, col_key) in scope.child_order.iter().enumerate() {
         if let Some(col) = scope.children.get(col_key) {
             let col_type = col.props.raw_value.as_deref().unwrap_or("any");
-            let line = match col.props.constraint.as_deref() {
-                Some(c) => format!("{col_key}: {col_type} [{c}]"),
-                None => format!("{col_key}: {col_type}"),
-            };
+            let line = col.props.constraint.as_deref().map_or_else(
+                || format!("{col_key}: {col_type}"),
+                |c| format!("{col_key}: {col_type} [{c}]"),
+            );
             detail_lines.push(line.clone());
             ports.push(PortSpec {
                 id: col_key.clone(),

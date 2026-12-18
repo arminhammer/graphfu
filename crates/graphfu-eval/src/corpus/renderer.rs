@@ -97,6 +97,10 @@ fn spawn_pipe_reader(pipe: Option<impl Read + Send + 'static>) -> std::thread::J
     std::thread::spawn(move || {
         let mut buf = Vec::new();
         if let Some(mut reader) = pipe {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "partial output is still worth reporting"
+            )]
             let _ = reader.read_to_end(&mut buf);
         }
         buf
@@ -108,20 +112,19 @@ impl D2Runner for ProcessD2Runner {
         let output = Command::new(&self.d2_bin)
             .arg("--version")
             .output()
-            .map_err(|source| CorpusError::D2Invocation {
-                binary: self.d2_bin.display().to_string(),
-                source,
+            .map_err(|source| {
+                CorpusError::d2_invocation(self.d2_bin.display().to_string(), source)
             })?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-            return Err(CorpusError::D2Invocation {
-                binary: self.d2_bin.display().to_string(),
-                source: std::io::Error::other(if stderr.is_empty() {
+            return Err(CorpusError::d2_invocation(
+                self.d2_bin.display().to_string(),
+                std::io::Error::other(if stderr.is_empty() {
                     format!("exited with {}", output.status)
                 } else {
                     stderr
                 }),
-            });
+            ));
         }
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
     }
@@ -145,9 +148,8 @@ impl D2Runner for ProcessD2Runner {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|source| CorpusError::D2Invocation {
-                binary: self.d2_bin.display().to_string(),
-                source,
+            .map_err(|source| {
+                CorpusError::d2_invocation(self.d2_bin.display().to_string(), source)
             })?;
 
         let stdout_handle = spawn_pipe_reader(child.stdout.take());
@@ -155,17 +157,21 @@ impl D2Runner for ProcessD2Runner {
 
         let deadline = Duration::from_secs(effective_timeout);
         let exit_status = loop {
-            if let Some(status) = child
-                .try_wait()
-                .map_err(|source| CorpusError::D2Invocation {
-                    binary: self.d2_bin.display().to_string(),
-                    source,
-                })?
-            {
+            if let Some(status) = child.try_wait().map_err(|source| {
+                CorpusError::d2_invocation(self.d2_bin.display().to_string(), source)
+            })? {
                 break Some(status);
             }
             if started.elapsed() >= deadline {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the process may already have exited"
+                )]
                 let _ = child.kill();
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the process may already have exited"
+                )]
                 let _ = child.wait();
                 break None;
             }
@@ -241,9 +247,9 @@ pub fn parse_svg_viewbox(svg: &str) -> Option<[f64; 4]> {
     let attr_pos = opening_tag
         .find("viewBox")
         .or_else(|| opening_tag.find("viewbox"))?;
-    let after_name = opening_tag.get(attr_pos + "viewBox".len()..)?;
+    let after_name = opening_tag.get(attr_pos.saturating_add("viewBox".len())..)?;
     let eq_pos = after_name.find('=')?;
-    let after_eq = after_name.get(eq_pos + 1..)?.trim_start();
+    let after_eq = after_name.get(eq_pos.saturating_add(1)..)?.trim_start();
     let quote = after_eq
         .chars()
         .next()
@@ -290,7 +296,7 @@ pub fn parse_png_dimensions(bytes: &[u8]) -> Option<[u32; 2]> {
 #[must_use]
 pub fn parse_d2raster_exceeded_dimension(error: &str) -> Option<(u32, u32)> {
     let idx = error.find("d2raster: frame ")?;
-    let rest = error.get(idx + "d2raster: frame ".len()..)?;
+    let rest = error.get(idx.saturating_add("d2raster: frame ".len())..)?;
     let mut tokens = rest.split_whitespace();
     let axis = tokens.next()?;
     if axis != "width" && axis != "height" {
@@ -428,7 +434,7 @@ fn execute_jobs(
 
     let outcomes = results
         .into_inner()
-        .map_err(|_| CorpusError::InvalidConfig("render worker lock poisoned".to_owned()))?;
+        .map_err(|e| CorpusError::invalid_config(format!("render worker lock: {e}")))?;
 
     let mut total_failed = 0_usize;
     let mut core_failed = 0_usize;
@@ -459,9 +465,9 @@ fn execute_jobs(
                 entry.error = None;
             }
             Ok(RenderOutcome::Failed { duration_ms, error }) => {
-                total_failed += 1;
+                total_failed = total_failed.saturating_add(1);
                 if !entry.variant.is_tree_only() {
-                    core_failed += 1;
+                    core_failed = core_failed.saturating_add(1);
                 }
                 entry.status = RenderStatus::Failed;
                 entry.duration_ms = Some(duration_ms);
@@ -472,9 +478,9 @@ fn execute_jobs(
                 entry.error = Some(error);
             }
             Err(err) => {
-                total_failed += 1;
+                total_failed = total_failed.saturating_add(1);
                 if !entry.variant.is_tree_only() {
-                    core_failed += 1;
+                    core_failed = core_failed.saturating_add(1);
                 }
                 entry.status = RenderStatus::Failed;
                 entry.duration_ms = None;
@@ -590,19 +596,17 @@ pub fn render_manifest(
 
     manifest.save(&config.manifest_path)?;
 
-    let total_jobs = svg_total + png_total;
-    let total_failed = svg_failed + png_failed;
-    let core_failed = svg_core_failed + png_core_failed;
+    let total_jobs = svg_total.saturating_add(png_total);
+    let total_failed = svg_failed.saturating_add(png_failed);
+    let core_failed = svg_core_failed.saturating_add(png_core_failed);
 
     match config.error_policy {
-        ErrorPolicy::FailAny if total_failed > 0 => Err(CorpusError::RenderFailures {
-            failed: total_failed,
-            total: total_jobs,
-        }),
-        ErrorPolicy::FailOnCore if core_failed > 0 => Err(CorpusError::RenderFailures {
-            failed: core_failed,
-            total: total_jobs,
-        }),
+        ErrorPolicy::FailAny if total_failed > 0 => {
+            Err(CorpusError::render_failures(total_failed, total_jobs))
+        }
+        ErrorPolicy::FailOnCore if core_failed > 0 => {
+            Err(CorpusError::render_failures(core_failed, total_jobs))
+        }
         ErrorPolicy::FailAny | ErrorPolicy::FailOnCore | ErrorPolicy::IgnoreFailures => {
             Ok(manifest)
         }
@@ -626,6 +630,7 @@ pub fn run_corpus(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::num::Cast as _;
 
     #[test]
     fn parse_svg_viewbox_handles_xml_prolog_and_formats() {
@@ -769,7 +774,11 @@ mod tests {
                 args: &[String],
                 _timeout_secs: u64,
             ) -> Result<RenderOutcome, CorpusError> {
-                assert_eq!(format, OutputFormat::Png);
+                if format != OutputFormat::Png {
+                    return Err(CorpusError::invalid_config(format!(
+                        "not a PNG: {format:?}"
+                    )));
+                }
                 self.calls.fetch_add(1, Ordering::Relaxed);
                 if !args.iter().any(|a| a.starts_with("--scale=")) {
                     return Ok(RenderOutcome::Failed {
@@ -781,7 +790,7 @@ mod tests {
                 std::fs::write(output_path, &png).map_err(|e| CorpusError::io(output_path, e))?;
                 Ok(RenderOutcome::Succeeded {
                     duration_ms: 34,
-                    output_bytes: png.len() as u64,
+                    output_bytes: png.len().to_u64(),
                     viewbox: None,
                     png_dimensions: Some([7782, 1200]),
                 })
