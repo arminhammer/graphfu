@@ -24,7 +24,7 @@ run = "cargo hack --feature-powerset --no-dev-deps clippy --workspace -- -D warn
 description = "Clippy on the WebAssembly library build"
 run = "cargo clippy -p graphfu --lib --target wasm32-unknown-unknown --locked -- -D warnings"
 
-# Test, coverage and mutants run every scenario that is not tagged @todo.
+# Test and coverage run every scenario that is not tagged @todo.
 [tasks.test]
 description = "Unit, BDD and doc tests"
 env = { BDD_SLOW = "1", BDD_NETWORK = "1" }
@@ -61,13 +61,8 @@ if cargo metadata --no-deps --format-version 1 | grep -qE '"kind":\["(r?lib)"\]'
 fi
 '''
 
-[tasks.mutants]
-description = "Any test may catch a mutant"
-env = { BDD_SLOW = "1", BDD_NETWORK = "1" }
-run = "cargo mutants --workspace --all-features"
-
 [tasks.check]
-description = "The quality gate CI runs; `coverage` and `mutants` are run by hand"
+description = "The quality gate CI runs; `coverage` is run by hand"
 run = [
     { task = "fmt" },
     { task = "lint" },
@@ -159,7 +154,6 @@ cargo-binstall = "1.30.0" # lets `cargo:` tools download a binary instead of com
 cargo-audit = "0.23.0"
 cargo-deny = "0.22.3"
 "cargo:cargo-hack" = "0.6.48"
-"cargo:cargo-mutants" = "27.1.0"
 "cargo:cargo-semver-checks" = "0.52.0"
 
 [tasks.fixtures]
