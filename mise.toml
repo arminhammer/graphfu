@@ -179,6 +179,22 @@ for f in out/helm/*.svg; do command -v rsvg-convert >/dev/null && rsvg-convert -
 ls out/helm
 """
 
+[tasks.gallery]
+description = "Redraw the README's examples in docs/gallery/"
+run = """
+set -e
+cargo build --release --locked --quiet
+bin=target/release/graphfu
+cd docs/gallery
+../../$bin layout pipeline.d2 -o pipeline.svg
+../../$bin layout schema.d2 -o schema.svg
+../../$bin layout aws.d2 --projection isometric -o aws-isometric.svg
+../../$bin layout aws.d2 --projection plan -o aws-plan.svg
+../../$bin layout live.d2 --projection isometric -o live.svg
+../../$bin layout app.yaml -o kubernetes.svg
+../../$bin layout order.mmd -o mermaid.svg
+"""
+
 [tasks.cfn-fixtures]
 description = "Synthesize the aws-cdk-examples TypeScript apps into fixtures/cloudformation (needs git, node, npm)"
 run = "scripts/synth-cdk-examples.sh"

@@ -1,6 +1,7 @@
 //! Port border placement, obstacle-avoiding orthogonal corridor routing, and label placement.
 
 use crate::num::Cast as _;
+use crate::num::Portable;
 mod bend_budget;
 mod channel;
 pub(super) mod metro;
@@ -350,10 +351,10 @@ fn dynamic_sql_port_attachment(
 
 fn face_angle_key(node_center: Point, other_pt: Point, side: PortSide) -> f64 {
     match side {
-        PortSide::Bottom => (other_pt.x - node_center.x).atan2(other_pt.y - node_center.y),
-        PortSide::Top => (other_pt.x - node_center.x).atan2(node_center.y - other_pt.y),
-        PortSide::Right => (other_pt.y - node_center.y).atan2(other_pt.x - node_center.x),
-        PortSide::Left => (other_pt.y - node_center.y).atan2(node_center.x - other_pt.x),
+        PortSide::Bottom => (other_pt.x - node_center.x).det_atan2(other_pt.y - node_center.y),
+        PortSide::Top => (other_pt.x - node_center.x).det_atan2(node_center.y - other_pt.y),
+        PortSide::Right => (other_pt.y - node_center.y).det_atan2(other_pt.x - node_center.x),
+        PortSide::Left => (other_pt.y - node_center.y).det_atan2(node_center.x - other_pt.x),
     }
 }
 

@@ -1,5 +1,6 @@
 //! Format-agnostic compound graph intermediate representation (IR).
 
+use crate::num::Portable;
 use serde::{Deserialize, Serialize};
 
 /// Two-dimensional point in CSS / diagram coordinate space.
@@ -25,7 +26,7 @@ impl Point {
     /// Compute Euclidean distance to another point.
     #[must_use]
     pub fn distance(self, other: Self) -> f64 {
-        (self.x - other.x).hypot(self.y - other.y)
+        (self.x - other.x).det_hypot(self.y - other.y)
     }
 
     /// Compute Manhattan ($`L_1`$) distance to another point.

@@ -24,6 +24,7 @@
 //! views never moves anything.
 
 use crate::num::Cast as _;
+use crate::num::Portable;
 use std::collections::BTreeMap;
 use std::f64::consts::{FRAC_PI_4, SQRT_2};
 use std::fmt::Write as _;
@@ -1683,7 +1684,7 @@ fn emit_badge(out: &mut String, edge: &EdgeLayout, stroke: &str) {
     else {
         return;
     };
-    let mut angle = dir.y.atan2(dir.x).to_degrees();
+    let mut angle = dir.y.det_atan2(dir.x).to_degrees();
     let upstream = edge.bidirectional && !edge.directed;
     if upstream && !matches!(edge.style.head, EdgeMarker::Arrow | EdgeMarker::Open) {
         angle += 180.0;
@@ -2387,7 +2388,7 @@ fn footprint(node: &NodeLayout) -> Vec<Point> {
         return (0..ROUND_FACETS)
             .map(|i| {
                 let t = std::f64::consts::TAU * f64::from(i) / f64::from(ROUND_FACETS);
-                Point::new(c.x + rx * t.cos(), c.y + ry * t.sin())
+                Point::new(c.x + rx * t.det_cos(), c.y + ry * t.det_sin())
             })
             .collect();
     }
@@ -2418,7 +2419,7 @@ fn emit_prism(out: &mut String, node: &NodeLayout, height: f64, bounds: &mut Bou
 
     for (a, b) in floor.iter().zip(floor.iter().cycle().skip(1)) {
         let (dx, dy) = (b.x - a.x, b.y - a.y);
-        let len = dx.hypot(dy);
+        let len = dx.det_hypot(dy);
         if len <= f64::EPSILON {
             continue;
         }
@@ -2646,7 +2647,7 @@ fn switch_matrices(center: Point, progress: f64) -> ([f64; 6], [f64; 6]) {
     let sy = iso_vert + (1.0 - iso_vert) * p;
 
     let theta = (1.0 - p) * FRAC_PI_4;
-    let (ct, st) = (theta.cos(), theta.sin());
+    let (ct, st) = (theta.det_cos(), theta.det_sin());
     let fa = sx * ct;
     let fb = sy * st;
     let fc = -sx * st;
@@ -2661,7 +2662,7 @@ fn switch_matrices(center: Point, progress: f64) -> ([f64; 6], [f64; 6]) {
     ];
 
     let phi = -p * FRAC_PI_4;
-    let (cp, sp) = (phi.cos(), phi.sin());
+    let (cp, sp) = (phi.det_cos(), phi.det_sin());
     let inv_horiz = 1.0 / iso_horiz;
     let inv_vert = 1.0 / iso_vert;
     let ba = sx * cp * inv_horiz;

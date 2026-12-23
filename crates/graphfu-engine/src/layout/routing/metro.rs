@@ -1,5 +1,6 @@
 //! Octolinear metro routing: multi-obstacle visibility shortcuts and corner chamfers.
 use crate::num::Cast as _;
+use crate::num::Portable;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap};
 
@@ -133,8 +134,8 @@ fn simplify_octolinear_polyline(pts: &[Point]) -> Vec<Point> {
             let uy = b.y - a.y;
             let vx = p.x - b.x;
             let vy = p.y - b.y;
-            let la = ux.hypot(uy);
-            let lb = vx.hypot(vy);
+            let la = ux.det_hypot(uy);
+            let lb = vx.det_hypot(vy);
             if la > 1e-6 && lb > 1e-6 {
                 let cross = (ux * vy - uy * vx).abs();
                 let dot = ux * vx + uy * vy;

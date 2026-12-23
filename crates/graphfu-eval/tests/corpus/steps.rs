@@ -361,7 +361,9 @@ fn run_real_custom(
 fn run_real_default(world: &mut TestWorld, seed: u64) {
     let mut gen_cfg = GenerateConfig::new(world.root_a());
     gen_cfg.seed = seed;
-    let render_cfg = RenderConfig::new(world.root_a().join("manifest.json"));
+    let mut render_cfg = RenderConfig::new(world.root_a().join("manifest.json"));
+    // TALA needs about 25 s for the largest diagrams on its own, more beside other renders.
+    render_cfg.timeout_secs = 300;
     let runner = ProcessD2Runner::new(&render_cfg.d2_bin);
     let manifest =
         run_corpus(&gen_cfg, &render_cfg, &runner).expect("default run_corpus should succeed");

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphfu-engine" viewBox="0 0 237.00 410.80" width="237.00" height="410.80" font-family="Inter, ui-sans-serif, system-ui, sans-serif">
+  <defs>
+    <marker id="gl-arrow-0" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="10.00" markerHeight="10.00" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="#475569" />
+    </marker>
+  </defs>
+  <rect width="237.00" height="410.80" fill="#ffffff" />
+  <g data-edge-id="e0" data-edge-src="start_root" data-edge-dst="Cart" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 46.90 40.00 L 46.90 68.36" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e1" data-edge-src="Cart" data-edge-dst="Checkout" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 85.40 114.16 L 85.40 142.32" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e2" data-edge-src="Checkout" data-edge-dst="Paid" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 90.90 188.32 L 90.90 216.48" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e3" data-edge-src="Checkout" data-edge-dst="Cart" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 96.40 142.32 L 96.40 114.16" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e4" data-edge-src="Paid" data-edge-dst="Shipped" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 90.90 262.48 L 90.90 290.64" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e5" data-edge-src="Shipped" data-edge-dst="end_root" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 90.90 336.64 L 90.90 365.21" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-node-id="start_root">
+    <circle cx="46.90" cy="32.00" r="8.00" fill="#0f172a" stroke="#0f172a" stroke-width="1.5" />
+  </g>
+  <g data-node-id="Cart">
+    <rect x="38.90" y="68.16" width="104.00" height="46.00" rx="10.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="90.90" y="95.88" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Cart</text>
+  </g>
+  <g data-node-id="Checkout">
+    <rect x="38.90" y="142.32" width="104.00" height="46.00" rx="10.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="90.90" y="170.04" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Checkout</text>
+  </g>
+  <g data-node-id="Paid">
+    <rect x="38.90" y="216.48" width="104.00" height="46.00" rx="10.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="90.90" y="244.21" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Paid</text>
+  </g>
+  <g data-node-id="Shipped">
+    <rect x="38.90" y="290.64" width="104.00" height="46.00" rx="10.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="90.90" y="318.37" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Shipped</text>
+  </g>
+  <g data-node-id="end_root">
+    <circle cx="87.90" cy="375.80" r="11.00" fill="#0f172a" stroke="#0f172a" stroke-width="1.5" />
+    <circle cx="87.90" cy="375.80" r="7.00" fill="none" stroke="#0f172a" stroke-width="1.5" />
+  </g>
+  <g data-label-owner-edge="e1">
+    <text x="50.70" y="132.24" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">submit</text>
+  </g>
+  <g data-label-owner-edge="e2">
+    <text x="139.40" y="206.40" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">payment ok</text>
+  </g>
+  <g data-label-owner-edge="e3">
+    <text x="158.70" y="132.24" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">payment failed</text>
+  </g>
+</svg>

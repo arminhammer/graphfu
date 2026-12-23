@@ -389,10 +389,10 @@ pub enum FeatureInclusion {
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum ErrorPolicy {
-    /// Persist `manifest.json` with diagnostics, and return `CorpusError::RenderFailures`
+    /// Persist `manifest.json` with diagnostics, and return `CorpusError::render_failures_count`
     /// only when a non-tree-only (general-purpose) variant fails.
     FailOnCore,
-    /// Persist `manifest.json` with diagnostics, then return `CorpusError::RenderFailures`
+    /// Persist `manifest.json` with diagnostics, then return `CorpusError::render_failures_count`
     /// if any render job fails.
     FailAny,
     /// Persist `manifest.json` with diagnostics and return `Ok(manifest)`.
@@ -453,7 +453,7 @@ impl GenerateConfig {
     ///
     /// # Errors
     ///
-    /// Returns [`CorpusError::InvalidConfig`] when `count == 0`, `tiers` is empty,
+    /// Returns [`CorpusError::is_invalid_config`] when `count == 0`, `tiers` is empty,
     /// `variants` is empty, or `sketch_rate` is outside `0.0..=1.0`.
     pub fn validate(&self) -> Result<(), CorpusError> {
         if self.count == 0 {
@@ -541,7 +541,7 @@ impl RenderConfig {
     ///
     /// # Errors
     ///
-    /// Returns [`CorpusError::InvalidConfig`] when `png_max_dim` is `0` or exceeds
+    /// Returns [`CorpusError::is_invalid_config`] when `png_max_dim` is `0` or exceeds
     /// D2's 32,768px per-dimension raster limit.
     pub fn validate(&self) -> Result<(), CorpusError> {
         if self.png_max_dim == 0 || self.png_max_dim > 32_768 {

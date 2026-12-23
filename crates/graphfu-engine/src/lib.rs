@@ -13,6 +13,11 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+/// Compiles the README's example as a doc test.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
+
 pub mod error;
 pub mod format;
 pub mod hops;
@@ -31,7 +36,7 @@ pub use crate::ir::{
 pub use crate::layout::stable::{PlacedNode, Placement};
 pub use crate::layout::{
     EdgeLayout, LayoutConfig, LayoutEngine, LayoutResult, NodeLayout, PortLayout, PortfolioEngine,
-    StrategyKind,
+    RoutingStyle, StrategyKind,
 };
 pub use crate::svg::iso::{
     IconMember, IsoIcon, IsoRenderOptions, PlateSkin, render_isometric_svg, render_plan_svg,

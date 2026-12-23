@@ -47,3 +47,59 @@ macro_rules! cast {
 }
 
 cast!(u8, u32, u64, usize, i64, isize, f32, f64);
+
+/// Math that gives the same bits on every platform; `std` defers to the system library, and
+/// a last-bit difference there can change which layout wins.
+pub(crate) trait Portable: Copy {
+    fn det_ln(self) -> Self;
+    #[cfg(test)]
+    fn det_sin(self) -> Self;
+    #[cfg(test)]
+    fn det_cos(self) -> Self;
+    fn det_acos(self) -> Self;
+    fn det_hypot(self, other: Self) -> Self;
+}
+
+impl Portable for f64 {
+    fn det_ln(self) -> Self {
+        libm::log(self)
+    }
+    #[cfg(test)]
+    fn det_sin(self) -> Self {
+        libm::sin(self)
+    }
+    #[cfg(test)]
+    fn det_cos(self) -> Self {
+        libm::cos(self)
+    }
+    fn det_acos(self) -> Self {
+        libm::acos(self)
+    }
+    fn det_hypot(self, other: Self) -> Self {
+        hypot(self, other)
+    }
+}
+
+/// The corrected square root of glibc's `hypot`, using only exactly rounded operations; valid
+/// for the magnitudes a canvas has, where the squares neither overflow nor underflow.
+fn hypot(x: f64, y: f64) -> f64 {
+    let (long, short) = (x.abs().max(y.abs()), x.abs().min(y.abs()));
+    if short <= long * (f64::EPSILON / 4.0) {
+        return long + short;
+    }
+    let root = (long * long + short * short).sqrt();
+    let (t1, t2) = if root <= 2.0 * short {
+        let delta = root - short;
+        (
+            long * (2.0 * delta - long),
+            (delta - 2.0 * (long - short)) * delta,
+        )
+    } else {
+        let delta = root - long;
+        (
+            2.0 * delta * (long - 2.0 * short),
+            (4.0 * delta - short) * short + delta * delta,
+        )
+    };
+    root - (t1 + t2) / (2.0 * root)
+}

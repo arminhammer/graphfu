@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphfu-engine" viewBox="0 0 754.04 406.00" width="754.04" height="406.00" font-family="Inter, ui-sans-serif, system-ui, sans-serif">
+  <defs>
+    <marker id="gl-arrow-0" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="10.00" markerHeight="10.00" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="#475569" />
+    </marker>
+  </defs>
+  <rect width="754.04" height="406.00" fill="#ffffff" />
+  <g data-container-id="ci">
+    <rect x="172.04" y="24.00" width="140.00" height="358.00" rx="6.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="184.04" y="44.00" font-size="13" font-weight="600" fill="#0f172a">CI</text>
+  </g>
+  <g data-container-id="prod">
+    <rect x="464.04" y="24.00" width="266.00" height="248.00" rx="6.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="476.04" y="44.00" font-size="13" font-weight="600" fill="#0f172a">Production</text>
+  </g>
+  <g data-edge-id="e0" data-edge-src="ci.build" data-edge-dst="ci.test" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 198.04 120.00 L 198.04 148.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e1" data-edge-src="ci.test" data-edge-dst="ci.scan" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 198.04 194.00 L 198.04 294.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e2" data-edge-src="prod.lb" data-edge-dst="prod.api-1" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 490.04 120.00 L 490.04 160.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e3" data-edge-src="prod.lb" data-edge-dst="prod.api-2" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 616.04 120.00 L 616.04 184.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e4" data-edge-src="dev" data-edge-dst="ci.build" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 144.38 203.00 L 162.04 203.00 L 162.04 97.00 L 190.04 97.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e5" data-edge-src="ci.scan" data-edge-dst="registry" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 294.04 317.00 L 322.04 317.00 L 322.04 203.00 L 338.04 203.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e6" data-edge-src="registry" data-edge-dst="prod.api-1" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 442.04 183.25 L 454.04 183.25 L 454.04 183.00 L 482.04 183.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e7" data-edge-src="registry" data-edge-dst="prod.api-2" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 440.93 227.50 L 525.04 227.50 L 525.04 226.00 L 608.04 226.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-node-id="dev">
+    <path d="M 87.02,174.00 C 97.00,174.00 97.00,190.06 90.67,190.06 C 148.04,190.06 148.04,199.98 148.04,230.00 Q 148.04,234.00 144.04,234.00 L 30.00,234.00 Q 26.00,234.00 26.00,230.00 C 26.00,199.98 26.00,190.06 83.37,190.06 C 77.04,190.06 77.04,174.00 87.02,174.00 Z" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-linejoin="round" />
+    <text x="87.02" y="214.54" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Developer</text>
+  </g>
+  <g data-node-id="registry">
+    <path d="M 338.04,180.32 A 52.00,8.82 0 0 1 442.04,180.32 L 442.04,225.68 A 52.00,8.82 0 0 1 338.04,225.68 Z M 338.04,180.32 A 52.00,8.82 0 0 0 442.04,180.32 A 52.00,8.82 0 0 1 338.04,180.32" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-linejoin="round" />
+    <text x="390.04" y="212.13" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Registry</text>
+  </g>
+  <g data-node-id="ci.build">
+    <rect x="190.04" y="74.00" width="104.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="242.04" y="101.72" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">build</text>
+  </g>
+  <g data-node-id="ci.test">
+    <rect x="190.04" y="148.00" width="104.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="242.04" y="175.72" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">test</text>
+  </g>
+  <g data-node-id="ci.scan">
+    <rect x="190.04" y="294.00" width="104.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="242.04" y="321.73" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">scan</text>
+  </g>
+  <g data-node-id="prod.lb">
+    <rect x="482.04" y="74.00" width="143.20" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="553.64" y="101.72" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">Load balancer</text>
+  </g>
+  <g data-node-id="prod.api-1">
+    <rect x="482.04" y="160.00" width="104.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="534.04" y="187.72" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">API</text>
+  </g>
+  <g data-node-id="prod.api-2">
+    <rect x="608.04" y="184.00" width="104.00" height="46.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="660.04" y="211.72" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">API</text>
+  </g>
+  <g data-label-owner-edge="e4">
+    <text x="120.44" y="154.00" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">git push</text>
+  </g>
+  <g data-label-owner-edge="e5">
+    <text x="380.89" y="264.00" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">publish image</text>
+  </g>
+  <g data-label-owner-edge="e6">
+    <text x="435.96" y="137.39" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">pull</text>
+  </g>
+  <g data-label-owner-edge="e7">
+    <text x="566.54" y="248.80" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">pull</text>
+  </g>
+</svg>

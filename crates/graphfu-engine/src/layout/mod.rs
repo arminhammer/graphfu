@@ -1,6 +1,7 @@
 //! Recursive compound layout orchestration and multi-strategy portfolio engine.
 
 use crate::num::Cast as _;
+use crate::num::Portable;
 mod branches;
 pub mod compact;
 pub mod grid;
@@ -2277,7 +2278,7 @@ fn score_container_orientation(
     let w = (max_x - min_x).max(1.0);
     let h = (max_y - min_y).max(1.0);
     let ar = (w / h).max(h / w);
-    let ar_cost = ((ar / 1.45).ln().max(0.0)) * 3.2;
+    let ar_cost = ((ar / 1.45).det_ln().max(0.0)) * 3.2;
     let size_cost = (w * h).sqrt() / 180.0;
 
     let mut internal_dir = 0_usize;

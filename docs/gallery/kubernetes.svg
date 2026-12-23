@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphfu-engine" viewBox="0 0 754.46 651.36" width="754.46" height="651.36" font-family="Inter, ui-sans-serif, system-ui, sans-serif">
+  <defs>
+    <marker id="gl-arrow-0" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="10.00" markerHeight="10.00" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="#b28704" />
+    </marker>
+    <marker id="gl-arrow-1" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="10.00" markerHeight="10.00" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="#1e6bb8" />
+    </marker>
+  </defs>
+  <rect width="754.46" height="651.36" fill="#ffffff" />
+  <g data-container-id="ns-shop">
+    <rect x="24.00" y="24.00" width="706.46" height="603.36" rx="6.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="36.00" y="44.00" font-size="13" font-weight="600" fill="#0f172a">namespace shop</text>
+  </g>
+  <g data-container-id="ns-shop.deployment-web">
+    <rect x="46.40" y="71.20" width="311.20" height="414.56" rx="6.0" fill="#eef4fb" stroke="#326ce5" stroke-width="1.5" />
+    <text x="58.40" y="91.20" font-size="13" font-weight="600" fill="#0f172a">Deployment web ×2</text>
+  </g>
+  <g data-container-id="ns-shop.deployment-web.pod">
+    <rect x="68.80" y="118.40" width="266.40" height="333.76" rx="6.0" fill="#dbe6fb" stroke="#326ce5" stroke-width="1.5" />
+    <text x="80.80" y="138.40" font-size="13" font-weight="600" fill="#0f172a">pod</text>
+  </g>
+  <g data-container-id="ns-shop.deployment-web.pod.c-web">
+    <rect x="91.20" y="165.60" width="221.60" height="142.80" rx="6.0" fill="#ffffff" stroke="#326ce5" stroke-width="1.5" />
+    <text x="103.20" y="185.60" font-size="13" font-weight="600" fill="#0f172a"><tspan x="103.20" dy="0.0">web</tspan><tspan x="103.20" dy="15.5">nginx:1.27</tspan></text>
+  </g>
+  <g data-edge-id="e0" data-edge-src="ns-shop.configmap-web-config" data-edge-dst="ns-shop.deployment-web.pod.v-config" data-edge-directed="true" data-edge-hops="0" color="#b28704">
+    <path d="M 202.00 533.76 L 202.00 418.56" fill="none" stroke="#b28704" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e1" data-edge-src="ns-shop.ingress-web" data-edge-dst="ns-shop.service-web" data-edge-directed="true" data-edge-hops="0" color="#1e6bb8">
+    <path d="M 469.63 533.76 L 469.63 318.08" fill="none" stroke="#1e6bb8" stroke-width="1.6" marker-end="url(#gl-arrow-1)" />
+  </g>
+  <g data-edge-id="e2" data-edge-src="ns-shop.secret-web-secrets" data-edge-dst="ns-shop.deployment-web.pod.c-web" data-edge-directed="true" data-edge-hops="0" color="#b28704">
+    <path d="M 581.66 278.48 L 565.66 278.48 L 565.66 217.01 L 312.80 217.01" fill="none" stroke="#b28704" stroke-width="1.6" stroke-dasharray="4.0" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e3" data-edge-src="ns-shop.service-web" data-edge-dst="ns-shop.deployment-web.pod.c-web" data-edge-directed="true" data-edge-hops="0" color="#1e6bb8">
+    <path d="M 407.80 273.64 L 312.80 273.64" fill="none" stroke="#1e6bb8" stroke-width="1.6" marker-end="url(#gl-arrow-1)" />
+  </g>
+  <g data-edge-id="e4" data-edge-src="ns-shop.deployment-web.pod.v-config" data-edge-dst="ns-shop.deployment-web.pod.c-web.m-config" data-edge-directed="true" data-edge-hops="0" color="#b28704">
+    <path d="M 202.00 336.56 L 202.00 274.80" fill="none" stroke="#b28704" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-node-id="ns-shop.service-web">
+    <polygon points="423.60,238.88 515.66,238.88 533.66,278.48 515.66,318.08 423.60,318.08 405.60,278.48" fill="#e3f2fd" stroke="#1e6bb8" stroke-width="1.5" />
+    <text x="469.63" y="273.62" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="469.63" dy="0.0">Service</tspan><tspan x="469.63" dy="17.4">web</tspan></text>
+  </g>
+  <g data-node-id="ns-shop.ingress-web">
+    <rect x="417.63" y="533.76" width="104.00" height="60.00" rx="4.0" fill="#e0f7fa" stroke="#00838f" stroke-width="1.5" />
+    <text x="469.63" y="558.90" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="469.63" dy="0.0">Ingress</tspan><tspan x="469.63" dy="17.4">web</tspan></text>
+  </g>
+  <g data-node-id="ns-shop.configmap-web-config">
+    <path d="M 143.00,533.76 L 261.00,533.76 L 261.00,588.36 Q 231.50,585.48 202.00,590.16 Q 172.50,593.76 143.00,591.96 Z" fill="#fff8e1" stroke="#c99a06" stroke-width="1.5" stroke-linejoin="round" />
+    <text x="202.00" y="558.90" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="202.00" dy="0.0">ConfigMap</tspan><tspan x="202.00" dy="17.4">web-config</tspan></text>
+  </g>
+  <g data-node-id="ns-shop.secret-web-secrets">
+    <path d="M 581.66,248.48 L 708.06,248.48 L 708.06,303.08 Q 676.46,300.20 644.86,304.88 Q 613.26,308.48 581.66,306.68 Z" fill="#fdecea" stroke="#c0392b" stroke-width="1.5" stroke-linejoin="round" />
+    <text x="644.86" y="273.62" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="644.86" dy="0.0">Secret</tspan><tspan x="644.86" dy="17.4">web-secrets</tspan></text>
+  </g>
+  <g data-node-id="ns-shop.deployment-web.pod.v-config">
+    <path d="M 147.20,348.04 A 54.80,11.48 0 0 1 256.80,348.04 L 256.80,407.08 A 54.80,11.48 0 0 1 147.20,407.08 Z M 147.20,348.04 A 54.80,11.48 0 0 0 256.80,348.04 A 54.80,11.48 0 0 1 147.20,348.04" fill="#fff8e1" stroke="#c99a06" stroke-width="1.5" stroke-linejoin="round" />
+    <text x="202.00" y="378.44" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="202.00" dy="0.0">config</tspan><tspan x="202.00" dy="17.4">configMap</tspan></text>
+  </g>
+  <g data-node-id="ns-shop.deployment-web.pod.c-web.m-config">
+    <rect x="113.60" y="228.80" width="176.80" height="46.00" rx="4.0" fill="#fafafa" stroke="#8d6e63" stroke-width="1.5" />
+    <text x="202.00" y="256.53" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a">/etc/nginx/conf.d</text>
+  </g>
+  <g data-label-owner-edge="e1">
+    <text x="507.78" y="429.92" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">backend</text>
+  </g>
+  <g data-label-owner-edge="e2">
+    <text x="439.23" y="202.20" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">envFrom</text>
+  </g>
+  <g data-label-owner-edge="e3">
+    <text x="383.33" y="258.84" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">80</text>
+  </g>
+</svg>

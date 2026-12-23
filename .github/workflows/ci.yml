@@ -3,22 +3,39 @@ on:
   pull_request:
   push:
     branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  gate:
+  check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       # rustup installs the toolchain pinned in rust-toolchain.toml.
       - run: rustup show
       # Installs the tools pinned in mise.toml.
       - uses: jdx/mise-action@v5
-      - run: mise run fixtures
+      - uses: Swatinem/rust-cache@v2
       - run: |
-          for task in fmt lint lint-wasm hack test doc deny audit; do
+          for task in fmt lint lint-wasm hack doc deny audit; do
             mise run "$task"
           done
+      - run: cargo publish --dry-run --locked -p graphfu-engine
       - run: mise run semver "$BASE"
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      # The layout quality tests measure text in these fonts.
+      - run: sudo apt-get update && sudo apt-get install -y fonts-liberation
+      - uses: jdx/mise-action@v5
+      - uses: Swatinem/rust-cache@v2
+      - run: mise run fixtures
+      - run: mise run test

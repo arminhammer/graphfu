@@ -8,6 +8,7 @@
 //! for the stress experts, as it does [`super::layered_classic`] for the layered expert.
 
 use crate::num::Cast as _;
+use crate::num::Portable;
 use std::cell::Cell;
 use std::collections::VecDeque;
 
@@ -268,7 +269,7 @@ fn layout_single_stress_component(
                 let cj = centers.get(j).copied().unwrap_or_default();
                 let dx = ci.x - cj.x;
                 let dy = ci.y - cj.y;
-                let cur_d = dx.hypot(dy).max(1e-3);
+                let cur_d = dx.det_hypot(dy).max(1e-3);
 
                 weighted_x += w * (cj.x + ideal * (dx / cur_d));
                 weighted_y += w * (cj.y + ideal * (dy / cur_d));
@@ -696,7 +697,7 @@ fn attach_peeled_subtrees(
 
             let out_bias = exterior_preference_cost(anchor_center, core_center, dir);
             let new_ar = (next_bounds.width / next_bounds.height.max(1.0)).clamp(0.1, 10.0);
-            let ar_err = (new_ar / target_ar.clamp(0.2, 5.0)).ln().abs();
+            let ar_err = (new_ar / target_ar.clamp(0.2, 5.0)).det_ln().abs();
             let cost = overlap_area * 10.0 + ar_err * 800.0 + out_bias;
 
             if cost < best_cost {

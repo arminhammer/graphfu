@@ -1,0 +1,16 @@
+direction: right
+api: Orders service {
+  gateway: API Gateway {icon: aws/api-gateway}
+  fn: Orders {icon: aws/lambda}
+  gateway -> fn
+}
+jobs: Receipts {
+  queue: Queue {icon: aws/simple-queue-service}
+  worker: Worker {icon: aws/lambda}
+  queue -> worker
+}
+table: Orders table {icon: aws/dynamodb}
+bucket: Bucket {icon: aws/simple-storage-service}
+api.fn -> jobs.queue
+api.fn -> table
+jobs.worker -> bucket

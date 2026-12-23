@@ -172,7 +172,7 @@ impl PreferenceSet {
     ///
     /// # Errors
     ///
-    /// Returns [`AnalyzeError::Preferences`] on malformed JSON.
+    /// Returns [`AnalyzeError::is_preferences`] on malformed JSON.
     pub fn from_json(json: &str) -> Result<Self, AnalyzeError> {
         serde_json::from_str(json).map_err(|e| AnalyzeError::preferences(e.to_string()))
     }
@@ -181,7 +181,7 @@ impl PreferenceSet {
     ///
     /// # Errors
     ///
-    /// Returns [`AnalyzeError::Io`] on read failure or [`AnalyzeError::Preferences`] on bad JSON.
+    /// Returns [`AnalyzeError::is_io`] on read failure or [`AnalyzeError::is_preferences`] on bad JSON.
     pub fn from_json_file(path: impl AsRef<Path>) -> Result<Self, AnalyzeError> {
         let path = path.as_ref();
         let text = std::fs::read_to_string(path).map_err(|e| AnalyzeError::io(path, e))?;

@@ -1,5 +1,6 @@
 //! Pure 2D geometric primitives, Bézier flattening, and intersection utilities.
 
+use crate::num::Portable;
 use usvg::tiny_skia_path::{self, PathSegment, Transform};
 
 const FLATTEN_TOLERANCE: f64 = 1.0;
@@ -31,7 +32,7 @@ impl Point {
     /// Euclidean distance between `self` and `other`.
     #[must_use]
     pub fn distance(self, other: Self) -> f64 {
-        (self.x - other.x).hypot(self.y - other.y)
+        (self.x - other.x).det_hypot(self.y - other.y)
     }
 
     /// Linearly interpolate between `self` and `other` by `t`.
@@ -59,7 +60,7 @@ impl Point {
     }
 
     fn len(self) -> f64 {
-        self.x.hypot(self.y)
+        self.x.det_hypot(self.y)
     }
 }
 
@@ -235,7 +236,7 @@ impl Rect {
         } else {
             0.0
         };
-        dx.hypot(dy)
+        dx.det_hypot(dy)
     }
 }
 
@@ -689,7 +690,7 @@ pub fn count_bends(points: &[Point]) -> usize {
             continue;
         }
         let cos_theta = (v1.dot(v2) / (l1 * l2)).clamp(-1.0, 1.0);
-        if cos_theta.acos().to_degrees() >= 25.0 {
+        if cos_theta.det_acos().to_degrees() >= 25.0 {
             bends = bends.saturating_add(1);
         }
     }
@@ -707,7 +708,7 @@ pub fn orthogonality_ratio(points: &[Point]) -> f64 {
         };
         let dx = (b.x - a.x).abs();
         let dy = (b.y - a.y).abs();
-        let len = dx.hypot(dy);
+        let len = dx.det_hypot(dy);
         if len <= 1e-9 {
             continue;
         }
@@ -741,7 +742,7 @@ pub fn segment_intersection(a1: Point, a2: Point, b1: Point, b2: Point) -> Optio
     }
     let hit = a1.lerp(a2, t.clamp(0.0, 1.0));
     let cos_a = (va.dot(vb) / (len_a * len_b)).abs().clamp(0.0, 1.0);
-    let angle_deg = cos_a.acos().to_degrees();
+    let angle_deg = cos_a.det_acos().to_degrees();
     Some((hit, angle_deg))
 }
 
@@ -821,8 +822,8 @@ mod tests {
         let (r, n) = (5.0_f64, 8_usize);
         for k in 0..=n {
             let theta = std::f64::consts::PI * k.to_f64() / n.to_f64();
-            let along = 40.0 - r * theta.cos();
-            let off = r * theta.sin() * if up { -1.0 } else { 1.0 };
+            let along = 40.0 - r * theta.det_cos();
+            let off = r * theta.det_sin() * if up { -1.0 } else { 1.0 };
             pts.push(Point::new(along, 50.0 + off));
         }
         pts.push(Point::new(100.0, 50.0));
@@ -915,16 +916,16 @@ mod tests {
         for k in 1..=4 {
             let t = f64::from(k) * std::f64::consts::FRAC_PI_2 / 4.0;
             arch.push(Point::new(
-                60.0 + 4.5 * t.sin(),
-                100.0 - 4.5 * (1.0 - t.cos()),
+                60.0 + 4.5 * t.det_sin(),
+                100.0 - 4.5 * (1.0 - t.det_cos()),
             ));
         }
         arch.push(Point::new(75.5, 95.5));
         for k in 1..=4 {
             let t = f64::from(k) * std::f64::consts::FRAC_PI_2 / 4.0;
             arch.push(Point::new(
-                75.5 + 4.5 * (1.0 - t.cos()),
-                95.5 + 4.5 * t.sin(),
+                75.5 + 4.5 * (1.0 - t.det_cos()),
+                95.5 + 4.5 * t.det_sin(),
             ));
         }
         arch.push(Point::new(140.0, 100.0));

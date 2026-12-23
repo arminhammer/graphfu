@@ -591,7 +591,7 @@ impl LayoutOptions {
 ///
 /// # Errors
 ///
-/// Returns [`ClientError::Parse`] or [`ClientError::Layout`] if the source cannot be parsed or laid out.
+/// Returns [`ClientError::is_parse`] or [`ClientError::is_layout`] if the source cannot be parsed or laid out.
 pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, ClientError> {
     layout_document(parse_source(source, options)?, options)
 }
@@ -673,7 +673,7 @@ pub fn parse_source(source: &str, options: &LayoutOptions) -> Result<GraphDocume
 ///
 /// # Errors
 ///
-/// Returns [`ClientError::Parse`] or [`ClientError::Layout`] if the source cannot be parsed or laid out.
+/// Returns [`ClientError::is_parse`] or [`ClientError::is_layout`] if the source cannot be parsed or laid out.
 pub fn layout_geometry(source: &str, options: &LayoutOptions) -> Result<LayoutResult, ClientError> {
     Ok(layout_scene(source, options)?.layout)
 }
@@ -684,7 +684,7 @@ pub fn layout_geometry(source: &str, options: &LayoutOptions) -> Result<LayoutRe
 ///
 /// # Errors
 ///
-/// Returns [`ClientError::Parse`] or [`ClientError::Layout`] if the source cannot be parsed or laid out.
+/// Returns [`ClientError::is_parse`] or [`ClientError::is_layout`] if the source cannot be parsed or laid out.
 pub fn layout_svg(source: &str, options: &LayoutOptions) -> Result<String, ClientError> {
     Ok(render_scene(&layout_scene(source, options)?, options))
 }

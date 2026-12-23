@@ -1,6 +1,7 @@
 //! Pure-Rust standalone SVG emitter for [`LayoutResult`].
 
 use crate::num::Cast as _;
+use crate::num::Portable;
 pub(crate) mod attachments;
 pub(crate) mod diff;
 pub mod iso;
@@ -1107,10 +1108,10 @@ fn polyline_path_d(edge: &EdgeLayout, corner_radius: f64, hops: &[Vec<Hop>]) -> 
         };
         let dx1 = curr.x - prev.x;
         let dy1 = curr.y - prev.y;
-        let len1 = dx1.hypot(dy1);
+        let len1 = dx1.det_hypot(dy1);
         let dx2 = next.x - curr.x;
         let dy2 = next.y - curr.y;
-        let len2 = dx2.hypot(dy2);
+        let len2 = dx2.det_hypot(dy2);
         let mut r = corner_radius.min(len1 * 0.42).min(len2 * 0.42);
         if i == 1 && edge.bidirectional {
             r = r.min((len1 - 12.0).max(0.0));

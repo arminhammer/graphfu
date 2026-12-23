@@ -2,6 +2,7 @@
 //! grid track alignment, target aspect-ratio error, and wasted whitespace efficiency.
 
 use crate::num::Cast as _;
+use crate::num::Portable;
 use std::collections::BTreeMap;
 
 use crate::analyzer::extract::{ExtractedNode, ExtractedScene};
@@ -489,9 +490,9 @@ fn compute_aspect_and_whitespace(
         .map_or_else(
             || {
                 let ar = cw.max(ch) / cw.min(ch);
-                (ar / 1.45).ln().max(0.0)
+                (ar / 1.45).det_ln().max(0.0)
             },
-            |target| ((cw / ch) / target).ln().abs(),
+            |target| ((cw / ch) / target).det_ln().abs(),
         );
     let aspect_ratio_score = (1.0 / (1.0 + aspect_ratio_error)).clamp(0.0, 1.0);
 

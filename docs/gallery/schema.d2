@@ -1,0 +1,20 @@
+direction: right
+users: {
+  shape: sql_table
+  id: int {constraint: primary_key}
+  email: text {constraint: unique}
+}
+orders: {
+  shape: sql_table
+  id: int {constraint: primary_key}
+  user_id: int {constraint: foreign_key}
+  total: numeric
+}
+items: {
+  shape: sql_table
+  order_id: int {constraint: foreign_key}
+  sku: text
+  quantity: int
+}
+orders.user_id -> users.id
+items.order_id -> orders.id

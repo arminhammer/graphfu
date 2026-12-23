@@ -1,0 +1,7 @@
+stateDiagram-v2
+  [*] --> Cart
+  Cart --> Checkout: submit
+  Checkout --> Paid: payment ok
+  Checkout --> Cart: payment failed
+  Paid --> Shipped
+  Shipped --> [*]
