@@ -153,8 +153,8 @@ Clippy runs with `pedantic` denied workspace-wide; exceptions are written as
 `#[expect(lint, reason = "...")]`, never `#[allow]`.
 
 The layout quality tests measure label text, so they need the Liberation fonts
-(`fonts-liberation` on Debian and Ubuntu, `liberation-fonts` on Fedora). The drawings themselves
-do not depend on installed fonts or on the platform: use [`num::Portable`](crates/graphfu-engine/src/num.rs),
+(`fonts-liberation` on Debian and Ubuntu, `liberation-fonts` on Fedora), and one analyzer scenario
+needs Graphviz (`dot`). The drawings themselves do not depend on installed fonts or on the platform: use [`num::Portable`](crates/graphfu-engine/src/num.rs),
 not the `std` math functions, wherever a number can affect a layout (clippy enforces this in the
 engine and the analyzer).
 

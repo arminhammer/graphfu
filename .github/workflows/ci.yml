@@ -33,8 +33,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: rustup show
-      # The layout quality tests measure text in these fonts.
-      - run: sudo apt-get update && sudo apt-get install -y fonts-liberation
+      # The analyzer tests draw with Graphviz and measure text in the Liberation fonts.
+      - run: sudo apt-get update && sudo apt-get install -y graphviz fonts-liberation
       - uses: jdx/mise-action@v5
       - uses: Swatinem/rust-cache@v2
       - run: mise run fixtures
