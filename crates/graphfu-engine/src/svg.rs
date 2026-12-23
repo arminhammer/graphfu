@@ -157,11 +157,11 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
 
     if options.render_ports {
         for port in &painted_ports {
-            let change = layout
-                .nodes
-                .iter()
-                .find(|n| n.id == port.node_id)
-                .and_then(|n| n.style.change);
+            let owner = layout.nodes.iter().find(|n| n.id == port.node_id);
+            if owner.is_some_and(|n| n.shape == NodeShape::SqlTable) {
+                continue;
+            }
+            let change = owner.and_then(|n| n.style.change);
             diff::with_its_owner(&mut out, change, |out| emit_port(out, port));
         }
     }
@@ -601,7 +601,7 @@ fn polygon_points(shape: NodeShape, b: Rect) -> Option<Vec<Point>> {
     }
 }
 
-fn cylinder_radius(b: Rect) -> f64 {
+pub(crate) fn cylinder_radius(b: Rect) -> f64 {
     (b.height * 0.14).clamp(5.0, 12.0).min(b.height * 0.35)
 }
 

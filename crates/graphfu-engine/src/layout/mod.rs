@@ -3,6 +3,7 @@
 use crate::num::Cast as _;
 use crate::num::Portable;
 mod branches;
+mod centre;
 pub mod compact;
 pub mod grid;
 pub mod hierarchy;
@@ -422,6 +423,9 @@ impl LayoutEngine for PortfolioEngine {
         config: &LayoutConfig,
     ) -> Result<LayoutResult, LayoutError> {
         let mut winner = Self::orthogonal_candidates(doc, config, |_, _, _| {})?;
+        if config.container_footer_height <= 1e-6 && config.container_header_height > 1e-6 {
+            centre::centre_ends(&mut winner);
+        }
         if config.routing_style == RoutingStyle::Octolinear {
             routing::metro::shorten(&mut winner);
         }
@@ -440,14 +444,23 @@ impl PortfolioEngine {
         config: &LayoutConfig,
         mut observe: impl FnMut(&LayoutConfig, f64, &LayoutResult),
     ) -> Result<LayoutResult, LayoutError> {
+        let diagram_mode =
+            config.container_footer_height <= 1e-6 && config.container_header_height > 1e-6;
         if config.routing_style == RoutingStyle::Orthogonal {
-            return Self::orthogonal_candidates(doc, config, observe);
+            let mut winner = Self::orthogonal_candidates(doc, config, observe)?;
+            if diagram_mode {
+                centre::centre_ends(&mut winner);
+            }
+            return Ok(winner);
         }
         let mut winner = Self::orthogonal_candidates(doc, config, |variant, rank, result| {
             let mut metro = result.clone();
             routing::metro::shorten(&mut metro);
             observe(variant, rank, &metro);
         })?;
+        if diagram_mode {
+            centre::centre_ends(&mut winner);
+        }
         routing::metro::shorten(&mut winner);
         Ok(winner)
     }

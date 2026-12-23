@@ -193,6 +193,7 @@ cd docs/gallery
 ../../$bin layout live.d2 --projection isometric -o live.svg
 ../../$bin layout app.yaml -o kubernetes.svg
 ../../$bin layout order.mmd -o mermaid.svg
+../../$bin layout architecture.d2 -o architecture.svg
 """
 
 [tasks.cfn-fixtures]

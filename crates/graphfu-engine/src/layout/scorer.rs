@@ -318,7 +318,7 @@ pub fn rank_terms(
 }
 
 /// Base line-hop radius assumed when ranking (matches `SvgRenderOptions::edge_hop_radius`).
-const HOP_RADIUS: f64 = 5.0;
+pub(super) const HOP_RADIUS: f64 = 5.0;
 /// Fraction of a real crossing charged for a hop-bridged crossing (matches the analyzer).
 const BRIDGED_CROSSING_WEIGHT: f64 = 0.2;
 /// Node-area density at which the density term saturates (matches the analyzer).

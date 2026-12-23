@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphfu-engine" viewBox="0 0 890.80 760.00" width="890.80" height="760.00" font-family="Inter, ui-sans-serif, system-ui, sans-serif">
+  <defs>
+    <marker id="gl-arrow-0" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="10.00" markerHeight="10.00" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="#475569" />
+    </marker>
+  </defs>
+  <rect width="890.80" height="760.00" fill="#ffffff" />
+  <g data-container-id="experts">
+    <rect x="24.00" y="119.20" width="842.80" height="140.80" rx="6.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="36.00" y="139.20" font-size="13" font-weight="600" fill="#0f172a">2. Placement Experts (rayon parallel)</text>
+  </g>
+  <g data-edge-id="e0" data-edge-src="parse" data-edge-dst="experts" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 445.40 84.00 L 445.40 119.20" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e1" data-edge-src="experts" data-edge-dst="route" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 445.40 260.00 L 445.40 295.20" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e2" data-edge-src="route" data-edge-dst="score" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 445.40 355.20 L 445.40 390.40" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e3" data-edge-src="score" data-edge-dst="compact" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 445.40 450.40 L 445.40 485.60" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e4" data-edge-src="compact" data-edge-dst="polish" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 445.40 545.60 L 445.40 580.80" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e5" data-edge-src="polish" data-edge-dst="render" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 445.40 640.80 L 445.40 676.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-node-id="parse">
+    <rect x="256.20" y="24.00" width="378.40" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="445.40" y="49.14" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="445.40" dy="0.0">1. Parse &amp; Normalize</tspan><tspan x="445.40" dy="17.4">D2 / Mermaid / K8s / CFN -&gt; GraphDocument</tspan></text>
+  </g>
+  <g data-node-id="route">
+    <rect x="193.20" y="295.20" width="504.40" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="445.40" y="320.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="445.40" dy="0.0">3. Orthogonal Routing &amp; Shared Cache</tspan><tspan x="445.40" dy="17.4">A* visibility grid, WueOrtho nudging, metro bus ordering</tspan></text>
+  </g>
+  <g data-node-id="score">
+    <rect x="239.40" y="390.40" width="412.00" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="445.40" y="415.54" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="445.40" dy="0.0">4. Multi-Objective Scorer &amp; Defect Gate</tspan><tspan x="445.40" dy="17.4">16 RankTerms + placement pruning (&gt;40 leaves)</tspan></text>
+  </g>
+  <g data-node-id="compact">
+    <rect x="247.80" y="485.60" width="395.20" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="445.40" y="510.74" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="445.40" dy="0.0">5. Klau-Mutzel Compaction (rayon finalists)</tspan><tspan x="445.40" dy="17.4">Visibility DAG + L1-median wire shortening</tspan></text>
+  </g>
+  <g data-node-id="polish">
+    <rect x="210.00" y="580.80" width="470.80" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="445.40" y="605.94" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="445.40" dy="0.0">6. Final Polish</tspan><tspan x="445.40" dy="17.4">End centering, pendant leaves, optional --octolinear</tspan></text>
+  </g>
+  <g data-node-id="render">
+    <rect x="180.60" y="676.00" width="529.60" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="445.40" y="701.14" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="445.40" dy="0.0">7. SVG &amp; Isometric Rendering</tspan><tspan x="445.40" dy="17.4">Line hops, outline fit, 30 deg isometric / plan, CSS motion</tspan></text>
+  </g>
+  <g data-node-id="experts.layered">
+    <rect x="46.40" y="166.40" width="143.20" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="118.00" y="191.54" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="118.00" dy="0.0">Layered</tspan><tspan x="118.00" dy="17.4">Sugiyama + BK</tspan></text>
+  </g>
+  <g data-node-id="experts.tree">
+    <rect x="213.60" y="166.40" width="168.40" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="297.80" y="191.54" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="297.80" dy="0.0">OrthoTree</tspan><tspan x="297.80" dy="17.4">Reingold-Tilford</tspan></text>
+  </g>
+  <g data-node-id="experts.grid">
+    <rect x="406.00" y="166.40" width="104.00" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="458.00" y="191.54" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="458.00" dy="0.0">GridPack</tspan><tspan x="458.00" dy="17.4">AR-aware</tspan></text>
+  </g>
+  <g data-node-id="experts.stress">
+    <rect x="534.00" y="166.40" width="176.80" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="622.40" y="191.54" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="622.40" dy="0.0">ConstrainedStress</tspan><tspan x="622.40" dy="17.4">VPSC + ACA</tspan></text>
+  </g>
+  <g data-node-id="experts.hola">
+    <rect x="734.80" y="166.40" width="109.60" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="789.60" y="191.54" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="789.60" dy="0.0">HolaArcol</tspan><tspan x="789.60" dy="17.4">HOLA peel</tspan></text>
+  </g>
+  <g data-label-owner-edge="e0">
+    <text x="507.70" y="105.60" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">variant matrix</text>
+  </g>
+  <g data-label-owner-edge="e1">
+    <text x="507.70" y="281.60" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">OnceLock dedup</text>
+  </g>
+  <g data-label-owner-edge="e3">
+    <text x="504.25" y="472.00" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">top finalists</text>
+  </g>
+  <g data-label-owner-edge="e4">
+    <text x="507.70" y="567.20" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">winning layout</text>
+  </g>
+</svg>

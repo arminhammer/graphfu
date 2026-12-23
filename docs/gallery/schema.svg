@@ -34,12 +34,4 @@
     <text x="34.00" y="96.00" font-size="11.5" fill="#0f172a">sku: text</text>
     <text x="34.00" y="118.00" font-size="11.5" fill="#0f172a">quantity: int</text>
   </g>
-  <circle cx="589.50" cy="107.33" r="2.5" fill="#0ea5e9" data-port-node="users" data-port-id="email" />
-  <circle cx="589.50" cy="88.00" r="2.5" fill="#0ea5e9" data-port-node="users" data-port-id="id" />
-  <circle cx="549.50" cy="96.00" r="2.5" fill="#0ea5e9" data-port-node="orders" data-port-id="user_id" />
-  <circle cx="304.50" cy="76.00" r="2.5" fill="#0ea5e9" data-port-node="orders" data-port-id="id" />
-  <circle cx="549.50" cy="116.00" r="2.5" fill="#0ea5e9" data-port-node="orders" data-port-id="total" />
-  <circle cx="24.00" cy="96.00" r="2.5" fill="#0ea5e9" data-port-node="items" data-port-id="sku" />
-  <circle cx="276.50" cy="76.00" r="2.5" fill="#0ea5e9" data-port-node="items" data-port-id="order_id" />
-  <circle cx="276.50" cy="116.00" r="2.5" fill="#0ea5e9" data-port-node="items" data-port-id="quantity" />
 </svg>
