@@ -318,6 +318,14 @@ fn render_mock_default_policy(world: &mut TestWorld, variant: String) {
     }
 }
 
+/// Render settings for steps that run the real `d2`: TALA needs about 25 s for the largest
+/// diagrams on its own, and several times that beside other renders on a small CI runner.
+fn real_render_config(world: &TestWorld) -> RenderConfig {
+    let mut cfg = RenderConfig::new(world.root_a().join("manifest.json"));
+    cfg.timeout_secs = 300;
+    cfg
+}
+
 #[when(
     expr = "I run the all-in-one corpus pipeline with real D2 for seed {int}, count {int}, and tiers {string}"
 )]
@@ -326,7 +334,7 @@ fn run_real_subset(world: &mut TestWorld, seed: u64, count: usize, tiers: String
     gen_cfg.seed = seed;
     gen_cfg.count = count;
     gen_cfg.tiers = parse_tiers(&tiers);
-    let render_cfg = RenderConfig::new(world.root_a().join("manifest.json"));
+    let render_cfg = real_render_config(world);
     let runner = ProcessD2Runner::new(&render_cfg.d2_bin);
     let manifest = run_corpus(&gen_cfg, &render_cfg, &runner).expect("run_corpus should succeed");
     world.manifest = Some(manifest);
@@ -349,7 +357,7 @@ fn run_real_custom(
     gen_cfg.tiers = parse_tiers(&tiers);
     gen_cfg.variants = parse_variants(&variants);
     gen_cfg.formats = parse_formats(&formats);
-    let render_cfg = RenderConfig::new(world.root_a().join("manifest.json"));
+    let render_cfg = real_render_config(world);
     let runner = ProcessD2Runner::new(&render_cfg.d2_bin);
     let manifest = run_corpus(&gen_cfg, &render_cfg, &runner).expect("run_corpus should succeed");
     world.manifest = Some(manifest);
@@ -361,9 +369,7 @@ fn run_real_custom(
 fn run_real_default(world: &mut TestWorld, seed: u64) {
     let mut gen_cfg = GenerateConfig::new(world.root_a());
     gen_cfg.seed = seed;
-    let mut render_cfg = RenderConfig::new(world.root_a().join("manifest.json"));
-    // TALA needs about 25 s for the largest diagrams on its own, more beside other renders.
-    render_cfg.timeout_secs = 300;
+    let render_cfg = real_render_config(world);
     let runner = ProcessD2Runner::new(&render_cfg.d2_bin);
     let manifest =
         run_corpus(&gen_cfg, &render_cfg, &runner).expect("default run_corpus should succeed");
@@ -854,7 +860,7 @@ fn run_corpus_with_auto_analysis(
     gen_cfg.tiers = vec![Tier::Small];
     gen_cfg.variants = parse_variants(&variants);
     gen_cfg.formats = parse_formats(&formats);
-    let render_cfg = RenderConfig::new(world.root_a().join("manifest.json"));
+    let render_cfg = real_render_config(world);
     let runner = ProcessD2Runner::new("d2");
     let manifest = run_corpus(&gen_cfg, &render_cfg, &runner).expect("run_corpus should succeed");
     world.manifest = Some(manifest);
@@ -1032,7 +1038,7 @@ fn compile_preset_fixture(
         format!("--theme={theme}"),
         format!("--pad={pad}"),
         "--scale=1".to_owned(),
-        "--timeout=60".to_owned(),
+        "--timeout=300".to_owned(),
     ];
     if engine == "tala" {
         args.push("--tala-seeds=1,2,3".to_owned());
