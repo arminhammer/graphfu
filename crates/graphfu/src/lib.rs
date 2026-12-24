@@ -570,10 +570,13 @@ impl LayoutOptions {
         if self.layout_profile() != LayoutProfile::Spatial {
             return defaults;
         }
+        // Between sibling rows or layers: a standing cube rises ~0.82 × side above the floor
+        // (projecting diagonally back by that distance) while the block behind it hangs up to
+        // three–four 15px caption lines below its footprint.
         let side = self.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT);
         LayoutConfig {
-            node_spacing: defaults.node_spacing.max(side * 0.8),
-            layer_spacing: defaults.layer_spacing.max(side * 1.1),
+            node_spacing: defaults.node_spacing.max(side * 1.45),
+            layer_spacing: defaults.layer_spacing.max(side * 1.5),
             container_padding: 40.0,
             container_header_height: 0.0,
             container_footer_height: ISO_FOOTER,

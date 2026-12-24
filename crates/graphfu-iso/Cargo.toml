@@ -14,7 +14,6 @@ default = ["artwork"]
 artwork = []
 
 [dependencies]
-base64.workspace = true
 graphfu-engine.workspace = true
 roxmltree.workspace = true
 serde.workspace = true

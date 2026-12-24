@@ -678,7 +678,6 @@ dependencies = [
 name = "graphfu-iso"
 version = "0.2.0"
 dependencies = [
- "base64",
  "cucumber",
  "graphfu-engine",
  "roxmltree 0.21.2",

@@ -76,15 +76,6 @@
       <path d="M 168.00 243.00 L 188.00 243.00 L 188.00 234.00 L 248.00 234.00" fill="none" stroke="#b28704" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(188.00 234.00) rotate(0.0)"><circle r="9" fill="#ffffff" stroke="#b28704" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#b28704" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
-    <text data-label-for="ns-shop.service-web" x="478.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start"><tspan x="478.00" y="317.50">Service</tspan><tspan x="478.00" y="332.50">web</tspan></text>
-    <text data-label-for="ns-shop.ingress-web" x="478.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start"><tspan x="478.00" y="590.00">Ingress</tspan><tspan x="478.00" y="605.00">web</tspan></text>
-    <text data-label-for="ns-shop.configmap-web-config" x="214.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start"><tspan x="214.00" y="584.00">ConfigMap</tspan><tspan x="214.00" y="599.00">web-config</tspan></text>
-    <text data-label-for="ns-shop.secret-web-secrets" x="606.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start"><tspan x="606.00" y="317.50">Secret</tspan><tspan x="606.00" y="332.50">web-secrets</tspan></text>
-    <text data-label-for="ns-shop.deployment-web.pod.v-config" x="106.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start"><tspan x="106.00" y="291.00">config</tspan><tspan x="106.00" y="306.00">configMap</tspan></text>
-    <text data-label-for="ns-shop.deployment-web.pod.c-web.m-config" x="250.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start"><tspan x="250.00" y="282.00">/etc/nginx/</tspan><tspan x="250.00" y="297.00">conf.d</tspan></text>
-    <text x="554.15" y="385.75" font-size="11" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">backend</text>
-    <text x="488.00" y="180.56" font-size="11" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">envFrom</text>
-    <text x="444.32" y="230.70" font-size="11" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">80</text>
   </g>
   <g data-iso-layer="blocks">
     <g data-node-id="ns-shop.deployment-web.pod.v-config">
@@ -105,5 +96,16 @@
     <g data-node-id="ns-shop.ingress-web">
       <use href="#gl-iso-icon-5" x="-104.20" y="398.23" width="177.23" height="177.23" />
     </g>
+  </g>
+  <g data-iso-layer="labels" transform="matrix(0.866025 0.500000 -0.866025 0.500000 0 0)">
+    <text data-label-for="ns-shop.service-web" x="478.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="478.00" y="317.50">Service</tspan><tspan x="478.00" y="332.50">web</tspan></text>
+    <text data-label-for="ns-shop.ingress-web" x="478.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="478.00" y="590.00">Ingress</tspan><tspan x="478.00" y="605.00">web</tspan></text>
+    <text data-label-for="ns-shop.configmap-web-config" x="214.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="214.00" y="584.00">ConfigMap</tspan><tspan x="214.00" y="599.00">web-config</tspan></text>
+    <text data-label-for="ns-shop.secret-web-secrets" x="606.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="606.00" y="317.50">Secret</tspan><tspan x="606.00" y="332.50">web-secrets</tspan></text>
+    <text data-label-for="ns-shop.deployment-web.pod.v-config" x="106.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="106.00" y="291.00">config</tspan><tspan x="106.00" y="306.00">configMap</tspan></text>
+    <text data-label-for="ns-shop.deployment-web.pod.c-web.m-config" x="250.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="250.00" y="282.00">/etc/nginx/</tspan><tspan x="250.00" y="297.00">conf.d</tspan></text>
+    <g data-label-owner-edge="e1"><rect x="520.50" y="418.12" width="54.12" height="17.00" rx="8.50" fill="#ffffff" fill-opacity="0.94" stroke="#1e6bb8" stroke-opacity="0.45" stroke-width="1" /><text x="547.56" y="430.43" font-size="11" font-weight="500" fill="#1e293b" text-anchor="middle">backend</text></g>
+    <g data-label-owner-edge="e2"><rect x="446.12" y="190.36" width="55.77" height="17.00" rx="8.50" fill="#ffffff" fill-opacity="0.94" stroke="#b28704" stroke-opacity="0.45" stroke-width="1" /><text x="474.00" y="202.66" font-size="11" font-weight="500" fill="#1e293b" text-anchor="middle">envFrom</text></g>
+    <g data-label-owner-edge="e3"><rect x="399.22" y="274.50" width="25.08" height="17.00" rx="8.50" fill="#ffffff" fill-opacity="0.94" stroke="#1e6bb8" stroke-opacity="0.45" stroke-width="1" /><text x="411.76" y="286.80" font-size="11" font-weight="500" fill="#1e293b" text-anchor="middle">80</text></g>
   </g>
 </svg>

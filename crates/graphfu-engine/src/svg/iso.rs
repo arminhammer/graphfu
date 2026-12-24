@@ -251,9 +251,11 @@ pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions)
     let (mut edges, _) = super::attachments::resolve(layout);
     edges.retain(|e| e.style.change != Some(Change::Absent));
     reach_bodies(&mut edges, layout, options);
+    let pill_rects = place_iso_edge_labels(&mut edges, layout, options);
     let blocks = block_order(layout);
     let mut iso_bounds = Bounds::default();
     add_floor_bounds(&mut iso_bounds, layout, View::Isometric);
+    add_pill_bounds(&mut iso_bounds, &pill_rects, View::Isometric);
 
     let mut motion = Motion::new(options.base.animations, options.base.clock);
     let iso_motions = collect_motions(&blocks, options, View::Isometric, &mut motion);
@@ -270,52 +272,20 @@ pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions)
     iso_symbols.collect_zones(layout, options, View::Isometric, "gl-iso-icon-");
     plan_symbols.collect_zones(layout, options, View::Plan, "gl-plan-icon-");
 
-    let mut iso_block_svg = String::new();
-    let mut plan_block_svg = String::new();
-    let still = NodeMotion::default();
-    for node in &blocks {
-        emit_block(
-            &mut iso_block_svg,
-            node,
-            options,
-            &iso_symbols,
-            iso_motions.get(node.id.as_str()).unwrap_or(&still),
-            &mut iso_bounds,
-        );
-        emit_tile(
-            &mut plan_block_svg,
-            node,
-            options,
-            &plan_symbols,
-            plan_motions.get(node.id.as_str()).unwrap_or(&still),
-        );
-    }
-    for zone in layout.nodes.iter().filter(|n| n.is_container) {
-        emit_zone_badge(
-            &mut iso_block_svg,
-            zone,
-            options,
-            View::Isometric,
-            Some(&iso_symbols),
-            &mut iso_bounds,
-        );
-        emit_zone_badge(
-            &mut plan_block_svg,
-            zone,
-            options,
-            View::Plan,
-            Some(&plan_symbols),
-            &mut Bounds::default(),
-        );
-        // Both views' badges, each cross-faded with its own layer.
-        emit_zone_change(&mut iso_block_svg, zone, View::Isometric);
-        emit_zone_change(&mut plan_block_svg, zone, View::Plan);
-    }
+    let (iso_block_svg, plan_block_svg) = emit_switch_blocks(
+        layout,
+        &blocks,
+        options,
+        (&iso_symbols, &plan_symbols),
+        (&iso_motions, &plan_motions),
+        &mut iso_bounds,
+    );
 
     let center = layout.canvas.center();
     let p_center = project(center, 0.0);
     let delta = Point::new(center.x - p_center.x, center.y - p_center.y);
-    let bounds = combined_switch_bounds(layout.canvas, &iso_bounds, center, delta);
+    let floor_canvas = expand_rect_with_rects(layout.canvas, &pill_rects);
+    let bounds = combined_switch_bounds(floor_canvas, &iso_bounds, center, delta);
     let (frame, floor_attr, blocks_attr, iso_attr, plan_attr) =
         switch_layer_attrs(options.base.clock);
     let (floor_m, blocks_m) = switch_matrices(center, frame.progress);
@@ -333,6 +303,8 @@ pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions)
         },
         (&mut motion, &iso_motions, Some(&plan_motions)),
     );
+    let mut label_svg = String::new();
+    emit_labels(&mut label_svg, layout, &edges, options);
 
     let (x, y, w, h, legend) = view_box_with_legend(&bounds, layout);
     let xlink = if iso_symbols.is_empty() && plan_symbols.is_empty() {
@@ -350,6 +322,7 @@ pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions)
             .len()
             .saturating_add(iso_block_svg.len())
             .saturating_add(plan_block_svg.len())
+            .saturating_add(label_svg.len())
             .saturating_add(2048),
     );
     writeln!(
@@ -397,11 +370,72 @@ pub fn render_view_switch_svg(layout: &LayoutResult, options: &IsoRenderOptions)
     .unwrap_or_default();
     out.push_str(&iso_block_svg);
     out.push_str("    </g></g>\n  </g>\n");
+    if !label_svg.is_empty() {
+        writeln!(
+            out,
+            r#"  <g data-iso-layer="labels"{floor_attr} transform="matrix({})">"#,
+            format_matrix_space(floor_m)
+        )
+        .unwrap_or_default();
+        out.push_str(&label_svg);
+        out.push_str("  </g>\n");
+    }
     if let Some(at) = legend {
         diff::emit_legend(&mut out, layout, at);
     }
     out.push_str("</svg>\n");
     out
+}
+
+fn emit_switch_blocks(
+    layout: &LayoutResult,
+    blocks: &[&NodeLayout],
+    options: &IsoRenderOptions,
+    (iso_symbols, plan_symbols): (&Symbols, &Symbols),
+    (iso_motions, plan_motions): (&BTreeMap<&str, NodeMotion>, &BTreeMap<&str, NodeMotion>),
+    iso_bounds: &mut Bounds,
+) -> (String, String) {
+    let mut iso_block_svg = String::new();
+    let mut plan_block_svg = String::new();
+    let still = NodeMotion::default();
+    for node in blocks {
+        emit_block(
+            &mut iso_block_svg,
+            node,
+            options,
+            iso_symbols,
+            iso_motions.get(node.id.as_str()).unwrap_or(&still),
+            iso_bounds,
+        );
+        emit_tile(
+            &mut plan_block_svg,
+            node,
+            options,
+            plan_symbols,
+            plan_motions.get(node.id.as_str()).unwrap_or(&still),
+        );
+    }
+    for zone in layout.nodes.iter().filter(|n| n.is_container) {
+        emit_zone_badge(
+            &mut iso_block_svg,
+            zone,
+            options,
+            View::Isometric,
+            Some(iso_symbols),
+            iso_bounds,
+        );
+        emit_zone_badge(
+            &mut plan_block_svg,
+            zone,
+            options,
+            View::Plan,
+            Some(plan_symbols),
+            &mut Bounds::default(),
+        );
+        emit_zone_change(&mut iso_block_svg, zone, View::Isometric);
+        emit_zone_change(&mut plan_block_svg, zone, View::Plan);
+    }
+    (iso_block_svg, plan_block_svg)
 }
 
 fn add_floor_bounds(bounds: &mut Bounds, layout: &LayoutResult, view: View) {
@@ -431,6 +465,36 @@ fn add_floor_bounds(bounds: &mut Bounds, layout: &LayoutResult, view: View) {
     }
 }
 
+fn expand_rect_with_rects(base: Rect, extras: &[Rect]) -> Rect {
+    let mut x0 = base.x;
+    let mut y0 = base.y;
+    let mut x1 = base.right();
+    let mut y1 = base.bottom();
+    for r in extras {
+        x0 = x0.min(r.x);
+        y0 = y0.min(r.y);
+        x1 = x1.max(r.right());
+        y1 = y1.max(r.bottom());
+    }
+    Rect::new(x0, y0, x1 - x0, y1 - y0)
+}
+
+fn add_pill_bounds(bounds: &mut Bounds, pills: &[Rect], view: View) {
+    for r in pills {
+        for corner in [
+            Point::new(r.x, r.y),
+            Point::new(r.right(), r.y),
+            Point::new(r.x, r.bottom()),
+            Point::new(r.right(), r.bottom()),
+        ] {
+            bounds.add(match view {
+                View::Isometric => project(corner, 0.0),
+                View::Plan => corner,
+            });
+        }
+    }
+}
+
 fn collect_motions<'a>(
     blocks: &[&'a NodeLayout],
     options: &IsoRenderOptions,
@@ -455,14 +519,17 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
     let (mut edges, _) = super::attachments::resolve(layout);
     edges.retain(|e| e.style.change != Some(Change::Absent));
     reach_bodies(&mut edges, layout, options);
+    let pill_rects = place_iso_edge_labels(&mut edges, layout, options);
     let blocks = block_order(layout);
 
     let mut bounds = Bounds::default();
     add_floor_bounds(&mut bounds, layout, view);
+    add_pill_bounds(&mut bounds, &pill_rects, view);
 
     let mut motion = Motion::new(options.base.animations, options.base.clock);
     let motions = collect_motions(&blocks, options, view, &mut motion);
-    let symbols = Symbols::collect(&blocks, options, view, &motions, "gl-iso-icon-");
+    let mut symbols = Symbols::collect(&blocks, options, view, &motions, "gl-iso-icon-");
+    symbols.collect_zones(layout, options, view, "gl-iso-icon-");
     let still = NodeMotion::default();
     let mut block_svg = String::new();
     for node in &blocks {
@@ -481,7 +548,14 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
     }
 
     for zone in layout.nodes.iter().filter(|n| n.is_container) {
-        emit_zone_badge(&mut block_svg, zone, options, view, None, &mut bounds);
+        emit_zone_badge(
+            &mut block_svg,
+            zone,
+            options,
+            view,
+            Some(&symbols),
+            &mut bounds,
+        );
         emit_zone_change(&mut block_svg, zone, view);
     }
 
@@ -499,6 +573,8 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
         mode,
         (&mut motion, &motions, None),
     );
+    let mut label_svg = String::new();
+    emit_labels(&mut label_svg, layout, &edges, options);
 
     let (x, y, mut w, mut h) = bounds.view_box();
     let legend = diff::has_legend(layout).then(|| Point::new(x, y + h));
@@ -510,6 +586,7 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
         floor
             .len()
             .saturating_add(block_svg.len())
+            .saturating_add(label_svg.len())
             .saturating_add(1024),
     );
     let (projection, xlink) = match (view, symbols.is_empty()) {
@@ -549,6 +626,21 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
     out.push_str("  </g>\n  <g data-iso-layer=\"blocks\">\n");
     out.push_str(&block_svg);
     out.push_str("  </g>\n");
+    if !label_svg.is_empty() {
+        match view {
+            View::Isometric => {
+                writeln!(
+                    out,
+                    r#"  <g data-iso-layer="labels" transform="matrix({COS:.6} {SIN:.6} {:.6} {SIN:.6} 0 0)">"#,
+                    -COS
+                )
+                .unwrap_or_default();
+            }
+            View::Plan => out.push_str("  <g data-iso-layer=\"labels\">\n"),
+        }
+        out.push_str(&label_svg);
+        out.push_str("  </g>\n");
+    }
     if let Some(at) = legend {
         diff::emit_legend(&mut out, layout, at);
     }
@@ -996,7 +1088,16 @@ fn emit_floor(
             }
         }
     }
+}
 
+/// Floor-plane node captions and edge pill badges, drawn in a top layer above 3D blocks so
+/// standing icons never clip or hide text.
+fn emit_labels(
+    out: &mut String,
+    layout: &LayoutResult,
+    edges: &[EdgeLayout],
+    options: &IsoRenderOptions,
+) {
     // Plain blocks carry their label on top (isometric) or inside the tile (plan).
     for node in layout.nodes.iter().filter(|n| !n.is_container) {
         let named = node_icon(node, options).is_some_and(|(_, icon)| icon.named);
@@ -1751,10 +1852,10 @@ fn emit_floor_label(out: &mut String, node: &NodeLayout) {
             Point::new(b.x + 2.0, b.bottom() + size + 4.0),
             "start",
             color,
-            full,
+            (full, true),
         );
     } else {
-        emit_centered_text(out, node, &text, color);
+        emit_centered_floor_text(out, node, &text, color);
     }
 }
 
@@ -1814,7 +1915,16 @@ fn emit_centered_text(out: &mut String, node: &NodeLayout, text: &str, color: &s
     let block_h = size * 1.25 * f64::from(u32::try_from(lines).unwrap_or(u32::MAX));
     let c = node.bbox.center();
     let first = Point::new(c.x, c.y - block_h * 0.5 + size * 0.95);
-    emit_text_lines(out, node, text, first, "middle", color, None);
+    emit_text_lines(out, node, text, first, "middle", color, (None, false));
+}
+
+fn emit_centered_floor_text(out: &mut String, node: &NodeLayout, text: &str, color: &str) {
+    let size = node.style.font_size.unwrap_or(12.0);
+    let lines = text.lines().count().max(1);
+    let block_h = size * 1.25 * f64::from(u32::try_from(lines).unwrap_or(u32::MAX));
+    let c = node.bbox.center();
+    let first = Point::new(c.x, c.y - block_h * 0.5 + size * 0.95);
+    emit_text_lines(out, node, text, first, "middle", color, (None, true));
 }
 
 fn emit_text_lines(
@@ -1824,17 +1934,22 @@ fn emit_text_lines(
     first: Point,
     anchor: &str,
     color: &str,
-    title: Option<&str>,
+    (title, halo): (Option<&str>, bool),
 ) {
     let size = node.style.font_size.unwrap_or(12.0);
     let weight = if node.style.bold { "700" } else { "500" };
     let line_h = size * 1.25;
     let (x, mut y) = (first.x, first.y);
+    let stroke_attrs = if halo && !color.eq_ignore_ascii_case("#ffffff") {
+        r##" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke""##
+    } else {
+        ""
+    };
     // No whitespace between the children: it would render as a trailing space on each line and
     // push a centred or end-anchored line off its anchor.
     write!(
         out,
-        r#"    <text data-label-for="{}" x="{x:.2}" font-size="{size:.1}" font-weight="{weight}" fill="{}" text-anchor="{anchor}">"#,
+        r#"    <text data-label-for="{}" x="{x:.2}" font-size="{size:.1}" font-weight="{weight}" fill="{}" text-anchor="{anchor}"{stroke_attrs}>"#,
         escape_xml(&node.id),
         escape_xml(color)
     ).unwrap_or_default();
@@ -1853,6 +1968,28 @@ fn emit_text_lines(
     out.push_str("</text>\n");
 }
 
+const EDGE_PILL_FONT_SIZE: f64 = 11.0;
+const EDGE_PILL_HEIGHT: f64 = 17.0;
+
+fn estimate_sans_width(text: &str, font_size: f64) -> f64 {
+    let ems: f64 = text
+        .chars()
+        .map(|c| match c {
+            'i' | 'l' | 'I' | 'j' | 't' | 'f' | 'r' | '1' | '!' | '|' | '\'' | '.' | ',' | ':'
+            | ';' | '/' | ' ' => 0.35,
+            'm' | 'w' | 'M' | 'W' | '@' | '%' => 0.84,
+            c if c.is_ascii_uppercase() || c.is_ascii_digit() => 0.64,
+            _ => 0.56,
+        })
+        .sum();
+    ems * font_size
+}
+
+fn edge_pill_size(text: &str) -> (f64, f64) {
+    let w = (estimate_sans_width(text, EDGE_PILL_FONT_SIZE) + 11.0).max(20.0);
+    (w, EDGE_PILL_HEIGHT)
+}
+
 fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
     let (Some(label), Some(pos)) = (edge.label.as_deref(), edge.label_pos) else {
         return;
@@ -1864,17 +2001,421 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
     if edge.style.change == Some(Change::Absent) {
         return;
     }
-    let color = edge.style.font_color.as_deref().unwrap_or("#334155");
+    let (pill_w, pill_h) = edge_pill_size(first);
+    let color = edge.style.font_color.as_deref().unwrap_or("#1e293b");
+    let border = super::edge_stroke(edge);
     diff::with_its_owner(out, edge.style.change, |out| {
         writeln!(
             out,
-            r##"    <text x="{:.2}" y="{:.2}" font-size="11" fill="{}" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">{}</text>"##,
+            r##"    <g data-label-owner-edge="{}"><rect x="{:.2}" y="{:.2}" width="{pill_w:.2}" height="{pill_h:.2}" rx="{:.2}" fill="#ffffff" fill-opacity="0.94" stroke="{}" stroke-opacity="0.45" stroke-width="1" /><text x="{:.2}" y="{:.2}" font-size="11" font-weight="500" fill="{}" text-anchor="middle">{}</text></g>"##,
+            escape_xml(&edge.id),
+            pos.x - pill_w * 0.5,
+            pos.y - pill_h * 0.5,
+            pill_h * 0.5,
+            escape_xml(border),
             pos.x,
-            pos.y - 12.0,
+            pos.y + 3.8,
             escape_xml(color),
             escape_xml(first)
-        ).unwrap_or_default();
+        )
+        .unwrap_or_default();
     });
+}
+
+fn floor_caption_rect(node: &NodeLayout) -> Option<Rect> {
+    let text = clean_display_text(node.shape, &node.label);
+    if text.trim().is_empty() {
+        return None;
+    }
+    let size = node.style.font_size.unwrap_or(12.0);
+    if is_block(node) {
+        let b = node.bbox;
+        let max_chars = ((b.width + LABEL_OVERHANG) / (size * CHAR_WIDTH)).floor();
+        let wrapped = wrap_label(
+            &text,
+            (max_chars.max(8.0)).to_usize(),
+            MAX_LABEL_LINES,
+            MAX_LABEL_TOTAL,
+        );
+        let lines = wrapped.lines().count().max(1);
+        let widest = wrapped
+            .lines()
+            .map(|l| estimate_sans_width(l, size))
+            .fold(0.0_f64, f64::max);
+        let h = size * 1.25 * f64::from(u32::try_from(lines).unwrap_or(u32::MAX)) + 4.0;
+        Some(Rect::new(b.x, b.bottom() + 2.0, widest + 6.0, h))
+    } else {
+        let lines = text.lines().count().max(1);
+        let widest = text
+            .lines()
+            .map(|l| estimate_sans_width(l, size))
+            .fold(0.0_f64, f64::max);
+        let h = size * 1.25 * f64::from(u32::try_from(lines).unwrap_or(u32::MAX)) + 4.0;
+        let c = node.bbox.center();
+        Some(Rect::new(
+            c.x - widest * 0.5 - 2.0,
+            c.y - h * 0.5,
+            widest + 4.0,
+            h,
+        ))
+    }
+}
+
+fn block_floor_and_height(node: &NodeLayout, options: &IsoRenderOptions) -> (Rect, f64) {
+    if let Some((_, icon)) = node_icon(node, options) {
+        let foot = body_rect(node, icon).unwrap_or(node.bbox);
+        let h = icon.floor_extent().map_or_else(
+            || block_height(node, options),
+            |extent| {
+                let scale = fit_scale(node.bbox, extent);
+                let [_, vy, _, _] = icon.view_box;
+                let [_, ay] = icon.anchor;
+                let center_y = project(node.bbox.center(), 0.0).y;
+                let top_y = center_y - (ay - vy) * scale;
+                let back_y = project(Point::new(foot.x, foot.y), 0.0).y;
+                (back_y - top_y).max(0.0)
+            },
+        );
+        (foot, h)
+    } else {
+        (node.bbox, block_height(node, options))
+    }
+}
+
+/// True when floor point `pt` falls inside the screen projection of `[foot.x, foot.right()] ×
+/// [foot.y, foot.bottom()] × [0, h]`. Because `project((x, y), z) == project((x - z, y - z), 0)`,
+/// `pt` is covered iff `foot` contains `(pt.x + z, pt.y + z)` for some `z` in `0..=h`.
+fn point_in_iso_box(pt: Point, foot: Rect, h: f64) -> bool {
+    let (x0, x1) = (foot.x - 2.0, foot.right() + 2.0);
+    let (y0, y1) = (foot.y - 2.0, foot.bottom() + 2.0);
+    let z_min = 0.0_f64.max(x0 - pt.x).max(y0 - pt.y);
+    let z_max = h.min(x1 - pt.x).min(y1 - pt.y);
+    z_min <= z_max
+}
+
+fn silhouette_hit_cost(pill: Rect, silhouettes: &[(Rect, f64)]) -> f64 {
+    let mut cost = 0.0;
+    for &(foot, h) in silhouettes {
+        if h <= 0.5 {
+            continue;
+        }
+        let mut hits = 0_u32;
+        for fx in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            for fy in [0.0, 0.5, 1.0] {
+                let pt = Point::new(pill.x + pill.width * fx, pill.y + pill.height * fy);
+                if point_in_iso_box(pt, foot, h) {
+                    hits = hits.saturating_add(1);
+                }
+            }
+        }
+        if hits > 0 {
+            cost += 1_200.0 + 1_800.0 * (f64::from(hits) / 15.0);
+        }
+    }
+    cost
+}
+
+fn seg_hits_rect(a: Point, b: Point, r: Rect) -> bool {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let mut t0 = 0.0_f64;
+    let mut t1 = 1.0_f64;
+    for (p, q) in [
+        (-dx, a.x - r.x),
+        (dx, r.right() - a.x),
+        (-dy, a.y - r.y),
+        (dy, r.bottom() - a.y),
+    ] {
+        if p.abs() <= 1e-9 {
+            if q < 0.0 {
+                return false;
+            }
+        } else {
+            let t = q / p;
+            if p < 0.0 {
+                t0 = t0.max(t);
+            } else {
+                t1 = t1.min(t);
+            }
+            if t0 > t1 {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+struct IsoLabelObstacles {
+    badges: Vec<Rect>,
+    captions: Vec<Rect>,
+    silhouettes: Vec<(Rect, f64)>,
+    ribbons: Vec<Rect>,
+    walls: Vec<Rect>,
+    zones: Vec<Rect>,
+    edge_segs: Vec<Vec<(Point, Point)>>,
+}
+
+impl IsoLabelObstacles {
+    fn collect(edges: &[EdgeLayout], layout: &LayoutResult, options: &IsoRenderOptions) -> Self {
+        let badges = edges
+            .iter()
+            .filter(|e| e.directed || e.bidirectional)
+            .filter_map(|e| {
+                let (mid, _) =
+                    polyline_corner(&e.polyline).or_else(|| polyline_midpoint(&e.polyline))?;
+                Some(Rect::new(mid.x - 9.5, mid.y - 9.5, 19.0, 19.0))
+            })
+            .collect();
+
+        let captions = layout
+            .nodes
+            .iter()
+            .filter(|n| !n.is_container)
+            .filter(|node| {
+                let named = node_icon(node, options).is_some_and(|(_, icon)| icon.named);
+                !named && (!is_block(node) || has_icon(node, options))
+            })
+            .filter_map(floor_caption_rect)
+            .collect();
+
+        let silhouettes = layout
+            .nodes
+            .iter()
+            .filter(|n| is_block(n))
+            .map(|n| block_floor_and_height(n, options))
+            .collect();
+
+        let mut ribbons = Vec::new();
+        let mut walls = Vec::new();
+        let mut zones = Vec::new();
+        let mut plates = Vec::new();
+        for zone in layout.nodes.iter().filter(|n| n.is_container) {
+            let b = zone.bbox;
+            zones.push(b);
+            let label = clean_display_text(NodeShape::Text, &zone.label);
+            let has_title = label.lines().next().is_some_and(|t| !t.is_empty());
+            let is_chassis = zone
+                .style
+                .icon
+                .as_ref()
+                .is_some_and(|k| options.plates.contains_key(k))
+                && zone.style.elevation.is_some_and(|h| h > 0.0);
+            if has_title && !is_chassis {
+                let band = BAND.min(b.height);
+                ribbons.push(Rect::new(b.x, b.bottom() - band, b.width, band));
+            }
+            if let Some(h) = zone.style.elevation.filter(|h| *h > 0.0) {
+                plates.push((b, h));
+                walls.push(Rect::new(b.right(), b.y, h, b.height + h));
+                walls.push(Rect::new(b.x, b.bottom(), b.width + h, h));
+            }
+        }
+
+        let edge_segs = edges
+            .iter()
+            .map(|e| {
+                let (pts, _) = step_over_plates(&e.polyline, &[], &plates);
+                pts.windows(2)
+                    .filter_map(|w| Some((*w.first()?, *w.get(1)?)))
+                    .collect()
+            })
+            .collect();
+
+        Self {
+            badges,
+            captions,
+            silhouettes,
+            ribbons,
+            walls,
+            zones,
+            edge_segs,
+        }
+    }
+
+    fn penalty(
+        &self,
+        pill: Rect,
+        edge_idx: usize,
+        own_poly: &[Point],
+        on_wire: bool,
+        placed: &[Rect],
+    ) -> f64 {
+        let pad =
+            |r: Rect, m: f64| Rect::new(r.x - m, r.y - m, r.width + 2.0 * m, r.height + 2.0 * m);
+        let mut cost = 0.0;
+        for &(foot, _) in &self.silhouettes {
+            if pill.overlaps_with_margin(foot, 2.0) {
+                cost += 5_000.0;
+            }
+        }
+        for p in placed {
+            if pill.overlaps_with_margin(*p, 3.0) {
+                cost += 4_500.0;
+            }
+        }
+        for c in &self.captions {
+            if pill.overlaps_with_margin(*c, 2.0) {
+                cost += 3_500.0;
+            }
+        }
+        for b in &self.badges {
+            if pill.overlaps_with_margin(*b, 2.0) {
+                cost += 2_800.0;
+            }
+        }
+        let padded_other = pad(pill, 2.0);
+        for (oi, segs) in self.edge_segs.iter().enumerate() {
+            if oi == edge_idx {
+                continue;
+            }
+            if segs.iter().any(|&(a, b)| seg_hits_rect(a, b, padded_other)) {
+                cost += 2_000.0;
+            }
+        }
+        if !on_wire {
+            let padded_own = pad(pill, 1.0);
+            for w in own_poly.windows(2) {
+                if let (Some(&a), Some(&b)) = (w.first(), w.get(1))
+                    && seg_hits_rect(a, b, padded_own)
+                {
+                    cost += 600.0;
+                }
+            }
+        }
+        cost += silhouette_hit_cost(pill, &self.silhouettes);
+        for r in &self.ribbons {
+            if pill.overlaps_with_margin(*r, 2.0) {
+                cost += 1_300.0;
+            }
+        }
+        for w in &self.walls {
+            if pill.overlaps_with_margin(*w, 0.0) {
+                cost += 550.0;
+            }
+        }
+        for &z in &self.zones {
+            let inside = pill.x >= z.x + 2.0
+                && pill.right() <= z.right() - 2.0
+                && pill.y >= z.y + 2.0
+                && pill.bottom() <= z.bottom() - 2.0;
+            if !inside && pill.overlaps_with_margin(z, 1.0) {
+                cost += 400.0;
+            }
+        }
+        cost
+    }
+}
+
+fn build_iso_pill_candidates(poly: &[Point], pill_w: f64, pill_h: f64) -> Vec<(Point, f64, bool)> {
+    let segs: Vec<(Point, Point, f64)> = poly
+        .windows(2)
+        .filter_map(|w| {
+            let (a, b) = (*w.first()?, *w.get(1)?);
+            let len = a.distance(b);
+            (len >= 12.0).then_some((a, b, len))
+        })
+        .collect();
+    let max_len = segs.iter().map(|s| s.2).fold(1.0_f64, f64::max);
+    let mut cands = Vec::new();
+    for (a, b, len) in segs {
+        let len_cost = (1.0 - (len / max_len).min(1.0)) * 22.0;
+        let horiz = (a.y - b.y).abs() < 0.05;
+        let vert = (a.x - b.x).abs() < 0.05;
+        for t in [0.5_f64, 0.43, 0.57, 0.35, 0.65, 0.27, 0.73, 0.18, 0.82] {
+            let anchor = Point::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+            let base = len_cost + (t - 0.5).abs() * 14.0;
+            if horiz {
+                let off1 = pill_h * 0.5 + 4.0;
+                let off2 = pill_h * 0.5 + 13.0;
+                cands.push((Point::new(anchor.x, anchor.y - off1), base, false));
+                cands.push((Point::new(anchor.x, anchor.y + off1), base + 0.5, false));
+                cands.push((Point::new(anchor.x, anchor.y - off2), base + 5.0, false));
+                cands.push((Point::new(anchor.x, anchor.y + off2), base + 5.5, false));
+            } else if vert {
+                let off1 = pill_w * 0.5 + 4.5;
+                let off2 = pill_w * 0.5 + 13.0;
+                cands.push((Point::new(anchor.x + off1, anchor.y), base, false));
+                cands.push((Point::new(anchor.x - off1, anchor.y), base + 0.5, false));
+                cands.push((Point::new(anchor.x + off2, anchor.y), base + 5.0, false));
+                cands.push((Point::new(anchor.x - off2, anchor.y), base + 5.5, false));
+            } else {
+                let (ux, uy) = ((b.x - a.x) / len, (b.y - a.y) / len);
+                let (px, py) = (-uy, ux);
+                let diag = (pill_w * pill_w + pill_h * pill_h).sqrt() * 0.38;
+                for (off, extra) in [(diag + 4.5, 2.0), (diag + 12.5, 6.0)] {
+                    cands.push((
+                        Point::new(anchor.x + px * off, anchor.y + py * off),
+                        base + extra,
+                        false,
+                    ));
+                    cands.push((
+                        Point::new(anchor.x - px * off, anchor.y - py * off),
+                        base + extra + 0.5,
+                        false,
+                    ));
+                }
+            }
+            cands.push((anchor, base + 24.0, true));
+        }
+    }
+    cands
+}
+
+/// Re-place edge label centers on the isometric floor after `reach_bodies`, avoiding direction
+/// chevron circles, hanging node captions, 3D block screen silhouettes, container title ribbons,
+/// and dark elevated plate walls.
+fn place_iso_edge_labels(
+    edges: &mut [EdgeLayout],
+    layout: &LayoutResult,
+    options: &IsoRenderOptions,
+) -> Vec<Rect> {
+    if !edges
+        .iter()
+        .any(|e| e.label.as_deref().is_some_and(|l| !l.trim().is_empty()))
+    {
+        return Vec::new();
+    }
+    let obs = IsoLabelObstacles::collect(edges, layout, options);
+    let mut placed: Vec<Rect> = Vec::new();
+    for (edge_idx, edge) in edges.iter_mut().enumerate() {
+        let Some(raw) = edge.label.as_deref() else {
+            continue;
+        };
+        let text = clean_display_text(NodeShape::Text, raw);
+        let Some(first) = text.lines().next().filter(|l| !l.is_empty()) else {
+            continue;
+        };
+        let (pill_w, pill_h) = edge_pill_size(first);
+        let mut cands = build_iso_pill_candidates(&edge.polyline, pill_w, pill_h);
+        if let Some(existing) = edge.label_pos {
+            cands.push((existing, 8.0, false));
+        }
+        if cands.is_empty()
+            && let Some((mid, _)) = polyline_midpoint(&edge.polyline)
+        {
+            cands.push((mid, 0.0, true));
+        }
+        let mut best = edge
+            .label_pos
+            .or_else(|| cands.first().map(|c| c.0))
+            .unwrap_or_default();
+        let mut best_score = f64::INFINITY;
+        for (pt, pref, on_wire) in cands {
+            let pill = Rect::new(pt.x - pill_w * 0.5, pt.y - pill_h * 0.5, pill_w, pill_h);
+            let score = pref + obs.penalty(pill, edge_idx, &edge.polyline, on_wire, &placed);
+            if score < best_score {
+                best_score = score;
+                best = pt;
+            }
+        }
+        edge.label_pos = Some(best);
+        placed.push(Rect::new(
+            best.x - pill_w * 0.5,
+            best.y - pill_h * 0.5,
+            pill_w,
+            pill_h,
+        ));
+    }
+    placed
 }
 
 // Block pass (screen coordinates).
@@ -3408,5 +3949,51 @@ mod tests {
         assert!(svg.contains(r#"data-view="isometric""#));
         assert!(!svg.contains("@keyframes gl-sw-"));
         assert!(svg.contains("svg[data-view=plan] .gl-sw-floor"));
+    }
+
+    #[test]
+    fn edge_pill_labels_paint_above_blocks_and_avoid_badges() {
+        let mut a = node("a", 0.0, 0.0);
+        a.style.icon = Some("host".to_owned());
+        let mut b = node("b", 240.0, 0.0);
+        b.style.icon = Some("host".to_owned());
+        let mut result = layout(vec![a, b]);
+        result.edges.push(EdgeLayout {
+            id: "a->b".to_owned(),
+            source: crate::ir::EndpointRef::node("a"),
+            target: crate::ir::EndpointRef::node("b"),
+            label: Some("subscription".to_owned()),
+            directed: true,
+            bidirectional: false,
+            polyline: vec![Point::new(80.0, 40.0), Point::new(240.0, 40.0)],
+            // Deliberately seed right on the midpoint chevron badge.
+            label_pos: Some(Point::new(160.0, 40.0)),
+            style: crate::ir::EdgeVisualStyle::default(),
+        });
+        let mut options = IsoRenderOptions::default();
+        options.icons.insert("host".to_owned(), host_icon());
+
+        let mut check_edges = result.edges.clone();
+        let pills = place_iso_edge_labels(&mut check_edges, &result, &options);
+        assert_eq!(pills.len(), 1);
+        let pill = pills.first().copied().unwrap_or_default();
+        let badge = Rect::new(160.0 - 9.0, 40.0 - 9.0, 18.0, 18.0);
+        assert!(
+            !pill.overlaps_with_margin(badge, 0.0),
+            "pill {pill:?} overlaps chevron badge {badge:?}"
+        );
+
+        let iso = render_isometric_svg(&result, &options);
+        let blocks_at = iso.find(r#"data-iso-layer="blocks""#).unwrap();
+        let labels_at = iso.find(r#"data-iso-layer="labels""#).unwrap();
+        assert!(labels_at > blocks_at);
+        assert!(iso.contains(r#"data-label-owner-edge="a-&gt;b""#));
+        assert!(roxmltree::Document::parse(&iso).is_ok());
+
+        let sw = render_view_switch_svg(&result, &options);
+        let sw_blocks = sw.find(r#"data-iso-layer="blocks""#).unwrap();
+        let sw_labels = sw.find(r#"data-iso-layer="labels""#).unwrap();
+        assert!(sw_labels > sw_blocks);
+        assert!(roxmltree::Document::parse(&sw).is_ok());
     }
 }

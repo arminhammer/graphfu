@@ -4,8 +4,10 @@ use crate::icon::iso::{
     hull, lid, octagon, on_front, on_left, on_right, on_top, path, prism, project, rounded_rect,
     shade, top_down, walls,
 };
-use crate::icon::{Container, IconError, container, escape_title, kube, tone};
-use base64::{Engine as _, engine::general_purpose::STANDARD};
+use crate::icon::{
+    Container, IconError, InlineSvgOpts, container, escape_title, finalize_inline_art,
+    inline_svg_element, kube, tone,
+};
 use std::fmt::Write as _;
 
 const PROVIDERS: &[(&str, &str, &str)] = &[
@@ -141,9 +143,9 @@ impl Catalog {
                     .and_then(tone)
                 {
                     tile = hex(color);
-                    plan = Some(container::plan(Container::Configuration, color, None)?);
+                    plan = Some(container::plan(Container::Configuration, color, None, "")?);
                     (
-                        container::contents(Container::Configuration, color, None)?,
+                        container::contents(Container::Configuration, color, None, "")?,
                         String::new(),
                     )
                 } else if let Some(resource) = name
@@ -156,6 +158,7 @@ impl Catalog {
                             Container::CodeStorage,
                             [0xd9, 0xdc, 0xdf],
                             None,
+                            "",
                         )?);
                     }
                     resource_icon(resource)
@@ -204,9 +207,10 @@ impl CatalogIcon {
     /// [`CatalogIcon::render`] with the document's IDs prefixed by `prefix`.
     pub(crate) fn render_with(&self, title: &str, prefix: &str) -> String {
         let title = escape_title(title);
+        let body = finalize_inline_art(&self.body, prefix);
         format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-16 -32 288 288" role="img" aria-labelledby="{prefix}title"><title id="{prefix}title">{title}</title>{}{}</svg>"#,
-            self.shadow, self.body
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-16 -32 288 288" role="img" aria-labelledby="{prefix}title"><title id="{prefix}title">{title}</title>{}{body}</svg>"#,
+            self.shadow
         )
     }
 }
@@ -765,9 +769,21 @@ impl Catalog {
 
 /// A round body seen from above: a disk with `rim` and the artwork upright on it.
 fn round_plan(fill: &str, rim: &str, art: &str) -> String {
+    let glyph = inline_svg_element(
+        art,
+        &InlineSvgOpts {
+            id: None,
+            xy: Some(("29", "29")),
+            width: "72",
+            height: "72",
+            aspect: None,
+            scope: "",
+            mark_art: true,
+        },
+    )
+    .unwrap_or_default();
     format!(
-        r#"<circle cx="65" cy="65" r="58" fill="{fill}" stroke="{rim}" stroke-width="5"/><image x="29" y="29" width="72" height="72" xlink:href="data:image/svg+xml;base64,{}"/>"#,
-        STANDARD.encode(art)
+        r#"<circle cx="65" cy="65" r="58" fill="{fill}" stroke="{rim}" stroke-width="5"/>{glyph}"#
     )
 }
 
@@ -799,10 +815,9 @@ fn ink_glyph(artwork: &str, ink: Rgb) -> String {
         })
 }
 
-/// An upright `<image>` of `art` centered on the origin, its drawn outline fitting
+/// An upright inline `<svg>` of `art` centered on the origin, its drawn outline fitting
 /// `width` × `height`.
 fn front_glyph(art: &str, width: f32, height: f32) -> String {
-    let data = STANDARD.encode(art);
     let fit = usvg::Tree::from_str(art, &usvg::Options::default())
         .ok()
         .and_then(|tree| {
@@ -825,9 +840,25 @@ fn front_glyph(art: &str, width: f32, height: f32) -> String {
             })
         });
     let (x, y, w, h) = fit.unwrap_or((-width / 2.0, -height / 2.0, width, height));
-    format!(
-        r#"<image x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" preserveAspectRatio="none" href="data:image/svg+xml;base64,{data}"/>"#
+    let (xs, ys, ws, hs) = (
+        format!("{x:.2}"),
+        format!("{y:.2}"),
+        format!("{w:.2}"),
+        format!("{h:.2}"),
+    );
+    inline_svg_element(
+        art,
+        &InlineSvgOpts {
+            id: None,
+            xy: Some((&xs, &ys)),
+            width: &ws,
+            height: &hs,
+            aspect: Some("none"),
+            scope: "",
+            mark_art: true,
+        },
     )
+    .unwrap_or_default()
 }
 
 /// Projected glyph size on the appliance top, in icon units: 78% of the disk's
@@ -835,15 +866,31 @@ fn front_glyph(art: &str, width: f32, height: f32) -> String {
 const GLYPH_WIDTH: f32 = 0.78 * 2.0 * ISO_C * std::f32::consts::SQRT_2 * 58.0;
 const GLYPH_HEIGHT: f32 = 0.77 * 2.0 * ISO_S * std::f32::consts::SQRT_2 * 58.0;
 
-/// An `<image>` of `art` laid on the appliance top, centered on its drawn outline and
+/// An inline `<svg>` of `art` laid on the appliance top, centered on its drawn outline and
 /// scaled so the projected outline (not the SVG viewport, nor its unprojected bounding
 /// box) spans the reference glyph size.
 fn top_glyph(art: &str) -> String {
-    let data = STANDARD.encode(art);
     let (x, y, width, height) = projected_fit(art).unwrap_or((-48.0, -48.0, 96.0, 96.0));
-    format!(
-        r#"<image transform="rotate(-90)" x="{x:.2}" y="{y:.2}" width="{width:.2}" height="{height:.2}" preserveAspectRatio="none" href="data:image/svg+xml;base64,{data}"/>"#
+    let (xs, ys, ws, hs) = (
+        format!("{x:.2}"),
+        format!("{y:.2}"),
+        format!("{width:.2}"),
+        format!("{height:.2}"),
+    );
+    let inner = inline_svg_element(
+        art,
+        &InlineSvgOpts {
+            id: None,
+            xy: Some((&xs, &ys)),
+            width: &ws,
+            height: &hs,
+            aspect: Some("none"),
+            scope: "",
+            mark_art: true,
+        },
     )
+    .unwrap_or_default();
+    format!(r#"<g transform="rotate(-90)">{inner}</g>"#)
 }
 
 /// Largest distance from the glyph's center to any of its points, in footprint units:

@@ -24,10 +24,10 @@ pub use container::{Container, generate_containers, tone};
 pub use host::{Host, generate_hosts, platform};
 pub use placement::{CELL, Placed, Placement, Slot, place_host, place_icon, place_stack};
 
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use roxmltree::Document;
 use std::backtrace::Backtrace;
-use std::collections::HashMap;
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fmt;
 use std::fmt::Write as _;
@@ -189,7 +189,28 @@ fn module(
     options: IconOptions,
     prefix: &str,
 ) -> Result<String, IconError> {
-    validate(source, options)?;
+    if options.recess_depth > 16 {
+        return Err(IconError::depth());
+    }
+    let width = 62_u8
+        .saturating_sub(options.recess_depth.saturating_mul(2))
+        .to_string();
+    let height = 60_u8
+        .saturating_sub(options.recess_depth.saturating_mul(2))
+        .to_string();
+    let art_id = format!("{prefix}art");
+    let art = inline_svg_element(
+        source,
+        &InlineSvgOpts {
+            id: Some(&art_id),
+            xy: None,
+            width: &width,
+            height: &height,
+            aspect: Some("xMidYMid meet"),
+            scope: &art_id,
+            mark_art: false,
+        },
+    )?;
     Ok(format!(
         include_str!("module.svg"),
         prefix = prefix,
@@ -197,30 +218,489 @@ fn module(
             .replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;"),
-        width = 62_u8.saturating_sub(options.recess_depth.saturating_mul(2)),
-        height = 60_u8.saturating_sub(options.recess_depth.saturating_mul(2)),
-        art = STANDARD.encode(source),
-        faces = faces(options, &format!("{prefix}art"))
+        art = art,
+        faces = faces(options, &art_id)
     ))
 }
 
-fn validate(source: &str, options: IconOptions) -> Result<(), IconError> {
-    let depth = options.recess_depth;
-    if depth > 16 {
-        return Err(IconError::depth());
-    }
-    validate_svg(source)
+const ROOT_PRESENTATION_ATTRS: &[&str] = &[
+    "fill",
+    "fill-rule",
+    "clip-rule",
+    "stroke",
+    "stroke-width",
+    "stroke-linecap",
+    "stroke-linejoin",
+    "stroke-miterlimit",
+    "color",
+    "opacity",
+    "style",
+];
+
+pub(crate) struct InlineSvgOpts<'a> {
+    pub(crate) id: Option<&'a str>,
+    pub(crate) xy: Option<(&'a str, &'a str)>,
+    pub(crate) width: &'a str,
+    pub(crate) height: &'a str,
+    pub(crate) aspect: Option<&'a str>,
+    pub(crate) scope: &'a str,
+    pub(crate) mark_art: bool,
 }
 
-fn validate_svg(source: &str) -> Result<(), IconError> {
-    let doc = parse(source)?;
-    if !doc
-        .root_element()
-        .has_tag_name(("http://www.w3.org/2000/svg", "svg"))
-    {
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct ParsedArt {
+    view_box: Option<String>,
+    source_aspect: Option<String>,
+    pres_attrs: Vec<(String, String)>,
+    inner: String,
+}
+
+pub(crate) fn validate_svg(source: &str) -> Result<(), IconError> {
+    parse_artwork(source).map(|_| ())
+}
+
+fn parse_artwork(source: &str) -> Result<ParsedArt, IconError> {
+    let doc = parse(source).map_err(|e| IconError::of(IconErrorKind::Xml(e)))?;
+    let root = doc.root_element();
+    if !root.has_tag_name(("http://www.w3.org/2000/svg", "svg")) {
         return Err(IconError::not_svg());
     }
-    Ok(())
+    let view_box = root.attribute("viewBox").map(str::to_owned).or_else(|| {
+        let rw = root.attribute("width")?.trim().trim_end_matches("px");
+        let rh = root.attribute("height")?.trim().trim_end_matches("px");
+        let (Ok(w), Ok(h)) = (rw.parse::<f64>(), rh.parse::<f64>()) else {
+            return None;
+        };
+        (w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0).then(|| format!("0 0 {rw} {rh}"))
+    });
+    let source_aspect = root.attribute("preserveAspectRatio").map(str::to_owned);
+    let (root_css, class_styles) = extract_style_rules(root);
+    let referenced_ids = collect_referenced_ids(root, &root_css, &class_styles);
+    let mut pres_attrs = Vec::new();
+    for &name in ROOT_PRESENTATION_ATTRS {
+        if name == "style" {
+            let mut combined = root_css.clone();
+            if let Some(val) = root.attribute("style") {
+                combined.push_str(&normalize_css_decls(val));
+            }
+            if !combined.is_empty() {
+                pres_attrs.push(("style".to_owned(), combined));
+            }
+        } else if let Some(val) = root.attribute(name) {
+            pres_attrs.push((name.to_owned(), val.to_owned()));
+        }
+    }
+    let mut inner = String::new();
+    let mut emitted_ids = HashSet::new();
+    for child in root.children() {
+        write_sanitized_node(
+            &mut inner,
+            child,
+            &class_styles,
+            &referenced_ids,
+            &mut emitted_ids,
+            false,
+        );
+    }
+    Ok(ParsedArt {
+        view_box,
+        source_aspect,
+        pres_attrs,
+        inner,
+    })
+}
+
+fn scan_id_refs(s: &str, out: &mut HashSet<String>) {
+    let mut rest = s;
+    while let Some(pos) = rest.find("url(") {
+        rest = rest.get(pos.saturating_add(4)..).unwrap_or_default();
+        let trimmed =
+            rest.trim_start_matches(|c: char| c.is_ascii_whitespace() || c == '"' || c == '\'');
+        if let Some(after_hash) = trimmed.strip_prefix('#') {
+            let id: String = after_hash
+                .chars()
+                .take_while(|c| !matches!(c, ')' | '"' | '\'') && !c.is_ascii_whitespace())
+                .collect();
+            if !id.is_empty() {
+                out.insert(id);
+            }
+        }
+    }
+}
+
+fn collect_referenced_ids(
+    root: roxmltree::Node<'_, '_>,
+    root_css: &str,
+    class_styles: &HashMap<String, String>,
+) -> HashSet<String> {
+    let mut refs = HashSet::new();
+    scan_id_refs(root_css, &mut refs);
+    for decls in class_styles.values() {
+        scan_id_refs(decls, &mut refs);
+    }
+    for node in root.descendants() {
+        if !node.is_element() {
+            continue;
+        }
+        for attr in node.attributes() {
+            let val = attr.value().trim();
+            if attr.name() == "href"
+                && let Some(target) = val.strip_prefix('#')
+                && !target.is_empty()
+            {
+                refs.insert(target.to_owned());
+            }
+            scan_id_refs(val, &mut refs);
+        }
+    }
+    refs
+}
+
+fn strip_css_comments(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut rest = css;
+    while let Some(start) = rest.find("/*") {
+        let (before, after_open) = rest.split_at(start);
+        out.push_str(before);
+        let tail = after_open.get(2..).unwrap_or_default();
+        if let Some(end) = tail.find("*/") {
+            rest = tail.get(end.saturating_add(2)..).unwrap_or_default();
+        } else {
+            return out;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn normalize_css_decls(raw: &str) -> String {
+    let mut out = String::new();
+    for item in raw.split(';') {
+        let trimmed = item.trim();
+        if trimmed.is_empty()
+            || trimmed
+                .to_ascii_lowercase()
+                .starts_with("enable-background")
+        {
+            continue;
+        }
+        out.push_str(trimmed);
+        out.push(';');
+    }
+    out
+}
+
+fn extract_style_rules(root: roxmltree::Node<'_, '_>) -> (String, HashMap<String, String>) {
+    let mut root_css = String::new();
+    let mut class_styles: HashMap<String, String> = HashMap::new();
+    for node in root.descendants() {
+        if !node.is_element() || node.tag_name().name() != "style" {
+            continue;
+        }
+        let raw_text: String = node.children().filter_map(|c| c.text()).collect();
+        let cleaned = strip_css_comments(&raw_text);
+        for chunk in cleaned.split('}') {
+            let Some((sels, decls)) = chunk.split_once('{') else {
+                continue;
+            };
+            let norm = normalize_css_decls(decls);
+            if norm.is_empty() {
+                continue;
+            }
+            for sel in sels.split(',') {
+                let sel = sel.trim();
+                if sel == "svg" {
+                    root_css.push_str(&norm);
+                } else if let Some(cls) = sel.strip_prefix('.') {
+                    class_styles
+                        .entry(cls.trim().to_owned())
+                        .or_default()
+                        .push_str(&norm);
+                }
+            }
+        }
+    }
+    (root_css, class_styles)
+}
+
+fn write_sanitized_node(
+    out: &mut String,
+    node: roxmltree::Node<'_, '_>,
+    class_styles: &HashMap<String, String>,
+    referenced_ids: &HashSet<String>,
+    emitted_ids: &mut HashSet<String>,
+    keep_text: bool,
+) {
+    if node.is_text() {
+        if keep_text && let Some(text) = node.text() {
+            out.push_str(&escape_title(text));
+        }
+        return;
+    }
+    if !node.is_element() {
+        return;
+    }
+    let ns = node.tag_name().namespace();
+    if ns.is_some() && ns != Some("http://www.w3.org/2000/svg") {
+        return;
+    }
+    let tag = node.tag_name().name();
+    if matches!(tag, "style" | "metadata") {
+        return;
+    }
+    let child_keep_text = matches!(tag, "text" | "tspan" | "title" | "desc");
+    let mut children_buf = String::new();
+    for child in node.children() {
+        write_sanitized_node(
+            &mut children_buf,
+            child,
+            class_styles,
+            referenced_ids,
+            emitted_ids,
+            child_keep_text,
+        );
+    }
+    if tag == "defs" && children_buf.is_empty() {
+        return;
+    }
+    write!(out, "<{tag}").unwrap_or_default();
+    let mut kept_classes: Vec<&str> = Vec::new();
+    let mut inlined_style = String::new();
+    if let Some(cls_attr) = node.attribute("class") {
+        for tok in cls_attr.split_whitespace() {
+            if let Some(decls) = class_styles.get(tok) {
+                inlined_style.push_str(decls);
+            } else {
+                kept_classes.push(tok);
+            }
+        }
+    }
+    if let Some(st) = node.attribute("style") {
+        inlined_style.push_str(&normalize_css_decls(st));
+    }
+    for attr in node.attributes() {
+        match attr.namespace() {
+            None => {
+                if matches!(attr.name(), "xmlns" | "class" | "style") {
+                    continue;
+                }
+                if attr.name() == "id"
+                    && (!referenced_ids.contains(attr.value())
+                        || !emitted_ids.insert(attr.value().to_owned()))
+                {
+                    continue;
+                }
+                write!(out, r#" {}="{}""#, attr.name(), escape_attr(attr.value()))
+                    .unwrap_or_default();
+            }
+            Some("http://www.w3.org/1999/xlink") if attr.name() == "href" => {
+                write!(out, r#" xlink:href="{}""#, escape_attr(attr.value())).unwrap_or_default();
+            }
+            Some("http://www.w3.org/XML/1998/namespace") if attr.name() == "space" => {
+                write!(out, r#" xml:space="{}""#, escape_attr(attr.value())).unwrap_or_default();
+            }
+            _ => {}
+        }
+    }
+    if !kept_classes.is_empty() {
+        write!(out, r#" class="{}""#, escape_attr(&kept_classes.join(" "))).unwrap_or_default();
+    }
+    if !inlined_style.is_empty() {
+        write!(out, r#" style="{}""#, escape_attr(&inlined_style)).unwrap_or_default();
+    }
+    if children_buf.is_empty() {
+        out.push_str("/>");
+    } else {
+        out.push('>');
+        out.push_str(&children_buf);
+        write!(out, "</{tag}>").unwrap_or_default();
+    }
+}
+
+fn render_parsed_art(parsed: &ParsedArt, opts: &InlineSvgOpts<'_>) -> String {
+    let (scoped_inner, scoped_attrs) = if opts.scope.is_empty() || parsed.inner.is_empty() {
+        (parsed.inner.clone(), parsed.pres_attrs.clone())
+    } else {
+        scope_art_body(&parsed.inner, &parsed.pres_attrs, opts.scope)
+    };
+    let mut out = String::from("<svg");
+    if opts.mark_art {
+        out.push_str(r#" data-gl-art="1" xmlns="http://www.w3.org/2000/svg""#);
+    }
+    if let Some(id) = opts.id {
+        write!(out, r#" id="{}""#, escape_attr(id)).unwrap_or_default();
+    }
+    if let Some((x, y)) = opts.xy {
+        write!(out, r#" x="{}" y="{}""#, escape_attr(x), escape_attr(y)).unwrap_or_default();
+    }
+    write!(
+        out,
+        r#" width="{}" height="{}""#,
+        escape_attr(opts.width),
+        escape_attr(opts.height)
+    )
+    .unwrap_or_default();
+    if let Some(vb) = &parsed.view_box {
+        write!(out, r#" viewBox="{}""#, escape_attr(vb)).unwrap_or_default();
+    }
+    if let Some(par) = opts.aspect.or(parsed.source_aspect.as_deref()) {
+        write!(out, r#" preserveAspectRatio="{}""#, escape_attr(par)).unwrap_or_default();
+    }
+    for (name, val) in &scoped_attrs {
+        write!(out, r#" {name}="{}""#, escape_attr(val)).unwrap_or_default();
+    }
+    if scoped_inner.is_empty() {
+        out.push_str("/>");
+    } else {
+        out.push('>');
+        out.push_str(&scoped_inner);
+        out.push_str("</svg>");
+    }
+    out
+}
+
+fn scope_art_body(
+    inner: &str,
+    pres_attrs: &[(String, String)],
+    scope: &str,
+) -> (String, Vec<(String, String)>) {
+    let wrapped = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">{inner}</svg>"#
+    );
+    let Ok(doc) = parse(&wrapped) else {
+        return (inner.to_owned(), pres_attrs.to_vec());
+    };
+    let root = doc.root_element();
+    let mut ids: Vec<&str> = root
+        .descendants()
+        .skip(1)
+        .filter_map(|n| n.attribute("id"))
+        .filter(|id| !id.is_empty())
+        .collect();
+    ids.sort_unstable_by_key(|id| (Reverse(id.len()), *id));
+    ids.dedup();
+
+    let mut body = inner.to_owned();
+    let mut attrs = pres_attrs.to_vec();
+    for old in ids {
+        for (pat, rep) in [
+            (format!(r#"id="{old}""#), format!(r#"id="{scope}-{old}""#)),
+            (format!("url(#{old})"), format!("url(#{scope}-{old})")),
+            (
+                format!("url(&quot;#{old}&quot;)"),
+                format!("url(&quot;#{scope}-{old}&quot;)"),
+            ),
+            (format!("url('#{old}')"), format!("url('#{scope}-{old}')")),
+            (
+                format!(r##"href="#{old}""##),
+                format!(r##"href="#{scope}-{old}""##),
+            ),
+        ] {
+            body = body.replace(&pat, &rep);
+            for (_, v) in &mut attrs {
+                if v.contains(&pat) {
+                    *v = v.replace(&pat, &rep);
+                }
+            }
+        }
+    }
+    (body, attrs)
+}
+
+pub(crate) fn inline_svg_element(
+    source: &str,
+    opts: &InlineSvgOpts<'_>,
+) -> Result<String, IconError> {
+    let parsed = parse_artwork(source)?;
+    Ok(render_parsed_art(&parsed, opts))
+}
+
+/// Find the byte end (inclusive of `</svg>` or `/>`) of an `<svg ...>` element starting at byte 0 of `s`.
+fn find_matching_svg_end(s: &str) -> Option<usize> {
+    let mut pos = 0_usize;
+    let mut depth = 0_usize;
+    while let Some(rel) = s.get(pos..)?.find('<') {
+        let at = pos.saturating_add(rel);
+        let tail = s.get(at..)?;
+        if tail.starts_with("<!--") {
+            let end = tail.find("-->")?;
+            pos = at.saturating_add(end).saturating_add(3);
+            continue;
+        }
+        if tail.starts_with("</svg>") {
+            depth = depth.checked_sub(1)?;
+            let end = at.saturating_add(6);
+            if depth == 0 {
+                return Some(end);
+            }
+            pos = end;
+            continue;
+        }
+        if let Some(after) = tail.strip_prefix("<svg")
+            && after
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_whitespace() || c == '>' || c == '/')
+        {
+            let gt = tail.find('>')?;
+            let self_closing = tail.get(..=gt)?.ends_with("/>");
+            let end = at.saturating_add(gt).saturating_add(1);
+            if !self_closing {
+                depth = depth.saturating_add(1);
+            } else if depth == 0 {
+                return Some(end);
+            }
+            pos = end;
+            continue;
+        }
+        pos = at.saturating_add(1);
+    }
+    None
+}
+
+/// Scope and strip `data-gl-art="1"` markers on inline catalog artwork for standalone icons.
+pub(crate) fn finalize_inline_art(markup: &str, prefix: &str) -> String {
+    const MARKER: &str = r#"<svg data-gl-art="1""#;
+    let mut out = String::with_capacity(markup.len());
+    let mut rest = markup;
+    let mut idx = 0_usize;
+    while let Some(start) = rest.find(MARKER) {
+        let (before, after_start) = rest.split_at(start);
+        out.push_str(before);
+        let Some(end) = find_matching_svg_end(after_start) else {
+            out.push_str(after_start);
+            return out;
+        };
+        let chunk = after_start.get(..end).unwrap_or_default();
+        rest = after_start.get(end..).unwrap_or_default();
+        if let Ok(doc) = parse(chunk) {
+            let root = doc.root_element();
+            let xy = root.attribute("x").zip(root.attribute("y"));
+            let w = root.attribute("width").unwrap_or("0");
+            let h = root.attribute("height").unwrap_or("0");
+            let par = root.attribute("preserveAspectRatio");
+            let scope = format!("{prefix}art-in-{idx}");
+            idx = idx.saturating_add(1);
+            if let Ok(rendered) = inline_svg_element(
+                chunk,
+                &InlineSvgOpts {
+                    id: None,
+                    xy,
+                    width: w,
+                    height: h,
+                    aspect: par,
+                    scope: &scope,
+                    mark_art: false,
+                },
+            ) {
+                out.push_str(&rendered);
+                continue;
+            }
+        }
+        out.push_str(chunk);
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Parse SVG, tolerating the SVG 1.1 DOCTYPE many editors still emit.
@@ -291,9 +771,11 @@ fn panel(
     let h = 68_u8.saturating_sub(depth.saturating_mul(2));
     let used = art.map(|id| {
         format!(
-            r##"<use xlink:href="#{id}" x="{}" y="{}"/>"##,
+            r##"<use xlink:href="#{id}" x="{}" y="{}" width="{}" height="{}"/>"##,
             x.saturating_add(4),
-            y.saturating_add(4)
+            y.saturating_add(4),
+            w.saturating_sub(8),
+            h.saturating_sub(8),
         )
     });
     let insert = used.unwrap_or_else(|| {
@@ -354,7 +836,7 @@ struct ArtKey {
     width: String,
     height: String,
     aspect: Option<String>,
-    data: String,
+    parsed: ParsedArt,
 }
 
 struct ArtDef {
@@ -362,15 +844,15 @@ struct ArtDef {
     width: String,
     height: String,
     aspect: Option<String>,
-    data: String,
+    parsed: ParsedArt,
 }
 
-/// Shared `<defs>` table of base64 SVG artwork images referenced via `<use>` across a scene.
+/// Shared `<defs>` table of inline SVG artwork elements referenced via `<use>` across a scene.
 pub(crate) struct ArtDefs {
     prefix: String,
     entries: Vec<ArtDef>,
     by_key: HashMap<ArtKey, usize>,
-    raw_b64: HashMap<String, String>,
+    parsed_cache: HashMap<String, ParsedArt>,
 }
 
 impl ArtDefs {
@@ -379,7 +861,7 @@ impl ArtDefs {
             prefix: prefix.into(),
             entries: Vec::new(),
             by_key: HashMap::new(),
-            raw_b64: HashMap::new(),
+            parsed_cache: HashMap::new(),
         }
     }
 
@@ -390,20 +872,19 @@ impl ArtDefs {
         height: &str,
         aspect: Option<&str>,
     ) -> Result<String, IconError> {
-        let data = if let Some(cached) = self.raw_b64.get(source) {
+        let parsed = if let Some(cached) = self.parsed_cache.get(source) {
             cached.clone()
         } else {
-            validate_svg(source)?;
-            let encoded = STANDARD.encode(source);
-            self.raw_b64.insert(source.to_owned(), encoded.clone());
-            encoded
+            let p = parse_artwork(source)?;
+            self.parsed_cache.insert(source.to_owned(), p.clone());
+            p
         };
-        Ok(self.intern_b64(data, width, height, aspect))
+        Ok(self.intern_parsed(parsed, width, height, aspect))
     }
 
-    pub(crate) fn intern_b64(
+    fn intern_parsed(
         &mut self,
-        data: String,
+        parsed: ParsedArt,
         width: &str,
         height: &str,
         aspect: Option<&str>,
@@ -412,7 +893,7 @@ impl ArtDefs {
             width: width.to_owned(),
             height: height.to_owned(),
             aspect: aspect.map(str::to_owned),
-            data,
+            parsed,
         };
         if let Some(&idx) = self.by_key.get(&key)
             && let Some(entry) = self.entries.get(idx)
@@ -427,92 +908,59 @@ impl ArtDefs {
             width: key.width,
             height: key.height,
             aspect: key.aspect,
-            data: key.data,
+            parsed: key.parsed,
         });
         id
     }
 
-    /// Replace embedded SVG `<image .../>` elements with `<use>` links to shared `<defs>` entries.
+    /// Replace embedded `<svg data-gl-art="1" ...>` elements with `<use>` links to shared `<defs>` entries.
     pub(crate) fn intern_inline_images(&mut self, markup: &str) -> String {
+        const MARKER: &str = r#"<svg data-gl-art="1""#;
         let mut out = String::with_capacity(markup.len());
         let mut rest = markup;
-        while let Some(start) = rest.find("<image") {
+        while let Some(start) = rest.find(MARKER) {
             let (before, after_start) = rest.split_at(start);
             out.push_str(before);
-            let after_name = after_start.get(6..).unwrap_or_default();
-            if !after_name
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_ascii_whitespace())
-            {
-                out.push_str("<image");
-                rest = after_name;
-                continue;
-            }
-            let Some(gt) = after_start.find('>') else {
+            let Some(end) = find_matching_svg_end(after_start) else {
                 out.push_str(after_start);
                 return out;
             };
-            let Some(tag) = after_start.get(..=gt) else {
-                out.push_str(after_start);
-                return out;
-            };
-            rest = after_start.get(gt.saturating_add(1)..).unwrap_or_default();
-            if let Some(replacement) = self.try_intern_image_tag(tag) {
+            let chunk = after_start.get(..end).unwrap_or_default();
+            rest = after_start.get(end..).unwrap_or_default();
+            if let Some(replacement) = self.try_intern_art_svg(chunk) {
                 out.push_str(&replacement);
             } else {
-                out.push_str(tag);
+                out.push_str(chunk);
             }
         }
         out.push_str(rest);
         out
     }
 
-    fn try_intern_image_tag(&mut self, tag: &str) -> Option<String> {
-        if !tag.ends_with("/>") {
-            return None;
-        }
-        let wrapped = format!(r#"<r xmlns:xlink="http://www.w3.org/1999/xlink">{tag}</r>"#);
-        let doc = Document::parse(&wrapped).ok()?;
-        let img = doc.root_element().first_element_child()?;
-        if !img.has_tag_name("image") || img.has_children() {
-            return None;
-        }
-        let known_only = img.attributes().all(|attr| {
-            matches!(
-                (attr.namespace(), attr.name()),
-                (
-                    None,
-                    "x" | "y" | "width" | "height" | "preserveAspectRatio" | "transform"
-                ) | (None | Some("http://www.w3.org/1999/xlink"), "href")
-            )
-        });
-        if !known_only {
-            return None;
-        }
-        let width = img.attribute("width")?;
-        let height = img.attribute("height")?;
-        let href = img
-            .attribute("href")
-            .or_else(|| img.attribute(("http://www.w3.org/1999/xlink", "href")))?;
-        let data = href.strip_prefix("data:image/svg+xml;base64,")?;
-        let id = self.intern_b64(
-            data.to_owned(),
-            width,
-            height,
-            img.attribute("preserveAspectRatio"),
-        );
+    fn try_intern_art_svg(&mut self, chunk: &str) -> Option<String> {
+        let doc = parse(chunk).ok()?;
+        let root = doc.root_element();
+        let width = root.attribute("width")?;
+        let height = root.attribute("height")?;
+        let x = root.attribute("x");
+        let y = root.attribute("y");
+        let aspect = root.attribute("preserveAspectRatio");
+        let parsed = parse_artwork(chunk).ok()?;
+        let id = self.intern_parsed(parsed, width, height, aspect);
         let mut out = String::from("<use");
-        if let Some(transform) = img.attribute("transform") {
-            write!(out, r#" transform="{}""#, escape_attr(transform)).unwrap_or_default();
+        if let Some(xv) = x {
+            write!(out, r#" x="{}""#, escape_attr(xv)).unwrap_or_default();
         }
-        if let Some(x) = img.attribute("x") {
-            write!(out, r#" x="{}""#, escape_attr(x)).unwrap_or_default();
+        if let Some(yv) = y {
+            write!(out, r#" y="{}""#, escape_attr(yv)).unwrap_or_default();
         }
-        if let Some(y) = img.attribute("y") {
-            write!(out, r#" y="{}""#, escape_attr(y)).unwrap_or_default();
-        }
-        write!(out, r##" xlink:href="#{id}"/>"##).unwrap_or_default();
+        write!(
+            out,
+            r##" width="{}" height="{}" xlink:href="#{id}"/>"##,
+            escape_attr(width),
+            escape_attr(height),
+        )
+        .unwrap_or_default();
         Some(out)
     }
 
@@ -522,14 +970,19 @@ impl ArtDefs {
         }
         let mut out = String::from("<defs>\n");
         for entry in &self.entries {
-            let par = entry.aspect.as_deref().map_or_else(String::new, |a| {
-                format!(r#" preserveAspectRatio="{}""#, escape_attr(a))
-            });
-            writeln!(
-                out,
-                r#"  <image id="{}" width="{}" height="{}"{par} xlink:href="data:image/svg+xml;base64,{}"/>"#,
-                entry.id, entry.width, entry.height, entry.data
-            ).unwrap_or_default();
+            let svg = render_parsed_art(
+                &entry.parsed,
+                &InlineSvgOpts {
+                    id: Some(&entry.id),
+                    xy: None,
+                    width: &entry.width,
+                    height: &entry.height,
+                    aspect: entry.aspect.as_deref(),
+                    scope: &entry.id,
+                    mark_art: false,
+                },
+            );
+            writeln!(out, "  {svg}").unwrap_or_default();
         }
         out.push_str("</defs>\n");
         out
@@ -788,7 +1241,9 @@ mod tests {
             let doc = Document::parse(&svg).unwrap();
             let def_ids: Vec<_> = doc
                 .descendants()
-                .filter(|n| n.has_tag_name("image"))
+                .filter(|n| {
+                    n.parent().is_some_and(|p| p.has_tag_name("defs")) && n.has_tag_name("svg")
+                })
                 .filter_map(|n| n.attribute("id"))
                 .collect();
             assert_eq!(
@@ -824,21 +1279,23 @@ mod tests {
         }
     }
 
+    fn count_def_svgs(doc: &Document<'_>) -> usize {
+        doc.descendants()
+            .filter(|n| n.parent().is_some_and(|p| p.has_tag_name("defs")) && n.has_tag_name("svg"))
+            .count()
+    }
+
     #[test]
     fn deduplicates_identical_artwork_across_stacks_and_hosts() {
         let svg = generate_stack(&vec![MARK; 27], "Stack", &IconOptions::default()).unwrap();
         let doc = Document::parse(&svg).unwrap();
-        assert_eq!(
-            doc.descendants()
-                .filter(|n| n.has_tag_name("image"))
-                .count(),
-            1
-        );
+        assert_eq!(count_def_svgs(&doc), 1);
         assert_eq!(
             doc.descendants().filter(|n| n.has_tag_name("use")).count(),
             54
         );
-        assert!(svg.contains(r#"<image id="art-0""#));
+        assert!(svg.contains(r#"<svg id="art-0""#));
+        assert!(!svg.contains("data:image/svg+xml"));
 
         // Mixed stack sharing identical container artwork across containers stays deduplicated.
         let icons = vec![
@@ -863,12 +1320,7 @@ mod tests {
         ];
         let mixed = generate_mixed_stack(&icons, "Mixed").unwrap();
         let mdoc = Document::parse(&mixed).unwrap();
-        assert_eq!(
-            mdoc.descendants()
-                .filter(|n| n.has_tag_name("image"))
-                .count(),
-            2
-        );
+        assert_eq!(count_def_svgs(&mdoc), 2);
         assert_eq!(
             mdoc.descendants().filter(|n| n.has_tag_name("use")).count(),
             6
@@ -887,12 +1339,7 @@ mod tests {
         };
         let hosts_svg = generate_hosts(&[host("n1"), host("n2")], "Cluster").unwrap();
         let hdoc = Document::parse(&hosts_svg).unwrap();
-        assert_eq!(
-            hdoc.descendants()
-                .filter(|n| n.has_tag_name("image"))
-                .count(),
-            1
-        );
+        assert_eq!(count_def_svgs(&hdoc), 1);
         assert_eq!(
             hdoc.descendants().filter(|n| n.has_tag_name("use")).count(),
             12
@@ -923,20 +1370,16 @@ mod tests {
         .unwrap();
         assert!(stack.len() < 60_000, "bytes: {}", stack.len());
         assert!(
-            stack.len() < (27 * single_mod) / 2,
-            "stack {} vs naive >= {}",
+            stack.len() + 40_000 < 27 * single_mod,
+            "stack {} vs naive {}",
             stack.len(),
             27 * single_mod
         );
         let doc = Document::parse(&stack).unwrap();
-        assert_eq!(
-            doc.descendants()
-                .filter(|n| n.has_tag_name("image"))
-                .count(),
-            1
-        );
+        assert_eq!(count_def_svgs(&doc), 1);
+        assert!(!stack.contains("data:image/svg+xml"));
 
-        // Catalog mount with embedded base64 artwork (S3 bucket).
+        // Catalog mount with embedded inline artwork (S3 bucket).
         let bucket_icon = Artwork::builtin("aws/simple-storage-service")
             .ok_or_else(IconError::count)
             .unwrap()
@@ -957,23 +1400,19 @@ mod tests {
         )
         .unwrap();
         assert!(
-            buckets.len() + 15_000 < 9 * single_bucket,
+            buckets.len() + 10_000 < 9 * single_bucket,
             "buckets {} vs naive {}",
             buckets.len(),
             9 * single_bucket
         );
         let bdoc = Document::parse(&buckets).unwrap();
-        assert_eq!(
-            bdoc.descendants()
-                .filter(|n| n.has_tag_name("image"))
-                .count(),
-            1
-        );
+        assert_eq!(count_def_svgs(&bdoc), 1);
         assert_eq!(
             bdoc.descendants().filter(|n| n.has_tag_name("use")).count(),
             9
         );
-        // Heavy embedded artwork stack achieves >5x size reduction vs repeating artwork per cell.
+        // Heavy embedded artwork stack achieves >4x size reduction vs repeating artwork per cell
+        // (and single_heavy itself is 25% smaller without base64 encoding overhead).
         let heavy_mark = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><desc>{}</desc></svg>"#,
             "x".repeat(8_000)
@@ -984,10 +1423,53 @@ mod tests {
         let heavy_stack =
             generate_stack(&vec![heavy_mark; 27], "Heavy", &IconOptions::default()).unwrap();
         assert!(
-            heavy_stack.len() * 5 < 27 * single_heavy,
+            heavy_stack.len() * 4 < 27 * single_heavy,
             "heavy {} vs naive {}",
             heavy_stack.len(),
             27 * single_heavy
         );
+    }
+
+    #[test]
+    fn inlines_viewboxless_styled_artwork_with_scoped_ids_and_classes() {
+        let art_a = r##"<svg xmlns="http://www.w3.org/2000/svg" width="80px" height="80px" fill="none">
+          <defs>
+            <style>.cls-1{fill:url(#grad);}</style>
+            <linearGradient id="grad"><stop offset="0" stop-color="#f80"/></linearGradient>
+          </defs>
+          <rect id="box" class="cls-1" width="80" height="80"/>
+        </svg>"##;
+        let art_b = r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">
+          <defs>
+            <style>.cls-1{fill:url(#grad);}</style>
+            <linearGradient id="grad"><stop offset="0" stop-color="#08f"/></linearGradient>
+          </defs>
+          <circle id="box" class="cls-1" cx="32" cy="32" r="24"/>
+        </svg>"##;
+        let stack = generate_stack(&[art_a, art_b], "Scoped", &IconOptions::default()).unwrap();
+        assert!(!stack.contains("data:image/svg+xml"));
+        assert!(!stack.contains("<image"));
+        assert!(!stack.contains("<style"));
+        assert!(stack.contains(r#"viewBox="0 0 80 80""#));
+        assert!(stack.contains(r#"viewBox="0 0 64 64""#));
+        assert!(stack.contains(r#"fill="none""#));
+
+        let doc = Document::parse(&stack).unwrap();
+        let mut ids = HashSet::new();
+        for node in doc.descendants() {
+            if let Some(id) = node.attribute("id") {
+                assert!(ids.insert(id), "duplicate id {id} in {stack}");
+            }
+        }
+        assert!(ids.contains("art-0-grad"));
+        assert!(ids.contains("art-1-grad"));
+        assert!(stack.contains(r#"style="fill:url(#art-0-grad);""#));
+        assert!(stack.contains(r#"style="fill:url(#art-1-grad);""#));
+        for use_el in doc.descendants().filter(|n| n.has_tag_name("use")) {
+            assert!(
+                use_el.attribute("width").is_some() && use_el.attribute("height").is_some(),
+                "<use> referencing <svg> must specify width and height: {stack}"
+            );
+        }
     }
 }
