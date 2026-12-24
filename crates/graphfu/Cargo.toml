@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "D2 graph layout as a library, a WebAssembly module, and the `graphfu` CLI"
+description = "Compound graph layout as a library, a WebAssembly module, and the `graphfu` CLI (D2, Mermaid, Kubernetes, Helm, CloudFormation/CDK)"
 autoexamples = false
 publish = false
 

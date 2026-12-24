@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphfu-engine" viewBox="0 0 1708.16 1005.00" width="1708.16" height="1005.00" font-family="Inter, ui-sans-serif, system-ui, sans-serif">
+  <defs>
+    <marker id="gl-arrow-0" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="10.00" markerHeight="10.00" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="#7b1fa2" />
+    </marker>
+    <marker id="gl-arrow-1" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="10.00" markerHeight="10.00" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="#616161" />
+    </marker>
+    <marker id="gl-arrow-2" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="10.00" markerHeight="10.00" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="#e65100" />
+    </marker>
+  </defs>
+  <rect width="1708.16" height="1005.00" fill="#ffffff" />
+  <g data-container-id="stack-s3snssqslambdachain">
+    <rect x="24.00" y="24.00" width="1660.16" height="957.00" rx="6.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="36.00" y="44.00" font-size="13" font-weight="600" fill="#0f172a">stack S3SnsSqsLambdaChain</text>
+  </g>
+  <g data-container-id="stack-s3snssqslambdachain.c-bucketnotificationshandler050a0587b7544547bf325f094a3db834">
+    <rect x="547.36" y="74.00" width="577.20" height="291.00" rx="6.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="559.36" y="94.00" font-size="13" font-weight="600" fill="#0f172a">BucketNotificationsHandler050a0587b7544547bf325f094a3db834</text>
+  </g>
+  <g data-container-id="stack-s3snssqslambdachain.c-csvbucket">
+    <rect x="1239.16" y="413.00" width="350.40" height="396.00" rx="6.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="1251.16" y="433.00" font-size="13" font-weight="600" fill="#0f172a">CsvBucket</text>
+  </g>
+  <g data-container-id="stack-s3snssqslambdachain.c-csvuploadeventlambda">
+    <rect x="52.00" y="82.00" width="447.36" height="275.00" rx="6.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="64.00" y="102.00" font-size="13" font-weight="600" fill="#0f172a">CsvUploadEventLambda</text>
+  </g>
+  <g data-container-id="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider">
+    <rect x="1172.56" y="74.00" width="483.60" height="291.00" rx="6.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="1184.56" y="94.00" font-size="13" font-weight="600" fill="#0f172a">Custom::S3AutoDeleteObjectsCustomResourceProvider</text>
+  </g>
+  <g data-edge-id="e0" data-edge-src="stack-s3snssqslambdachain.c-bucketnotificationshandler050a0587b7544547bf325f094a3db834.bucketnotificationshandler050a0587b7544547bf325f094a3db8347ecc3691" data-edge-dst="stack-s3snssqslambdachain.c-bucketnotificationshandler050a0587b7544547bf325f094a3db834.bucketnotificationshandler050a0587b7544547bf325f094a3db834roleb6fb88ec" data-edge-directed="true" data-edge-hops="0" color="#7b1fa2">
+    <path d="M 835.96 244.00 L 835.96 200.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e1" data-edge-src="stack-s3snssqslambdachain.c-bucketnotificationshandler050a0587b7544547bf325f094a3db834.bucketnotificationshandler050a0587b7544547bf325f094a3db834roleb6fb88ec" data-edge-dst="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" data-edge-directed="true" data-edge-hops="0" color="#7b1fa2">
+    <path d="M 889.70 162.00 L 1162.38 162.00 L 1162.38 601.67 L 1359.56 601.67" fill="none" stroke="#7b1fa2" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e2" data-edge-src="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" data-edge-dst="stack-s3snssqslambdachain.csvuploadtopicf7a9a8f1" data-edge-directed="true" data-edge-hops="1" color="#7b1fa2">
+    <path d="M 1359.56 616.50 L 1152.48 616.50 A 5.00 5.00 0 0 0 1142.48 616.50 L 912.69 616.50" fill="none" stroke="#7b1fa2" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e3" data-edge-src="stack-s3snssqslambdachain.c-csvbucket.csvbucketautodeleteobjectscustomresourceec54c556" data-edge-dst="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" data-edge-directed="true" data-edge-hops="0" color="#616161">
+    <path d="M 1414.36 523.00 L 1414.36 539.00 L 1437.38 539.00 L 1437.38 568.11" fill="none" stroke="#616161" stroke-width="1.6" marker-end="url(#gl-arrow-1)" />
+  </g>
+  <g data-edge-id="e4" data-edge-src="stack-s3snssqslambdachain.c-csvbucket.csvbucketautodeleteobjectscustomresourceec54c556" data-edge-dst="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderhandler9d90184f" data-edge-directed="true" data-edge-hops="0" color="#616161">
+    <path d="M 1414.36 475.00 L 1414.36 217.00 L 1314.16 217.00 L 1314.16 203.00" fill="none" stroke="#616161" stroke-width="1.6" marker-end="url(#gl-arrow-1)" />
+  </g>
+  <g data-edge-id="e5" data-edge-src="stack-s3snssqslambdachain.c-csvbucket.csvbucketnotificationsf537981f" data-edge-dst="stack-s3snssqslambdachain.c-bucketnotificationshandler050a0587b7544547bf325f094a3db834.bucketnotificationshandler050a0587b7544547bf325f094a3db8347ecc3691" data-edge-directed="true" data-edge-hops="0" color="#616161">
+    <path d="M 1279.76 729.67 L 1147.48 729.67 L 1147.48 283.50 L 1096.56 283.50" fill="none" stroke="#616161" stroke-width="1.6" marker-end="url(#gl-arrow-1)" />
+  </g>
+  <g data-edge-id="e6" data-edge-src="stack-s3snssqslambdachain.c-csvbucket.csvbucketnotificationsf537981f" data-edge-dst="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" data-edge-directed="true" data-edge-hops="0" color="#616161">
+    <path d="M 1414.36 719.00 L 1414.36 663.00" fill="none" stroke="#616161" stroke-width="1.6" marker-end="url(#gl-arrow-1)" />
+  </g>
+  <g data-edge-id="e7" data-edge-src="stack-s3snssqslambdachain.c-csvbucket.csvbucketnotificationsf537981f" data-edge-dst="stack-s3snssqslambdachain.csvuploadtopicf7a9a8f1" data-edge-directed="true" data-edge-hops="0" color="#616161">
+    <path d="M 1279.76 744.33 L 835.96 744.33 L 835.96 647.00" fill="none" stroke="#616161" stroke-width="1.6" marker-end="url(#gl-arrow-1)" />
+  </g>
+  <g data-edge-id="e8" data-edge-src="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambda8c405fe2" data-edge-dst="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambdaserviceroledeb3d3ce" data-edge-directed="true" data-edge-hops="0" color="#7b1fa2">
+    <path d="M 282.00 275.50 L 331.13 275.50" fill="none" stroke="#7b1fa2" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e9" data-edge-src="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambdaloggroup89f51490" data-edge-dst="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambda8c405fe2" data-edge-directed="true" data-edge-hops="0" color="#616161">
+    <path d="M 181.00 192.00 L 181.00 236.00" fill="none" stroke="#616161" stroke-width="1.6" marker-end="url(#gl-arrow-1)" />
+  </g>
+  <g data-edge-id="e10" data-edge-src="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambdaserviceroledeb3d3ce" data-edge-dst="stack-s3snssqslambdachain.csvuploadqueue40d0b27b" data-edge-directed="true" data-edge-hops="0" color="#7b1fa2">
+    <path d="M 398.68 313.50 L 398.68 463.50 L 338.74 463.50 L 338.74 575.11" fill="none" stroke="#7b1fa2" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e11" data-edge-src="stack-s3snssqslambdachain.csvuploadqueue40d0b27b" data-edge-dst="stack-s3snssqslambdachain.csvuploaddeadletterqueue43276f86" data-edge-directed="true" data-edge-hops="0" color="#616161">
+    <path d="M 275.68 652.00 L 275.68 857.00" fill="none" stroke="#616161" stroke-width="1.6" marker-end="url(#gl-arrow-1)" />
+  </g>
+  <g data-edge-id="e12" data-edge-src="stack-s3snssqslambdachain.csvuploadqueue40d0b27b" data-edge-dst="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambda8c405fe2" data-edge-directed="true" data-edge-hops="0" color="#e65100">
+    <path d="M 235.44 571.75 L 235.44 463.50 L 181.00 463.50 L 181.00 315.00" fill="none" stroke="#e65100" stroke-width="1.6" marker-end="url(#gl-arrow-2)" />
+  </g>
+  <g data-edge-id="e13" data-edge-src="stack-s3snssqslambdachain.csvuploadtopicf7a9a8f1" data-edge-dst="stack-s3snssqslambdachain.csvuploadqueue40d0b27b" data-edge-directed="true" data-edge-hops="0" color="#7b1fa2">
+    <path d="M 770.95 605.50 L 351.48 605.50" fill="none" stroke="#7b1fa2" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e14" data-edge-src="stack-s3snssqslambdachain.csvuploadtopicf7a9a8f1" data-edge-dst="stack-s3snssqslambdachain.csvuploadqueue40d0b27b" data-edge-directed="true" data-edge-hops="0" color="#e65100">
+    <path d="M 760.12 616.50 L 351.48 616.50" fill="none" stroke="#e65100" stroke-width="1.6" marker-end="url(#gl-arrow-2)" />
+  </g>
+  <g data-edge-id="e15" data-edge-src="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderhandler9d90184f" data-edge-dst="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" data-edge-directed="true" data-edge-hops="0" color="#616161">
+    <path d="M 1280.56 203.00 L 1280.56 222.75 L 1200.37 222.75 L 1200.37 551.00 L 1414.36 551.00 L 1414.36 567.00" fill="none" stroke="#616161" stroke-width="1.6" marker-end="url(#gl-arrow-1)" />
+  </g>
+  <g data-edge-id="e16" data-edge-src="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderhandler9d90184f" data-edge-dst="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderrole3b1bd092" data-edge-directed="true" data-edge-hops="0" color="#7b1fa2">
+    <path d="M 1246.96 203.00 L 1246.96 211.75 L 1280.56 211.75 L 1280.56 249.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e17" data-edge-src="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderrole3b1bd092" data-edge-dst="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" data-edge-directed="true" data-edge-hops="0" color="#7b1fa2">
+    <path d="M 1280.56 323.00 L 1280.56 339.00 L 1235.16 339.00 L 1235.16 597.72 L 1359.56 597.72" fill="none" stroke="#7b1fa2" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-node-id="stack-s3snssqslambdachain.csvuploaddeadletterqueue43276f86">
+    <path d="M 157.88,868.48 A 117.80,11.48 0 0 1 393.48,868.48 L 393.48,927.52 A 117.80,11.48 0 0 1 157.88,927.52 Z M 157.88,868.48 A 117.80,11.48 0 0 0 393.48,868.48 A 117.80,11.48 0 0 1 157.88,868.48" fill="#fce4ec" stroke="#e7157b" stroke-width="1.5" stroke-linejoin="round" />
+    <text x="275.68" y="898.88" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="275.68" dy="0.0">SQS queue</tspan><tspan x="275.68" dy="17.4">CsvUploadDeadLetterQueue</tspan></text>
+  </g>
+  <g data-node-id="stack-s3snssqslambdachain.csvuploadqueue40d0b27b">
+    <path d="M 199.88,581.48 A 75.80,11.48 0 0 1 351.48,581.48 L 351.48,640.52 A 75.80,11.48 0 0 1 199.88,640.52 Z M 199.88,581.48 A 75.80,11.48 0 0 0 351.48,581.48 A 75.80,11.48 0 0 1 199.88,581.48" fill="#fce4ec" stroke="#e7157b" stroke-width="1.5" stroke-linejoin="round" />
+    <text x="275.68" y="611.88" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="275.68" dy="0.0">SQS queue</tspan><tspan x="275.68" dy="17.4">CsvUploadQueue</tspan></text>
+  </g>
+  <g data-node-id="stack-s3snssqslambdachain.csvuploadtopicf7a9a8f1">
+    <path d="M 780.17,647.00 C 748.79,647.00 748.79,604.92 787.14,600.36 C 783.66,574.00 839.45,572.00 849.91,589.72 C 874.31,577.56 905.70,591.24 895.24,606.44 C 923.13,609.48 923.13,647.00 891.75,647.00 Z" fill="#fce4ec" stroke="#e7157b" stroke-width="1.5" stroke-linejoin="round" />
+    <text x="835.96" y="606.14" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="835.96" dy="0.0">SNS topic</tspan><tspan x="835.96" dy="17.4">CsvUploadTopic</tspan></text>
+  </g>
+  <g data-node-id="stack-s3snssqslambdachain.c-bucketnotificationshandler050a0587b7544547bf325f094a3db834.bucketnotificationshandler050a0587b7544547bf325f094a3db8347ecc3691">
+    <rect x="575.36" y="244.00" width="521.20" height="79.00" rx="4.0" fill="#fff3e0" stroke="#ed7100" stroke-width="1.5" />
+    <text x="835.96" y="269.96" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="835.96" dy="0.0">Lambda function</tspan><tspan x="835.96" dy="17.4">BucketNotificationsHandler050a0587b7544547bf325f094a3db834</tspan><tspan x="835.96" dy="17.4">python3.13</tspan></text>
+  </g>
+  <g data-node-id="stack-s3snssqslambdachain.c-bucketnotificationshandler050a0587b7544547bf325f094a3db834.bucketnotificationshandler050a0587b7544547bf325f094a3db834roleb6fb88ec">
+    <path d="M 835.96,126.00 C 846.31,126.00 846.31,142.65 839.74,142.65 C 892.15,142.65 892.15,154.81 892.15,196.00 Q 892.15,200.00 888.15,200.00 L 783.77,200.00 Q 779.77,200.00 779.77,196.00 C 779.77,154.81 779.77,142.65 832.18,142.65 C 825.61,142.65 825.61,126.00 835.96,126.00 Z" fill="#fdecea" stroke="#dd344c" stroke-width="1.5" stroke-linejoin="round" />
+    <text x="835.96" y="165.50" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="835.96" dy="0.0">IAM role</tspan><tspan x="835.96" dy="17.4">Role</tspan></text>
+  </g>
+  <g data-node-id="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74">
+    <path d="M 1359.56,579.00 A 54.80,12.00 0 0 1 1469.16,579.00 L 1469.16,651.00 A 54.80,12.00 0 0 1 1359.56,651.00 Z M 1359.56,579.00 A 54.80,12.00 0 0 0 1469.16,579.00 A 54.80,12.00 0 0 1 1359.56,579.00" fill="#e8f5e9" stroke="#3f8624" stroke-width="1.5" stroke-linejoin="round" />
+    <text x="1414.36" y="616.14" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="1414.36" dy="0.0">S3 bucket</tspan><tspan x="1414.36" dy="17.4">CsvBucket</tspan></text>
+  </g>
+  <g data-node-id="stack-s3snssqslambdachain.c-csvbucket.csvbucketautodeleteobjectscustomresourceec54c556">
+    <path d="M 1267.16,463.00 L 1331.16,463.00 L 1337.16,475.00 L 1561.56,475.00 L 1561.56,523.00 L 1267.16,523.00 Z M 1267.16,475.00 L 1337.16,475.00 L 1267.16,475.00" fill="#f5f5f5" stroke="#616161" stroke-width="1.5" stroke-linejoin="round" />
+    <text x="1414.36" y="488.14" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="1414.36" dy="0.0">Custom S3AutoDeleteObjects</tspan><tspan x="1414.36" dy="17.4">AutoDeleteObjectsCustomResource</tspan></text>
+  </g>
+  <g data-node-id="stack-s3snssqslambdachain.c-csvbucket.csvbucketnotificationsf537981f">
+    <path d="M 1279.76,707.00 L 1343.76,707.00 L 1349.76,719.00 L 1548.96,719.00 L 1548.96,767.00 L 1279.76,767.00 Z M 1279.76,719.00 L 1349.76,719.00 L 1279.76,719.00" fill="#f5f5f5" stroke="#616161" stroke-width="1.5" stroke-linejoin="round" />
+    <text x="1414.36" y="732.14" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="1414.36" dy="0.0">Custom S3BucketNotifications</tspan><tspan x="1414.36" dy="17.4">Notifications</tspan></text>
+  </g>
+  <g data-node-id="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambda8c405fe2">
+    <rect x="80.00" y="236.00" width="202.00" height="79.00" rx="4.0" fill="#fff3e0" stroke="#ed7100" stroke-width="1.5" />
+    <text x="181.00" y="261.96" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="181.00" dy="0.0">Lambda function</tspan><tspan x="181.00" dy="17.4">CsvUploadEventLambda</tspan><tspan x="181.00" dy="17.4">nodejs24.x</tspan></text>
+  </g>
+  <g data-node-id="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambdaloggroup89f51490">
+    <rect x="126.20" y="132.00" width="109.60" height="60.00" rx="4.0" fill="#fce4ec" stroke="#b0084d" stroke-width="1.5" />
+    <text x="181.00" y="157.14" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="181.00" dy="0.0">Log group</tspan><tspan x="181.00" dy="17.4">LogGroup</tspan></text>
+  </g>
+  <g data-node-id="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambdaserviceroledeb3d3ce">
+    <path d="M 398.68,239.50 C 409.03,239.50 409.03,256.15 402.46,256.15 C 469.36,256.15 469.36,268.31 469.36,309.50 Q 469.36,313.50 465.36,313.50 L 332.00,313.50 Q 328.00,313.50 328.00,309.50 C 328.00,268.31 328.00,256.15 394.90,256.15 C 388.33,256.15 388.33,239.50 398.68,239.50 Z" fill="#fdecea" stroke="#dd344c" stroke-width="1.5" stroke-linejoin="round" />
+    <text x="398.68" y="279.00" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="398.68" dy="0.0">IAM role</tspan><tspan x="398.68" dy="17.4">ServiceRole</tspan></text>
+  </g>
+  <g data-node-id="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderhandler9d90184f">
+    <rect x="1200.56" y="124.00" width="160.00" height="79.00" rx="4.0" fill="#fff3e0" stroke="#ed7100" stroke-width="1.5" />
+    <text x="1280.56" y="149.96" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="1280.56" dy="0.0">Lambda function</tspan><tspan x="1280.56" dy="17.4">Handler</tspan><tspan x="1280.56" dy="17.4">nodejs24.x</tspan></text>
+  </g>
+  <g data-node-id="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderrole3b1bd092">
+    <path d="M 1280.56,249.00 C 1290.91,249.00 1290.91,265.65 1284.34,265.65 C 1336.75,265.65 1336.75,277.81 1336.75,319.00 Q 1336.75,323.00 1332.75,323.00 L 1228.37,323.00 Q 1224.37,323.00 1224.37,319.00 C 1224.37,277.81 1224.37,265.65 1276.78,265.65 C 1270.21,265.65 1270.21,249.00 1280.56,249.00 Z" fill="#fdecea" stroke="#dd344c" stroke-width="1.5" stroke-linejoin="round" />
+    <text x="1280.56" y="288.50" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="1280.56" dy="0.0">IAM role</tspan><tspan x="1280.56" dy="17.4">Role</tspan></text>
+  </g>
+  <g data-label-owner-edge="e0">
+    <text x="859.26" y="226.00" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">role</text>
+  </g>
+  <g data-label-owner-edge="e1">
+    <text x="1028.26" y="151.70" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">write</text>
+  </g>
+  <g data-label-owner-edge="e2">
+    <text x="1202.45" y="634.80" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">write</text>
+  </g>
+  <g data-label-owner-edge="e3">
+    <text x="1407.18" y="549.72" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">bucket</text>
+  </g>
+  <g data-label-owner-edge="e4">
+    <text x="1364.26" y="235.30" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">provider</text>
+  </g>
+  <g data-label-owner-edge="e5">
+    <text x="1195.10" y="719.36" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">provider</text>
+  </g>
+  <g data-label-owner-edge="e6">
+    <text x="1444.56" y="689.00" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">bucket</text>
+  </g>
+  <g data-label-owner-edge="e7">
+    <text x="1057.86" y="734.03" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">topic</text>
+  </g>
+  <g data-label-owner-edge="e8">
+    <text x="304.00" y="265.20" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">role</text>
+  </g>
+  <g data-label-owner-edge="e9">
+    <text x="221.55" y="218.00" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">log group</text>
+  </g>
+  <g data-label-owner-edge="e10">
+    <text x="368.71" y="453.20" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">read/write</text>
+  </g>
+  <g data-label-owner-edge="e11">
+    <text x="347.28" y="758.50" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">dead letter target</text>
+  </g>
+  <g data-label-owner-edge="e12">
+    <text x="208.22" y="453.20" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">event source</text>
+  </g>
+  <g data-label-owner-edge="e13">
+    <text x="550.13" y="595.20" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">write</text>
+  </g>
+  <g data-label-owner-edge="e14">
+    <text x="550.13" y="634.80" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">subscription</text>
+  </g>
+  <g data-label-owner-edge="e15">
+    <text x="1233.11" y="222.01" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">description</text>
+  </g>
+  <g data-label-owner-edge="e16">
+    <text x="1272.50" y="236.05" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">role</text>
+  </g>
+  <g data-label-owner-edge="e17">
+    <text x="1297.36" y="587.42" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">read/write</text>
+  </g>
+</svg>

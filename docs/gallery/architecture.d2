@@ -1,6 +1,13 @@
 direction: down
 
-parse: "1. Parse & Normalize\nD2 / Mermaid / K8s / CFN -> GraphDocument"
+inputs: "1. Input Parsers -> Compound GraphDocument IR" {
+  grid-columns: 5
+  rust: "Rust IR\nGraphDocument"
+  d2: "D2\nformat::d2"
+  mermaid: "Mermaid\ninput::mermaid"
+  k8s: "Kubernetes / Helm\ninput::k8s\n--group-by component|namespace\n-f, --set, --release"
+  cfn: "CloudFormation / CDK\ninput::cfn\n--stack-group-by construct|stack"
+}
 
 experts: "2. Placement Experts (rayon parallel)" {
   grid-columns: 5
@@ -15,11 +22,19 @@ route: "3. Orthogonal Routing & Shared Cache\nA* visibility grid, WueOrtho nudgi
 score: "4. Multi-Objective Scorer & Defect Gate\n16 RankTerms + placement pruning (>40 leaves)"
 compact: "5. Klau-Mutzel Compaction (rayon finalists)\nVisibility DAG + L1-median wire shortening"
 polish: "6. Final Polish\nEnd centering, pendant leaves, optional --octolinear"
-render: "7. SVG & Isometric Rendering\nLine hops, outline fit, 30 deg isometric / plan, CSS motion"
 
-parse -> experts: "variant matrix"
+outputs: "7. Rendering & Export Formats" {
+  grid-columns: 5
+  svg: "Flat SVG\nhops, outline fit, CSS"
+  iso: "Isometric / Plan\n--projection isometric|plan|switch\n--profile spatial\n--icon-pack, --kinds, --footprint"
+  png: "PNG / APNG\nstill & animated"
+  json: "Geometry JSON\nboxes & polylines"
+  wasm: "WebAssembly\nJS / TS library"
+}
+
+inputs -> experts: "variant matrix"
 experts -> route: "OnceLock dedup"
 route -> score
 score -> compact: "top finalists"
 compact -> polish: "winning layout"
-polish -> render
+polish -> outputs

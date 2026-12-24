@@ -192,6 +192,10 @@ cd docs/gallery
 ../../$bin layout aws.d2 --projection plan -o aws-plan.svg
 ../../$bin layout live.d2 --projection isometric -o live.svg
 ../../$bin layout app.yaml -o kubernetes.svg
+../../$bin layout app.yaml --projection isometric -o kubernetes-isometric.svg
+../../$bin layout k8s-cluster.d2 --projection isometric -o k8s-cluster-isometric.svg
+../../$bin layout cloudformation.json -o cloudformation.svg
+../../$bin layout cloudformation.json --projection isometric -o cloudformation-isometric.svg
 ../../$bin layout order.mmd -o mermaid.svg
 ../../$bin layout architecture.d2 -o architecture.svg
 """

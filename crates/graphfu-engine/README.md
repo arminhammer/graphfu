@@ -1,8 +1,8 @@
 # graphfu-engine
 
-A pure-Rust layout engine for [D2](https://d2lang.com) diagrams and other compound graphs: nested
-containers, ports, orthogonal edge routing, and SVG output in flat, isometric and plan views. No C
-dependencies and no external layout service.
+A pure-Rust orthogonal and compound graph layout engine: nested containers, ports, obstacle-avoiding
+orthogonal routing, and SVG output in flat, isometric and plan views. No C dependencies and no
+external layout service.
 
 ```toml
 [dependencies]
@@ -24,7 +24,9 @@ let svg = render_svg(&layout, &SvgRenderOptions::default());
 
 ## What you get
 
-- **Input:** a D2 parser, or build a `GraphDocument` yourself.
+- **Input:** build a `GraphDocument` directly in Rust, or use a built-in parser (such as
+  `SourceFormat::D2`; see the `graphfu` crate for Mermaid, Kubernetes/Helm, and CloudFormation/CDK
+  readers).
 - **Layout:** `PortfolioEngine` draws the graph with several strategies (layered, tree, grid,
   stress, HOLA) in parallel, scores each drawing and returns the best. Pick one with
   `LayoutConfig::strategy`.

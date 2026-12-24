@@ -47,12 +47,12 @@
     <circle cx="90.90" cy="375.80" r="7.00" fill="none" stroke="#0f172a" stroke-width="1.5" />
   </g>
   <g data-label-owner-edge="e1">
-    <text x="50.70" y="132.24" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">submit</text>
+    <text x="55.20" y="132.24" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">submit</text>
   </g>
   <g data-label-owner-edge="e2">
-    <text x="139.40" y="206.40" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">payment ok</text>
+    <text x="134.90" y="206.40" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">payment ok</text>
   </g>
   <g data-label-owner-edge="e3">
-    <text x="158.70" y="132.24" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">payment failed</text>
+    <text x="154.20" y="132.24" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">payment failed</text>
   </g>
 </svg>

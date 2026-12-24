@@ -436,6 +436,111 @@ fn centre_pendant_leaves(result: &mut LayoutResult) {
     }
 }
 
+/// Shortest Euclidean distance from `p` to any segment of `polyline`.
+fn dist_to_polyline(p: Point, polyline: &[Point]) -> f64 {
+    polyline
+        .windows(2)
+        .filter_map(|w| {
+            let [a, b] = *w else { return None };
+            let (dx, dy) = (b.x - a.x, b.y - a.y);
+            let len_sq = dx * dx + dy * dy;
+            let t = if len_sq <= 1e-9 {
+                0.0
+            } else {
+                (((p.x - a.x) * dx + (p.y - a.y) * dy) / len_sq).clamp(0.0, 1.0)
+            };
+            Some(p.distance(Point::new(a.x + dx * t, a.y + dy * t)))
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// Pull edge labels closer to their own edge wherever doing so adds no label or layout defect.
+fn snug_edge_labels(result: &mut LayoutResult) {
+    let nodes = &result.nodes;
+    let mut current = cost(nodes, &result.edges);
+
+    for idx in 0..result.edges.len() {
+        let Some(edge) = result.edges.get(idx) else {
+            continue;
+        };
+        let (Some(text), Some(old_pos)) = (
+            edge.label.as_deref().filter(|t| !t.is_empty()),
+            edge.label_pos,
+        ) else {
+            continue;
+        };
+        let old_dist = dist_to_polyline(old_pos, &edge.polyline);
+        let (raw_w, raw_h) = super::sizing::estimate_text_box(text, 11.5);
+        let box_w = raw_w + 10.0;
+        let box_h = raw_h + 6.0;
+        let offset_y = box_h * 0.5 + 3.5;
+        let offset_x = box_w * 0.5 + 4.5;
+
+        let mut cands: Vec<(f64, Point)> = Vec::new();
+        for w in edge.polyline.windows(2) {
+            let [a, b] = *w else { continue };
+            let horiz = (a.y - b.y).abs() < 0.01;
+            for t in [0.5_f64, 0.36, 0.64, 0.24, 0.76] {
+                let anchor = Point::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+                let t_pen = (t - 0.5).abs() * 8.0;
+                let pts = if horiz {
+                    [
+                        Point::new(anchor.x, anchor.y - offset_y),
+                        Point::new(anchor.x, anchor.y + offset_y),
+                        Point::new(anchor.x, anchor.y - (offset_y + 6.0)),
+                        Point::new(anchor.x, anchor.y + (offset_y + 6.0)),
+                    ]
+                } else {
+                    [
+                        Point::new(anchor.x + offset_x, anchor.y),
+                        Point::new(anchor.x - offset_x, anchor.y),
+                        Point::new(anchor.x + (offset_x + 6.0), anchor.y),
+                        Point::new(anchor.x - (offset_x + 6.0), anchor.y),
+                    ]
+                };
+                for pt in pts {
+                    let d = dist_to_polyline(pt, &edge.polyline);
+                    if d < old_dist - 1.0 && pt.x - box_w * 0.5 >= 4.0 && pt.y - box_h * 0.5 >= 4.0
+                    {
+                        cands.push((d + t_pen, pt));
+                    }
+                }
+            }
+        }
+        cands.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+        for (_, pt) in cands {
+            let rect = super::Rect::new(pt.x - box_w * 0.5, pt.y - box_h * 0.5, box_w, box_h);
+            let hits_box = nodes.iter().any(|n| {
+                if n.is_container {
+                    let inside = rect.x >= n.bbox.x + 4.0
+                        && rect.right() <= n.bbox.right() - 4.0
+                        && rect.y >= n.bbox.y + 4.0
+                        && rect.bottom() <= n.bbox.bottom() - 4.0;
+                    let header = routing::container_header_obstacle(n)
+                        .is_some_and(|h| rect.overlaps_with_margin(h, 4.0));
+                    header || (!inside && rect.overlaps_with_margin(n.bbox, 4.0))
+                } else {
+                    rect.overlaps_with_margin(n.bbox, 3.0)
+                }
+            });
+            if hits_box {
+                continue;
+            }
+            let mut trial = result.edges.clone();
+            if let Some(e) = trial.get_mut(idx) {
+                e.label_pos = Some(pt);
+            }
+            let found = cost(nodes, &trial);
+            if found.iter().zip(&current).all(|(new, old)| new <= old) {
+                result.edges = trial;
+                current = found;
+                break;
+            }
+        }
+    }
+}
+
 /// Centre edge ends wherever that adds no defect.
 pub(super) fn centre_ends(result: &mut LayoutResult) {
     centre_pendant_leaves(result);
@@ -461,4 +566,5 @@ pub(super) fn centre_ends(result: &mut LayoutResult) {
             }
         }
     }
+    snug_edge_labels(result);
 }
