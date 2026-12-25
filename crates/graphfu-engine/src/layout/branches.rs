@@ -19,7 +19,11 @@ pub(super) fn trial_document(
     {
         return None;
     }
-    let boxes: BTreeMap<&str, Rect> = base.nodes.iter().map(|n| (n.id.as_str(), n.bbox)).collect();
+    let boxes: BTreeMap<&str, Rect> = base
+        .nodes
+        .iter()
+        .map(|n| (n.id.as_str(), super::elevated_bbox(n)))
+        .collect();
     let mut trial = doc.clone();
     let count: usize = if trial.containers.is_empty() {
         if clear_header || trial.root_nodes.iter().any(|n| n.near.is_some()) {

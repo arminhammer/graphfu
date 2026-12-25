@@ -577,6 +577,8 @@ impl LayoutOptions {
         LayoutConfig {
             node_spacing: defaults.node_spacing.max(side * 1.45),
             layer_spacing: defaults.layer_spacing.max(side * 1.5),
+            // A block hides the floor behind it, so a wire between neighbours needs its height.
+            pack_channel: defaults.pack_channel.max(side * 1.1),
             container_padding: 40.0,
             container_header_height: 0.0,
             container_footer_height: ISO_FOOTER,
@@ -618,6 +620,8 @@ pub(crate) fn layout_document(
             composition = Some(composed);
         }
         square_footprints(&mut doc, side);
+    } else {
+        clear_elevations(&mut doc);
     }
     let layout = PortfolioEngine.layout(&doc, &options.to_config())?;
     Ok(match composition {
@@ -806,6 +810,13 @@ fn square_footprints(doc: &mut GraphDocument, side: f64) {
         }
     }
     fn walk(container: &mut ContainerSpec, side: f64) {
+        if let Some(grid) = &mut container.grid
+            && !grid.flow
+            && grid.columns.is_none()
+            && grid.rows.is_none()
+        {
+            grid.gap = grid.gap.max(side * 1.1);
+        }
         for node in &mut container.nodes {
             fix(node, side);
         }
@@ -818,6 +829,25 @@ fn square_footprints(doc: &mut GraphDocument, side: f64) {
     }
     for container in &mut doc.containers {
         walk(container, side);
+    }
+}
+
+/// Strip 3D plate elevations in flat diagram mode so container bounds reflect 2D frames only.
+fn clear_elevations(doc: &mut GraphDocument) {
+    fn walk(container: &mut ContainerSpec) {
+        container.style.elevation = None;
+        for node in &mut container.nodes {
+            node.style.elevation = None;
+        }
+        for child in &mut container.containers {
+            walk(child);
+        }
+    }
+    for node in &mut doc.root_nodes {
+        node.style.elevation = None;
+    }
+    for container in &mut doc.containers {
+        walk(container);
     }
 }
 
@@ -920,6 +950,26 @@ mod tests {
         assert!(svg.contains(r#"<g data-node-id="db">"#));
         // Text nodes are floor labels, not blocks.
         assert!(!svg.contains(r#"<g data-node-id="note">"#));
+    }
+
+    #[test]
+    fn connected_blocks_keep_a_visible_wire_between_them() {
+        let options = LayoutOptions {
+            projection: Projection::Isometric,
+            ..LayoutOptions::default()
+        };
+        let source = include_str!("../../../docs/gallery/k8s-cluster.d2");
+        let geometry = layout_geometry(source, &options).unwrap();
+        for edge in &geometry.edges {
+            let length: f64 = edge
+                .polyline
+                .windows(2)
+                .filter_map(|w| Some((w.first()?, w.get(1)?)))
+                .map(|(a, b)| (a.x - b.x).abs() + (a.y - b.y).abs())
+                .sum();
+            // A shorter wire hides behind the standing block in front of it.
+            assert!(length >= DEFAULT_FOOTPRINT, "{}: {length}", edge.id);
+        }
     }
 
     #[test]

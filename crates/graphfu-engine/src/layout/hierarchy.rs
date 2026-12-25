@@ -459,12 +459,13 @@ fn try_mirror_container_axis(
     let mut max_c = f64::NEG_INFINITY;
     for &di in direct {
         if let Some(n) = nodes.get(di) {
+            let eb = super::elevated_bbox(n);
             if horizontal {
-                min_c = min_c.min(n.bbox.x);
-                max_c = max_c.max(n.bbox.right());
+                min_c = min_c.min(eb.x);
+                max_c = max_c.max(eb.right());
             } else {
-                min_c = min_c.min(n.bbox.y);
-                max_c = max_c.max(n.bbox.bottom());
+                min_c = min_c.min(eb.y);
+                max_c = max_c.max(eb.bottom());
             }
         }
     }
@@ -476,7 +477,7 @@ fn try_mirror_container_axis(
     let before = affected_hierarchy_cost(&moved_all, c_bbox, border_edges, sg, usize::MAX);
     let mut shifts: Vec<(f64, f64)> = Vec::with_capacity(direct.len());
     for (&di, tree) in direct.iter().zip(subtrees.iter()) {
-        let Some(b) = nodes.get(di).map(|n| n.bbox) else {
+        let Some(b) = nodes.get(di).map(super::elevated_bbox) else {
             shifts.push((0.0, 0.0));
             continue;
         };
@@ -690,8 +691,14 @@ fn try_swap_container_subtrees(
     for i in 0..direct.len() {
         for j in i.saturating_add(1)..direct.len() {
             let (Some(bi), Some(bj)) = (
-                direct.get(i).and_then(|&d| nodes.get(d)).map(|n| n.bbox),
-                direct.get(j).and_then(|&d| nodes.get(d)).map(|n| n.bbox),
+                direct
+                    .get(i)
+                    .and_then(|&d| nodes.get(d))
+                    .map(super::elevated_bbox),
+                direct
+                    .get(j)
+                    .and_then(|&d| nodes.get(d))
+                    .map(super::elevated_bbox),
             ) else {
                 continue;
             };
@@ -745,8 +752,8 @@ fn try_swap_container_subtrees(
                 k != i
                     && k != j
                     && nodes.get(dk).is_some_and(|nk| {
-                        cand_i.overlaps_with_margin(nk.bbox, 8.0)
-                            || cand_j.overlaps_with_margin(nk.bbox, 8.0)
+                        let eb = super::elevated_bbox(nk);
+                        cand_i.overlaps_with_margin(eb, 8.0) || cand_j.overlaps_with_margin(eb, 8.0)
                     })
             });
             if hits_other {
@@ -879,7 +886,12 @@ fn try_commit_track_permutation<F: Fn(Rect) -> bool>(
 ) -> bool {
     let orig_rects: Vec<Rect> = orig_track
         .iter()
-        .filter_map(|&k| direct.get(k).and_then(|&d| nodes.get(d)).map(|n| n.bbox))
+        .filter_map(|&k| {
+            direct
+                .get(k)
+                .and_then(|&d| nodes.get(d))
+                .map(super::elevated_bbox)
+        })
         .collect();
     if orig_rects.len() != orig_track.len() || new_track.len() != orig_track.len() {
         return false;
@@ -904,7 +916,7 @@ fn try_commit_track_permutation<F: Fn(Rect) -> bool>(
         let Some(old_r) = direct
             .get(sib_i)
             .and_then(|&d| nodes.get(d))
-            .map(|n| n.bbox)
+            .map(super::elevated_bbox)
         else {
             return false;
         };

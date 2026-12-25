@@ -519,7 +519,8 @@ fn render_view(layout: &LayoutResult, options: &IsoRenderOptions, view: View) ->
     let (mut edges, _) = super::attachments::resolve(layout);
     edges.retain(|e| e.style.change != Some(Change::Absent));
     reach_bodies(&mut edges, layout, options);
-    let pill_rects = place_iso_edge_labels(&mut edges, layout, options);
+    let pill_rects =
+        place_iso_edge_labels_for(&mut edges, layout, options, view == View::Isometric);
     let blocks = block_order(layout);
 
     let mut bounds = Bounds::default();
@@ -1029,32 +1030,37 @@ fn emit_floor(
     // In the isometric view, an edge leaving a level over its front or right edge goes down
     // the level's side and on along the floor below.
     let plates: Vec<(Rect, f64)> = match mode {
-        FloorMode::Isometric | FloorMode::Switch { .. } => layout
-            .nodes
-            .iter()
-            .filter(|n| n.is_container)
-            .filter_map(|n| n.style.elevation.filter(|h| *h > 0.0).map(|h| (n.bbox, h)))
-            .collect(),
+        FloorMode::Isometric | FloorMode::Switch { .. } => collect_plates(layout),
         FloorMode::Plan => Vec::new(),
     };
     for (idx, edge) in edges.iter().enumerate() {
         let hops = hop_plan.get(idx).map_or(&[][..], Vec::as_slice);
-        let (polyline, stepped_hops) = step_over_plates(&edge.polyline, hops, &plates);
+        let (polyline, stepped_hops) = rise_over_plates(edge, hops, &plates, layout, options);
         let flow = motion.edge(edge, edge.style.stroke_width.unwrap_or(1.6));
         match mode {
-            FloorMode::Isometric | FloorMode::Plan => emit_floor_edge(
+            FloorMode::Isometric => emit_floor_edge(
                 out,
                 edge,
                 &polyline,
                 options.base.edge_corner_radius,
                 &stepped_hops,
                 flow.as_ref(),
+                &plates,
+            ),
+            FloorMode::Plan => emit_floor_edge(
+                out,
+                edge,
+                &polyline,
+                options.base.edge_corner_radius,
+                &stepped_hops,
+                flow.as_ref(),
+                &[],
             ),
             FloorMode::Switch {
                 iso_attr,
                 plan_attr,
             } => {
-                if polyline.len() == edge.polyline.len() {
+                if polyline == edge.polyline {
                     emit_floor_edge(
                         out,
                         edge,
@@ -1062,6 +1068,7 @@ fn emit_floor(
                         options.base.edge_corner_radius,
                         &stepped_hops,
                         flow.as_ref(),
+                        &[],
                     );
                 } else {
                     writeln!(out, "    <g{iso_attr}>").unwrap_or_default();
@@ -1072,6 +1079,7 @@ fn emit_floor(
                         options.base.edge_corner_radius,
                         &stepped_hops,
                         flow.as_ref(),
+                        &plates,
                     );
                     out.push_str("    </g>\n");
                     writeln!(out, "    <g{plan_attr}>").unwrap_or_default();
@@ -1082,6 +1090,7 @@ fn emit_floor(
                         options.base.edge_corner_radius,
                         hops,
                         flow.as_ref(),
+                        &[],
                     );
                     out.push_str("    </g>\n");
                 }
@@ -1571,6 +1580,297 @@ fn emit_shadow(out: &mut String, node: &NodeLayout, height: f64) {
     ).unwrap_or_default();
 }
 
+fn collect_plates(layout: &LayoutResult) -> Vec<(Rect, f64)> {
+    layout
+        .nodes
+        .iter()
+        .filter(|n| n.is_container)
+        .filter_map(|n| n.style.elevation.filter(|h| *h > 0.0).map(|h| (n.bbox, h)))
+        .collect()
+}
+
+fn move_hops_to_pieces(
+    points: &[Point],
+    origin: &[usize],
+    orig_len: usize,
+    hops: &[Vec<Hop>],
+) -> Vec<Vec<Hop>> {
+    if points.len() == orig_len || hops.is_empty() {
+        return hops.to_vec();
+    }
+    let mut moved = vec![Vec::new(); points.len().saturating_sub(1)];
+    for (o, list) in hops.iter().enumerate() {
+        for hop in list {
+            let piece = origin.iter().enumerate().position(|(j, &oj)| {
+                oj == o
+                    && match (points.get(j), points.get(j.saturating_add(1))) {
+                        (Some(&p), Some(&q)) => {
+                            (p.distance(hop.center) + hop.center.distance(q) - p.distance(q)).abs()
+                                < 0.01
+                                && p.distance(hop.center) >= hop.rx
+                                && q.distance(hop.center) >= hop.rx
+                        }
+                        _ => false,
+                    }
+            });
+            if let Some(list) = piece.and_then(|j| moved.get_mut(j)) {
+                list.push(*hop);
+            }
+        }
+    }
+    moved
+}
+
+/// Cross-axis span `(lo, hi, flexible)` that `pts[end_idx]` may shift within while keeping its
+/// node face attachment or perpendicular neighbour run intact.
+fn end_flex_span(
+    edge: &EdgeLayout,
+    pts: &[Point],
+    (end_idx, adj_idx): (usize, usize),
+    horizontal: bool,
+    total_h: f64,
+    layout: &LayoutResult,
+    options: &IsoRenderOptions,
+) -> (f64, f64, bool) {
+    let Some(&p_end) = pts.get(end_idx) else {
+        return (0.0, -1.0, false);
+    };
+    let c0 = if horizontal { p_end.y } else { p_end.x };
+    if end_idx == 0 || end_idx.saturating_add(1) == pts.len() {
+        let ep = if end_idx == 0 {
+            &edge.source
+        } else {
+            &edge.target
+        };
+        if ep.port_id.is_some() {
+            return (c0, c0, false);
+        }
+        let Some(node) = layout.nodes.iter().find(|n| n.id == ep.node_id) else {
+            return (c0, c0, false);
+        };
+        let rect = (!node.is_container)
+            .then(|| node_icon(node, options))
+            .flatten()
+            .and_then(|(_, icon)| body_rect(node, icon))
+            .unwrap_or(node.bbox);
+        let on_face = if horizontal {
+            (p_end.x - rect.x).abs() <= 2.0 || (p_end.x - rect.right()).abs() <= 2.0
+        } else {
+            (p_end.y - rect.y).abs() <= 2.0 || (p_end.y - rect.bottom()).abs() <= 2.0
+        };
+        if !on_face {
+            return (c0, c0, false);
+        }
+        let (lo, hi) = if horizontal {
+            (rect.y, rect.bottom())
+        } else {
+            (rect.x, rect.right())
+        };
+        let margin = ((hi - lo) * 0.15).min(12.0);
+        if lo + margin > hi - margin {
+            return (c0, c0, false);
+        }
+        return (
+            (lo + margin).min(c0),
+            (hi - margin).max(c0),
+            node.is_container,
+        );
+    }
+    let nb_idx = if adj_idx > end_idx {
+        end_idx.saturating_sub(1)
+    } else {
+        end_idx.saturating_add(1)
+    };
+    let Some(&p_nb) = pts.get(nb_idx) else {
+        return (c0, c0, false);
+    };
+    let perp = if horizontal {
+        (p_nb.x - p_end.x).abs() <= 0.05
+    } else {
+        (p_nb.y - p_end.y).abs() <= 0.05
+    };
+    if !perp {
+        return (c0, c0, false);
+    }
+    let anchor = if horizontal { p_nb.y } else { p_nb.x };
+    if c0 >= anchor + 12.0 {
+        (anchor + 12.0, c0 + total_h + 64.0, true)
+    } else if c0 <= anchor - 12.0 {
+        (c0 - total_h - 64.0, anchor - 12.0, true)
+    } else {
+        (c0, c0, false)
+    }
+}
+
+/// Build a pure monotonic 3D vertical riser chain for `pts[i] -> pts[i + 1]` across `plates`
+/// whenever the segment's two ends have enough room to absorb the vertical elevation delta
+/// without sideways wall-seam jogs or obstacle hits.
+fn try_monotonic_segment_rise(
+    edge: &EdgeLayout,
+    pts: &[Point],
+    i: usize,
+    plates: &[(Rect, f64)],
+    layout: &LayoutResult,
+    options: &IsoRenderOptions,
+) -> Option<Vec<Point>> {
+    let (&a, &c) = (pts.get(i)?, pts.get(i.saturating_add(1))?);
+    let horizontal = (a.y - c.y).abs() < 0.01 && (a.x - c.x).abs() > 0.5;
+    let vertical = !horizontal && (a.x - c.x).abs() < 0.01 && (a.y - c.y).abs() > 0.5;
+    if !horizontal && !vertical {
+        return None;
+    }
+    let (a_main, c_main, c0) = if horizontal {
+        (a.x, c.x, a.y)
+    } else {
+        (a.y, c.y, a.x)
+    };
+    let (lo, hi) = (a_main.min(c_main), a_main.max(c_main));
+    let mut walls: Vec<(f64, f64, f64, f64)> = plates
+        .iter()
+        .filter_map(|&(b, h)| {
+            if horizontal {
+                (c0 > b.y
+                    && c0 < b.bottom()
+                    && lo <= b.right() + 0.01
+                    && hi >= b.right() + h
+                    && lo > b.x)
+                    .then_some((b.right(), h, b.y, b.bottom()))
+            } else {
+                (c0 > b.x
+                    && c0 < b.right()
+                    && lo <= b.bottom() + 0.01
+                    && hi >= b.bottom() + h
+                    && lo > b.y)
+                    .then_some((b.bottom(), h, b.x, b.right()))
+            }
+        })
+        .collect();
+    if walls.is_empty() {
+        return None;
+    }
+    walls.sort_by(|u, v| v.0.total_cmp(&u.0));
+    if walls.windows(2).any(|w| {
+        w.first()
+            .zip(w.get(1))
+            .is_some_and(|(u, v)| u.0 < v.0 + v.1 - 0.01)
+    }) {
+        return None;
+    }
+    let total_h: f64 = walls.iter().map(|w| w.1).sum();
+    let entering = a_main > c_main;
+    let (outer_pair, inner_pair) = if entering {
+        ((i, i.saturating_add(1)), (i.saturating_add(1), i))
+    } else {
+        ((i.saturating_add(1), i), (i, i.saturating_add(1)))
+    };
+    let (outer_lo, outer_hi, outer_flex) =
+        end_flex_span(edge, pts, outer_pair, horizontal, total_h, layout, options);
+    let (inner_lo, inner_hi, inner_flex) =
+        end_flex_span(edge, pts, inner_pair, horizontal, total_h, layout, options);
+    let mut lo_valid = outer_lo.max(inner_lo + total_h);
+    let mut hi_valid = outer_hi.min(inner_hi + total_h);
+    let mut drop_acc = 0.0;
+    for &(_, h, span_lo, span_hi) in &walls {
+        drop_acc += h;
+        lo_valid = lo_valid.max(span_lo + 2.0 + drop_acc);
+        hi_valid = hi_valid.min(span_hi - 2.0 + drop_acc);
+    }
+    if lo_valid > hi_valid {
+        return None;
+    }
+    let targets = match (outer_flex, inner_flex) {
+        (false, true) => [c0, c0 + total_h * 0.5, c0 + total_h, lo_valid, hi_valid],
+        (true, false) => [c0 + total_h, c0 + total_h * 0.5, c0, lo_valid, hi_valid],
+        (true, true) => [c0, c0 + total_h, c0 + total_h * 0.5, lo_valid, hi_valid],
+        (false, false) => [c0 + total_h * 0.5, c0, c0 + total_h, lo_valid, hi_valid],
+    };
+    let mk = |main: f64, cross: f64| {
+        if horizontal {
+            Point::new(main, cross)
+        } else {
+            Point::new(cross, main)
+        }
+    };
+    let leaf_obstacles: Vec<Rect> = layout
+        .nodes
+        .iter()
+        .filter(|n| !n.is_container && n.id != edge.source.node_id && n.id != edge.target.node_id)
+        .map(|n| n.bbox.expand(3.0))
+        .collect();
+    for raw in targets {
+        let c_outer = raw.clamp(lo_valid, hi_valid);
+        let mut chain = vec![mk(hi, c_outer)];
+        let mut cur = c_outer;
+        for &(top_coord, h, _, _) in &walls {
+            let foot = mk(top_coord + h, cur);
+            if chain.last().is_none_or(|p| p.distance(foot) > 0.01) {
+                chain.push(foot);
+            }
+            cur -= h;
+            let top = mk(top_coord, cur);
+            if chain.last().is_none_or(|p| p.distance(top) > 0.01) {
+                chain.push(top);
+            }
+        }
+        let end_pt = mk(lo, cur);
+        if chain.last().is_none_or(|p| p.distance(end_pt) > 0.01) {
+            chain.push(end_pt);
+        }
+        if !entering {
+            chain.reverse();
+        }
+        let mut check_segs: Vec<(Point, Point)> = chain
+            .windows(2)
+            .filter_map(|w| Some((*w.first()?, *w.get(1)?)))
+            .collect();
+        if i > 0
+            && let (Some(&prev), Some(&first)) = (pts.get(i.saturating_sub(1)), chain.first())
+        {
+            check_segs.push((prev, first));
+        }
+        if let (Some(&last), Some(&next)) = (chain.last(), pts.get(i.saturating_add(2))) {
+            check_segs.push((last, next));
+        }
+        let clear = !check_segs
+            .iter()
+            .any(|&(p, q)| leaf_obstacles.iter().any(|r| seg_hits_rect(p, q, *r)));
+        if clear {
+            return Some(chain);
+        }
+    }
+    None
+}
+
+/// Upgrade plate-crossing segments of `edge` to clean monotonic 3D vertical risers where endpoint
+/// or bend slack allows, falling back to [`step_over_plates`] for any remaining crossings.
+fn rise_over_plates(
+    edge: &EdgeLayout,
+    hops: &[Vec<Hop>],
+    plates: &[(Rect, f64)],
+    layout: &LayoutResult,
+    options: &IsoRenderOptions,
+) -> (Vec<Point>, Vec<Vec<Hop>>) {
+    if plates.is_empty() || edge.polyline.len() < 2 {
+        return (edge.polyline.clone(), hops.to_vec());
+    }
+    let mut points = edge.polyline.clone();
+    let mut origin: Vec<usize> = (0..points.len().saturating_sub(1)).collect();
+    let mut i = 0_usize;
+    while i.saturating_add(1) < points.len() {
+        if let Some(chain) = try_monotonic_segment_rise(edge, &points, i, plates, layout, options) {
+            let seg_count = chain.len().saturating_sub(1);
+            let o = origin.get(i).copied().unwrap_or(0);
+            points.splice(i..=i.saturating_add(1), chain);
+            origin.splice(i..=i, std::iter::repeat_n(o, seg_count));
+            i = i.saturating_add(seg_count);
+        } else {
+            i = i.saturating_add(1);
+        }
+    }
+    let moved = move_hops_to_pieces(&points, &origin, edge.polyline.len(), hops);
+    step_over_plates(&points, &moved, plates)
+}
+
 /// `polyline` with a step down every plate side it crosses, and `hops` moved onto the pieces
 /// of their segments.
 ///
@@ -1637,30 +1937,46 @@ fn step_over_plates(
             i = i.saturating_add(added.saturating_add(1));
         }
     }
-    if points.len() == polyline.len() {
-        return (points, hops.to_vec());
-    }
-    let mut moved = vec![Vec::new(); points.len().saturating_sub(1)];
-    for (o, list) in hops.iter().enumerate() {
-        for hop in list {
-            let piece = origin.iter().enumerate().position(|(j, &oj)| {
-                oj == o
-                    && match (points.get(j), points.get(j.saturating_add(1))) {
-                        (Some(&p), Some(&q)) => {
-                            (p.distance(hop.center) + hop.center.distance(q) - p.distance(q)).abs()
-                                < 0.01
-                                && p.distance(hop.center) >= hop.rx
-                                && q.distance(hop.center) >= hop.rx
-                        }
-                        _ => false,
-                    }
-            });
-            if let Some(list) = piece.and_then(|j| moved.get_mut(j)) {
-                list.push(*hop);
-            }
-        }
-    }
+    let moved = move_hops_to_pieces(&points, &origin, polyline.len(), hops);
     (points, moved)
+}
+
+fn point_on_plate_wall(pt: Point, plates: &[(Rect, f64)]) -> bool {
+    let in_rect = |r: Rect| pt.x >= r.x && pt.x <= r.right() && pt.y >= r.y && pt.y <= r.bottom();
+    plates.iter().any(|&(b, h)| {
+        let right_wall = Rect::new(b.right() - 0.5, b.y - 0.5, h + 1.0, b.height + h + 1.0);
+        let front_wall = Rect::new(
+            b.x - 0.5,
+            b.bottom() - 0.5,
+            p_span(b.width + h + 1.0),
+            h + 1.0,
+        );
+        in_rect(right_wall) || in_rect(front_wall)
+    })
+}
+
+const fn p_span(v: f64) -> f64 {
+    v
+}
+
+fn is_plate_wall_segment(a: Point, b: Point, plates: &[(Rect, f64)]) -> bool {
+    if plates.is_empty() {
+        return false;
+    }
+    if (a.x - b.x).abs() > 0.05 && (a.y - b.y).abs() > 0.05 {
+        return true;
+    }
+    let mid = Point::new(f64::midpoint(a.x, b.x), f64::midpoint(a.y, b.y));
+    point_on_plate_wall(mid, plates)
+}
+
+fn edge_touches_plate_wall(polyline: &[Point], plates: &[(Rect, f64)]) -> bool {
+    !plates.is_empty()
+        && polyline.windows(2).any(|w| {
+            w.first()
+                .zip(w.get(1))
+                .is_some_and(|(&a, &b)| is_plate_wall_segment(a, b, plates))
+        })
 }
 
 fn emit_floor_edge(
@@ -1670,6 +1986,7 @@ fn emit_floor_edge(
     corner_radius: f64,
     hops: &[Vec<Hop>],
     flow: Option<&Flow>,
+    plates: &[(Rect, f64)],
 ) {
     let stroke = super::edge_stroke(edge);
     let sw = edge.style.stroke_width.unwrap_or(1.6);
@@ -1694,6 +2011,14 @@ fn emit_floor_edge(
         corner_radius,
         hops,
     );
+    if edge_touches_plate_wall(polyline, plates) {
+        writeln!(
+            out,
+            r##"      <path d="{d}" fill="none" stroke="#f8fafc" stroke-opacity="0.88" stroke-width="{:.1}" stroke-linejoin="round" stroke-linecap="round" />"##,
+            sw + 2.6
+        )
+        .unwrap_or_default();
+    }
     let flow_class = match flow {
         Some(Flow::Dashes { attrs }) => attrs.clone(),
         _ => String::new(),
@@ -1712,7 +2037,7 @@ fn emit_floor_edge(
         .unwrap_or_default();
     }
     if edge.directed || edge.bidirectional {
-        emit_badge(out, edge, stroke);
+        emit_badge(out, edge, polyline, plates, stroke);
     }
     out.push_str("    </g>\n");
 }
@@ -1777,12 +2102,73 @@ fn seg_len(w: &[Point]) -> f64 {
     }
 }
 
+/// Badge `(position, downstream_unit_dir)` on `polyline`, avoiding elevated plate walls and
+/// vertical risers so badges always sit cleanly on flat floor or deck runs.
+fn badge_placement(polyline: &[Point], plates: &[(Rect, f64)]) -> Option<(Point, Point)> {
+    if plates.is_empty() {
+        return polyline_corner(polyline).or_else(|| polyline_midpoint(polyline));
+    }
+    let total: f64 = polyline.windows(2).map(seg_len).sum();
+    let mut along = 0.0;
+    let mut best_corner: Option<(f64, Point, Point)> = None;
+    for w in polyline.windows(3) {
+        let (Some(&a), Some(&b), Some(&c)) = (w.first(), w.get(1), w.get(2)) else {
+            continue;
+        };
+        along += a.distance(b);
+        if is_plate_wall_segment(a, b, plates)
+            || is_plate_wall_segment(b, c, plates)
+            || point_on_plate_wall(b, plates)
+        {
+            continue;
+        }
+        let (lin, lout) = (a.distance(b), b.distance(c));
+        if lin <= f64::EPSILON || lout <= f64::EPSILON {
+            continue;
+        }
+        let din = Point::new((b.x - a.x) / lin, (b.y - a.y) / lin);
+        let dout = Point::new((c.x - b.x) / lout, (c.y - b.y) / lout);
+        if (din.x * dout.y - din.y * dout.x).abs() < 0.2 {
+            continue;
+        }
+        let off = (along - total * 0.5).abs();
+        if best_corner.is_none_or(|(o, _, _)| off < o) {
+            best_corner = Some((off, b, dout));
+        }
+    }
+    if let Some((_, p, d)) = best_corner {
+        return Some((p, d));
+    }
+    let mut best_flat: Option<(f64, Point, Point)> = None;
+    for w in polyline.windows(2) {
+        let (Some(&a), Some(&b)) = (w.first(), w.get(1)) else {
+            continue;
+        };
+        let len = a.distance(b);
+        if len <= f64::EPSILON || is_plate_wall_segment(a, b, plates) {
+            continue;
+        }
+        if best_flat.is_none_or(|(best_len, _, _)| len > best_len) {
+            let mid = Point::new(f64::midpoint(a.x, b.x), f64::midpoint(a.y, b.y));
+            let dir = Point::new((b.x - a.x) / len, (b.y - a.y) / len);
+            best_flat = Some((len, mid, dir));
+        }
+    }
+    best_flat
+        .map(|(_, p, d)| (p, d))
+        .or_else(|| polyline_midpoint(polyline))
+}
+
 /// A round badge lying on the floor on the edge's middle corner (or at its midpoint when it is
 /// straight), with a chevron pointing downstream.
-fn emit_badge(out: &mut String, edge: &EdgeLayout, stroke: &str) {
-    let Some((mid, dir)) =
-        polyline_corner(&edge.polyline).or_else(|| polyline_midpoint(&edge.polyline))
-    else {
+fn emit_badge(
+    out: &mut String,
+    edge: &EdgeLayout,
+    polyline: &[Point],
+    plates: &[(Rect, f64)],
+    stroke: &str,
+) {
+    let Some((mid, dir)) = badge_placement(polyline, plates) else {
         return;
     };
     let mut angle = dir.y.det_atan2(dir.x).to_degrees();
@@ -2151,21 +2537,18 @@ struct IsoLabelObstacles {
     ribbons: Vec<Rect>,
     walls: Vec<Rect>,
     zones: Vec<Rect>,
+    plates: Vec<(Rect, f64)>,
+    edge_polys: Vec<Vec<Point>>,
     edge_segs: Vec<Vec<(Point, Point)>>,
 }
 
 impl IsoLabelObstacles {
-    fn collect(edges: &[EdgeLayout], layout: &LayoutResult, options: &IsoRenderOptions) -> Self {
-        let badges = edges
-            .iter()
-            .filter(|e| e.directed || e.bidirectional)
-            .filter_map(|e| {
-                let (mid, _) =
-                    polyline_corner(&e.polyline).or_else(|| polyline_midpoint(&e.polyline))?;
-                Some(Rect::new(mid.x - 9.5, mid.y - 9.5, 19.0, 19.0))
-            })
-            .collect();
-
+    fn collect(
+        edges: &[EdgeLayout],
+        layout: &LayoutResult,
+        options: &IsoRenderOptions,
+        use_plates: bool,
+    ) -> Self {
         let captions = layout
             .nodes
             .iter()
@@ -2203,17 +2586,31 @@ impl IsoLabelObstacles {
                 let band = BAND.min(b.height);
                 ribbons.push(Rect::new(b.x, b.bottom() - band, b.width, band));
             }
-            if let Some(h) = zone.style.elevation.filter(|h| *h > 0.0) {
+            if use_plates && let Some(h) = zone.style.elevation.filter(|h| *h > 0.0) {
                 plates.push((b, h));
                 walls.push(Rect::new(b.right(), b.y, h, b.height + h));
                 walls.push(Rect::new(b.x, b.bottom(), b.width + h, h));
             }
         }
 
-        let edge_segs = edges
+        let edge_polys: Vec<Vec<Point>> = edges
             .iter()
-            .map(|e| {
-                let (pts, _) = step_over_plates(&e.polyline, &[], &plates);
+            .map(|e| rise_over_plates(e, &[], &plates, layout, options).0)
+            .collect();
+
+        let badges = edges
+            .iter()
+            .zip(&edge_polys)
+            .filter(|(e, _)| e.directed || e.bidirectional)
+            .filter_map(|(_, poly)| {
+                let (mid, _) = badge_placement(poly, &plates)?;
+                Some(Rect::new(mid.x - 9.5, mid.y - 9.5, 19.0, 19.0))
+            })
+            .collect();
+
+        let edge_segs = edge_polys
+            .iter()
+            .map(|pts| {
                 pts.windows(2)
                     .filter_map(|w| Some((*w.first()?, *w.get(1)?)))
                     .collect()
@@ -2227,6 +2624,8 @@ impl IsoLabelObstacles {
             ribbons,
             walls,
             zones,
+            plates,
+            edge_polys,
             edge_segs,
         }
     }
@@ -2305,15 +2704,28 @@ impl IsoLabelObstacles {
     }
 }
 
-fn build_iso_pill_candidates(poly: &[Point], pill_w: f64, pill_h: f64) -> Vec<(Point, f64, bool)> {
-    let segs: Vec<(Point, Point, f64)> = poly
-        .windows(2)
-        .filter_map(|w| {
-            let (a, b) = (*w.first()?, *w.get(1)?);
-            let len = a.distance(b);
-            (len >= 12.0).then_some((a, b, len))
-        })
-        .collect();
+fn build_iso_pill_candidates(
+    poly: &[Point],
+    plates: &[(Rect, f64)],
+    pill_w: f64,
+    pill_h: f64,
+) -> Vec<(Point, f64, bool)> {
+    let collect_segs = |skip_walls: bool| -> Vec<(Point, Point, f64)> {
+        poly.windows(2)
+            .filter_map(|w| {
+                let (a, b) = (*w.first()?, *w.get(1)?);
+                if skip_walls && is_plate_wall_segment(a, b, plates) {
+                    return None;
+                }
+                let len = a.distance(b);
+                (len >= 12.0).then_some((a, b, len))
+            })
+            .collect()
+    };
+    let mut segs = collect_segs(true);
+    if segs.is_empty() {
+        segs = collect_segs(false);
+    }
     let max_len = segs.iter().map(|s| s.2).fold(1.0_f64, f64::max);
     let mut cands = Vec::new();
     for (a, b, len) in segs {
@@ -2360,13 +2772,22 @@ fn build_iso_pill_candidates(poly: &[Point], pill_w: f64, pill_h: f64) -> Vec<(P
     cands
 }
 
-/// Re-place edge label centers on the isometric floor after `reach_bodies`, avoiding direction
-/// chevron circles, hanging node captions, 3D block screen silhouettes, container title ribbons,
-/// and dark elevated plate walls.
 fn place_iso_edge_labels(
     edges: &mut [EdgeLayout],
     layout: &LayoutResult,
     options: &IsoRenderOptions,
+) -> Vec<Rect> {
+    place_iso_edge_labels_for(edges, layout, options, true)
+}
+
+/// Re-place edge label centers on the isometric floor after `reach_bodies`, avoiding direction
+/// chevron circles, hanging node captions, 3D block screen silhouettes, container title ribbons,
+/// and dark elevated plate walls.
+fn place_iso_edge_labels_for(
+    edges: &mut [EdgeLayout],
+    layout: &LayoutResult,
+    options: &IsoRenderOptions,
+    use_plates: bool,
 ) -> Vec<Rect> {
     if !edges
         .iter()
@@ -2374,7 +2795,7 @@ fn place_iso_edge_labels(
     {
         return Vec::new();
     }
-    let obs = IsoLabelObstacles::collect(edges, layout, options);
+    let obs = IsoLabelObstacles::collect(edges, layout, options, use_plates);
     let mut placed: Vec<Rect> = Vec::new();
     for (edge_idx, edge) in edges.iter_mut().enumerate() {
         let Some(raw) = edge.label.as_deref() else {
@@ -2385,12 +2806,16 @@ fn place_iso_edge_labels(
             continue;
         };
         let (pill_w, pill_h) = edge_pill_size(first);
-        let mut cands = build_iso_pill_candidates(&edge.polyline, pill_w, pill_h);
+        let poly = obs
+            .edge_polys
+            .get(edge_idx)
+            .map_or(edge.polyline.as_slice(), Vec::as_slice);
+        let mut cands = build_iso_pill_candidates(poly, &obs.plates, pill_w, pill_h);
         if let Some(existing) = edge.label_pos {
             cands.push((existing, 8.0, false));
         }
         if cands.is_empty()
-            && let Some((mid, _)) = polyline_midpoint(&edge.polyline)
+            && let Some((mid, _)) = badge_placement(poly, &obs.plates)
         {
             cands.push((mid, 0.0, true));
         }
@@ -2401,7 +2826,7 @@ fn place_iso_edge_labels(
         let mut best_score = f64::INFINITY;
         for (pt, pref, on_wire) in cands {
             let pill = Rect::new(pt.x - pill_w * 0.5, pt.y - pill_h * 0.5, pill_w, pill_h);
-            let score = pref + obs.penalty(pill, edge_idx, &edge.polyline, on_wire, &placed);
+            let score = pref + obs.penalty(pill, edge_idx, poly, on_wire, &placed);
             if score < best_score {
                 best_score = score;
                 best = pt;
@@ -2532,7 +2957,7 @@ fn reach_bodies(edges: &mut [EdgeLayout], layout: &LayoutResult, options: &IsoRe
     }
     let node = |id: &str| layout.nodes.iter().find(|n| n.id == id);
     let body = |id: &str| {
-        let node = node(id)?;
+        let node = node(id).filter(|n| !n.is_container)?;
         body_rect(node, node_icon(node, options)?.1)
     };
     for edge in edges {
@@ -3995,5 +4420,64 @@ mod tests {
         let sw_labels = sw.find(r#"data-iso-layer="labels""#).unwrap();
         assert!(sw_labels > sw_blocks);
         assert!(roxmltree::Document::parse(&sw).is_ok());
+    }
+
+    #[test]
+    fn platform_crossing_edges_climb_monotonically_with_casing_and_floor_badge() {
+        let mut chassis = node("deploy", 60.0, 70.0);
+        chassis.is_container = true;
+        chassis.bbox = Rect::new(60.0, 70.0, 360.0, 360.0);
+        chassis.style.elevation = Some(32.0);
+
+        let mut card = node("deploy.web", 200.0, 130.0);
+        card.is_container = true;
+        card.bbox = Rect::new(200.0, 130.0, 180.0, 220.0);
+        card.style.elevation = Some(6.0);
+
+        let mut svc = node("svc", 540.0, 220.0);
+        svc.bbox = Rect::new(540.0, 220.0, 80.0, 80.0);
+
+        let mut result = layout(vec![chassis, card, svc]);
+        result.edges.push(EdgeLayout {
+            id: "e3".to_owned(),
+            source: crate::ir::EndpointRef::node("svc"),
+            target: crate::ir::EndpointRef::node("deploy.web"),
+            label: Some("80".to_owned()),
+            directed: true,
+            bidirectional: false,
+            polyline: vec![Point::new(540.0, 260.0), Point::new(380.0, 260.0)],
+            label_pos: Some(Point::new(436.0, 260.0)),
+            style: crate::ir::EdgeVisualStyle::default(),
+        });
+        let options = IsoRenderOptions::default();
+        let plates = collect_plates(&result);
+        let (risen, _) = rise_over_plates(
+            result.edges.first().unwrap(),
+            &[],
+            &plates,
+            &result,
+            &options,
+        );
+        // Starts centered on `svc` (260), climbs the 32px chassis wall and 6px card monotonically
+        // without any sideways (+y) wall-seam jog.
+        assert_eq!(
+            risen,
+            vec![
+                Point::new(540.0, 260.0),
+                Point::new(452.0, 260.0),
+                Point::new(420.0, 228.0),
+                Point::new(386.0, 228.0),
+                Point::new(380.0, 222.0),
+            ]
+        );
+        // Direction badge sits on the longest flat floor segment (midpoint x = 496), off the wall.
+        let (badge_pt, badge_dir) = badge_placement(&risen, &plates).unwrap();
+        assert_eq!(badge_pt, Point::new(496.0, 260.0));
+        assert_eq!(badge_dir, Point::new(-1.0, 0.0));
+
+        let iso = render_isometric_svg(&result, &options);
+        assert!(iso.contains(r##"stroke="#f8fafc" stroke-opacity="0.88""##));
+        assert!(iso.contains("translate(496.00 260.00)"));
+        assert!(roxmltree::Document::parse(&iso).is_ok());
     }
 }

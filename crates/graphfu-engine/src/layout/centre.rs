@@ -399,7 +399,16 @@ fn centre_pendant_leaves(result: &mut LayoutResult) {
             moved.y += delta;
         }
         let clear = result.nodes.iter().enumerate().all(|(oi, other)| {
-            oi == ni || other.is_container || !moved.overlaps_with_margin(other.bbox, CLEARANCE)
+            if oi == ni {
+                return true;
+            }
+            if other.is_container {
+                let elev = other.style.elevation.unwrap_or(0.0).max(0.0);
+                return elev <= 0.0
+                    || other.parent_id != leaf.parent_id
+                    || !moved.overlaps_with_margin(super::elevated_bbox(other), CLEARANCE + 24.0);
+            }
+            !moved.overlaps_with_margin(other.bbox, CLEARANCE)
         });
         if !clear {
             continue;

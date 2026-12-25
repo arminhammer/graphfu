@@ -1348,6 +1348,7 @@ fn clear_frame_tracks(
                     .filter(|n| n.is_container)
                     .flat_map(|n| {
                         let bounds = n.bbox;
+                        let elev = n.style.elevation.unwrap_or(0.0).max(0.0);
                         let (start, end, sides) = if horizontal {
                             let header_end = if n.label.is_empty() {
                                 bounds.y
@@ -1356,11 +1357,18 @@ fn clear_frame_tracks(
                             };
                             (
                                 bounds.x,
-                                bounds.right(),
-                                [fixed.clamp(bounds.y, header_end), bounds.bottom()],
+                                bounds.right() + elev,
+                                [
+                                    fixed.clamp(bounds.y, header_end),
+                                    fixed.clamp(bounds.bottom(), bounds.bottom() + elev),
+                                ],
                             )
                         } else {
-                            (bounds.y, bounds.bottom(), [bounds.x, bounds.right()])
+                            (
+                                bounds.y,
+                                bounds.bottom() + elev,
+                                [bounds.x, fixed.clamp(bounds.right(), bounds.right() + elev)],
+                            )
                         };
                         sides
                             .into_iter()
@@ -1372,6 +1380,11 @@ fn clear_frame_tracks(
             if clearance(*first_bend, *second_bend) >= 8.0 {
                 continue;
             }
+            let max_elev = nodes
+                .iter()
+                .filter(|n| n.is_container)
+                .filter_map(|n| n.style.elevation)
+                .fold(0.0_f64, f64::max);
             let (obstacles, prior) = context.get_or_insert_with(|| {
                 let obstacles =
                     collect_edge_obstacles(nodes, parents, &src.id, &dst.id, src.bbox, dst.bbox);
@@ -1390,8 +1403,16 @@ fn clear_frame_tracks(
             });
             let cost =
                 eval_polyline_cost(&[*start, *first_bend, *second_bend, *end], obstacles, prior);
+            let mut deltas = vec![-12.0, 12.0, -20.0, 20.0];
+            if max_elev > 0.5 {
+                for extra in [12.0, 20.0] {
+                    let step = max_elev + extra;
+                    deltas.push(-step);
+                    deltas.push(step);
+                }
+            }
             let mut best = None;
-            for delta in [-12.0, 12.0, -20.0, 20.0] {
+            for delta in deltas {
                 let (mut shifted_start, mut shifted_end) = (*first_bend, *second_bend);
                 let (lead, trail) = if horizontal {
                     shifted_start.y += delta;
@@ -1606,7 +1627,7 @@ pub(crate) fn collect_edge_obstacles(
             let encloses_either = is_ancestor_or_same(parent_of, src_id, n.id.as_str())
                 || is_ancestor_or_same(parent_of, dst_id, n.id.as_str());
             if !encloses_either {
-                obstacles.push(n.bbox);
+                obstacles.push(super::elevated_bbox(n));
             } else if let Some(hdr) = container_header_obstacle(n)
                 && !hdr.overlaps_with_margin(src_bbox, -1.0)
                 && !hdr.overlaps_with_margin(dst_bbox, -1.0)
@@ -1636,6 +1657,25 @@ pub(crate) fn collect_edge_obstacles(
         }
     }
     obstacles
+}
+
+fn effective_stub_sides(
+    plan: &EdgeEndpointPlan<'_>,
+    parent_of: &BTreeMap<&str, Option<&str>>,
+) -> (PortSide, PortSide) {
+    let src_id = plan.edge.source.node_id.as_str();
+    let dst_id = plan.edge.target.node_id.as_str();
+    let s = if plan.src_port.is_none() && is_ancestor_or_same(parent_of, dst_id, src_id) {
+        opposite_side(plan.src_side)
+    } else {
+        plan.src_side
+    };
+    let d = if plan.dst_port.is_none() && is_ancestor_or_same(parent_of, src_id, dst_id) {
+        opposite_side(plan.dst_side)
+    } else {
+        plan.dst_side
+    };
+    (s, d)
 }
 
 #[expect(clippy::too_many_arguments, reason = "routing context slices")]
@@ -1734,9 +1774,10 @@ fn route_plan_entry(
             src_bbox,
             dst_bbox,
         );
+        let (eff_src_side, eff_dst_side) = effective_stub_sides(plan, parent_of);
         let src_stub_len = compute_staircase_stub_len(
             src_pt,
-            plan.src_side,
+            eff_src_side,
             plan.src_slot,
             src_total,
             plan.src_port.is_some(),
@@ -1744,7 +1785,7 @@ fn route_plan_entry(
         );
         let dst_stub_len = compute_staircase_stub_len(
             dst_pt,
-            plan.dst_side,
+            eff_dst_side,
             plan.dst_slot,
             dst_total,
             plan.dst_port.is_some(),
@@ -1752,10 +1793,10 @@ fn route_plan_entry(
         );
         let polyline_initial = route_single_edge_with_stubs(
             src_pt,
-            plan.src_side,
+            eff_src_side,
             src_stub_len,
             dst_pt,
-            plan.dst_side,
+            eff_dst_side,
             dst_stub_len,
             &obstacles,
             prior_segments,
@@ -2058,11 +2099,17 @@ fn try_border_port_route(
     let cur_score = measure_route_defects(&primary, obstacles, prior_segments);
 
     let mut outer_obstacles = obstacles.to_vec();
+    let cont_obstacle = |cid: &str, fallback: Rect| {
+        node_map
+            .get(cid)
+            .and_then(|&i| nodes.get(i))
+            .map_or(fallback, super::elevated_bbox)
+    };
     if let Some(sb) = &bp.src_border {
-        outer_obstacles.push(sb.container_bbox);
+        outer_obstacles.push(cont_obstacle(&sb.container_id, sb.container_bbox));
     }
     if let Some(db) = &bp.dst_border {
-        outer_obstacles.push(db.container_bbox);
+        outer_obstacles.push(cont_obstacle(&db.container_id, db.container_bbox));
     }
 
     let sb_active = bp

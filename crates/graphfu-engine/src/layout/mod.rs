@@ -221,7 +221,11 @@ impl LayoutConfig {
             let packs: Vec<(bool, f64)> =
                 if self.race_structure_variants && !self.pack_blocks && is_unit {
                     std::iter::once((false, self.pack_channel))
-                        .chain(PACK_CHANNELS.iter().map(|&c| (true, c)))
+                        .chain(PACK_CHANNELS.iter().map(|&c| {
+                            // A caller's wider channel holds in every variant.
+                            let wider = self.pack_channel > default_pack_channel();
+                            (true, if wider { self.pack_channel } else { c })
+                        }))
                         .collect()
                 } else {
                     vec![(self.pack_blocks, self.pack_channel)]
@@ -1257,9 +1261,19 @@ fn repair_detours(
                             || rect.bottom() > b.bottom() - config.container_padding
                     })
                     || base.nodes.iter().any(|n| {
+                        let elev = if n.is_container {
+                            n.style.elevation.unwrap_or(0.0).max(0.0)
+                        } else {
+                            0.0
+                        };
+                        let margin = if elev > 0.0 {
+                            config.node_spacing * 0.45
+                        } else {
+                            config.pack_channel
+                        };
                         n.id != node.id
                             && n.parent_id == node.parent_id
-                            && rect.overlaps_with_margin(n.bbox, config.pack_channel)
+                            && rect.overlaps_with_margin(elevated_bbox(n), margin)
                     })
                 {
                     continue;
@@ -1991,10 +2005,27 @@ fn solve_container(
     }
 }
 
+/// Floor footprint of `node`, including the hanging right and front walls of an elevated
+/// container (`style.elevation > 0`).
+pub(crate) fn elevated_bbox(node: &NodeLayout) -> Rect {
+    let elev = if node.is_container {
+        node.style.elevation.unwrap_or(0.0).max(0.0)
+    } else {
+        0.0
+    };
+    Rect::new(
+        node.bbox.x,
+        node.bbox.y,
+        node.bbox.width + elev,
+        node.bbox.height + elev,
+    )
+}
+
 struct SiblingItem {
     id: String,
     width: f64,
     height: f64,
+    apron: f64,
     pinned: Option<PinnedPosition>,
     is_virtual: bool,
     descendants: Vec<NodeLayout>,
@@ -2046,6 +2077,7 @@ fn solve_scope_with_2d(
             id: leaf.id.clone(),
             width: w,
             height: h,
+            apron: 0.0,
             pinned: leaf.pinned,
             is_virtual: false,
             descendants: vec![nl],
@@ -2056,10 +2088,13 @@ fn solve_scope_with_2d(
         let sub = solve_container(
             cont, parent_id, direction, strategy, config, gaps, all_edges, node_specs,
         );
+        let elev = cont.style.elevation.unwrap_or(0.0).max(0.0);
+        let apron = (elev * 0.9).min(28.0);
         siblings.push(SiblingItem {
             id: cont.id.clone(),
-            width: sub.width,
-            height: sub.height,
+            width: sub.width + elev + apron,
+            height: sub.height + elev + apron,
+            apron,
             pinned: cont.pinned,
             is_virtual: false,
             descendants: sub.nodes,
@@ -2163,8 +2198,8 @@ fn solve_scope_with_2d(
         }
         min_x = min_x.min(pt.x);
         min_y = min_y.min(pt.y);
-        max_x = max_x.max(pt.x + sib.width);
-        max_y = max_y.max(pt.y + sib.height);
+        max_x = max_x.max(pt.x + sib.width - sib.apron);
+        max_y = max_y.max(pt.y + sib.height - sib.apron);
     }
     if !min_x.is_finite() {
         min_x = 0.0;
@@ -2285,8 +2320,8 @@ fn score_container_orientation(
         }
         min_x = min_x.min(pt.x);
         min_y = min_y.min(pt.y);
-        max_x = max_x.max(pt.x + sib.width);
-        max_y = max_y.max(pt.y + sib.height);
+        max_x = max_x.max(pt.x + sib.width - sib.apron);
+        max_y = max_y.max(pt.y + sib.height - sib.apron);
     }
     let w = (max_x - min_x).max(1.0);
     let h = (max_y - min_y).max(1.0);
@@ -2413,6 +2448,7 @@ fn append_virtual_boundary_anchors(
             id: format!("{prefix}{peer}"),
             width: 1.0,
             height: 1.0,
+            apron: 0.0,
             pinned: None,
             is_virtual: true,
             descendants: Vec::new(),
