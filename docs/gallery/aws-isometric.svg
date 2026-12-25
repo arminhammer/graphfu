@@ -191,22 +191,32 @@
       <path d="M 144.00 117.00 L 172.00 117.00" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(158.00 117.00) rotate(0.0)"><circle r="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="api.gateway" d="M 144.00 117.00 L 104.00 117.00" fill="none" stroke="#475569" stroke-width="1.6" />
+    <path data-lead="api.fn" d="M 172.00 117.00 L 212.00 117.00" fill="none" stroke="#475569" stroke-width="1.6" />
     <g data-edge-id="e1" data-edge-src="jobs.queue" data-edge-dst="jobs.worker" data-edge-directed="true">
       <path d="M 144.00 456.00 L 172.00 456.00" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(158.00 456.00) rotate(0.0)"><circle r="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="jobs.queue" d="M 144.00 456.00 L 104.00 456.00" fill="none" stroke="#475569" stroke-width="1.6" />
+    <path data-lead="jobs.worker" d="M 172.00 456.00 L 212.00 456.00" fill="none" stroke="#475569" stroke-width="1.6" />
     <g data-edge-id="e2" data-edge-src="api.fn" data-edge-dst="jobs.queue" data-edge-directed="true">
       <path d="M 212.00 157.00 L 212.00 305.00 L 104.00 305.00 L 104.00 416.00" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(212.00 305.00) rotate(180.0)"><circle r="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="api.fn" d="M 212.00 157.00 L 212.00 117.00" fill="none" stroke="#475569" stroke-width="1.6" />
+    <path data-lead="jobs.queue" d="M 104.00 416.00 L 104.00 456.00" fill="none" stroke="#475569" stroke-width="1.6" />
     <g data-edge-id="e3" data-edge-src="api.fn" data-edge-dst="table" data-edge-directed="true">
       <path d="M 252.00 117.00 L 408.00 117.00" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(330.00 117.00) rotate(0.0)"><circle r="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="api.fn" d="M 252.00 117.00 L 212.00 117.00" fill="none" stroke="#475569" stroke-width="1.6" />
+    <path data-lead="table" d="M 408.00 117.00 L 448.00 117.00" fill="none" stroke="#475569" stroke-width="1.6" />
     <g data-edge-id="e4" data-edge-src="jobs.worker" data-edge-dst="bucket" data-edge-directed="true">
       <path d="M 252.00 456.00 L 408.00 456.00" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(330.00 456.00) rotate(0.0)"><circle r="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="jobs.worker" d="M 252.00 456.00 L 212.00 456.00" fill="none" stroke="#475569" stroke-width="1.6" />
+    <path data-lead="bucket" d="M 408.00 456.00 L 448.00 456.00" fill="none" stroke="#475569" stroke-width="1.6" />
   </g>
   <g data-iso-layer="blocks">
     <g data-node-id="api.gateway">

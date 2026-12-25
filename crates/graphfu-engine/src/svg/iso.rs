@@ -1081,6 +1081,7 @@ fn emit_floor(
                         flow.as_ref(),
                         &plates,
                     );
+                    emit_ends(out, edge, &polyline, layout, options);
                     out.push_str("    </g>\n");
                     writeln!(out, "    <g{plan_attr}>").unwrap_or_default();
                     emit_floor_edge(
@@ -1092,10 +1093,71 @@ fn emit_floor(
                         flow.as_ref(),
                         &[],
                     );
+                    emit_ends(out, edge, &edge.polyline, layout, options);
                     out.push_str("    </g>\n");
                 }
             }
         }
+        if !matches!(mode, FloorMode::Switch { .. }) || polyline == edge.polyline {
+            emit_ends(out, edge, &polyline, layout, options);
+        }
+    }
+}
+
+/// Make both ends of `edge` visibly meet their nodes. A platform end gets a socket; an icon
+/// rarely fills its floor, so the wire runs on under it to the middle.
+fn emit_ends(
+    out: &mut String,
+    edge: &EdgeLayout,
+    polyline: &[Point],
+    layout: &LayoutResult,
+    options: &IsoRenderOptions,
+) {
+    let stroke = escape_xml(super::edge_stroke(edge));
+    let sw = edge.style.stroke_width.unwrap_or(1.6);
+    let last = polyline.len().saturating_sub(1);
+    let ends = [
+        (&edge.source.node_id, 0, 1),
+        (&edge.target.node_id, last, last.saturating_sub(1)),
+    ];
+    for (id, end, before) in ends {
+        let (Some(&p), Some(&q), Some(node)) = (
+            polyline.get(end),
+            polyline.get(before),
+            layout.nodes.iter().find(|n| &n.id == id),
+        ) else {
+            continue;
+        };
+        let id = escape_xml(id);
+        if node.is_container {
+            writeln!(
+                out,
+                r##"    <circle data-socket="{id}" cx="{:.2}" cy="{:.2}" r="{:.1}" fill="{stroke}" stroke="#ffffff" stroke-width="1.5" />"##,
+                p.x,
+                p.y,
+                sw + 4.4
+            )
+            .unwrap_or_default();
+            continue;
+        }
+        let Some((_, icon)) = node_icon(node, options) else {
+            continue;
+        };
+        let c = body_rect(node, icon).unwrap_or(node.bbox).center();
+        // Straight on from the end, level with the middle of the node.
+        let to = if (p.y - q.y).abs() < 0.01 && (c.x - p.x) * (p.x - q.x) > 0.0 {
+            Point::new(c.x, p.y)
+        } else if (p.x - q.x).abs() < 0.01 && (c.y - p.y) * (p.y - q.y) > 0.0 {
+            Point::new(p.x, c.y)
+        } else {
+            continue;
+        };
+        writeln!(
+            out,
+            r#"    <path data-lead="{id}" d="M {:.2} {:.2} L {:.2} {:.2}" fill="none" stroke="{stroke}" stroke-width="{sw:.1}" />"#,
+            p.x, p.y, to.x, to.y
+        )
+        .unwrap_or_default();
     }
 }
 
@@ -3981,6 +4043,44 @@ mod tests {
         };
         assert_eq!(floor(&iso), floor(&top));
         assert_eq!(iso.matches("data-member-of=\"b\"").count(), 1);
+    }
+
+    #[test]
+    fn every_edge_end_visibly_meets_its_node() {
+        let mut block = node("a", 200.0, 0.0);
+        block.bbox = Rect::new(200.0, 0.0, 160.0, 80.0);
+        block.style.icon = Some("host".to_owned());
+        let mut plate = node("p", 0.0, 0.0);
+        plate.is_container = true;
+        let mut result = layout(vec![plate, block]);
+        result.edges.push(EdgeLayout {
+            id: "p->a".to_owned(),
+            source: crate::ir::EndpointRef::node("p"),
+            target: crate::ir::EndpointRef::node("a"),
+            label: None,
+            directed: true,
+            bidirectional: false,
+            polyline: vec![Point::new(80.0, 40.0), Point::new(200.0, 40.0)],
+            label_pos: None,
+            style: crate::ir::EdgeVisualStyle::default(),
+        });
+        let mut options = IsoRenderOptions::default();
+        options.icons.insert("host".to_owned(), host_icon());
+        for svg in [
+            render_isometric_svg(&result, &options),
+            render_plan_svg(&result, &options),
+        ] {
+            // Icons are rarely as wide as their floor, so the wire runs on underneath.
+            assert!(
+                svg.contains(r#"data-lead="a" d="M 200.00 40.00 L 280.00 40.00""#),
+                "{svg}"
+            );
+            // A platform has no artwork to run into, so the wire starts at a socket.
+            assert!(
+                svg.contains(r#"data-socket="p" cx="80.00" cy="40.00""#),
+                "{svg}"
+            );
+        }
     }
 
     #[test]

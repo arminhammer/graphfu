@@ -61,24 +61,34 @@
       <path d="M 152.00 606.00 L 152.00 484.00 L 120.00 452.00 L 120.00 280.70" fill="none" stroke="#b28704" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(120.00 366.35) rotate(-90.0)"><circle r="9" fill="#ffffff" stroke="#b28704" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#b28704" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="ns-shop.configmap-web-config" d="M 152.00 606.00 L 152.00 640.00" fill="none" stroke="#b28704" stroke-width="1.6" />
+    <path data-lead="ns-shop.deployment-web.pod.v-config" d="M 120.00 280.70 L 120.00 248.70" fill="none" stroke="#b28704" stroke-width="1.6" />
     <g data-edge-id="e1" data-edge-src="ns-shop.ingress-web" data-edge-dst="ns-shop.service-web" data-edge-directed="true">
       <path d="M 622.00 600.00 L 622.00 334.50" fill="none" stroke="#1e6bb8" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(622.00 467.25) rotate(-90.0)"><circle r="9" fill="#ffffff" stroke="#1e6bb8" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#1e6bb8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="ns-shop.ingress-web" d="M 622.00 600.00 L 622.00 640.00" fill="none" stroke="#1e6bb8" stroke-width="1.6" />
+    <path data-lead="ns-shop.service-web" d="M 622.00 334.50 L 622.00 294.50" fill="none" stroke="#1e6bb8" stroke-width="1.6" />
     <g data-edge-id="e2" data-edge-src="ns-shop.secret-web-secrets" data-edge-dst="ns-shop.deployment-web.pod.c-web" data-edge-directed="true">
       <path d="M 750.00 294.50 L 734.00 294.50 L 734.00 211.36 L 466.00 211.36 L 434.00 179.36 L 394.00 179.36 L 388.00 173.36" fill="none" stroke="#f8fafc" stroke-opacity="0.88" stroke-width="4.2" stroke-linejoin="round" stroke-linecap="round" />
       <path d="M 750.00 294.50 L 734.00 294.50 L 734.00 211.36 L 466.00 211.36 L 434.00 179.36 L 394.00 179.36 L 388.00 173.36" fill="none" stroke="#b28704" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="4.0" />
       <g transform="translate(734.00 211.36) rotate(180.0)"><circle r="9" fill="#ffffff" stroke="#b28704" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#b28704" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="ns-shop.secret-web-secrets" d="M 750.00 294.50 L 790.00 294.50" fill="none" stroke="#b28704" stroke-width="1.6" />
+    <circle data-socket="ns-shop.deployment-web.pod.c-web" cx="388.00" cy="173.36" r="6.0" fill="#b28704" stroke="#ffffff" stroke-width="1.5" />
     <g data-edge-id="e3" data-edge-src="ns-shop.service-web" data-edge-dst="ns-shop.deployment-web.pod.c-web" data-edge-directed="true">
       <path d="M 582.00 294.50 L 466.00 294.50 L 434.00 262.50 L 394.00 262.50 L 388.00 256.50" fill="none" stroke="#f8fafc" stroke-opacity="0.88" stroke-width="4.2" stroke-linejoin="round" stroke-linecap="round" />
       <path d="M 582.00 294.50 L 466.00 294.50 L 434.00 262.50 L 394.00 262.50 L 388.00 256.50" fill="none" stroke="#1e6bb8" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(524.00 294.50) rotate(180.0)"><circle r="9" fill="#ffffff" stroke="#1e6bb8" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#1e6bb8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="ns-shop.service-web" d="M 582.00 294.50 L 622.00 294.50" fill="none" stroke="#1e6bb8" stroke-width="1.6" />
+    <circle data-socket="ns-shop.deployment-web.pod.c-web" cx="388.00" cy="256.50" r="6.0" fill="#1e6bb8" stroke="#ffffff" stroke-width="1.5" />
     <g data-edge-id="e4" data-edge-src="ns-shop.deployment-web.pod.v-config" data-edge-dst="ns-shop.deployment-web.pod.c-web.m-config" data-edge-directed="true">
       <path d="M 168.00 248.70 L 248.00 248.70" fill="none" stroke="#b28704" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(208.00 248.70) rotate(0.0)"><circle r="9" fill="#ffffff" stroke="#b28704" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#b28704" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="ns-shop.deployment-web.pod.v-config" d="M 168.00 248.70 L 136.00 248.70" fill="none" stroke="#b28704" stroke-width="1.6" />
+    <path data-lead="ns-shop.deployment-web.pod.c-web.m-config" d="M 248.00 248.70 L 280.00 248.70" fill="none" stroke="#b28704" stroke-width="1.6" />
   </g>
   <g data-iso-layer="blocks">
     <g data-node-id="ns-shop.deployment-web.pod.v-config">

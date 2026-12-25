@@ -958,18 +958,8 @@ mod tests {
             projection: Projection::Isometric,
             ..LayoutOptions::default()
         };
-        // Leaf-to-leaf versions of the example's storage and config edges.
-        let source = include_str!("../../../docs/gallery/k8s-cluster.d2")
-            .replace("cluster.node-1 -> ", "cluster.node-1.web -> ")
-            .replace(
-                "cluster.node-3 -> cluster.node-3.data",
-                "cluster.node-3.db -> cluster.node-3.data",
-            )
-            .replace(
-                "cluster.svc -> cluster.node-1.web -> ",
-                "cluster.svc -> cluster.node-1",
-            );
-        let geometry = layout_geometry(&source, &options).unwrap();
+        let source = include_str!("../../../docs/gallery/k8s-cluster.d2");
+        let geometry = layout_geometry(source, &options).unwrap();
         for edge in &geometry.edges {
             // A container's wire starts at its wall, with nothing standing in front.
             let ids = [&edge.source.node_id, &edge.target.node_id];
@@ -1011,11 +1001,7 @@ mod tests {
 
     #[test]
     fn an_edge_onto_a_plate_does_not_point_at_a_block() {
-        let source = include_str!("../../../docs/gallery/k8s-cluster.d2").replace(
-            "cluster.node-3 -> cluster.node-3.data",
-            "cluster.node-3.db -> cluster.node-3.data",
-        );
-        let geometry = isometric(&source);
+        let geometry = isometric(include_str!("../../../docs/gallery/k8s-cluster.d2"));
         let edge = geometry
             .edges
             .iter()

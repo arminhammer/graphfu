@@ -208,74 +208,110 @@
       <path d="M 628.00 268.00 L 747.48 268.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(687.74 268.00) rotate(0.0)"><circle r="9" fill="#ffffff" stroke="#7b1fa2" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#7b1fa2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.c-bucketnotificationshandler050a0587b7544547bf325f094a3db834.bucketnotificationshandler050a0587b7544547bf325f094a3db8347ecc3691" d="M 628.00 268.00 L 588.00 268.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.c-bucketnotificationshandler050a0587b7544547bf325f094a3db834.bucketnotificationshandler050a0587b7544547bf325f094a3db834roleb6fb88ec" d="M 747.48 268.00 L 784.00 268.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
     <g data-edge-id="e1" data-edge-src="stack-s3snssqslambdachain.c-bucketnotificationshandler050a0587b7544547bf325f094a3db834.bucketnotificationshandler050a0587b7544547bf325f094a3db834roleb6fb88ec" data-edge-dst="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" data-edge-directed="true">
       <path d="M 820.52 268.00 L 1173.10 268.00 L 1173.10 666.33 L 1295.00 666.33" fill="none" stroke="#7b1fa2" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(1173.10 268.00) rotate(90.0)"><circle r="9" fill="#ffffff" stroke="#7b1fa2" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#7b1fa2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.c-bucketnotificationshandler050a0587b7544547bf325f094a3db834.bucketnotificationshandler050a0587b7544547bf325f094a3db834roleb6fb88ec" d="M 820.52 268.00 L 784.00 268.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" d="M 1295.00 666.33 L 1335.00 666.33" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
     <g data-edge-id="e2" data-edge-src="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" data-edge-dst="stack-s3snssqslambdachain.csvuploadtopicf7a9a8f1" data-edge-directed="true">
       <path d="M 1295.00 687.67 L 799.60 687.67 L 799.60 761.33" fill="none" stroke="#7b1fa2" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(799.60 687.67) rotate(90.0)"><circle r="9" fill="#ffffff" stroke="#7b1fa2" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#7b1fa2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" d="M 1295.00 687.67 L 1335.00 687.67" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.csvuploadtopicf7a9a8f1" d="M 799.60 761.33 L 799.60 793.50" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
     <g data-edge-id="e3" data-edge-src="stack-s3snssqslambdachain.c-csvbucket.csvbucketautodeleteobjectscustomresourceec54c556" data-edge-dst="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" data-edge-directed="true">
       <path d="M 1491.00 677.00 L 1375.00 677.00" fill="none" stroke="#616161" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(1433.00 677.00) rotate(180.0)"><circle r="9" fill="#ffffff" stroke="#616161" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#616161" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.c-csvbucket.csvbucketautodeleteobjectscustomresourceec54c556" d="M 1491.00 677.00 L 1531.00 677.00" fill="none" stroke="#616161" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" d="M 1375.00 677.00 L 1335.00 677.00" fill="none" stroke="#616161" stroke-width="1.6" />
     <g data-edge-id="e4" data-edge-src="stack-s3snssqslambdachain.c-csvbucket.csvbucketautodeleteobjectscustomresourceec54c556" data-edge-dst="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderhandler9d90184f" data-edge-directed="true">
       <path d="M 1531.00 653.00 L 1531.00 491.00 L 1465.87 491.00 L 1465.87 308.00" fill="none" stroke="#616161" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(1465.87 491.00) rotate(-90.0)"><circle r="9" fill="#ffffff" stroke="#616161" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#616161" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.c-csvbucket.csvbucketautodeleteobjectscustomresourceec54c556" d="M 1531.00 653.00 L 1531.00 677.00" fill="none" stroke="#616161" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderhandler9d90184f" d="M 1465.87 308.00 L 1465.87 268.00" fill="none" stroke="#616161" stroke-width="1.6" />
     <g data-edge-id="e5" data-edge-src="stack-s3snssqslambdachain.c-csvbucket.csvbucketnotificationsf537981f" data-edge-dst="stack-s3snssqslambdachain.c-bucketnotificationshandler050a0587b7544547bf325f094a3db834.bucketnotificationshandler050a0587b7544547bf325f094a3db8347ecc3691" data-edge-directed="true">
       <path d="M 1295.00 862.33 L 1279.00 862.33 L 1279.00 731.50 L 804.60 731.50 A 5.00 5.00 0 0 0 794.60 731.50 L 588.00 731.50 L 588.00 308.00" fill="none" stroke="#616161" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(588.00 731.50) rotate(-90.0)"><circle r="9" fill="#ffffff" stroke="#616161" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#616161" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.c-csvbucket.csvbucketnotificationsf537981f" d="M 1295.00 862.33 L 1335.00 862.33" fill="none" stroke="#616161" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.c-bucketnotificationshandler050a0587b7544547bf325f094a3db834.bucketnotificationshandler050a0587b7544547bf325f094a3db8347ecc3691" d="M 588.00 308.00 L 588.00 268.00" fill="none" stroke="#616161" stroke-width="1.6" />
     <g data-edge-id="e6" data-edge-src="stack-s3snssqslambdachain.c-csvbucket.csvbucketnotificationsf537981f" data-edge-dst="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" data-edge-directed="true">
       <path d="M 1335.00 849.00 L 1335.00 717.00" fill="none" stroke="#616161" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(1335.00 783.00) rotate(-90.0)"><circle r="9" fill="#ffffff" stroke="#616161" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#616161" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.c-csvbucket.csvbucketnotificationsf537981f" d="M 1335.00 849.00 L 1335.00 873.00" fill="none" stroke="#616161" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" d="M 1335.00 717.00 L 1335.00 677.00" fill="none" stroke="#616161" stroke-width="1.6" />
     <g data-edge-id="e7" data-edge-src="stack-s3snssqslambdachain.c-csvbucket.csvbucketnotificationsf537981f" data-edge-dst="stack-s3snssqslambdachain.csvuploadtopicf7a9a8f1" data-edge-directed="true">
       <path d="M 1295.00 883.67 L 1047.30 883.67 L 1047.30 793.50 L 832.45 793.50" fill="none" stroke="#616161" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(1047.30 883.67) rotate(-90.0)"><circle r="9" fill="#ffffff" stroke="#616161" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#616161" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.c-csvbucket.csvbucketnotificationsf537981f" d="M 1295.00 883.67 L 1335.00 883.67" fill="none" stroke="#616161" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.csvuploadtopicf7a9a8f1" d="M 832.45 793.50 L 799.60 793.50" fill="none" stroke="#616161" stroke-width="1.6" />
     <g data-edge-id="e8" data-edge-src="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambda8c405fe2" data-edge-dst="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambdaserviceroledeb3d3ce" data-edge-directed="true">
       <path d="M 184.00 366.00 L 303.48 366.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(243.74 366.00) rotate(0.0)"><circle r="9" fill="#ffffff" stroke="#7b1fa2" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#7b1fa2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambda8c405fe2" d="M 184.00 366.00 L 144.00 366.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambdaserviceroledeb3d3ce" d="M 303.48 366.00 L 340.00 366.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
     <g data-edge-id="e9" data-edge-src="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambdaloggroup89f51490" data-edge-dst="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambda8c405fe2" data-edge-directed="true">
       <path d="M 144.00 210.00 L 144.00 326.00" fill="none" stroke="#616161" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(144.00 268.00) rotate(90.0)"><circle r="9" fill="#ffffff" stroke="#616161" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#616161" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambdaloggroup89f51490" d="M 144.00 210.00 L 144.00 170.00" fill="none" stroke="#616161" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambda8c405fe2" d="M 144.00 326.00 L 144.00 366.00" fill="none" stroke="#616161" stroke-width="1.6" />
     <g data-edge-id="e10" data-edge-src="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambdaserviceroledeb3d3ce" data-edge-dst="stack-s3snssqslambdachain.csvuploadqueue40d0b27b" data-edge-directed="true">
       <path d="M 340.00 406.00 L 340.00 624.75 L 242.00 624.75 L 242.00 753.50" fill="none" stroke="#7b1fa2" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(340.00 624.75) rotate(180.0)"><circle r="9" fill="#ffffff" stroke="#7b1fa2" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#7b1fa2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambdaserviceroledeb3d3ce" d="M 340.00 406.00 L 340.00 366.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.csvuploadqueue40d0b27b" d="M 242.00 753.50 L 242.00 793.50" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
     <g data-edge-id="e11" data-edge-src="stack-s3snssqslambdachain.csvuploadqueue40d0b27b" data-edge-dst="stack-s3snssqslambdachain.csvuploaddeadletterqueue43276f86" data-edge-directed="true">
       <path d="M 242.00 833.50 L 242.00 1091.00" fill="none" stroke="#616161" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(242.00 962.25) rotate(90.0)"><circle r="9" fill="#ffffff" stroke="#616161" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#616161" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.csvuploadqueue40d0b27b" d="M 242.00 833.50 L 242.00 793.50" fill="none" stroke="#616161" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.csvuploaddeadletterqueue43276f86" d="M 242.00 1091.00 L 242.00 1131.00" fill="none" stroke="#616161" stroke-width="1.6" />
     <g data-edge-id="e12" data-edge-src="stack-s3snssqslambdachain.csvuploadqueue40d0b27b" data-edge-dst="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambda8c405fe2" data-edge-directed="true">
       <path d="M 202.00 793.50 L 144.00 793.50 L 144.00 406.00" fill="none" stroke="#e65100" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(144.00 793.50) rotate(-90.0)"><circle r="9" fill="#ffffff" stroke="#e65100" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#e65100" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.csvuploadqueue40d0b27b" d="M 202.00 793.50 L 242.00 793.50" fill="none" stroke="#e65100" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambda8c405fe2" d="M 144.00 406.00 L 144.00 366.00" fill="none" stroke="#e65100" stroke-width="1.6" />
     <g data-edge-id="e13" data-edge-src="stack-s3snssqslambdachain.csvuploadtopicf7a9a8f1" data-edge-dst="stack-s3snssqslambdachain.csvuploadqueue40d0b27b" data-edge-directed="true">
       <path d="M 769.57 788.00 L 282.00 788.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(525.78 788.00) rotate(180.0)"><circle r="9" fill="#ffffff" stroke="#7b1fa2" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#7b1fa2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.csvuploadtopicf7a9a8f1" d="M 769.57 788.00 L 799.60 788.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.csvuploadqueue40d0b27b" d="M 282.00 788.00 L 242.00 788.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
     <g data-edge-id="e14" data-edge-src="stack-s3snssqslambdachain.csvuploadtopicf7a9a8f1" data-edge-dst="stack-s3snssqslambdachain.csvuploadqueue40d0b27b" data-edge-directed="true">
       <path d="M 764.88 799.00 L 282.00 799.00" fill="none" stroke="#e65100" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(523.44 799.00) rotate(180.0)"><circle r="9" fill="#ffffff" stroke="#e65100" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#e65100" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.csvuploadtopicf7a9a8f1" d="M 764.88 799.00 L 799.60 799.00" fill="none" stroke="#e65100" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.csvuploadqueue40d0b27b" d="M 282.00 799.00 L 242.00 799.00" fill="none" stroke="#e65100" stroke-width="1.6" />
     <g data-edge-id="e15" data-edge-src="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderhandler9d90184f" data-edge-dst="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" data-edge-directed="true">
       <path d="M 1444.53 308.00 L 1444.53 666.33 L 1375.00 666.33" fill="none" stroke="#616161" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(1444.53 666.33) rotate(180.0)"><circle r="9" fill="#ffffff" stroke="#616161" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#616161" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderhandler9d90184f" d="M 1444.53 308.00 L 1444.53 268.00" fill="none" stroke="#616161" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" d="M 1375.00 666.33 L 1335.00 666.33" fill="none" stroke="#616161" stroke-width="1.6" />
     <g data-edge-id="e16" data-edge-src="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderhandler9d90184f" data-edge-dst="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderrole3b1bd092" data-edge-directed="true">
       <path d="M 1415.20 268.00 L 1295.72 268.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(1355.46 268.00) rotate(180.0)"><circle r="9" fill="#ffffff" stroke="#7b1fa2" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#7b1fa2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderhandler9d90184f" d="M 1415.20 268.00 L 1455.20 268.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderrole3b1bd092" d="M 1295.72 268.00 L 1259.20 268.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
     <g data-edge-id="e17" data-edge-src="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderrole3b1bd092" data-edge-dst="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" data-edge-directed="true">
       <path d="M 1259.20 308.00 L 1259.20 621.00 L 1335.00 621.00 L 1335.00 637.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" stroke-linejoin="round" />
       <g transform="translate(1259.20 621.00) rotate(0.0)"><circle r="9" fill="#ffffff" stroke="#7b1fa2" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#7b1fa2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
+    <path data-lead="stack-s3snssqslambdachain.c-custom__s3autodeleteobjectscustomresourceprovider.customs3autodeleteobjectscustomresourceproviderrole3b1bd092" d="M 1259.20 308.00 L 1259.20 268.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
+    <path data-lead="stack-s3snssqslambdachain.c-csvbucket.csvbucketadda1e74" d="M 1335.00 637.00 L 1335.00 677.00" fill="none" stroke="#7b1fa2" stroke-width="1.6" />
   </g>
   <g data-iso-layer="blocks">
     <g data-node-id="stack-s3snssqslambdachain.c-csvuploadeventlambda.csvuploadeventlambdaloggroup89f51490">
