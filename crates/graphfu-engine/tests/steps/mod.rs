@@ -3321,3 +3321,40 @@ fn assert_edges_join_middles(world: &mut TestWorld) {
         }
     }
 }
+
+#[then("every edge touching a container is one straight segment inside it")]
+fn assert_nested_edges_stay_inside(world: &mut TestWorld) {
+    let layout = world.layout_result.as_ref().expect("layout");
+    let find = |id: &str| layout.nodes.iter().find(|n| n.id == id).expect("endpoint");
+    let mut checked = 0;
+    for edge in &layout.edges {
+        let (src, dst) = (find(&edge.source.node_id), find(&edge.target.node_id));
+        let Some(outer) = <[_; 2]>::from((src, dst))
+            .into_iter()
+            .find(|n| n.is_container)
+        else {
+            continue;
+        };
+        checked = u32::saturating_add(checked, 1);
+        assert_eq!(
+            edge.polyline.len(),
+            2,
+            "{} bends: {:?}",
+            edge.id,
+            edge.polyline
+        );
+        let b = outer.bbox;
+        for p in &edge.polyline {
+            assert!(
+                p.x >= b.x - 0.5
+                    && p.x <= b.right() + 0.5
+                    && p.y >= b.y - 0.5
+                    && p.y <= b.bottom() + 0.5,
+                "{} leaves {} at {p:?}: {b:?}",
+                edge.id,
+                outer.id
+            );
+        }
+    }
+    assert_eq!(checked, 3);
+}

@@ -958,9 +958,28 @@ mod tests {
             projection: Projection::Isometric,
             ..LayoutOptions::default()
         };
-        let source = include_str!("../../../docs/gallery/k8s-cluster.d2");
-        let geometry = layout_geometry(source, &options).unwrap();
+        // Leaf-to-leaf versions of the example's storage and config edges.
+        let source = include_str!("../../../docs/gallery/k8s-cluster.d2")
+            .replace("cluster.node-1 -> ", "cluster.node-1.web -> ")
+            .replace(
+                "cluster.node-3 -> cluster.node-3.data",
+                "cluster.node-3.db -> cluster.node-3.data",
+            )
+            .replace(
+                "cluster.svc -> cluster.node-1.web -> ",
+                "cluster.svc -> cluster.node-1",
+            );
+        let geometry = layout_geometry(&source, &options).unwrap();
         for edge in &geometry.edges {
+            // A container's wire starts at its wall, with nothing standing in front.
+            let ids = [&edge.source.node_id, &edge.target.node_id];
+            if geometry
+                .nodes
+                .iter()
+                .any(|n| n.is_container && ids.contains(&&n.id))
+            {
+                continue;
+            }
             let length: f64 = edge
                 .polyline
                 .windows(2)
@@ -970,6 +989,47 @@ mod tests {
             // A shorter wire hides behind the standing block in front of it.
             assert!(length >= DEFAULT_FOOTPRINT, "{}: {length}", edge.id);
         }
+    }
+
+    fn isometric(source: &str) -> LayoutResult {
+        let options = LayoutOptions {
+            projection: Projection::Isometric,
+            ..LayoutOptions::default()
+        };
+        layout_geometry(source, &options).unwrap()
+    }
+
+    #[test]
+    fn a_dangling_block_is_level_with_its_edge() {
+        let geometry = isometric(include_str!("../../../docs/gallery/aws.d2"));
+        for target in ["table", "bucket"] {
+            let edge = geometry.edges.iter().find(|e| e.target.node_id == target);
+            let points = &edge.unwrap().polyline;
+            assert_eq!(points.len(), 2, "{target}: {points:?}");
+        }
+    }
+
+    #[test]
+    fn an_edge_onto_a_plate_does_not_point_at_a_block() {
+        let source = include_str!("../../../docs/gallery/k8s-cluster.d2").replace(
+            "cluster.node-3 -> cluster.node-3.data",
+            "cluster.node-3.db -> cluster.node-3.data",
+        );
+        let geometry = isometric(&source);
+        let edge = geometry
+            .edges
+            .iter()
+            .find(|e| e.source.node_id == "cluster.svc" && e.target.node_id == "cluster.node-3");
+        let end = edge.unwrap().polyline.last().copied().unwrap();
+        let data = geometry
+            .nodes
+            .iter()
+            .find(|n| n.id == "cluster.node-3.data");
+        let data = data.unwrap().bbox;
+        assert!(
+            end.x < data.x - 16.0 || end.x > data.right() + 16.0,
+            "{end:?} {data:?}"
+        );
     }
 
     #[test]

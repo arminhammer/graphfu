@@ -200,12 +200,12 @@
       <g transform="translate(212.00 305.00) rotate(180.0)"><circle r="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
     <g data-edge-id="e3" data-edge-src="api.fn" data-edge-dst="table" data-edge-directed="true">
-      <path d="M 252.00 117.00 L 350.00 117.00 L 350.00 135.50 L 408.00 135.50" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" />
-      <g transform="translate(350.00 117.00) rotate(90.0)"><circle r="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
+      <path d="M 252.00 117.00 L 408.00 117.00" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" />
+      <g transform="translate(330.00 117.00) rotate(0.0)"><circle r="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
     <g data-edge-id="e4" data-edge-src="jobs.worker" data-edge-dst="bucket" data-edge-directed="true">
-      <path d="M 252.00 456.00 L 350.00 456.00 L 350.00 474.50 L 408.00 474.50" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" />
-      <g transform="translate(350.00 456.00) rotate(90.0)"><circle r="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
+      <path d="M 252.00 456.00 L 408.00 456.00" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" />
+      <g transform="translate(330.00 456.00) rotate(0.0)"><circle r="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
   </g>
   <g data-iso-layer="blocks">
@@ -219,18 +219,18 @@
       <use href="#gl-iso-icon-2" x="-393.46" y="148.92" width="177.23" height="177.23" />
     </g>
     <g data-node-id="table">
-      <use href="#gl-iso-icon-3" x="182.02" y="160.67" width="177.23" height="177.23" />
+      <use href="#gl-iso-icon-3" x="198.04" y="151.42" width="177.23" height="177.23" />
     </g>
     <g data-node-id="jobs.worker">
       <use href="#gl-iso-icon-1" x="-299.93" y="202.92" width="177.23" height="177.23" />
     </g>
     <g data-node-id="bucket">
-      <use href="#gl-iso-icon-4" x="-111.57" y="334.48" width="177.23" height="177.23" />
+      <use href="#gl-iso-icon-4" x="-95.54" y="325.23" width="177.23" height="177.23" />
     </g>
   </g>
   <g data-iso-layer="labels" transform="matrix(0.866025 0.500000 -0.866025 0.500000 0 0)">
-    <text data-label-for="table" x="410.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="410.00" y="191.50">Orders table</tspan></text>
-    <text data-label-for="bucket" x="410.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="410.00" y="530.50">Bucket</tspan></text>
+    <text data-label-for="table" x="410.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="410.00" y="173.00">Orders table</tspan></text>
+    <text data-label-for="bucket" x="410.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="410.00" y="512.00">Bucket</tspan></text>
     <text data-label-for="api.gateway" x="66.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="66.00" y="173.00">API Gateway</tspan></text>
     <text data-label-for="api.fn" x="174.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="174.00" y="173.00">Orders</tspan></text>
     <text data-label-for="jobs.queue" x="66.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="66.00" y="512.00">Queue</tspan></text>

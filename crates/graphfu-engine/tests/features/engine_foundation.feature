@@ -343,6 +343,11 @@ Feature: Graph layout engine foundation
     Then the edge from "prod.lb" to "prod.api-2" is a center-to-center L-bend
 
   @implemented
+  Scenario: An edge between a container and something inside it never leaves the container
+    When I lay out the pipeline "box: { a; b; c; inner: { d; e } }; box -> box.a; box.b -> box; box -> box.inner.d; box.a -> box.c"
+    Then every edge touching a container is one straight segment inside it
+
+  @implemented
   Scenario: Feedback-aware stress and HOLA win cyclic corpus diagrams the classic placements lose
     When I race the portfolio on cyclic corpus diagrams "0021,0029,0030,0038"
     Then every winner is drawn by a rewritten stress expert and outranks every classic-placement candidate

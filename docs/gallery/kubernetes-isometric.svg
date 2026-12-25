@@ -57,9 +57,9 @@
       <text x="218.00" y="350.50" font-size="13" font-weight="600" fill="#ffffff">web</text>
     </g>
     <g data-edge-id="e0" data-edge-src="ns-shop.configmap-web-config" data-edge-dst="ns-shop.deployment-web.pod.v-config" data-edge-directed="true">
-      <path d="M 279.00 606.00 L 279.00 529.00 L 168.00 529.00 L 168.00 484.00 L 136.00 452.00 L 136.00 280.70" fill="none" stroke="#f8fafc" stroke-opacity="0.88" stroke-width="4.2" stroke-linejoin="round" stroke-linecap="round" />
-      <path d="M 279.00 606.00 L 279.00 529.00 L 168.00 529.00 L 168.00 484.00 L 136.00 452.00 L 136.00 280.70" fill="none" stroke="#b28704" stroke-width="1.6" stroke-linejoin="round" />
-      <g transform="translate(168.00 529.00) rotate(-90.0)"><circle r="9" fill="#ffffff" stroke="#b28704" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#b28704" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
+      <path d="M 152.00 606.00 L 152.00 484.00 L 120.00 452.00 L 120.00 280.70" fill="none" stroke="#f8fafc" stroke-opacity="0.88" stroke-width="4.2" stroke-linejoin="round" stroke-linecap="round" />
+      <path d="M 152.00 606.00 L 152.00 484.00 L 120.00 452.00 L 120.00 280.70" fill="none" stroke="#b28704" stroke-width="1.6" stroke-linejoin="round" />
+      <g transform="translate(120.00 366.35) rotate(-90.0)"><circle r="9" fill="#ffffff" stroke="#b28704" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#b28704" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
     <g data-edge-id="e1" data-edge-src="ns-shop.ingress-web" data-edge-dst="ns-shop.service-web" data-edge-directed="true">
       <path d="M 622.00 600.00 L 622.00 334.50" fill="none" stroke="#1e6bb8" stroke-width="1.6" stroke-linejoin="round" />
@@ -76,8 +76,8 @@
       <g transform="translate(524.00 294.50) rotate(180.0)"><circle r="9" fill="#ffffff" stroke="#1e6bb8" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#1e6bb8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
     <g data-edge-id="e4" data-edge-src="ns-shop.deployment-web.pod.v-config" data-edge-dst="ns-shop.deployment-web.pod.c-web.m-config" data-edge-directed="true">
-      <path d="M 168.00 248.70 L 188.00 248.70 L 188.00 234.00 L 248.00 234.00" fill="none" stroke="#b28704" stroke-width="1.6" stroke-linejoin="round" />
-      <g transform="translate(188.00 234.00) rotate(0.0)"><circle r="9" fill="#ffffff" stroke="#b28704" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#b28704" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
+      <path d="M 168.00 248.70 L 248.00 248.70" fill="none" stroke="#b28704" stroke-width="1.6" stroke-linejoin="round" />
+      <g transform="translate(208.00 248.70) rotate(0.0)"><circle r="9" fill="#ffffff" stroke="#b28704" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#b28704" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
     </g>
   </g>
   <g data-iso-layer="blocks">
@@ -85,10 +85,10 @@
       <use href="#gl-iso-icon-0" x="-168.49" y="90.93" width="141.78" height="141.78" />
     </g>
     <g data-node-id="ns-shop.deployment-web.pod.c-web.m-config">
-      <use href="#gl-iso-icon-1" x="-31.06" y="155.58" width="141.78" height="141.78" />
+      <use href="#gl-iso-icon-1" x="-43.79" y="162.93" width="141.78" height="141.78" />
     </g>
     <g data-node-id="ns-shop.configmap-web-config">
-      <use href="#gl-iso-icon-2" x="-387.96" y="351.75" width="150.65" height="150.65" />
+      <use href="#gl-iso-icon-2" x="-511.80" y="280.25" width="150.65" height="150.65" />
     </g>
     <g data-node-id="ns-shop.service-web">
       <use href="#gl-iso-icon-3" x="195.01" y="331.48" width="177.23" height="177.23" />
@@ -103,10 +103,10 @@
   <g data-iso-layer="labels" transform="matrix(0.866025 0.500000 -0.866025 0.500000 0 0)">
     <text data-label-for="ns-shop.service-web" x="584.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="584.00" y="350.50">Service</tspan><tspan x="584.00" y="365.50">web</tspan></text>
     <text data-label-for="ns-shop.ingress-web" x="584.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="584.00" y="696.00">Ingress</tspan><tspan x="584.00" y="711.00">web</tspan></text>
-    <text data-label-for="ns-shop.configmap-web-config" x="247.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="247.00" y="690.00">ConfigMap</tspan><tspan x="247.00" y="705.00">web-config</tspan></text>
+    <text data-label-for="ns-shop.configmap-web-config" x="104.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="104.00" y="690.00">ConfigMap</tspan><tspan x="104.00" y="705.00">web-config</tspan></text>
     <text data-label-for="ns-shop.secret-web-secrets" x="752.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="752.00" y="350.50">Secret</tspan><tspan x="752.00" y="365.50">web-secrets</tspan></text>
     <text data-label-for="ns-shop.deployment-web.pod.v-config" x="106.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="106.00" y="296.70">config</tspan><tspan x="106.00" y="311.70">configMap</tspan></text>
-    <text data-label-for="ns-shop.deployment-web.pod.c-web.m-config" x="250.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="250.00" y="282.00">/etc/nginx/</tspan><tspan x="250.00" y="297.00">conf.d</tspan></text>
+    <text data-label-for="ns-shop.deployment-web.pod.c-web.m-config" x="250.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="250.00" y="296.70">/etc/nginx/</tspan><tspan x="250.00" y="311.70">conf.d</tspan></text>
     <g data-label-owner-edge="e1"><rect x="626.50" y="498.57" width="54.12" height="17.00" rx="8.50" fill="#ffffff" fill-opacity="0.94" stroke="#1e6bb8" stroke-opacity="0.45" stroke-width="1" /><text x="653.56" y="510.88" font-size="11" font-weight="500" fill="#1e293b" text-anchor="middle">backend</text></g>
     <g data-label-owner-edge="e2"><rect x="395.31" y="158.36" width="55.77" height="17.00" rx="8.50" fill="#ffffff" fill-opacity="0.94" stroke="#b28704" stroke-opacity="0.45" stroke-width="1" /><text x="423.20" y="170.66" font-size="11" font-weight="500" fill="#1e293b" text-anchor="middle">envFrom</text></g>
     <g data-label-owner-edge="e3"><rect x="484.78" y="273.50" width="25.08" height="17.00" rx="8.50" fill="#ffffff" fill-opacity="0.94" stroke="#1e6bb8" stroke-opacity="0.45" stroke-width="1" /><text x="497.32" y="285.80" font-size="11" font-weight="500" fill="#1e293b" text-anchor="middle">80</text></g>

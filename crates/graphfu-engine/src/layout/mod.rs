@@ -429,6 +429,9 @@ impl LayoutEngine for PortfolioEngine {
         let mut winner = Self::orthogonal_candidates(doc, config, |_, _, _| {})?;
         if config.container_footer_height <= 1e-6 && config.container_header_height > 1e-6 {
             centre::centre_ends(&mut winner);
+        } else {
+            centre::level_leaves(&mut winner);
+            centre::reveal_plate_ends(&mut winner);
         }
         if config.routing_style == RoutingStyle::Octolinear {
             routing::metro::shorten(&mut winner);
@@ -454,6 +457,9 @@ impl PortfolioEngine {
             let mut winner = Self::orthogonal_candidates(doc, config, observe)?;
             if diagram_mode {
                 centre::centre_ends(&mut winner);
+            } else {
+                centre::level_leaves(&mut winner);
+                centre::reveal_plate_ends(&mut winner);
             }
             return Ok(winner);
         }
@@ -464,6 +470,9 @@ impl PortfolioEngine {
         })?;
         if diagram_mode {
             centre::centre_ends(&mut winner);
+        } else {
+            centre::level_leaves(&mut winner);
+            centre::reveal_plate_ends(&mut winner);
         }
         routing::metro::shorten(&mut winner);
         Ok(winner)

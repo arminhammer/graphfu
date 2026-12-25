@@ -330,7 +330,7 @@ fn cost(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> [usize; 8] {
 /// Slide a degree-1 leaf node (such as a state diagram start/end dot) to align its center with
 /// its wider neighbor's face center whenever it stays within that neighbor's span and adds no
 /// defect.
-fn centre_pendant_leaves(result: &mut LayoutResult) {
+fn centre_pendant_leaves(result: &mut LayoutResult, stepped: bool) {
     let mut current = cost(&result.nodes, &result.edges);
     for ni in 0..result.nodes.len() {
         let Some(leaf) = result.nodes.get(ni) else {
@@ -356,8 +356,10 @@ fn centre_pendant_leaves(result: &mut LayoutResult) {
         {
             continue;
         }
-        let [first, last] = edge.polyline.as_slice() else {
-            continue;
+        let (first, last) = match edge.polyline.as_slice() {
+            [a, b] if !stepped => (a, b),
+            [a, _, _, b] if stepped => (a, b),
+            _ => continue,
         };
         let leaf_is_src = edge.source.node_id == leaf.id;
         let peer_id = if leaf_is_src {
@@ -388,8 +390,29 @@ fn centre_pendant_leaves(result: &mut LayoutResult) {
         } else {
             (lb.center().y, pb.center().y, lb.height, pb.height)
         };
+        // A step is removed by bringing the leaf level with the far end of its edge.
+        let target_center = match (stepped, lf.horizontal) {
+            (true, true) => peer_pt.x,
+            (true, false) => peer_pt.y,
+            (false, _) => target_center,
+        };
         let delta = target_center - leaf_center;
-        if leaf_span >= target_span - 0.5 || delta.abs() < 0.5 {
+        if (!stepped && leaf_span >= target_span - 0.5) || delta.abs() < 0.5 {
+            continue;
+        }
+        // A labelled edge must stay long enough to carry its text once straight.
+        let cramped = stepped
+            && edge.label.as_deref().is_some_and(|text| {
+                let (width, height) = super::sizing::estimate_text_box(text, 11.5);
+                // Faces that are top or bottom make the straight edge vertical.
+                let (needed, run) = if lf.horizontal {
+                    (height, (last.y - first.y).abs())
+                } else {
+                    (width, (last.x - first.x).abs())
+                };
+                run < needed + 8.0
+            });
+        if cramped {
             continue;
         }
         let mut moved = lb;
@@ -550,9 +573,119 @@ fn snug_edge_labels(result: &mut LayoutResult) {
     }
 }
 
+/// How far up and back a standing block's drawing reaches, as a share of its side.
+const RISE: f64 = 0.82;
+
+/// Whether a block standing on the plate `plate` is drawn over the floor point `p`.
+fn covered(nodes: &[NodeLayout], plate: &str, p: Point) -> bool {
+    nodes
+        .iter()
+        .filter(|n| !n.is_container && n.parent_id.as_deref() == Some(plate))
+        .any(|n| {
+            let b = n.bbox.expand(CLEARANCE);
+            // A block over `p` has its footprint somewhere down the diagonal from it.
+            let from = (b.x - p.x).max(b.y - p.y).max(0.0);
+            let to = (b.right() - p.x)
+                .min(b.bottom() - p.y)
+                .min(n.bbox.width * RISE);
+            from <= to
+        })
+}
+
+/// Whether an end arriving from `from` is hidden at `p`, or points at a block just beyond it.
+fn obscured(nodes: &[NodeLayout], plate: &str, from: Point, p: Point) -> bool {
+    let along = |d: f64| {
+        if d.abs() < 0.01 {
+            0.0
+        } else {
+            1.0_f64.copysign(d)
+        }
+    };
+    let (dx, dy) = (along(p.x - from.x), along(p.y - from.y));
+    [0.0, 16.0, 32.0, 48.0]
+        .into_iter()
+        .any(|k| covered(nodes, plate, Point::new(p.x + dx * k, p.y + dy * k)))
+}
+
+/// Slide an end on a raised plate's wall to where no block on the plate hides it.
+pub(super) fn reveal_plate_ends(result: &mut LayoutResult) {
+    let mut current = cost(&result.nodes, &result.edges);
+    for idx in 0..result.edges.len() {
+        for at_source in [true, false] {
+            let Some(edge) = result.edges.get(idx) else {
+                break;
+            };
+            let n = edge.polyline.len();
+            let (end, next, id) = if at_source {
+                (0, 1, &edge.source.node_id)
+            } else {
+                (
+                    n.saturating_sub(1),
+                    n.saturating_sub(2),
+                    &edge.target.node_id,
+                )
+            };
+            let (Some(&p), Some(&from), Some(plate)) = (
+                edge.polyline.get(end),
+                edge.polyline.get(next),
+                result.nodes.iter().find(|node| &node.id == id),
+            ) else {
+                continue;
+            };
+            let raised = plate.is_container && plate.style.elevation.is_some_and(|e| e > 0.0);
+            // A straight edge would tilt, so only an end with a corner behind it can slide.
+            if !raised || n < 3 || !obscured(&result.nodes, &plate.id, from, p) {
+                continue;
+            }
+            let b = plate.bbox;
+            let along_x = (p.y - b.y).abs() < 0.01 || (p.y - b.bottom()).abs() < 0.01;
+            let (lo, hi, at) = if along_x {
+                (b.x + CORNER, b.right() - CORNER, p.x)
+            } else {
+                (b.y + CORNER, b.bottom() - CORNER, p.y)
+            };
+            let steps = ((hi - lo) / STEP).max(0.0).to_usize();
+            for to in (1..=steps)
+                .flat_map(|i| [at - STEP * i.to_f64(), at + STEP * i.to_f64()])
+                .filter(|to| (lo..=hi).contains(to))
+            {
+                let slid = |q: Point| {
+                    if along_x {
+                        Point::new(to, q.y)
+                    } else {
+                        Point::new(q.x, to)
+                    }
+                };
+                if obscured(&result.nodes, &plate.id, slid(from), slid(p)) {
+                    continue;
+                }
+                let mut trial = result.edges.clone();
+                if let Some(e) = trial.get_mut(idx) {
+                    for i in [end, next] {
+                        if let Some(q) = e.polyline.get_mut(i) {
+                            *q = slid(*q);
+                        }
+                    }
+                }
+                let found = cost(&result.nodes, &trial);
+                if found.iter().zip(&current).all(|(new, old)| new <= old) {
+                    result.edges = trial;
+                    current = found;
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/// Move leaves whose only edge steps sideways level with its other end.
+pub(super) fn level_leaves(result: &mut LayoutResult) {
+    centre_pendant_leaves(result, true);
+}
+
 /// Centre edge ends wherever that adds no defect.
 pub(super) fn centre_ends(result: &mut LayoutResult) {
-    centre_pendant_leaves(result);
+    centre_pendant_leaves(result, false);
     let nodes = &result.nodes;
     let parent_of: BTreeMap<&str, Option<&str>> = nodes
         .iter()

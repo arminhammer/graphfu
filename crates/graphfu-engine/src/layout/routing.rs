@@ -5,6 +5,7 @@ use crate::num::Portable;
 mod bend_budget;
 mod channel;
 pub(super) mod metro;
+mod nested;
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap};
@@ -1293,6 +1294,7 @@ pub fn route_edges_with_border_ports(
     if !classic_routing() {
         crate::layout::nudge::resolve_remaining_collinear_tracks(nodes, &parent_of, &mut routed);
     }
+    nested::route_nested(nodes, &parent_of, &mut routed);
     place_edge_labels(nodes, &parent_of, &mut routed);
     routed
 }
@@ -1659,25 +1661,6 @@ pub(crate) fn collect_edge_obstacles(
     obstacles
 }
 
-fn effective_stub_sides(
-    plan: &EdgeEndpointPlan<'_>,
-    parent_of: &BTreeMap<&str, Option<&str>>,
-) -> (PortSide, PortSide) {
-    let src_id = plan.edge.source.node_id.as_str();
-    let dst_id = plan.edge.target.node_id.as_str();
-    let s = if plan.src_port.is_none() && is_ancestor_or_same(parent_of, dst_id, src_id) {
-        opposite_side(plan.src_side)
-    } else {
-        plan.src_side
-    };
-    let d = if plan.dst_port.is_none() && is_ancestor_or_same(parent_of, src_id, dst_id) {
-        opposite_side(plan.dst_side)
-    } else {
-        plan.dst_side
-    };
-    (s, d)
-}
-
 #[expect(clippy::too_many_arguments, reason = "routing context slices")]
 fn route_plan_entry(
     plan: &EdgeEndpointPlan<'_>,
@@ -1774,10 +1757,9 @@ fn route_plan_entry(
             src_bbox,
             dst_bbox,
         );
-        let (eff_src_side, eff_dst_side) = effective_stub_sides(plan, parent_of);
         let src_stub_len = compute_staircase_stub_len(
             src_pt,
-            eff_src_side,
+            plan.src_side,
             plan.src_slot,
             src_total,
             plan.src_port.is_some(),
@@ -1785,7 +1767,7 @@ fn route_plan_entry(
         );
         let dst_stub_len = compute_staircase_stub_len(
             dst_pt,
-            eff_dst_side,
+            plan.dst_side,
             plan.dst_slot,
             dst_total,
             plan.dst_port.is_some(),
@@ -1793,10 +1775,10 @@ fn route_plan_entry(
         );
         let polyline_initial = route_single_edge_with_stubs(
             src_pt,
-            eff_src_side,
+            plan.src_side,
             src_stub_len,
             dst_pt,
-            eff_dst_side,
+            plan.dst_side,
             dst_stub_len,
             &obstacles,
             prior_segments,

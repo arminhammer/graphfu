@@ -65,9 +65,9 @@ cluster.ingress -> cluster.svc
 cluster.svc -> cluster.node-1
 cluster.svc -> cluster.node-2
 cluster.svc -> cluster.node-3
-cluster.node-1.web -> cluster.node-1.config
+cluster.node-1 -> cluster.node-1.config
 cluster.node-2 -> cluster.node-3
-cluster.node-3.db -> cluster.node-3.data
+cluster.node-3 -> cluster.node-3.data
 cluster.jobs -> cluster.node-3
 users -> staging.node-a
 staging.node-a -> staging.node-b
