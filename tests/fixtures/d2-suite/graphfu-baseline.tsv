@@ -16,7 +16,7 @@ real_world/jupyter_aws_eks	0	0	0	0	0	0	10
 real_world/jupyter_k8s_oidc	0	0	0	0	1	0	12
 real_world/leios_simulator	0	0	0	0	0	0	12
 real_world/lion_reader_frontend	0	0	0	0	3	0	28
-real_world/mocha_soc	0	0	0	0	0	0	23
+real_world/mocha_soc	0	0	0	0	0	0	28
 real_world/queue_workers	0	0	0	0	2	0	50
 real_world/ross_overview	0	0	0	0	0	0	19
 real_world/spyre_encoder	0	0	0	0	0	0	1
@@ -86,7 +86,7 @@ regression/shaped_grid_positioning	0	0	0	0	0	0	0
 regression/slow_grid	0	0	0	0	0	0	0
 regression/sql_table_overflow	0	0	0	0	0	0	0
 regression/straight_hierarchy_container_direction_right	0	0	0	0	0	0	12
-regression/unconnected	0	0	0	0	1	0	11
+regression/unconnected	0	0	0	0	0	0	10
 regression/unnamed_class_table_code	0	0	0	0	0	0	0
 root/border-radius	0	0	0	0	0	0	0
 root/double-border	0	0	0	0	0	0	0
