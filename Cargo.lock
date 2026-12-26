@@ -848,6 +848,8 @@ dependencies = [
  "cucumber",
  "d2-rs-core",
  "d2-rs-language",
+ "d2-rs-math",
+ "d2-rs-text",
  "graphfu-engine",
  "graphfu-eval",
  "graphfu-iso",

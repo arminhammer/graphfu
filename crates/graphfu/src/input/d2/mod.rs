@@ -13,6 +13,7 @@
 //! # Ok::<(), graphfu::input::d2::D2Error>(())
 //! ```
 
+mod blocks;
 mod compile;
 mod lower;
 
@@ -128,8 +129,8 @@ react_query: {
         let doc = d2_to_document(src).unwrap();
         assert_eq!(doc.containers.len(), 1);
         let desc = doc.containers.first().unwrap().nodes.first().unwrap();
-        assert_eq!(desc.shape, NodeShape::Text);
-        assert!(desc.label.contains("line one"));
+        assert_eq!(desc.shape, NodeShape::Image);
+        assert!(desc.style.icon.is_some(), "the block is typeset");
     }
 
     #[test]
@@ -282,5 +283,42 @@ worker -> db: {style: {animated: true}}
             (Some("#eee"), Some("red"))
         );
         assert_eq!(frame("a").unwrap(), None);
+    }
+
+    fn picture(source: &str) -> (graphfu_engine::NodeSpec, String) {
+        use base64::Engine as _;
+        let doc = d2_to_document(source).unwrap();
+        let node = doc.root_nodes.into_iter().next().unwrap();
+        let data = node.style.icon.as_deref().unwrap_or_default();
+        let data = data.strip_prefix("data:image/svg+xml;base64,").unwrap();
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .unwrap();
+        (node, String::from_utf8(bytes).unwrap())
+    }
+
+    #[test]
+    fn markdown_is_typeset_rather_than_shown_as_source() {
+        let (node, svg) = picture(
+            "a: |||md\n  # Title\n  - [one](#x) and **two**\n    - `three`\n\n  | h | k |\n  |---|---|\n  | 1 | 2 |\n|||\n",
+        );
+        assert_eq!(node.shape, NodeShape::Image);
+        assert_eq!(node.label, "");
+        for text in ["Title", "\u{2022}", "one", "two", "three", ">h<", ">2<"] {
+            assert!(svg.contains(text), "{text} in {svg}");
+        }
+        for source in ["](", "**", "# ", "|--", "`"] {
+            assert!(!svg.contains(source), "{source} left in {svg}");
+        }
+        assert!(node.width.unwrap() > 60.0 && node.height.unwrap() > 100.0);
+        roxmltree::Document::parse(&svg).unwrap();
+    }
+
+    #[test]
+    fn latex_is_typeset_rather_than_shown_as_source() {
+        let (node, svg) = picture("a: |latex e = mc^2 |\n");
+        assert_eq!(node.shape, NodeShape::Image);
+        assert!(svg.contains("<path"), "{svg}");
+        assert!(node.width.unwrap() > 20.0);
     }
 }

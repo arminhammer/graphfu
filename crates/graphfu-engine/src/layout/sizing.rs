@@ -19,7 +19,9 @@ pub(crate) const ICON_INSET: f64 = 5.0;
 pub(crate) fn is_picture(icon: &str) -> bool {
     let file = icon.split(['?', '#']).next().unwrap_or(icon);
     let known = [".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"];
-    icon.starts_with("http") || known.iter().any(|end| file.ends_with(end))
+    icon.starts_with("http")
+        || icon.starts_with("data:image/")
+        || known.iter().any(|end| file.ends_with(end))
 }
 const ROW_HEIGHT: f64 = 22.0;
 const IMPLICIT_PORT_PITCH_PX: f64 = 16.0;
@@ -428,5 +430,11 @@ mod tests {
             heavy.0 >= plain.0 + 90.0 && heavy.1 >= plain.1 + 70.0,
             "{heavy:?}"
         );
+    }
+
+    #[test]
+    fn an_inline_image_is_a_picture_and_an_icon_pack_key_is_not() {
+        assert!(is_picture("data:image/svg+xml;base64,PHN2Zy8+"));
+        assert!(!is_picture("aws:lambda"));
     }
 }

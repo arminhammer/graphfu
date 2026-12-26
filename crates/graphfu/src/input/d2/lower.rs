@@ -1,5 +1,6 @@
 //! Builds a [`GraphDocument`] from D2's compiled graph.
 
+use super::blocks;
 use graphfu_engine::num::Cast as _;
 use graphfu_engine::{
     ContainerSpec, EdgeMarker, EdgeSpec, EdgeVisualStyle, EndpointRef, FlowDirection,
@@ -164,6 +165,21 @@ enum Item {
     Container(ContainerSpec),
 }
 
+/// Draw a markdown or LaTeX text block as the typeset picture of itself.
+fn typeset(node: &mut NodeSpec, language: &str) {
+    if node.shape != NodeShape::Text {
+        return;
+    }
+    let Some(block) = blocks::render(language, &node.label, &node.style) else {
+        return;
+    };
+    node.shape = NodeShape::Image;
+    node.label = String::new();
+    node.width = node.width.or(Some(block.width));
+    node.height = node.height.or(Some(block.height));
+    node.style.icon = Some(block.href);
+}
+
 struct Boxes<'a> {
     compiled: &'a Compiled,
     /// D2's absolute IDs, quoted and escaped where the name needs it.
@@ -270,7 +286,7 @@ impl Boxes<'_> {
         }
 
         let (detail_lines, ports) = rows(object, &self.public_marks(path, attributes));
-        Item::Node(NodeSpec {
+        let mut node = NodeSpec {
             id,
             label,
             shape,
@@ -281,7 +297,11 @@ impl Boxes<'_> {
             ports,
             detail_lines,
             style,
-        })
+        };
+        if let Some(language) = text(attributes, "/language") {
+            typeset(&mut node, language);
+        }
+        Item::Node(node)
     }
 
     fn edge(&self, at: usize, edge: &Value) -> Option<EdgeSpec> {

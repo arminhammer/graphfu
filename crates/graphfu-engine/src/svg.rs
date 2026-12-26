@@ -540,8 +540,7 @@ fn emit_node(
     }
     if let Some(icon) = picture {
         let place = if image {
-            let below =
-                leaf_caption(node).line_height() * node.label.lines().count().max(1).to_f64();
+            let below = leaf_caption(node).line_height() * node.label.lines().count().to_f64();
             Rect::new(b.x, b.y, b.width, b.height - below)
         } else {
             Rect::new(b.x + ICON_INSET, b.y + ICON_INSET, ICON_SIDE, ICON_SIDE)
@@ -1092,8 +1091,7 @@ pub(crate) fn leaf_caption(node: &NodeLayout) -> LeafCaption {
         || (node.shape == NodeShape::Text && font_size >= 18.0);
     let frame = if node.shape == NodeShape::Image {
         // The label sits under the picture.
-        let below =
-            18.0 * (font_size / 14.0).max(0.75) * node.label.lines().count().max(1).to_f64();
+        let below = 18.0 * (font_size / 14.0).max(0.75) * node.label.lines().count().to_f64();
         Rect::new(b.x, b.bottom() - below, b.width, below)
     } else if node.shape == NodeShape::Person {
         Rect::new(b.x, b.y + b.height * 0.24, b.width, b.height * 0.74)
@@ -1797,6 +1795,13 @@ mod tests {
         let svg = render_svg(&layout, &options);
         assert!(
             svg.contains(r#"width="100.00" height="42.64" preserveAspectRatio"#),
+            "{svg}"
+        );
+        // Without a caption the picture takes the whole box.
+        layout.nodes[2].label.clear();
+        let svg = render_svg(&layout, &options);
+        assert!(
+            svg.contains(r#"width="100.00" height="60.00" preserveAspectRatio"#),
             "{svg}"
         );
     }
