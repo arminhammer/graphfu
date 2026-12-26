@@ -36,9 +36,8 @@ pub use graphfu_engine::svg::motion::{Clock, PLAYBACK_SECS};
 pub use graphfu_engine::{Change, IsoIcon, PlateSkin};
 use graphfu_engine::{
     ContainerSpec, GraphDocument, IsoRenderOptions, LayoutConfig, LayoutEngine as _, LayoutError,
-    LayoutResult, NodeShape, NodeSpec, ParseError, PortfolioEngine, SourceFormat, StrategyKind,
-    SvgRenderOptions, parse_graph, render_isometric_svg, render_plan_svg, render_svg,
-    render_view_switch_svg,
+    LayoutResult, NodeShape, NodeSpec, PortfolioEngine, StrategyKind, SvgRenderOptions,
+    render_isometric_svg, render_plan_svg, render_svg, render_view_switch_svg,
 };
 pub use graphfu_iso::KindSpec;
 pub use graphfu_iso::Member;
@@ -63,7 +62,7 @@ pub struct ClientError {
 #[derive(Debug)]
 enum ClientErrorKind {
     /// The source diagram is not valid syntax.
-    Parse(ParseError),
+    Parse(input::d2::D2Error),
     /// Laying out the source diagram failed.
     Layout(LayoutError),
     /// An entry of `iso.kinds` does not describe a kind.
@@ -164,7 +163,7 @@ macro_rules! client_from {
 }
 
 client_from! {
-    ParseError => Parse,
+    input::d2::D2Error => Parse,
     LayoutError => Layout,
     SpecError => Kind,
     input::k8s::ManifestError => Manifest,
@@ -651,7 +650,7 @@ pub(crate) fn layout_document(
 /// Returns [`ClientError`] if the source cannot be parsed.
 pub fn parse_source(source: &str, options: &LayoutOptions) -> Result<GraphDocument, ClientError> {
     Ok(match options.input {
-        InputFormat::D2 => parse_graph(SourceFormat::D2, source)?,
+        InputFormat::D2 => input::d2::d2_to_document(source)?,
         InputFormat::Kubernetes => {
             let k8s = &options.kubernetes;
             let graph = input::k8s::manifests_to_graph(

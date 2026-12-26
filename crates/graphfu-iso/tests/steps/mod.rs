@@ -11,7 +11,8 @@
 )]
 
 use cucumber::{gherkin::Step, given, then, when};
-use graphfu_engine::{ContainerSpec, GraphDocument, NodeSpec, SourceFormat, parse_graph};
+use graphfu::input::d2::d2_to_document;
+use graphfu_engine::{ContainerSpec, GraphDocument, NodeSpec};
 use graphfu_iso::{Composition, Registry, prepare};
 
 const SIDE: f64 = 80.0;
@@ -64,7 +65,7 @@ fn list(names: &str) -> Vec<&str> {
 #[given("the diagram")]
 fn the_diagram(world: &mut SceneWorld, step: &Step) {
     let source = step.docstring.as_deref().expect("a D2 docstring");
-    world.doc = Some(parse_graph(SourceFormat::D2, source).expect("valid D2"));
+    world.doc = Some(d2_to_document(source).expect("valid D2"));
 }
 
 #[when("the diagram is composed")]

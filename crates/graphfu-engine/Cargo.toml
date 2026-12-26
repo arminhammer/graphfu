@@ -24,6 +24,7 @@ serde.workspace = true
 
 [dev-dependencies]
 cucumber.workspace = true
+graphfu.workspace = true
 graphfu-eval.workspace = true
 roxmltree.workspace = true
 serde_json.workspace = true

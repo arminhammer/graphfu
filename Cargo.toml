@@ -4,7 +4,7 @@ members = ["crates/*"]
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
@@ -14,6 +14,7 @@ anyhow = "1.0.105"
 base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive"] }
 cucumber = "0.23.0"
+graphfu = { path = "crates/graphfu", default-features = false }
 graphfu-engine = { path = "crates/graphfu-engine" }
 graphfu-eval = { path = "crates/graphfu-eval" }
 graphfu-iso = { path = "crates/graphfu-iso", default-features = false }

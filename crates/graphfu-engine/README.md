@@ -6,16 +6,41 @@ external layout service.
 
 ```toml
 [dependencies]
-graphfu-engine = "0.2"
+graphfu-engine = "0.3"
 ```
 
 ```rust
 use graphfu_engine::{
-    LayoutConfig, LayoutEngine, PortfolioEngine, SourceFormat, SvgRenderOptions, parse_graph,
-    render_svg,
+    EdgeSpec, EdgeVisualStyle, EndpointRef, GraphDocument, LayoutConfig, LayoutEngine, NodeShape,
+    NodeSpec, PortfolioEngine, SvgRenderOptions, VisualStyle, render_svg,
 };
 
-let doc = parse_graph(SourceFormat::D2, "a -> b -> c\n")?;
+let node = |id: &str| NodeSpec {
+    id: id.to_owned(),
+    label: id.to_owned(),
+    shape: NodeShape::Rectangle,
+    width: None,
+    height: None,
+    near: None,
+    pinned: None,
+    ports: Vec::new(),
+    detail_lines: Vec::new(),
+    style: VisualStyle::default(),
+};
+let edge = |source: &str, target: &str| EdgeSpec {
+    id: format!("{source}->{target}"),
+    source: EndpointRef::node(source),
+    target: EndpointRef::node(target),
+    label: None,
+    directed: true,
+    bidirectional: false,
+    style: EdgeVisualStyle::default(),
+};
+let doc = GraphDocument {
+    root_nodes: vec![node("a"), node("b"), node("c")],
+    edges: vec![edge("a", "b"), edge("b", "c")],
+    ..GraphDocument::default()
+};
 let layout = PortfolioEngine.layout(&doc, &LayoutConfig::default())?;
 let svg = render_svg(&layout, &SvgRenderOptions::default());
 # assert!(svg.starts_with("<svg"));
@@ -24,9 +49,8 @@ let svg = render_svg(&layout, &SvgRenderOptions::default());
 
 ## What you get
 
-- **Input:** build a `GraphDocument` directly in Rust, or use a built-in parser (such as
-  `SourceFormat::D2`; see the `graphfu` crate for Mermaid, Kubernetes/Helm, and CloudFormation/CDK
-  readers).
+- **Input:** build a `GraphDocument` in Rust. The `graphfu` crate reads D2, Mermaid,
+  Kubernetes/Helm and CloudFormation/CDK into one.
 - **Layout:** `PortfolioEngine` draws the graph with several strategies (layered, tree, grid,
   stress, HOLA) in parallel, scores each drawing and returns the best. Pick one with
   `LayoutConfig::strategy`.
@@ -34,12 +58,9 @@ let svg = render_svg(&layout, &SvgRenderOptions::default());
   `render_svg`, `render_isometric_svg`, `render_plan_svg` and `render_view_switch_svg`.
 - **Determinism:** the same input and configuration give the same drawing on every platform.
 
-The parser covers a subset of D2, not the whole language.
-
 ## Examples
 
 ```sh
-cargo run -p graphfu-engine --example quickstart > diagram.svg
 cargo run -p graphfu-engine --example geometry
 cargo run -p graphfu-engine --example views
 cargo run -p graphfu-engine --example build_graph > pipeline.svg

@@ -620,7 +620,7 @@ dependencies = [
 
 [[package]]
 name = "graphfu"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -643,9 +643,10 @@ dependencies = [
 
 [[package]]
 name = "graphfu-engine"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cucumber",
+ "graphfu",
  "graphfu-eval",
  "kurbo",
  "libm",
@@ -659,7 +660,7 @@ dependencies = [
 
 [[package]]
 name = "graphfu-eval"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64",
  "cucumber",
@@ -676,9 +677,10 @@ dependencies = [
 
 [[package]]
 name = "graphfu-iso"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cucumber",
+ "graphfu",
  "graphfu-engine",
  "roxmltree 0.21.2",
  "serde",

@@ -19,11 +19,12 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use cucumber::{given, then, when};
+use graphfu::input::d2::d2_to_document;
 use graphfu_engine::{
     ContainerSpec, EdgeSpec, EdgeVisualStyle, EndpointRef, FlowDirection, GraphDocument, GridSpec,
     LayoutConfig, LayoutEngine, LayoutResult, NodeLayout, NodeShape, NodeSpec, PinnedPosition,
-    Point, PortSide, PortSpec, PortfolioEngine, Rect, SourceFormat, StrategyKind, SvgRenderOptions,
-    VisualStyle, parse_graph, render_svg,
+    Point, PortSide, PortSpec, PortfolioEngine, Rect, StrategyKind, SvgRenderOptions, VisualStyle,
+    render_svg,
 };
 use graphfu_eval::analyzer::{
     AnalysisMode, AnalyzeConfig, LayoutQualityReport, SvgDialect, analyze_svg_file,
@@ -163,8 +164,7 @@ fn parse_all_presets(world: &mut TestWorld) {
         let is_positioning = rel.starts_with("positioning/");
         let source = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-        let doc = parse_graph(SourceFormat::D2, &source)
-            .unwrap_or_else(|e| panic!("failed to parse {rel}: {e}"));
+        let doc = d2_to_document(&source).unwrap_or_else(|e| panic!("failed to parse {rel}: {e}"));
         world.parsed_presets.push(ParsedPreset {
             rel_path: rel,
             is_positioning,
@@ -268,8 +268,8 @@ fn generate_and_parse_corpus(world: &mut TestWorld) {
         )
         .unwrap_or_else(|e| panic!("generate_diagram failed for {tier}/{archetype}: {e}"));
         let d2 = emit_d2(&spec);
-        let doc = parse_graph(SourceFormat::D2, &d2)
-            .unwrap_or_else(|e| panic!("parse_graph failed for {tier}/{archetype}: {e}"));
+        let doc = d2_to_document(&d2)
+            .unwrap_or_else(|e| panic!("d2_to_document failed for {tier}/{archetype}: {e}"));
         world.parsed_corpus.push(doc);
     }
 }
@@ -634,8 +634,7 @@ fn layout_and_render_presets(world: &mut TestWorld, first_rel: String, second_re
         let path = root.join(&rel);
         let source = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-        let doc = parse_graph(SourceFormat::D2, &source)
-            .unwrap_or_else(|e| panic!("failed to parse {rel}: {e}"));
+        let doc = d2_to_document(&source).unwrap_or_else(|e| panic!("failed to parse {rel}: {e}"));
         let layout = engine
             .layout(&doc, &cfg)
             .unwrap_or_else(|e| panic!("failed to lay out {rel}: {e}"));
@@ -770,8 +769,7 @@ fn layout_and_render_four_presets(
         let path = root.join(&rel);
         let source = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-        let doc = parse_graph(SourceFormat::D2, &source)
-            .unwrap_or_else(|e| panic!("failed to parse {rel}: {e}"));
+        let doc = d2_to_document(&source).unwrap_or_else(|e| panic!("failed to parse {rel}: {e}"));
         let layout = engine
             .layout(&doc, &cfg)
             .unwrap_or_else(|e| panic!("failed to lay out {rel}: {e}"));
@@ -1006,7 +1004,7 @@ fn score_presets_with_and_without_hops(world: &mut TestWorld, a: String, b: Stri
     world.hop_preset_reports.clear();
     for rel in [a, b, c] {
         let source = std::fs::read_to_string(root.join(&rel)).unwrap();
-        let doc = parse_graph(SourceFormat::D2, &source).unwrap();
+        let doc = d2_to_document(&source).unwrap();
         let layout = engine.layout(&doc, &cfg).unwrap();
         let score = |edge_hops: bool| {
             let svg = render_svg(
@@ -1131,7 +1129,7 @@ fn layout_with_and_without_spacing_race(world: &mut TestWorld, a: String, b: Str
     world.spacing_runs.clear();
     for rel in [a, b, c] {
         let source = std::fs::read_to_string(root.join(&rel)).unwrap();
-        let doc = parse_graph(SourceFormat::D2, &source).unwrap();
+        let doc = d2_to_document(&source).unwrap();
         let raced = PortfolioEngine
             .layout(&doc, &LayoutConfig::default())
             .unwrap();
@@ -1198,7 +1196,7 @@ fn route_presets_for_arrow_runs(world: &mut TestWorld, a: String, b: String, c: 
     world.routed_presets.clear();
     for rel in [a, b, c, d] {
         let source = std::fs::read_to_string(root.join(&rel)).unwrap();
-        let doc = parse_graph(SourceFormat::D2, &source).unwrap();
+        let doc = d2_to_document(&source).unwrap();
         let layout = PortfolioEngine
             .layout(&doc, &LayoutConfig::default())
             .unwrap();
@@ -1249,7 +1247,7 @@ fn lay_out_corpus_with_and_without_race(world: &mut TestWorld) {
     world.spacing_runs.clear();
     for path in paths {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        let doc = parse_graph(SourceFormat::D2, &std::fs::read_to_string(&path).unwrap()).unwrap();
+        let doc = d2_to_document(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let raced = PortfolioEngine
             .layout(&doc, &LayoutConfig::default())
             .unwrap();
@@ -1278,8 +1276,7 @@ fn lay_out_and_score_corpus(world: &mut TestWorld) {
         .iter()
         .map(|path| {
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
-            let doc =
-                parse_graph(SourceFormat::D2, &std::fs::read_to_string(path).unwrap()).unwrap();
+            let doc = d2_to_document(&std::fs::read_to_string(path).unwrap()).unwrap();
             let layout = PortfolioEngine
                 .layout(&doc, &LayoutConfig::default())
                 .unwrap();
@@ -1319,9 +1316,7 @@ fn rank_corpus_candidates_both_ways(world: &mut TestWorld) {
                     paths.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
                 {
                     let name = path.file_name().unwrap().to_string_lossy().into_owned();
-                    let doc =
-                        parse_graph(SourceFormat::D2, &std::fs::read_to_string(path).unwrap())
-                            .unwrap();
+                    let doc = d2_to_document(&std::fs::read_to_string(path).unwrap()).unwrap();
                     let mut ranks: Vec<(f64, f64)> = Vec::new();
                     PortfolioEngine
                         .layout_with_candidates(
@@ -1479,7 +1474,7 @@ fn lay_out_large_corpus_vs_tala(world: &mut TestWorld, a: String, b: String) {
                     && p.file_name().unwrap().to_string_lossy().starts_with(&id)
             })
             .unwrap_or_else(|| panic!("no corpus diagram {id}"));
-        let doc = parse_graph(SourceFormat::D2, &std::fs::read_to_string(source).unwrap()).unwrap();
+        let doc = d2_to_document(&std::fs::read_to_string(source).unwrap()).unwrap();
         let layout = PortfolioEngine
             .layout(&doc, &LayoutConfig::default())
             .unwrap();
@@ -1518,11 +1513,7 @@ fn lay_out_presets_vs_tala(world: &mut TestWorld, a: String, b: String) {
     world.compact_runs.clear();
     for name in [a, b] {
         let dir = root.join(&name);
-        let doc = parse_graph(
-            SourceFormat::D2,
-            &std::fs::read_to_string(dir.join("source.d2")).unwrap(),
-        )
-        .unwrap();
+        let doc = d2_to_document(&std::fs::read_to_string(dir.join("source.d2")).unwrap()).unwrap();
         let layout = PortfolioEngine
             .layout(&doc, &LayoutConfig::default())
             .unwrap();
@@ -1576,7 +1567,7 @@ fn lay_out_corpus_with_layered(world: &mut TestWorld, a: String, b: String) {
                     && p.file_name().unwrap().to_string_lossy().starts_with(&id)
             })
             .unwrap_or_else(|| panic!("no corpus diagram {id}"));
-        let doc = parse_graph(SourceFormat::D2, &std::fs::read_to_string(source).unwrap()).unwrap();
+        let doc = d2_to_document(&std::fs::read_to_string(source).unwrap()).unwrap();
         let layout = PortfolioEngine.layout(&doc, &cfg).unwrap();
         world.layered_runs.push((id, layout));
     }
@@ -1735,7 +1726,7 @@ fn assert_port_loop(world: &mut TestWorld) {
 fn layout_queue_workers(world: &mut TestWorld) {
     let source =
         std::fs::read_to_string(tala_fixtures_dir().join("queue_workers/source.d2")).unwrap();
-    let doc = parse_graph(SourceFormat::D2, &source).unwrap();
+    let doc = d2_to_document(&source).unwrap();
     world.layout_result = Some(
         PortfolioEngine
             .layout(&doc, &LayoutConfig::default())
@@ -1787,7 +1778,7 @@ fn assert_container_contact(world: &mut TestWorld) {
 fn collect_queue_branches(world: &mut TestWorld) {
     let source =
         std::fs::read_to_string(tala_fixtures_dir().join("queue_workers/source.d2")).unwrap();
-    let doc = parse_graph(SourceFormat::D2, &source).unwrap();
+    let doc = d2_to_document(&source).unwrap();
     PortfolioEngine
         .layout_with_candidates(&doc, &LayoutConfig::default(), |_, _, drawing| {
             world
@@ -1858,11 +1849,8 @@ fn verify_queue_branches(world: &mut TestWorld) {
 
 #[when("I render a cylinder labeled Ring Buffer on two lines at 32 pixels")]
 fn render_large_cylinder(world: &mut TestWorld) {
-    let doc = parse_graph(
-        SourceFormat::D2,
-        "store: Ring\\nBuffer {\nshape: cylinder\nstyle.font-size: 32\n}",
-    )
-    .unwrap();
+    let doc =
+        d2_to_document("store: Ring\\nBuffer {\nshape: cylinder\nstyle.font-size: 32\n}").unwrap();
     let layout = PortfolioEngine
         .layout(&doc, &LayoutConfig::default())
         .unwrap();
@@ -1979,13 +1967,8 @@ fn check_center_ports(world: &mut TestWorld) {
 
 #[given("a processing frame with one short path and one two-stage path")]
 fn unequal_paths(world: &mut TestWorld) {
-    world.synthetic_doc = Some(
-        parse_graph(
-            SourceFormat::D2,
-            "flow: {\ns -> a\na -> j\ns -> b\nb -> c\nc -> j\n}",
-        )
-        .unwrap(),
-    );
+    world.synthetic_doc =
+        Some(d2_to_document("flow: {\ns -> a\na -> j\ns -> b\nb -> c\nc -> j\n}").unwrap());
 }
 
 #[when("I collect its routed layout candidates")]
@@ -2038,8 +2021,7 @@ fn bend_budget_diagram(world: &mut TestWorld, gap: String) {
     let input = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/bend-budget")
         .join(format!("{gap}.d2"));
-    world.synthetic_doc =
-        Some(parse_graph(SourceFormat::D2, &std::fs::read_to_string(input).unwrap()).unwrap());
+    world.synthetic_doc = Some(d2_to_document(&std::fs::read_to_string(input).unwrap()).unwrap());
 }
 
 #[when("I select the portfolio layout")]
@@ -2094,7 +2076,7 @@ fn nested_fork(world: &mut TestWorld, direction: String) {
     let source = format!(
         "direction: {direction}\nflow: {{\ns -> solo -> j\ns -> fork\nfork -> a -> merge\nfork -> b -> merge\nmerge -> j\n}}"
     );
-    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, &source).unwrap());
+    world.synthetic_doc = Some(d2_to_document(&source).unwrap());
 }
 
 #[then("a drawing aligns both fork-join pairs and keeps the inner lanes beside the outer sibling")]
@@ -2140,7 +2122,7 @@ fn pipeline_fork(world: &mut TestWorld, direction: String) {
     let source = format!(
         "direction: {direction}\nflow: {{\nrequest -> split\nsplit -> short -> join\nsplit -> first -> second -> join\njoin -> next\n}}"
     );
-    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, &source).unwrap());
+    world.synthetic_doc = Some(d2_to_document(&source).unwrap());
 }
 
 #[then("a drawing keeps the leads straight and centers the shorter branch beside the longer one")]
@@ -2226,7 +2208,7 @@ fn worker_port_order(world: &mut TestWorld, scope: String, port: String) {
     for worker in ["lower", "upper", "middle"] {
         writeln!(source, "{prefix}{worker} -> collect").unwrap();
     }
-    let mut doc = parse_graph(SourceFormat::D2, &source).unwrap();
+    let mut doc = d2_to_document(&source).unwrap();
     if port == "named" {
         let collect = doc
             .root_nodes
@@ -2292,7 +2274,7 @@ fn physical_port_order(world: &mut TestWorld) {
 
 #[given(expr = "an automatic rectangular hub with eight ports on its {string} face")]
 fn crowded_hub(world: &mut TestWorld, face: String) {
-    let mut doc = parse_graph(SourceFormat::D2, "hub: Hub\nplain: Hub").unwrap();
+    let mut doc = d2_to_document("hub: Hub\nplain: Hub").unwrap();
     let hub = doc.root_nodes.iter_mut().find(|n| n.id == "hub").unwrap();
     let side = if face == "top" {
         PortSide::Top
@@ -2330,7 +2312,7 @@ fn check_crowded_hub(world: &mut TestWorld) {
 
 #[given("a broker with three workers of unequal label widths in one frame")]
 fn broker_fan(world: &mut TestWorld) {
-    world.synthetic_doc=Some(parse_graph(SourceFormat::D2,"tasks: {\nbroker -> index\nbroker -> audit\nbroker -> reporter\nreporter: Long running reporting worker\n}").unwrap());
+    world.synthetic_doc=Some(d2_to_document("tasks: {\nbroker -> index\nbroker -> audit\nbroker -> reporter\nreporter: Long running reporting worker\n}").unwrap());
 }
 #[then("one candidate gives every worker a separate straight vertical connection to the broker")]
 fn broker_visibility(world: &mut TestWorld) {
@@ -2353,11 +2335,8 @@ fn broker_visibility(world: &mut TestWorld) {
 #[given("a cycle with a two-step fringe and a separate three-node tree")]
 fn disconnected_hola(world: &mut TestWorld) {
     let cycle = "a -> b -> c -> a\nc -> d -> e";
-    world.synthetic_doc =
-        Some(parse_graph(SourceFormat::D2, &format!("{cycle}\nx -> y\nx -> z")).unwrap());
-    world
-        .parsed_corpus
-        .push(parse_graph(SourceFormat::D2, cycle).unwrap());
+    world.synthetic_doc = Some(d2_to_document(&format!("{cycle}\nx -> y\nx -> z")).unwrap());
+    world.parsed_corpus.push(d2_to_document(cycle).unwrap());
 }
 #[when("I lay out both components with HOLA")]
 fn disconnected_hola_layout(world: &mut TestWorld) {
@@ -2403,8 +2382,7 @@ fn check_hola_components(world: &mut TestWorld) {
 #[given("a frame with unequal split-join branches and an independent monitor cycle")]
 fn mixed_pipeline(world: &mut TestWorld) {
     world.synthetic_doc = Some(
-        parse_graph(
-            SourceFormat::D2,
+        d2_to_document(
             "flow: {\ns -> a -> j\ns -> b -> c -> j\nobserve -> record -> ack -> observe\n}",
         )
         .unwrap(),
@@ -2479,7 +2457,7 @@ fn check_track_demand(world: &mut TestWorld) {
 #[given("a six-stage pipeline with several cycles closed by the same feedback link")]
 fn cycle_pipeline(world: &mut TestWorld) {
     let source = "a\nb\nc\nd\ne\nf\na -> b\na -> c\na -> e\na -> f\nb -> f\nc -> b\nc -> d\nc -> e\nc -> f\nd -> f\nf -> a\nf -> e";
-    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, source).unwrap());
+    world.synthetic_doc = Some(d2_to_document(source).unwrap());
 }
 #[when("I run the layered strategy on the pipeline")]
 fn cycle_layered(world: &mut TestWorld) {
@@ -2635,7 +2613,7 @@ fn race_cyclic_corpus(world: &mut TestWorld, ids_csv: String) {
                     && p.file_name().unwrap().to_string_lossy().starts_with(&id)
             })
             .unwrap_or_else(|| panic!("no corpus diagram {id}"));
-        let doc = parse_graph(SourceFormat::D2, &std::fs::read_to_string(source).unwrap()).unwrap();
+        let doc = d2_to_document(&std::fs::read_to_string(source).unwrap()).unwrap();
         let mut seen: Vec<(f64, StrategyKind, bool)> = Vec::new();
         let port = PortfolioEngine
             .layout_with_candidates(
@@ -2699,7 +2677,7 @@ pipe: {
   notes
 }
 ";
-    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, src).unwrap());
+    world.synthetic_doc = Some(d2_to_document(src).unwrap());
 }
 
 #[then(
@@ -2747,7 +2725,7 @@ broker -> w2
 broker -> w3
 w2 -> store
 ";
-    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, src).unwrap());
+    world.synthetic_doc = Some(d2_to_document(src).unwrap());
 }
 
 #[then(
@@ -2785,7 +2763,7 @@ obs1: {left: 290; top: 0; width: 90; height: 70}
 obs2: {left: 20; top: 150; width: 180; height: 60}
 src -> dst
 ";
-    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, src).unwrap());
+    world.synthetic_doc = Some(d2_to_document(src).unwrap());
 }
 
 #[when("I select both orthogonal and metro portfolio layouts")]
@@ -2866,7 +2844,7 @@ left.a1 -> right.b3
 left.a2 -> right.b2
 left.a3 -> right.b1
 ";
-    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, source).unwrap());
+    world.synthetic_doc = Some(d2_to_document(source).unwrap());
 }
 
 #[given("two side-by-side containers with vertically offset children and a direct container edge")]
@@ -2883,7 +2861,7 @@ right: {
 left.top_a -> right.bot_b
 left -> right
 ";
-    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, source).unwrap());
+    world.synthetic_doc = Some(d2_to_document(source).unwrap());
 }
 
 #[when("I run the layered strategy on the compound diagram")]
@@ -3031,7 +3009,7 @@ fn implicit_hub_diagram(world: &mut TestWorld, direction: String, targets: usize
     for i in 0..targets {
         writeln!(source, "hub -> w{i}").unwrap();
     }
-    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, &source).unwrap());
+    world.synthetic_doc = Some(d2_to_document(&source).unwrap());
 }
 
 #[then(
@@ -3083,7 +3061,7 @@ lower -> collect
 upper -> collect
 middle -> collect
 ";
-    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, source).unwrap());
+    world.synthetic_doc = Some(d2_to_document(source).unwrap());
 }
 
 #[then("the collector wires arrive in monotonic physical order with 0 crossings")]
@@ -3119,7 +3097,7 @@ blk_top: {left: 245; top: 10; width: 45; height: 42}
 blk_bot: {left: 45; top: 115; width: 45; height: 50}
 a -> b
 ";
-    world.synthetic_doc = Some(parse_graph(SourceFormat::D2, source).unwrap());
+    world.synthetic_doc = Some(d2_to_document(source).unwrap());
 }
 
 #[then(
@@ -3252,7 +3230,7 @@ fn lay_out_gallery_diagram(world: &mut TestWorld, name: String) {
         .join("../../docs/gallery")
         .join(name);
     let source = std::fs::read_to_string(&path).expect("gallery diagram reads");
-    let doc = parse_graph(SourceFormat::D2, &source).expect("gallery diagram parses");
+    let doc = d2_to_document(&source).expect("gallery diagram parses");
     let layout = PortfolioEngine
         .layout(&doc, &LayoutConfig::default())
         .expect("gallery diagram lays out");
@@ -3295,7 +3273,7 @@ fn assert_center_to_center_l_bend(world: &mut TestWorld, src_id: String, dst_id:
 
 #[when(expr = "I lay out the pipeline {string}")]
 fn lay_out_pipeline(world: &mut TestWorld, source: String) {
-    let doc = parse_graph(SourceFormat::D2, &source).expect("pipeline parses");
+    let doc = d2_to_document(&source).expect("pipeline parses");
     let layout = PortfolioEngine
         .layout(&doc, &LayoutConfig::default())
         .expect("pipeline lays out");

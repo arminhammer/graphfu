@@ -2,19 +2,69 @@
 //! writes `flat.svg`, `isometric.svg` and `plan.svg` to the current directory.
 
 use graphfu_engine::{
-    IsoRenderOptions, LayoutConfig, LayoutEngine, PortfolioEngine, SourceFormat, SvgRenderOptions,
-    parse_graph, render_isometric_svg, render_plan_svg, render_svg,
+    ContainerSpec, EdgeSpec, EdgeVisualStyle, EndpointRef, GraphDocument, IsoRenderOptions,
+    LayoutConfig, LayoutEngine, NodeShape, NodeSpec, PortfolioEngine, SvgRenderOptions,
+    VisualStyle, render_isometric_svg, render_plan_svg, render_svg,
 };
 
-const SOURCE: &str = "
-web: Web {a; b}
-data: Data {db: {shape: cylinder}; cache}
-web.a -> data.db
-web.b -> data.cache
-";
+fn node(id: &str, shape: NodeShape) -> NodeSpec {
+    NodeSpec {
+        id: id.to_owned(),
+        label: id.rsplit('.').next().unwrap_or(id).to_owned(),
+        shape,
+        width: None,
+        height: None,
+        near: None,
+        pinned: None,
+        ports: Vec::new(),
+        detail_lines: Vec::new(),
+        style: VisualStyle::default(),
+    }
+}
+
+fn container(id: &str, label: &str, nodes: Vec<NodeSpec>) -> ContainerSpec {
+    ContainerSpec {
+        id: id.to_owned(),
+        label: label.to_owned(),
+        direction: None,
+        grid: None,
+        near: None,
+        pinned: None,
+        style: VisualStyle::default(),
+        nodes,
+        containers: Vec::new(),
+    }
+}
+
+fn edge(source: &str, target: &str) -> EdgeSpec {
+    EdgeSpec {
+        id: format!("{source}->{target}"),
+        source: EndpointRef::node(source),
+        target: EndpointRef::node(target),
+        label: None,
+        directed: true,
+        bidirectional: false,
+        style: EdgeVisualStyle::default(),
+    }
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let doc = parse_graph(SourceFormat::D2, SOURCE)?;
+    let web = vec![
+        node("web.a", NodeShape::Rectangle),
+        node("web.b", NodeShape::Rectangle),
+    ];
+    let data = vec![
+        node("data.db", NodeShape::Cylinder),
+        node("data.cache", NodeShape::Rectangle),
+    ];
+    let doc = GraphDocument {
+        containers: vec![
+            container("web", "Web", web),
+            container("data", "Data", data),
+        ],
+        edges: vec![edge("web.a", "data.db"), edge("web.b", "data.cache")],
+        ..GraphDocument::default()
+    };
     let layout = PortfolioEngine.layout(&doc, &LayoutConfig::default())?;
     let iso = IsoRenderOptions::default();
 

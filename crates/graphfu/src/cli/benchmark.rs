@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use anyhow::{Context, Result};
+use graphfu::input::d2::d2_to_document;
 use graphfu_engine::{
     FlowDirection as EngineFlowDirection, LayoutConfig, LayoutEngine, PortfolioEngine,
-    SourceFormat, SvgRenderOptions, parse_graph, render_svg,
+    SvgRenderOptions, render_svg,
 };
 use graphfu_eval::analyzer::{
     AnalysisMode, AnalyzeConfig, FlowDirection as AnalyzerFlowDirection, LayoutQualityReport,
@@ -288,8 +289,8 @@ fn benchmark_corpus(
         let d2_src = std::fs::read_to_string(&d2_path)
             .with_context(|| format!("reading {}", d2_path.display()))?;
         let started = Instant::now();
-        let doc = parse_graph(SourceFormat::D2, &d2_src)
-            .with_context(|| format!("parsing {}", d2_path.display()))?;
+        let doc =
+            d2_to_document(&d2_src).with_context(|| format!("parsing {}", d2_path.display()))?;
         let layout = engine
             .layout(&doc, &layout_cfg)
             .with_context(|| format!("laying out {}", d2_path.display()))?;
@@ -361,8 +362,8 @@ fn benchmark_preset_suite(
         let d2_src = std::fs::read_to_string(&d2_path)
             .with_context(|| format!("reading {}", d2_path.display()))?;
         let started = Instant::now();
-        let doc = parse_graph(SourceFormat::D2, &d2_src)
-            .with_context(|| format!("parsing {}", d2_path.display()))?;
+        let doc =
+            d2_to_document(&d2_src).with_context(|| format!("parsing {}", d2_path.display()))?;
         let expected_dir = map_engine_direction(doc.direction);
         directions.insert(fixture.clone(), expected_dir);
 

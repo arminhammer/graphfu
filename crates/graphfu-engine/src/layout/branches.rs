@@ -1032,22 +1032,74 @@ fn split_join(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::SourceFormat;
+    use crate::ir::{
+        ContainerSpec, EdgeVisualStyle, EndpointRef, FlowDirection, NodeShape, VisualStyle,
+    };
     use crate::layout::{LayoutEngine, PortfolioEngine};
-    use crate::parse_graph;
+
+    fn node(id: &str, label: &str) -> NodeSpec {
+        NodeSpec {
+            id: id.to_owned(),
+            label: label.to_owned(),
+            shape: NodeShape::Rectangle,
+            width: None,
+            height: None,
+            near: None,
+            pinned: None,
+            ports: Vec::new(),
+            detail_lines: Vec::new(),
+            style: VisualStyle::default(),
+        }
+    }
+
+    fn edges(pairs: &[(&str, &str)]) -> Vec<EdgeSpec> {
+        pairs
+            .iter()
+            .enumerate()
+            .map(|(index, &(source, target))| EdgeSpec {
+                id: format!("e{index}"),
+                source: EndpointRef::node(source),
+                target: EndpointRef::node(target),
+                label: None,
+                directed: true,
+                bidirectional: false,
+                style: EdgeVisualStyle::default(),
+            })
+            .collect()
+    }
 
     #[test]
     fn split_join_extracts_region_with_cross_links_and_unrelated_nodes() {
-        let src = "direction: down
-pipe: {
-  split -> step1 -> step2 -> join
-  split -> fast -> join
-  step1 -> audit
-  config -> fast
-  mon1 <-> mon2
-}
-";
-        let doc = parse_graph(SourceFormat::D2, src).unwrap();
+        let names = [
+            "split", "step1", "step2", "join", "fast", "audit", "config", "mon1", "mon2",
+        ];
+        let mut links = edges(&[
+            ("pipe.split", "pipe.step1"),
+            ("pipe.step1", "pipe.step2"),
+            ("pipe.step2", "pipe.join"),
+            ("pipe.split", "pipe.fast"),
+            ("pipe.fast", "pipe.join"),
+            ("pipe.step1", "pipe.audit"),
+            ("pipe.config", "pipe.fast"),
+            ("pipe.mon1", "pipe.mon2"),
+        ]);
+        links.last_mut().unwrap().bidirectional = true;
+        let doc = GraphDocument {
+            direction: FlowDirection::Down,
+            containers: vec![ContainerSpec {
+                id: "pipe".to_owned(),
+                label: "pipe".to_owned(),
+                direction: None,
+                grid: None,
+                near: None,
+                pinned: None,
+                style: VisualStyle::default(),
+                nodes: names.map(|id| node(&format!("pipe.{id}"), id)).into(),
+                containers: Vec::new(),
+            }],
+            edges: links,
+            ..GraphDocument::default()
+        };
         let base = PortfolioEngine
             .layout(
                 &doc,
@@ -1107,14 +1159,24 @@ pipe: {
 
     #[test]
     fn visibility_fan_handles_flat_two_sided_broker_with_continuation() {
-        let src = "direction: down
-producer -> broker
-broker -> w1: \"Short\"
-broker -> w2: \"Medium Worker Node\"
-broker -> w3: \"Another Worker\"
-w2 -> store
-";
-        let doc = parse_graph(SourceFormat::D2, src).unwrap();
+        let mut doc = GraphDocument {
+            direction: FlowDirection::Down,
+            root_nodes: ["producer", "broker", "w1", "w2", "w3", "store"]
+                .map(|id| node(id, id))
+                .into(),
+            edges: edges(&[
+                ("producer", "broker"),
+                ("broker", "w1"),
+                ("broker", "w2"),
+                ("broker", "w3"),
+                ("w2", "store"),
+            ]),
+            ..GraphDocument::default()
+        };
+        let labels = ["Short", "Medium Worker Node", "Another Worker"];
+        for (link, label) in doc.edges.iter_mut().skip(1).zip(labels) {
+            link.label = Some(label.to_owned());
+        }
         let base = PortfolioEngine
             .layout(
                 &doc,

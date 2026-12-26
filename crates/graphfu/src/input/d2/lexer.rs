@@ -1,6 +1,6 @@
 //! Pure-Rust lexical scanner and statement AST builder for D2 source files.
 
-use crate::error::ParseError;
+use crate::input::d2::D2Error;
 
 /// Edge direction operator recognized in D2 statements.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,17 +152,17 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    fn read_quoted(&mut self, quote: u8) -> Result<String, ParseError> {
+    fn read_quoted(&mut self, quote: u8) -> Result<String, D2Error> {
         let start_line = self.line;
         self.advance_byte(); // opening quote
         let mut out = String::new();
         loop {
             let Some(ch) = self.advance_char() else {
-                return Err(ParseError::new(start_line, "unterminated string literal"));
+                return Err(D2Error::new(start_line, "unterminated string literal"));
             };
             if ch == '\\' && quote == b'"' {
                 let Some(esc) = self.advance_char() else {
-                    return Err(ParseError::new(
+                    return Err(D2Error::new(
                         start_line,
                         "unterminated escape in string literal",
                     ));
@@ -187,7 +187,7 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    fn read_pipe_block(&mut self) -> Result<String, ParseError> {
+    fn read_pipe_block(&mut self) -> Result<String, D2Error> {
         let start_line = self.line;
         let mut delim_len = 0_usize;
         while self.peek() == Some(b'|') {
@@ -212,10 +212,7 @@ impl<'a> Cursor<'a> {
         let mut raw = String::new();
         loop {
             let Some(b) = self.peek() else {
-                return Err(ParseError::new(
-                    start_line,
-                    "unterminated pipe block string",
-                ));
+                return Err(D2Error::new(start_line, "unterminated pipe block string"));
             };
             if b == b'|' && self.has_pipe_run(delim_len) {
                 for _ in 0..delim_len {
@@ -262,13 +259,13 @@ fn dedent_block(raw: &str) -> String {
 ///
 /// # Errors
 ///
-/// Returns [`ParseError`] on unmatched braces, brackets, strings, or pipe blocks.
-pub(super) fn parse_statements(input: &str) -> Result<Vec<AstStmt>, ParseError> {
+/// Returns [`D2Error`] on unmatched braces, brackets, strings, or pipe blocks.
+pub(super) fn parse_statements(input: &str) -> Result<Vec<AstStmt>, D2Error> {
     let mut cur = Cursor::new(input);
     parse_block_body(&mut cur, false)
 }
 
-fn parse_block_body(cur: &mut Cursor<'_>, stop_at_brace: bool) -> Result<Vec<AstStmt>, ParseError> {
+fn parse_block_body(cur: &mut Cursor<'_>, stop_at_brace: bool) -> Result<Vec<AstStmt>, D2Error> {
     let open_line = cur.line;
     let mut stmts = Vec::new();
     loop {
@@ -276,7 +273,7 @@ fn parse_block_body(cur: &mut Cursor<'_>, stop_at_brace: bool) -> Result<Vec<Ast
         match cur.peek() {
             None => {
                 if stop_at_brace {
-                    return Err(ParseError::new(open_line, "unclosed `{` block"));
+                    return Err(D2Error::new(open_line, "unclosed `{` block"));
                 }
                 return Ok(stmts);
             }
@@ -285,7 +282,7 @@ fn parse_block_body(cur: &mut Cursor<'_>, stop_at_brace: bool) -> Result<Vec<Ast
                     cur.advance_byte();
                     return Ok(stmts);
                 }
-                return Err(ParseError::new(cur.line, "unexpected `}` at top level"));
+                return Err(D2Error::new(cur.line, "unexpected `}` at top level"));
             }
             Some(_) => {
                 if let Some(stmt) = parse_single_stmt(cur)? {
@@ -296,7 +293,7 @@ fn parse_block_body(cur: &mut Cursor<'_>, stop_at_brace: bool) -> Result<Vec<Ast
     }
 }
 
-fn parse_single_stmt(cur: &mut Cursor<'_>) -> Result<Option<AstStmt>, ParseError> {
+fn parse_single_stmt(cur: &mut Cursor<'_>) -> Result<Option<AstStmt>, D2Error> {
     let stmt_line = cur.line;
     let head = read_head_until_colon_brace_or_end(cur)?;
     cur.skip_ws_no_newline();
@@ -333,7 +330,7 @@ enum HeadChunk {
     Group(String),
 }
 
-fn read_head_until_colon_brace_or_end(cur: &mut Cursor<'_>) -> Result<Vec<HeadChunk>, ParseError> {
+fn read_head_until_colon_brace_or_end(cur: &mut Cursor<'_>) -> Result<Vec<HeadChunk>, D2Error> {
     let mut chunks = Vec::new();
     let mut buf = String::new();
     let mut bracket_depth = 0_usize;
@@ -395,13 +392,13 @@ fn flush_buf(buf: &mut String, chunks: &mut Vec<HeadChunk>) {
     }
 }
 
-fn read_balanced_group(cur: &mut Cursor<'_>, open: u8, close: u8) -> Result<String, ParseError> {
+fn read_balanced_group(cur: &mut Cursor<'_>, open: u8, close: u8) -> Result<String, D2Error> {
     let start_line = cur.line;
     let mut depth = 0_usize;
     let mut out = String::new();
     loop {
         let Some(b) = cur.peek() else {
-            return Err(ParseError::new(
+            return Err(D2Error::new(
                 start_line,
                 "unclosed group delimiter in statement head",
             ));
@@ -415,7 +412,7 @@ fn read_balanced_group(cur: &mut Cursor<'_>, open: u8, close: u8) -> Result<Stri
             continue;
         }
         let Some(ch) = cur.advance_char() else {
-            return Err(ParseError::new(
+            return Err(D2Error::new(
                 start_line,
                 "unclosed group delimiter in statement head",
             ));
@@ -432,7 +429,7 @@ fn read_balanced_group(cur: &mut Cursor<'_>, open: u8, close: u8) -> Result<Stri
     }
 }
 
-fn read_value(cur: &mut Cursor<'_>) -> Result<AstValue, ParseError> {
+fn read_value(cur: &mut Cursor<'_>) -> Result<AstValue, D2Error> {
     cur.skip_horizontal_ws();
     match cur.peek() {
         Some(q @ (b'"' | b'\'')) => {
@@ -463,7 +460,7 @@ fn read_value(cur: &mut Cursor<'_>) -> Result<AstValue, ParseError> {
     }
 }
 
-fn read_array_value(cur: &mut Cursor<'_>) -> Result<Vec<String>, ParseError> {
+fn read_array_value(cur: &mut Cursor<'_>) -> Result<Vec<String>, D2Error> {
     let start_line = cur.line;
     cur.advance_byte(); // `[`
     let mut items = Vec::new();
@@ -471,7 +468,7 @@ fn read_array_value(cur: &mut Cursor<'_>) -> Result<Vec<String>, ParseError> {
     loop {
         match cur.peek() {
             None => {
-                return Err(ParseError::new(start_line, "unclosed `[` array literal"));
+                return Err(D2Error::new(start_line, "unclosed `[` array literal"));
             }
             Some(b']') => {
                 cur.advance_byte();
@@ -503,7 +500,7 @@ fn read_array_value(cur: &mut Cursor<'_>) -> Result<Vec<String>, ParseError> {
     }
 }
 
-fn read_unquoted_value_text(cur: &mut Cursor<'_>) -> Result<String, ParseError> {
+fn read_unquoted_value_text(cur: &mut Cursor<'_>) -> Result<String, D2Error> {
     let mut out = String::new();
     loop {
         match cur.peek() {
@@ -540,7 +537,7 @@ fn build_stmt(
     chunks: &[HeadChunk],
     value: Option<AstValue>,
     block: Option<Vec<AstStmt>>,
-) -> Result<Option<AstStmt>, ParseError> {
+) -> Result<Option<AstStmt>, D2Error> {
     if chunks.is_empty() {
         return Ok(None);
     }
@@ -570,7 +567,7 @@ fn build_stmt(
         for (op, ch) in hops {
             let path = extract_dotted_path(&ch);
             if path.is_empty() {
-                return Err(ParseError::new(line, "empty endpoint in edge statement"));
+                return Err(D2Error::new(line, "empty endpoint in edge statement"));
             }
             chain.push(AstEdgeHop {
                 op_from_prev: op,

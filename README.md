@@ -30,21 +30,17 @@ graphfu layout app.yaml -o kubernetes.svg
 graphfu layout template.json -o stack.svg
 ```
 
-From Rust (using [`graphfu-engine`](crates/graphfu-engine)):
+From Rust, the [`graphfu`](crates/graphfu) library takes D2 (or any other input) to SVG:
 
 ```rust
-use graphfu_engine::{
-    LayoutConfig, LayoutEngine, PortfolioEngine, SourceFormat, SvgRenderOptions, parse_graph,
-    render_svg,
-};
+use graphfu::{LayoutOptions, layout_svg};
 
-let doc = parse_graph(SourceFormat::D2, "a -> b -> c\n")?;
-let layout = PortfolioEngine.layout(&doc, &LayoutConfig::default())?;
-let svg = render_svg(&layout, &SvgRenderOptions::default());
+let svg = layout_svg("a -> b -> c\n", &LayoutOptions::default())?;
 ```
 
-More in [`crates/graphfu-engine/examples`](crates/graphfu-engine/examples): building a graph in
-code, inspecting geometry without SVG, and rendering isometric and plan views.
+To lay out a graph you build in code, use [`graphfu-engine`](crates/graphfu-engine) on its own.
+Its [examples](crates/graphfu-engine/examples) show how, including inspecting geometry without
+SVG and rendering isometric and plan views.
 
 ## Examples
 
@@ -230,23 +226,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ### Parsing text formats
 
-Every input format lowers into the same `GraphDocument`. For example, `graphfu-engine` includes
-the D2 parser (`parse_graph(SourceFormat::D2, source)`), while `graphfu::input` provides readers
-for Mermaid, Kubernetes/Helm, and CloudFormation/CDK:
+Every input format lowers into the same `GraphDocument`. `graphfu::input` provides readers for
+D2, Mermaid, Kubernetes/Helm, and CloudFormation/CDK, while `graphfu-engine` lays out and draws
+the result:
 
 ```rust
+use graphfu::input::d2::d2_to_document;
 use graphfu_engine::{
-    LayoutConfig, LayoutEngine, PortfolioEngine, SourceFormat, SvgRenderOptions, parse_graph,
-    render_svg,
+    LayoutConfig, LayoutEngine, PortfolioEngine, SvgRenderOptions, render_svg,
 };
 
-let doc = parse_graph(SourceFormat::D2, "direction: right\napi -> worker -> db\n")?;
+let doc = d2_to_document("direction: right\napi -> worker -> db\n")?;
 let layout = PortfolioEngine.layout(&doc, &LayoutConfig::default())?;
 let svg = render_svg(&layout, &SvgRenderOptions::default());
 ```
 
 See [`crates/graphfu-engine/examples`](crates/graphfu-engine/examples) for runnable examples
-(`build_graph`, `geometry`, `views`, and `quickstart`).
+(`build_graph`, `geometry`, and `views`).
 
 ## Rendering pipeline
 
@@ -258,7 +254,7 @@ rather than platform `libm`, and collections use ordered `BTreeMap`/`BTreeSet` i
 
 ### 1. Parse and normalize
 
-Input sources — D2 ([`format/d2`](crates/graphfu-engine/src/format/d2)), Mermaid, Kubernetes/Helm,
+Input sources — D2, Mermaid, Kubernetes/Helm,
 or CloudFormation/CDK ([`graphfu::input`](crates/graphfu/src/input)) — are lowered into a single
 compound [`GraphDocument`](crates/graphfu-engine/src/ir.rs) IR containing recursive containers,
 leaf nodes, explicit ports (such as SQL table columns), edges, grid directives, and flow
@@ -403,7 +399,7 @@ or higher-scoring variant can never win by introducing a new defect.
 
 | Crate | What it is |
 |---|---|
-| [`graphfu-engine`](crates/graphfu-engine) | Compound graph IR (`GraphDocument`), portfolio layout engine (layered, tree, grid, stress, HOLA), orthogonal router, SVG renderer, and D2 parser. Pure Rust. |
+| [`graphfu-engine`](crates/graphfu-engine) | Compound graph IR (`GraphDocument`), portfolio layout engine (layered, tree, grid, stress, HOLA), orthogonal router, and SVG renderer. Pure Rust. |
 | [`graphfu-iso`](crates/graphfu-iso) | Isometric icons (compute modules, containers, hosts, catalog shapes, embedded AWS/CNCF artwork) and semantic scenes (what each node *is*). |
 | [`graphfu-eval`](crates/graphfu-eval) | Evaluation tooling: SVG layout quality analyzer and deterministic benchmark corpus generator / multi-engine renderer. |
 | [`graphfu`](crates/graphfu) | The public library, the WebAssembly module, the `graphfu` binary, and input readers (`input` module). |
@@ -416,7 +412,7 @@ through another diagram language):
 | Input | Module | What it reads |
 |---|---|---|
 | Rust IR | [`graphfu_engine::ir`](crates/graphfu-engine/src/ir.rs) | Programmatic `GraphDocument` with nested containers, ports, shapes, grids, and styles. |
-| D2 | [`graphfu_engine::format::d2`](crates/graphfu-engine/src/format/d2) | D2 diagrams: containers, shapes, SQL tables, classes, grids, icons, and animations. |
+| D2 | [`graphfu::input::d2`](crates/graphfu/src/input/d2) | D2 diagrams: containers, shapes, SQL tables, classes, grids, icons, and animations. |
 | Mermaid | [`graphfu::input::mermaid`](crates/graphfu/src/input/mermaid) | Mermaid `flowchart` / `graph`, `stateDiagram-v2`, `erDiagram`, `classDiagram`, and `architecture-beta` diagrams (as `.mmd` files or inside a Markdown fence). |
 | Kubernetes & Helm | [`graphfu::input::k8s`](crates/graphfu/src/input/k8s) | Kubernetes manifests and Helm charts: resources, workloads as pods' containers and volumes, and what mounts, reads, selects, binds, routes to, or scales what. |
 | CloudFormation & CDK | [`graphfu::input::cfn`](crates/graphfu/src/input/cfn) | CloudFormation templates and synthesized CDK stacks: VPCs and subnets as the floor, constructs, APIs, load balancers and ECS services as containers, and permissions, routes and security group rules as edges. |
