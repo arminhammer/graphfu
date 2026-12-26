@@ -10,7 +10,7 @@ readme = "README.md"
 documentation = "https://docs.rs/graphfu-engine"
 keywords = ["graph", "layout", "d2", "diagram", "svg"]
 categories = ["visualization"]
-include = ["src/**", "examples/**", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
+include = ["src/**", "examples/**", "README.md", "LICENSE"]
 
 [[test]]
 name = "features"
