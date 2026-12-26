@@ -8,6 +8,7 @@
 //! 5. 4-bias Brandes-Kopf coordinate assignment with Type-1 conflict awareness.
 
 use crate::num::Cast as _;
+use crate::num::Portable;
 use std::collections::{BTreeMap, VecDeque};
 
 use crate::ir::{FlowDirection, Point};
@@ -272,7 +273,7 @@ pub(crate) fn pack_component_blocks(
 
         let box_area = (max_row_w * total_h).max(1.0);
         let ar = (max_row_w / total_h.max(1.0)).clamp(0.1, 10.0);
-        let ar_err = (ar / ar_goal).ln().abs();
+        let ar_err = (ar / ar_goal).det_ln().abs();
         let waste = (1.0 - (total_area / box_area)).clamp(0.0, 1.0);
         let cost = ar_err * 1.4 + waste;
 

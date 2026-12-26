@@ -1,6 +1,7 @@
 //! Multi-objective portfolio candidate scorer aligned with analyzer aesthetics.
 
 use crate::num::Cast as _;
+use crate::num::Portable;
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
@@ -272,12 +273,12 @@ pub fn rank_terms(
         let mut edge_len = 0.0_f64;
         for win in edge.polyline.windows(2) {
             if let (Some(&a), Some(&b)) = (win.first(), win.get(1)) {
-                edge_len += (b.x - a.x).hypot(b.y - a.y);
+                edge_len += (b.x - a.x).det_hypot(b.y - a.y);
             }
         }
         total_len += edge_len;
         if let (Some(&first), Some(&last)) = (edge.polyline.first(), edge.polyline.last()) {
-            let span = (last.x - first.x).hypot(last.y - first.y);
+            let span = (last.x - first.x).det_hypot(last.y - first.y);
             if span > 1.0 {
                 detour_sum += (edge_len / span - 1.0).max(0.0);
                 detour_count = detour_count.saturating_add(1);
@@ -317,7 +318,7 @@ pub fn rank_terms(
 }
 
 /// Base line-hop radius assumed when ranking (matches `SvgRenderOptions::edge_hop_radius`).
-const HOP_RADIUS: f64 = 5.0;
+pub(super) const HOP_RADIUS: f64 = 5.0;
 /// Fraction of a real crossing charged for a hop-bridged crossing (matches the analyzer).
 const BRIDGED_CROSSING_WEIGHT: f64 = 0.2;
 /// Node-area density at which the density term saturates (matches the analyzer).
@@ -428,8 +429,9 @@ fn legibility_penalty(nodes: &[NodeLayout], edges: &[EdgeLayout], cw: f64, ch: f
     let median = sizes.get(sizes.len() / 2).copied().unwrap_or(13.5);
     let scale = (LEGIBILITY_VIEW_EXTENT_PX / cw.max(ch).max(1.0)).min(1.0);
     let effective = (median * scale).max(1e-6);
-    let leg = ((effective / ILLEGIBLE_TEXT_PX).ln() / (LEGIBLE_TEXT_PX / ILLEGIBLE_TEXT_PX).ln())
-        .clamp(0.0, 1.0);
+    let leg = ((effective / ILLEGIBLE_TEXT_PX).det_ln()
+        / (LEGIBLE_TEXT_PX / ILLEGIBLE_TEXT_PX).det_ln())
+    .clamp(0.0, 1.0);
     LEGIBILITY_WEIGHT * (1.0 - leg)
 }
 
@@ -448,13 +450,13 @@ fn compactness_penalty(nodes: &[NodeLayout], edges: &[EdgeLayout], leaves: &[&No
             .windows(2)
             .filter_map(|w| {
                 let (a, b) = (w.first()?, w.get(1)?);
-                Some((b.x - a.x).hypot(b.y - a.y))
+                Some((b.x - a.x).det_hypot(b.y - a.y))
             })
             .sum::<f64>();
     }
     let leaf_area: f64 = leaves.iter().map(|n| n.bbox.area()).sum();
-    let density = ((leaf_area / area).max(1e-9) / SPARSE_NODE_AREA_RATIO).ln()
-        / (TARGET_NODE_AREA_RATIO / SPARSE_NODE_AREA_RATIO).ln();
+    let density = ((leaf_area / area).max(1e-9) / SPARSE_NODE_AREA_RATIO).det_ln()
+        / (TARGET_NODE_AREA_RATIO / SPARSE_NODE_AREA_RATIO).det_ln();
     let density = density.clamp(0.0, 1.0);
     let economy = if edges.is_empty() {
         1.0
@@ -800,8 +802,8 @@ fn collinear_overlap_len(a1: Point, a2: Point, b1: Point, b2: Point, width_tol: 
     let vay = a2.y - a1.y;
     let vbx = b2.x - b1.x;
     let vby = b2.y - b1.y;
-    let len_a = vax.hypot(vay);
-    let len_b = vbx.hypot(vby);
+    let len_a = vax.det_hypot(vay);
+    let len_b = vbx.det_hypot(vby);
     if len_a <= 1e-3 || len_b <= 1e-3 {
         return 0.0;
     }
@@ -858,7 +860,7 @@ fn directed_segments_from_end(pts: &[Point], from_start: bool) -> Vec<DirectedSe
         };
         let dx = p1.x - p0.x;
         let dy = p1.y - p0.y;
-        let len = dx.hypot(dy);
+        let len = dx.det_hypot(dy);
         if len > 1e-6 {
             out.push(DirectedSeg {
                 orig_idx,
@@ -1017,12 +1019,12 @@ fn count_bends(points: &[Point]) -> usize {
                 return false;
             };
             let (v1x, v1y, v2x, v2y) = (b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y);
-            let (l1, l2) = (v1x.hypot(v1y), v2x.hypot(v2y));
+            let (l1, l2) = (v1x.det_hypot(v1y), v2x.det_hypot(v2y));
             l1 > 1e-6
                 && l2 > 1e-6
                 && ((v1x * v2x + v1y * v2y) / (l1 * l2))
                     .clamp(-1.0, 1.0)
-                    .acos()
+                    .det_acos()
                     .to_degrees()
                     >= 25.0
         })
@@ -1036,7 +1038,7 @@ fn simplify_rdp(points: &[Point], epsilon: f64, out: &mut Vec<Point>) {
         return;
     };
     let (dx, dy) = (last.x - first.x, last.y - first.y);
-    let len = dx.hypot(dy);
+    let len = dx.det_hypot(dy);
     let mut split = None;
     let mut max_dist = epsilon;
     for (idx, p) in points
@@ -1080,8 +1082,8 @@ const BUS_CURVE_EXEMPT_MAX_ANGLE_DEG: f64 = 35.0;
 fn segment_hit(a1: Point, a2: Point, b1: Point, b2: Point) -> Option<(Point, f64)> {
     let (vax, vay) = (a2.x - a1.x, a2.y - a1.y);
     let (vbx, vby) = (b2.x - b1.x, b2.y - b1.y);
-    let len_a = vax.hypot(vay);
-    let len_b = vbx.hypot(vby);
+    let len_a = vax.det_hypot(vay);
+    let len_b = vbx.det_hypot(vby);
     if len_a <= 1e-6 || len_b <= 1e-6 {
         return None;
     }
@@ -1101,7 +1103,7 @@ fn segment_hit(a1: Point, a2: Point, b1: Point, b2: Point) -> Option<(Point, f64
     let cos = ((vax * vbx + vay * vby) / (len_a * len_b))
         .abs()
         .clamp(0.0, 1.0);
-    Some((hit, cos.acos().to_degrees()))
+    Some((hit, cos.det_acos().to_degrees()))
 }
 
 fn near_polyline_end(points: &[Point], pt: Point, tol: f64) -> bool {
@@ -1749,8 +1751,12 @@ pub(crate) fn segment_hits_rect(a: Point, b: Point, r: Rect) -> bool {
 /// The analyzer's aspect term: `12 * (1 - 1 / (1 + error))`.
 fn aspect_penalty(cw: f64, ch: f64, target_ar: Option<f64>) -> f64 {
     let ar_err = target_ar.filter(|t| t.is_finite() && *t > 0.0).map_or_else(
-        || ((cw.max(ch) / cw.min(ch).max(1.0)) / 1.45).ln().max(0.0),
-        |target| ((cw / ch.max(1.0)) / target).ln().abs(),
+        || {
+            ((cw.max(ch) / cw.min(ch).max(1.0)) / 1.45)
+                .det_ln()
+                .max(0.0)
+        },
+        |target| ((cw / ch.max(1.0)) / target).det_ln().abs(),
     );
     12.0 * (1.0 - 1.0 / (1.0 + ar_err))
 }

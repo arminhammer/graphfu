@@ -570,10 +570,15 @@ impl LayoutOptions {
         if self.layout_profile() != LayoutProfile::Spatial {
             return defaults;
         }
+        // Between sibling rows or layers: a standing cube rises ~0.82 × side above the floor
+        // (projecting diagonally back by that distance) while the block behind it hangs up to
+        // three–four 15px caption lines below its footprint.
         let side = self.iso.footprint.unwrap_or(DEFAULT_FOOTPRINT);
         LayoutConfig {
-            node_spacing: defaults.node_spacing.max(side * 0.8),
-            layer_spacing: defaults.layer_spacing.max(side * 1.1),
+            node_spacing: defaults.node_spacing.max(side * 1.45),
+            layer_spacing: defaults.layer_spacing.max(side * 1.5),
+            // A block hides the floor behind it, so a wire between neighbours needs its height.
+            pack_channel: defaults.pack_channel.max(side * 1.1),
             container_padding: 40.0,
             container_header_height: 0.0,
             container_footer_height: ISO_FOOTER,
@@ -591,7 +596,7 @@ impl LayoutOptions {
 ///
 /// # Errors
 ///
-/// Returns [`ClientError::Parse`] or [`ClientError::Layout`] if the source cannot be parsed or laid out.
+/// Returns [`ClientError::is_parse`] or [`ClientError::is_layout`] if the source cannot be parsed or laid out.
 pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, ClientError> {
     layout_document(parse_source(source, options)?, options)
 }
@@ -615,6 +620,8 @@ pub(crate) fn layout_document(
             composition = Some(composed);
         }
         square_footprints(&mut doc, side);
+    } else {
+        clear_elevations(&mut doc);
     }
     let layout = PortfolioEngine.layout(&doc, &options.to_config())?;
     Ok(match composition {
@@ -673,7 +680,7 @@ pub fn parse_source(source: &str, options: &LayoutOptions) -> Result<GraphDocume
 ///
 /// # Errors
 ///
-/// Returns [`ClientError::Parse`] or [`ClientError::Layout`] if the source cannot be parsed or laid out.
+/// Returns [`ClientError::is_parse`] or [`ClientError::is_layout`] if the source cannot be parsed or laid out.
 pub fn layout_geometry(source: &str, options: &LayoutOptions) -> Result<LayoutResult, ClientError> {
     Ok(layout_scene(source, options)?.layout)
 }
@@ -684,7 +691,7 @@ pub fn layout_geometry(source: &str, options: &LayoutOptions) -> Result<LayoutRe
 ///
 /// # Errors
 ///
-/// Returns [`ClientError::Parse`] or [`ClientError::Layout`] if the source cannot be parsed or laid out.
+/// Returns [`ClientError::is_parse`] or [`ClientError::is_layout`] if the source cannot be parsed or laid out.
 pub fn layout_svg(source: &str, options: &LayoutOptions) -> Result<String, ClientError> {
     Ok(render_scene(&layout_scene(source, options)?, options))
 }
@@ -803,6 +810,13 @@ fn square_footprints(doc: &mut GraphDocument, side: f64) {
         }
     }
     fn walk(container: &mut ContainerSpec, side: f64) {
+        if let Some(grid) = &mut container.grid
+            && !grid.flow
+            && grid.columns.is_none()
+            && grid.rows.is_none()
+        {
+            grid.gap = grid.gap.max(side * 1.1);
+        }
         for node in &mut container.nodes {
             fix(node, side);
         }
@@ -815,6 +829,25 @@ fn square_footprints(doc: &mut GraphDocument, side: f64) {
     }
     for container in &mut doc.containers {
         walk(container, side);
+    }
+}
+
+/// Strip 3D plate elevations in flat diagram mode so container bounds reflect 2D frames only.
+fn clear_elevations(doc: &mut GraphDocument) {
+    fn walk(container: &mut ContainerSpec) {
+        container.style.elevation = None;
+        for node in &mut container.nodes {
+            node.style.elevation = None;
+        }
+        for child in &mut container.containers {
+            walk(child);
+        }
+    }
+    for node in &mut doc.root_nodes {
+        node.style.elevation = None;
+    }
+    for container in &mut doc.containers {
+        walk(container);
     }
 }
 
@@ -917,6 +950,72 @@ mod tests {
         assert!(svg.contains(r#"<g data-node-id="db">"#));
         // Text nodes are floor labels, not blocks.
         assert!(!svg.contains(r#"<g data-node-id="note">"#));
+    }
+
+    #[test]
+    fn connected_blocks_keep_a_visible_wire_between_them() {
+        let options = LayoutOptions {
+            projection: Projection::Isometric,
+            ..LayoutOptions::default()
+        };
+        let source = include_str!("../../../docs/gallery/k8s-cluster.d2");
+        let geometry = layout_geometry(source, &options).unwrap();
+        for edge in &geometry.edges {
+            // A container's wire starts at its wall, with nothing standing in front.
+            let ids = [&edge.source.node_id, &edge.target.node_id];
+            if geometry
+                .nodes
+                .iter()
+                .any(|n| n.is_container && ids.contains(&&n.id))
+            {
+                continue;
+            }
+            let length: f64 = edge
+                .polyline
+                .windows(2)
+                .filter_map(|w| Some((w.first()?, w.get(1)?)))
+                .map(|(a, b)| (a.x - b.x).abs() + (a.y - b.y).abs())
+                .sum();
+            // A shorter wire hides behind the standing block in front of it.
+            assert!(length >= DEFAULT_FOOTPRINT, "{}: {length}", edge.id);
+        }
+    }
+
+    fn isometric(source: &str) -> LayoutResult {
+        let options = LayoutOptions {
+            projection: Projection::Isometric,
+            ..LayoutOptions::default()
+        };
+        layout_geometry(source, &options).unwrap()
+    }
+
+    #[test]
+    fn a_dangling_block_is_level_with_its_edge() {
+        let geometry = isometric(include_str!("../../../docs/gallery/aws.d2"));
+        for target in ["table", "bucket"] {
+            let edge = geometry.edges.iter().find(|e| e.target.node_id == target);
+            let points = &edge.unwrap().polyline;
+            assert_eq!(points.len(), 2, "{target}: {points:?}");
+        }
+    }
+
+    #[test]
+    fn an_edge_onto_a_plate_does_not_point_at_a_block() {
+        let geometry = isometric(include_str!("../../../docs/gallery/k8s-cluster.d2"));
+        let edge = geometry
+            .edges
+            .iter()
+            .find(|e| e.source.node_id == "cluster.svc" && e.target.node_id == "cluster.node-3");
+        let end = edge.unwrap().polyline.last().copied().unwrap();
+        let data = geometry
+            .nodes
+            .iter()
+            .find(|n| n.id == "cluster.node-3.data");
+        let data = data.unwrap().bbox;
+        assert!(
+            end.x < data.x - 16.0 || end.x > data.right() + 16.0,
+            "{end:?} {data:?}"
+        );
     }
 
     #[test]

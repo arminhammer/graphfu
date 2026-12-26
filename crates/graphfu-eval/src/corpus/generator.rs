@@ -456,7 +456,7 @@ struct NodeRef {
 ///
 /// # Errors
 ///
-/// Returns [`CorpusError::InvalidConfig`] if `config` fails validation.
+/// Returns [`CorpusError::is_invalid_config`] if `config` fails validation.
 pub fn generate_diagram(
     config: &GenerateConfig,
     index: usize,

@@ -1,0 +1,6 @@
+direction: right
+api: API {icon: aws/lambda; style.animated: true; style.led: "#22c55e"}
+queue: Queue {style.animated: true}
+worker: Worker {icon: aws/lambda; style.animated: true; style.led: ["#22c55e"; "#f59e0b"; "#ef4444"]}
+api -> queue: jobs {style.animated: true}
+queue -> worker {style.animated: true; style.stroke-dash: 4}

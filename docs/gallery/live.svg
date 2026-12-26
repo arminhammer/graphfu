@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-layout-engine="graphfu-engine" data-projection="isometric" viewBox="-304.59 -48.00 609.18 396.00" width="609.18" height="396.00" font-family="Inter, ui-sans-serif, system-ui, sans-serif">
+  <defs>
+    <filter id="gl-iso-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3" /></filter>
+    <symbol id="gl-iso-icon-0" viewBox="-16 -32 288 288" preserveAspectRatio="none" overflow="visible">
+  <title id="gl-k0-title-led0">lambda isometric compute module</title>
+  <defs>
+    <svg id="gl-k0-art-led0" width="46" height="44" viewBox="8 8 64 64" preserveAspectRatio="xMidYMid meet"><title>Icon-Architecture/64/Arch_AWS-Lambda_64</title><g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"><g fill="#ED7100"/><path d="M28.0075352,66 L15.5907274,66 L29.3235885,37.296 L35.5460249,50.106 L28.0075352,66 Z M30.2196674,34.553 C30.0512768,34.208 29.7004629,33.989 29.3175745,33.989 L29.3145676,33.989 C28.9286723,33.99 28.5778583,34.211 28.4124746,34.558 L13.097944,66.569 C12.9495999,66.879 12.9706487,67.243 13.1550766,67.534 C13.3374998,67.824 13.6582439,68 14.0020416,68 L28.6420072,68 C29.0299071,68 29.3817234,67.777 29.5481094,67.428 L37.563706,50.528 C37.693006,50.254 37.6920037,49.937 37.5586944,49.665 L30.2196674,34.553 Z M64.9953491,66 L52.6587274,66 L32.866809,24.57 C32.7014253,24.222 32.3486067,24 31.9617091,24 L23.8899822,24 L23.8990031,14 L39.7197081,14 L59.4204149,55.429 C59.5857986,55.777 59.9386172,56 60.3255148,56 L64.9953491,56 L64.9953491,66 Z M65.9976745,54 L60.9599868,54 L41.25928,12.571 C41.0938963,12.223 40.7410777,12 40.3531778,12 L22.89768,12 C22.3453987,12 21.8963569,12.447 21.8953545,12.999 L21.884329,24.999 C21.884329,25.265 21.9885708,25.519 22.1780103,25.707 C22.3654452,25.895 22.6200358,26 22.8866544,26 L31.3292417,26 L51.1221625,67.43 C51.2885485,67.778 51.6393624,68 52.02626,68 L65.9976745,68 C66.5519605,68 67,67.552 67,67 L67,55 C67,54.448 66.5519605,54 65.9976745,54 L65.9976745,54 Z" fill="#FFFFFF"/></g></svg>
+  </defs>
+  <path fill="#77818b" d="m29 180 12 7v9l-12-7z M116 230l12 7v9l-12-7z"/>
+  <path fill="#505962" d="m128 237 12-7v9l-12 7z M216 186l11-6v9l-11 6z"/>
+  <path fill="#c8cdd2" d="M15 44 128 109v130L15 174z"/>
+  <path fill="#a4aab1" d="m128 109 113-65v130l-113 65z"/>
+  <path fill="#f1f3f4" d="m15 44 113-65 113 65-113 65z"/>
+  <g transform="matrix(1.4125 .8125 0 1.625 15 44)">
+    <rect x="5" y="6" width="70" height="68" rx="4" fill="#83909b"/>
+    <path d="M9 6h62q4 0 4 4L67 14H13L6 7Q7 6 9 6Z" fill="#58636f"/>
+    <path d="M5 70L13 66H67L74 73Q73 74 71 74H9Q5 74 5 70Z" fill="#c0c7cc"/>
+    <rect x="13" y="14" width="54" height="52" rx="3" fill="#d16300"/>
+    <use xlink:href="#gl-k0-art-led0" x="17" y="18" width="46" height="44"/>
+  </g>
+
+  <g transform="matrix(1.4125 -.8125 0 1.625 128 109)">
+    <rect x="5" y="6" width="70" height="68" rx="4" fill="#69747e"/>
+    <path d="M9 6h62q4 0 4 4L67 14H13L6 7Q7 6 9 6Z" fill="#48525d"/>
+    <path d="M5 70L13 66H67L74 73Q73 74 71 74H9Q5 74 5 70Z" fill="#c0c7cc"/>
+    <rect x="13" y="14" width="54" height="52" rx="3" fill="#ad5200"/>
+    <svg x="13" y="14" width="54" height="52" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <g fill="#000" opacity=".22">
+        <rect x="10" y="12" width="80" height="10" rx="2"/>
+        <rect x="10" y="32" width="80" height="10" rx="2"/>
+        <rect x="10" y="52" width="80" height="10" rx="2"/>
+      </g>
+      <circle class="gl-led" cx="86" cy="85" r="3.5" fill="#22c55e" opacity="1"/>
+    </svg>
+  </g>
+
+  <g transform="matrix(1.4125 .8125 -1.4125 .8125 128 -21)">
+    <rect x="5" y="6" width="70" height="68" rx="4" fill="#929ea8"/>
+    <path d="M9 6h62q4 0 4 4L67 14H13L6 7Q7 6 9 6Z" fill="#717e89"/>
+    <path d="M5 70L13 66H67L74 73Q73 74 71 74H9Q5 74 5 70Z" fill="#c0c7cc"/>
+    <rect x="13" y="14" width="54" height="52" rx="3" fill="#ed7100"/>
+    <use xlink:href="#gl-k0-art-led0" x="17" y="18" width="46" height="44"/>
+  </g>
+
+
+</symbol>
+  </defs>
+  <style>@keyframes gl-flow-800{to{stroke-dashoffset:-8.00}}.gl-flow-800{animation:gl-flow-800 0.20s linear infinite}@keyframes gl-flow-1600{to{stroke-dashoffset:-16.00}}.gl-flow-1600{animation:gl-flow-1600 0.40s linear infinite}.gl-led{animation:var(--gl-led-anim,none)}@keyframes gl-led-blink{50%{opacity:.25}}@keyframes gl-led-cycle-0{0.00%{fill:#22c55e;opacity:1}33.33%{fill:#f59e0b;opacity:1}66.67%{fill:#ef4444;opacity:1}}@keyframes gl-ripple{from{stroke-opacity:.7;transform:scale(1)}to{stroke-opacity:0;transform:scale(1.7)}}.gl-ripple{transform-box:fill-box;transform-origin:center;animation:gl-ripple 2.0s ease-out var(--gl-delay,0s) infinite}@media (prefers-reduced-motion:reduce){.gl-flow-800,.gl-flow-1600,.gl-led,.gl-ripple{animation:none!important}}</style>
+  <rect x="-304.59" y="-48.00" width="609.18" height="396.00" fill="#ffffff" />
+  <g data-iso-layer="floor" transform="matrix(0.866025 0.500000 -0.866025 0.500000 0 0)">
+    <rect x="26.00" y="26.00" width="101.60" height="80.00" rx="4" fill="#0f172a" fill-opacity="0.16" filter="url(#gl-iso-blur)" />
+    <g data-pulse-of="queue" style="--gl-delay:-1.04s"><rect x="24.00" y="24.00" width="80.00" height="80.00" rx="6" stroke="#64748b" fill="none" stroke-width="3" stroke-opacity="0" class="gl-ripple" /></g>
+    <g data-edge-id="e0" data-edge-src="api" data-edge-dst="queue" data-edge-directed="true">
+      <path d="M 64.00 220.00 L 64.00 104.00" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" />
+      <path d="M 64.00 220.00 L 64.00 104.00" stroke="#475569" fill="none" stroke-width="3.8" stroke-linecap="round" stroke-dasharray="0 16" class="gl-flow-1600" />
+      <g transform="translate(64.00 162.00) rotate(-90.0)"><circle r="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
+    </g>
+    <path data-lead="api" d="M 64.00 220.00 L 64.00 260.00" fill="none" stroke="#475569" stroke-width="1.6" />
+    <g data-edge-id="e1" data-edge-src="queue" data-edge-dst="worker" data-edge-directed="true">
+      <path d="M 104.00 64.00 L 220.00 64.00" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="4.0" class="gl-flow-800" />
+      <g transform="translate(162.00 64.00) rotate(0.0)"><circle r="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" /><path d="M -2 -4 L 2.5 0 L -2 4" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g>
+    </g>
+    <path data-lead="worker" d="M 220.00 64.00 L 260.00 64.00" fill="none" stroke="#475569" stroke-width="1.6" />
+  </g>
+  <g data-iso-layer="blocks">
+    <g data-node-id="queue" style="--gl-delay:-1.04s">
+      <path d="M 69.28 64.00 L 0.00 104.00 L 0.00 56.00 L 69.28 16.00 Z" fill="#9a9ea3" stroke="#7c8084" stroke-width="1.0" stroke-linejoin="round" />
+      <path d="M 0.00 104.00 L -69.28 64.00 L -69.28 16.00 L 0.00 56.00 Z" fill="#c0c5cc" stroke="#7c8084" stroke-width="1.0" stroke-linejoin="round" />
+      <path d="M 0.00 -24.00 L 69.28 16.00 L 0.00 56.00 L -69.28 16.00 Z" fill="#e2e8f0" stroke="#7c8084" stroke-width="1.0" stroke-linejoin="round" />
+      <g transform="matrix(0.866025 0.500000 -0.866025 0.500000 0 -48.00)">
+    <text data-label-for="queue" x="64.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="middle"><tspan x="64.00" y="67.90">Queue</tspan></text>
+      </g>
+    </g>
+    <g data-node-id="api" style="--gl-led-anim:gl-led-blink 1.20s step-end -0.68s infinite">
+      <use href="#gl-iso-icon-0" x="-258.36" y="30.92" width="177.23" height="177.23" />
+    </g>
+    <g data-node-id="worker" style="--gl-led-anim:gl-led-cycle-0 2.70s step-end -2.07s infinite">
+      <use href="#gl-iso-icon-0" x="81.13" y="30.92" width="177.23" height="177.23" />
+    </g>
+  </g>
+  <g data-iso-layer="labels" transform="matrix(0.866025 0.500000 -0.866025 0.500000 0 0)">
+    <text data-label-for="api" x="26.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="26.00" y="316.00">API</tspan></text>
+    <text data-label-for="worker" x="222.00" font-size="12.0" font-weight="500" fill="#1e293b" text-anchor="start" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.86" stroke-linejoin="round" paint-order="stroke"><tspan x="222.00" y="120.00">Worker</tspan></text>
+    <g data-label-owner-edge="e0"><rect x="68.50" y="126.82" width="33.33" height="17.00" rx="8.50" fill="#ffffff" fill-opacity="0.94" stroke="#475569" stroke-opacity="0.45" stroke-width="1" /><text x="85.16" y="139.12" font-size="11" font-weight="500" fill="#1e293b" text-anchor="middle">jobs</text></g>
+  </g>
+</svg>

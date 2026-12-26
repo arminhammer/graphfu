@@ -241,7 +241,7 @@ pub fn channel_loads(result: &LayoutResult) -> Vec<ChannelLoad<'_>> {
         tracks.sort_by(|a, b| a.0.total_cmp(&b.0));
         for siblings in scopes.values() {
             let extent = |node: &NodeLayout| {
-                let r = node.bbox;
+                let r = super::elevated_bbox(node);
                 if horizontal {
                     (r.x, r.right(), r.y, r.bottom())
                 } else {
@@ -380,8 +380,8 @@ fn sibling_gap<'a>(
                 if endpoint_block.id == obstacle_block.id {
                     return None;
                 }
-                let a = obstacle_block.bbox;
-                let b = endpoint_block.bbox;
+                let a = super::elevated_bbox(obstacle_block);
+                let b = super::elevated_bbox(endpoint_block);
                 let x = (a.x - b.right()).max(b.x - a.right());
                 let y = (a.y - b.bottom()).max(b.y - a.bottom());
                 return [(x, true), (y, false)]

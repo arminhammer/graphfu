@@ -1,6 +1,7 @@
 //! Aspect-ratio-aware `GridPack` layout expert with directional seeding and crossing optimization.
 
 use crate::num::Cast as _;
+use crate::num::Portable;
 use std::collections::VecDeque;
 
 use crate::ir::{FlowDirection, GridSpec, Point};
@@ -72,7 +73,7 @@ fn choose_grid_dims(items: &[PlaceItem], grid: Option<GridSpec>, target_ar: f64)
         let est_w = cols.to_f64() * (avg_w + 28.0);
         let est_h = rows.to_f64() * (avg_h + 28.0);
         let ar = est_w / est_h.max(1.0);
-        let ar_err = (ar / target_ar.max(0.2)).ln().abs();
+        let ar_err = (ar / target_ar.max(0.2)).det_ln().abs();
         let empty_slots = cols.saturating_mul(rows).saturating_sub(n).to_f64();
         let cost = ar_err + 0.08 * empty_slots;
         if cost < best_cost {

@@ -342,9 +342,23 @@ mod tests {
             let art = Artwork::builtin(id)
                 .ok_or_else(|| format!("{id}: missing"))
                 .unwrap();
-            generate(&art.svg, id, &IconOptions::default())
+            let svg = generate(&art.svg, id, &IconOptions::default())
                 .map_err(|e| format!("{id}: {e}"))
                 .unwrap();
+            assert!(!svg.contains("<style"), "{id} emitted <style>");
+            assert!(
+                !svg.contains("data:image/svg+xml"),
+                "{id} emitted data:image/svg+xml"
+            );
+            let doc = roxmltree::Document::parse(&svg)
+                .map_err(|e| format!("{id}: invalid output XML: {e}"))
+                .unwrap();
+            let mut ids = std::collections::HashSet::new();
+            for node in doc.descendants() {
+                if let Some(elem_id) = node.attribute("id") {
+                    assert!(ids.insert(elem_id), "{id}: duplicate id {elem_id}");
+                }
+            }
         }
     }
 

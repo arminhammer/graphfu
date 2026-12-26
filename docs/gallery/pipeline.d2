@@ -1,0 +1,17 @@
+direction: right
+dev: Developer {shape: person}
+ci: CI {
+  build -> test -> scan
+}
+registry: Registry {shape: cylinder}
+prod: Production {
+  lb: Load balancer
+  api-1: API
+  api-2: API
+  lb -> api-1
+  lb -> api-2
+}
+dev -> ci.build: git push
+ci.scan -> registry: publish image
+registry -> prod.api-1: pull
+registry -> prod.api-2: pull

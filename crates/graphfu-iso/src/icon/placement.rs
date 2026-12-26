@@ -13,13 +13,12 @@ use graphfu_engine::num::Cast as _;
 use std::fmt::Write as _;
 use std::iter::successors;
 
-use base64::{Engine as _, engine::general_purpose::STANDARD};
-
 use crate::icon::container::Container;
 use crate::icon::host::{Host, hosts_svg, platform};
 use crate::icon::{
-    ArtDefs, CAPACITY, IconError, LAYER_PITCH, SHELF_EDGE_X, SHELF_EDGE_Y, StackIcon, escape_title,
-    mixed_stack, panel, shade, single, stack_top,
+    ArtDefs, CAPACITY, IconError, InlineSvgOpts, LAYER_PITCH, SHELF_EDGE_X, SHELF_EDGE_Y,
+    StackIcon, escape_title, finalize_inline_art, inline_svg_element, mixed_stack, panel, shade,
+    single, stack_top,
 };
 
 /// `cos 30°`.
@@ -414,21 +413,32 @@ fn write_plan_cell(
     x: f64,
     y: f64,
 ) -> Result<(), IconError> {
+    let cell_prefix = format!("{prefix}p{i}-");
     let body = match icon {
-        StackIcon::Catalog(asset) => asset.plan.clone(),
+        StackIcon::Catalog(asset) => finalize_inline_art(&asset.plan, &cell_prefix),
         StackIcon::Compute { artwork, options } => {
-            crate::icon::validate_svg(artwork)?;
             let id = format!("{prefix}plan-art-{i}");
             let depth = options.recess_depth;
             if depth > 16 {
                 return Err(IconError::depth());
             }
+            let art_w = 62_u8.saturating_sub(depth.saturating_mul(2)).to_string();
+            let art_h = 60_u8.saturating_sub(depth.saturating_mul(2)).to_string();
+            let art = inline_svg_element(
+                artwork,
+                &InlineSvgOpts {
+                    id: Some(&id),
+                    xy: None,
+                    width: &art_w,
+                    height: &art_h,
+                    aspect: Some("xMidYMid meet"),
+                    scope: &id,
+                    mark_art: false,
+                },
+            )?;
             // The module's top face, laid flat: 80 face units span one cell.
             format!(
-                r#"<defs><image id="{id}" width="{w}" height="{h}" preserveAspectRatio="xMidYMid meet" xlink:href="data:image/svg+xml;base64,{art}"/></defs>{panel}"#,
-                w = 62_u8.saturating_sub(depth.saturating_mul(2)),
-                h = 60_u8.saturating_sub(depth.saturating_mul(2)),
-                art = STANDARD.encode(artwork),
+                "<defs>{art}</defs>{panel}",
                 panel = panel(
                     "1.625 0 0 1.625 0 0",
                     &shade(options.panel_color, 100),
@@ -443,7 +453,7 @@ fn write_plan_cell(
             shape,
             color,
             artwork,
-        } => crate::icon::container::plan(*shape, *color, artwork.as_deref())?,
+        } => crate::icon::container::plan(*shape, *color, artwork.as_deref(), &cell_prefix)?,
     };
     write!(out, r#"<g transform="translate({x:.2} {y:.2})">{body}</g>"#).unwrap_or_default();
     Ok(())
@@ -720,16 +730,20 @@ mod tests {
         assert_eq!(
             svg_doc
                 .descendants()
-                .filter(|n| n.has_tag_name("image"))
+                .filter(
+                    |n| n.parent().is_some_and(|p| p.has_tag_name("defs")) && n.has_tag_name("svg")
+                )
                 .count(),
             1
         );
-        assert!(placed.svg.contains(r#"<image id="p-art-0""#));
+        assert!(placed.svg.contains(r#"<svg id="p-art-0""#));
         let plan_doc = Document::parse(&placed.plan).unwrap();
         assert_eq!(
             plan_doc
                 .descendants()
-                .filter(|n| n.has_tag_name("image"))
+                .filter(
+                    |n| n.parent().is_some_and(|p| p.has_tag_name("defs")) && n.has_tag_name("svg")
+                )
                 .count(),
             1
         );
@@ -740,6 +754,6 @@ mod tests {
                 .count(),
             9
         );
-        assert!(placed.plan.contains(r#"<image id="p-plan-art-0""#));
+        assert!(placed.plan.contains(r#"<svg id="p-plan-art-0""#));
     }
 }

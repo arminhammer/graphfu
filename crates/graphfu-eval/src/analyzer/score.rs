@@ -1,6 +1,7 @@
 //! Geometric layout-quality scoring over an [`ExtractedScene`].
 
 use crate::num::Cast as _;
+use crate::num::Portable;
 use std::ops::RangeInclusive;
 
 use crate::analyzer::aesthetic_metrics::{DiagramAestheticMetrics, compute_aesthetic_metrics};
@@ -157,7 +158,7 @@ fn directed_segments_from_end(pts: &[Point], from_start: bool) -> Vec<DirectedSe
         };
         let dx = p1.x - p0.x;
         let dy = p1.y - p0.y;
-        let len = dx.hypot(dy);
+        let len = dx.det_hypot(dy);
         if len > 1e-6 {
             out.push(DirectedSeg {
                 orig_idx,
@@ -974,8 +975,8 @@ const ECONOMY_SPAN: f64 = 0.28;
 /// Node-area density in `0.0..=1.0` on a log scale from [`SPARSE_NODE_AREA_RATIO`] to
 /// [`TARGET_NODE_AREA_RATIO`].
 fn log_density(node_area_ratio: f64) -> f64 {
-    ((node_area_ratio.max(1e-9) / SPARSE_NODE_AREA_RATIO).ln()
-        / (TARGET_NODE_AREA_RATIO / SPARSE_NODE_AREA_RATIO).ln())
+    ((node_area_ratio.max(1e-9) / SPARSE_NODE_AREA_RATIO).det_ln()
+        / (TARGET_NODE_AREA_RATIO / SPARSE_NODE_AREA_RATIO).det_ln())
     .clamp(0.0, 1.0)
 }
 
@@ -1034,8 +1035,9 @@ fn compute_legibility(
 /// size. A linear ramp from 5 px saturated at zero for every large diagram and could not tell a
 /// compact drawing from a skyscraper twice its height (blind review, `0048` and `0049`).
 fn legibility_from_effective_px(effective: f64) -> f64 {
-    ((effective.max(1e-6) / ILLEGIBLE_TEXT_PX).ln() / (LEGIBLE_TEXT_PX / ILLEGIBLE_TEXT_PX).ln())
-        .clamp(0.0, 1.0)
+    ((effective.max(1e-6) / ILLEGIBLE_TEXT_PX).det_ln()
+        / (LEGIBLE_TEXT_PX / ILLEGIBLE_TEXT_PX).det_ln())
+    .clamp(0.0, 1.0)
 }
 
 /// Compute a full [`LayoutQualityReport`] from an [`ExtractedScene`].

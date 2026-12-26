@@ -152,7 +152,7 @@ impl Manifest {
     ///
     /// # Errors
     ///
-    /// Returns [`CorpusError::Io`] or [`CorpusError::Json`] if reading or parsing fails.
+    /// Returns [`CorpusError::is_io`] or [`CorpusError::is_json`] if reading or parsing fails.
     pub fn load(path: impl AsRef<Path>) -> Result<Self, CorpusError> {
         let path = path.as_ref();
         let bytes = std::fs::read(path).map_err(|err| CorpusError::io(path, err))?;
@@ -163,7 +163,7 @@ impl Manifest {
     ///
     /// # Errors
     ///
-    /// Returns [`CorpusError::Json`] or [`CorpusError::Io`] if serialization or writing fails.
+    /// Returns [`CorpusError::is_json`] or [`CorpusError::is_io`] if serialization or writing fails.
     pub fn save(&self, path: impl AsRef<Path>) -> Result<(), CorpusError> {
         let path = path.as_ref();
         let mut json =
@@ -223,7 +223,7 @@ fn build_render_entries(
 ///
 /// # Errors
 ///
-/// Returns [`CorpusError::InvalidConfig`] or [`CorpusError::Io`] on validation or write errors.
+/// Returns [`CorpusError::is_invalid_config`] or [`CorpusError::is_io`] on validation or write errors.
 pub fn generate_corpus(config: &GenerateConfig) -> Result<Manifest, CorpusError> {
     config.validate()?;
 

@@ -44,14 +44,14 @@ pub trait D2Runner: Send + Sync {
     ///
     /// # Errors
     ///
-    /// Returns [`CorpusError::D2Invocation`] if invoking `d2 --version` fails.
+    /// Returns [`CorpusError::is_d2_invocation`] if invoking `d2 --version` fails.
     fn version(&self) -> Result<String, CorpusError>;
 
     /// Render `input_d2` to `output_path` in `format` using `args` and `timeout_secs`.
     ///
     /// # Errors
     ///
-    /// Returns [`CorpusError::D2Invocation`] or [`CorpusError::Io`] on process/file errors.
+    /// Returns [`CorpusError::is_d2_invocation`] or [`CorpusError::is_io`] on process/file errors.
     fn render(
         &self,
         input_d2: &Path,

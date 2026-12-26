@@ -3245,3 +3245,116 @@ fn assert_completed_arrow_runs(world: &mut TestWorld, min_run: f64) {
     let defects = graphfu_engine::layout::scorer::defect_vector(&layout.nodes, &layout.edges);
     assert_eq!(defects[1], 0, "obstacle hits remained: {defects:?}");
 }
+
+#[when(expr = "I lay out the gallery diagram {string}")]
+fn lay_out_gallery_diagram(world: &mut TestWorld, name: String) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/gallery")
+        .join(name);
+    let source = std::fs::read_to_string(&path).expect("gallery diagram reads");
+    let doc = parse_graph(SourceFormat::D2, &source).expect("gallery diagram parses");
+    let layout = PortfolioEngine
+        .layout(&doc, &LayoutConfig::default())
+        .expect("gallery diagram lays out");
+    world.layout_result = Some(layout);
+}
+
+#[then(expr = "the edge from {string} to {string} is a center-to-center L-bend")]
+fn assert_center_to_center_l_bend(world: &mut TestWorld, src_id: String, dst_id: String) {
+    let layout = world.layout_result.as_ref().expect("layout");
+    let edge = layout
+        .edges
+        .iter()
+        .find(|e| e.source.node_id == src_id && e.target.node_id == dst_id)
+        .expect("edge present");
+    let [start, corner, end] = edge.polyline.as_slice() else {
+        panic!("expected 3-point L-bend, got {:?}", edge.polyline);
+    };
+    let src = layout.nodes.iter().find(|n| n.id == src_id).expect("src");
+    let dst = layout.nodes.iter().find(|n| n.id == dst_id).expect("dst");
+    let sc = src.bbox.center();
+    let dc = dst.bbox.center();
+    assert!(
+        (start.x - sc.x).abs() < 0.5 || (start.y - sc.y).abs() < 0.5,
+        "start {start:?} is not centered on {src_id} ({:?})",
+        src.bbox
+    );
+    assert!(
+        (end.x - dc.x).abs() < 0.5 || (end.y - dc.y).abs() < 0.5,
+        "end {end:?} is not centered on {dst_id} ({:?})",
+        dst.bbox
+    );
+    let ortho_first = (start.x - corner.x).abs() < 0.5 || (start.y - corner.y).abs() < 0.5;
+    let ortho_second = (corner.x - end.x).abs() < 0.5 || (corner.y - end.y).abs() < 0.5;
+    assert!(
+        ortho_first && ortho_second,
+        "non-orthogonal L-bend: {:?}",
+        edge.polyline
+    );
+}
+
+#[when(expr = "I lay out the pipeline {string}")]
+fn lay_out_pipeline(world: &mut TestWorld, source: String) {
+    let doc = parse_graph(SourceFormat::D2, &source).expect("pipeline parses");
+    let layout = PortfolioEngine
+        .layout(&doc, &LayoutConfig::default())
+        .expect("pipeline lays out");
+    world.layout_result = Some(layout);
+}
+
+#[then("every edge is one segment joining the middles of the faces it attaches to")]
+fn assert_edges_join_middles(world: &mut TestWorld) {
+    let layout = world.layout_result.as_ref().expect("layout");
+    for edge in &layout.edges {
+        let [start, end] = edge.polyline.as_slice() else {
+            panic!("{} bends: {:?}", edge.id, edge.polyline);
+        };
+        for (id, p) in [(&edge.source.node_id, start), (&edge.target.node_id, end)] {
+            let node = layout.nodes.iter().find(|n| &n.id == id).expect("endpoint");
+            let c = node.bbox.center();
+            assert!(
+                (p.x - c.x).abs() < 0.5 || (p.y - c.y).abs() < 0.5,
+                "{} leaves {id} at {p:?}, not the middle of a face of {:?}",
+                edge.id,
+                node.bbox
+            );
+        }
+    }
+}
+
+#[then("every edge touching a container is one straight segment inside it")]
+fn assert_nested_edges_stay_inside(world: &mut TestWorld) {
+    let layout = world.layout_result.as_ref().expect("layout");
+    let find = |id: &str| layout.nodes.iter().find(|n| n.id == id).expect("endpoint");
+    let mut checked = 0;
+    for edge in &layout.edges {
+        let (src, dst) = (find(&edge.source.node_id), find(&edge.target.node_id));
+        let Some(outer) = <[_; 2]>::from((src, dst))
+            .into_iter()
+            .find(|n| n.is_container)
+        else {
+            continue;
+        };
+        checked = u32::saturating_add(checked, 1);
+        assert_eq!(
+            edge.polyline.len(),
+            2,
+            "{} bends: {:?}",
+            edge.id,
+            edge.polyline
+        );
+        let b = outer.bbox;
+        for p in &edge.polyline {
+            assert!(
+                p.x >= b.x - 0.5
+                    && p.x <= b.right() + 0.5
+                    && p.y >= b.y - 0.5
+                    && p.y <= b.bottom() + 0.5,
+                "{} leaves {} at {p:?}: {b:?}",
+                edge.id,
+                outer.id
+            );
+        }
+    }
+    assert_eq!(checked, 3);
+}

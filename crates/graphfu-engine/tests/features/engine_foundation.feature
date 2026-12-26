@@ -333,6 +333,21 @@ Feature: Graph layout engine foundation
     Then the frame header has no edge-node hit and the edge still joins both leaves orthogonally
 
   @implemented
+  Scenario: A lone edge between stacked boxes runs between their middles
+    When I lay out the pipeline "a -> b -> c"
+    Then every edge is one segment joining the middles of the faces it attaches to
+
+  @implemented
+  Scenario: A corner-squeezed edge prefers a center-to-center L-bend
+    When I lay out the gallery diagram "pipeline.d2"
+    Then the edge from "prod.lb" to "prod.api-2" is a center-to-center L-bend
+
+  @implemented
+  Scenario: An edge between a container and something inside it never leaves the container
+    When I lay out the pipeline "box: { a; b; c; inner: { d; e } }; box -> box.a; box.b -> box; box -> box.inner.d; box.a -> box.c"
+    Then every edge touching a container is one straight segment inside it
+
+  @implemented
   Scenario: Feedback-aware stress and HOLA win cyclic corpus diagrams the classic placements lose
     When I race the portfolio on cyclic corpus diagrams "0021,0029,0030,0038"
     Then every winner is drawn by a rewritten stress expert and outranks every classic-placement candidate

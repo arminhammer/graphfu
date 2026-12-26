@@ -2,6 +2,7 @@
 //! and full HOLA/ARCOL subtree peeling + cardinal reattachment.
 
 use crate::num::Cast as _;
+use crate::num::Portable;
 use std::collections::VecDeque;
 
 use crate::ir::{FlowDirection, Point, Rect};
@@ -377,7 +378,7 @@ fn run_stress_sweeps(
                 let cj = centers.get(j).copied().unwrap_or_default();
                 let dx = ci.x - cj.x;
                 let dy = ci.y - cj.y;
-                let cur_d = dx.hypot(dy).max(1e-3);
+                let cur_d = dx.det_hypot(dy).max(1e-3);
 
                 weighted_x += w * (cj.x + ideal * (dx / cur_d));
                 weighted_y += w * (cj.y + ideal * (dy / cur_d));
@@ -683,7 +684,8 @@ fn seed_feedback_bfs(
         for (pos, &idx) in bucket.iter().enumerate() {
             let sub_col = pos.checked_rem(cols).unwrap_or(0);
             let sub_row = pos.checked_div(cols).unwrap_or(0);
-            let arc_off = ((d.to_f64() / depth_f) * std::f64::consts::PI).sin() * unit_len * 0.45;
+            let arc_off =
+                ((d.to_f64() / depth_f) * std::f64::consts::PI).det_sin() * unit_len * 0.45;
             let sign = if pos.saturating_add(d) % 2 == 0 {
                 1.0
             } else {
@@ -1046,7 +1048,7 @@ fn attach_peeled_subtrees(
 
             let out_bias = exterior_preference_cost(anchor_center, core_center, dir);
             let new_ar = (next_bounds.width / next_bounds.height.max(1.0)).clamp(0.1, 10.0);
-            let ar_err = (new_ar / target_ar.clamp(0.2, 5.0)).ln().abs();
+            let ar_err = (new_ar / target_ar.clamp(0.2, 5.0)).det_ln().abs();
             let cross_pen = core_crossings.to_f64() * 4000.0;
             let cost = overlap_area * 10.0 + cross_pen + ar_err * 800.0 + out_bias;
 

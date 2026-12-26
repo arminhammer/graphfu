@@ -1298,7 +1298,7 @@ fn extract_generic(
 ///
 /// # Errors
 ///
-/// Returns [`AnalyzeError::SvgParse`] if the XML or SVG tree fails to parse.
+/// Returns [`AnalyzeError::is_svg_parse`] if the XML or SVG tree fails to parse.
 pub fn extract_scene(svg: &str, mode: AnalysisMode) -> Result<ExtractedScene, AnalyzeError> {
     let parse_opts = roxmltree::ParsingOptions {
         allow_dtd: true,

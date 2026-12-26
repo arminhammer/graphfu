@@ -349,7 +349,7 @@ pub const BRIDGED_CROSSING_WEIGHT: f64 = 0.2;
 ///
 /// # Errors
 ///
-/// Returns [`AnalyzeError::SvgParse`] if the XML/SVG cannot be parsed.
+/// Returns [`AnalyzeError::is_svg_parse`] if the XML/SVG cannot be parsed.
 pub fn analyze_svg_str(
     svg: &str,
     config: &AnalyzeConfig,
@@ -363,7 +363,7 @@ pub fn analyze_svg_str(
 ///
 /// # Errors
 ///
-/// Returns [`AnalyzeError::SvgParse`] if the XML/SVG cannot be parsed.
+/// Returns [`AnalyzeError::is_svg_parse`] if the XML/SVG cannot be parsed.
 pub fn analyze_svg_str_with_terms(
     svg: &str,
     config: &AnalyzeConfig,
@@ -376,7 +376,7 @@ pub fn analyze_svg_str_with_terms(
 ///
 /// # Errors
 ///
-/// Returns [`AnalyzeError::Io`] on read failure or [`AnalyzeError::SvgParse`] on parse error.
+/// Returns [`AnalyzeError::is_io`] on read failure or [`AnalyzeError::is_svg_parse`] on parse error.
 pub fn analyze_svg_file(
     path: impl AsRef<Path>,
     config: &AnalyzeConfig,

@@ -1,9 +1,11 @@
 //! Port border placement, obstacle-avoiding orthogonal corridor routing, and label placement.
 
 use crate::num::Cast as _;
+use crate::num::Portable;
 mod bend_budget;
 mod channel;
 pub(super) mod metro;
+mod nested;
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap};
@@ -350,10 +352,10 @@ fn dynamic_sql_port_attachment(
 
 fn face_angle_key(node_center: Point, other_pt: Point, side: PortSide) -> f64 {
     match side {
-        PortSide::Bottom => (other_pt.x - node_center.x).atan2(other_pt.y - node_center.y),
-        PortSide::Top => (other_pt.x - node_center.x).atan2(node_center.y - other_pt.y),
-        PortSide::Right => (other_pt.y - node_center.y).atan2(other_pt.x - node_center.x),
-        PortSide::Left => (other_pt.y - node_center.y).atan2(node_center.x - other_pt.x),
+        PortSide::Bottom => (other_pt.x - node_center.x).det_atan2(other_pt.y - node_center.y),
+        PortSide::Top => (other_pt.x - node_center.x).det_atan2(node_center.y - other_pt.y),
+        PortSide::Right => (other_pt.y - node_center.y).det_atan2(other_pt.x - node_center.x),
+        PortSide::Left => (other_pt.y - node_center.y).det_atan2(node_center.x - other_pt.x),
     }
 }
 
@@ -1292,6 +1294,7 @@ pub fn route_edges_with_border_ports(
     if !classic_routing() {
         crate::layout::nudge::resolve_remaining_collinear_tracks(nodes, &parent_of, &mut routed);
     }
+    nested::route_nested(nodes, &parent_of, &mut routed);
     place_edge_labels(nodes, &parent_of, &mut routed);
     routed
 }
@@ -1347,6 +1350,7 @@ fn clear_frame_tracks(
                     .filter(|n| n.is_container)
                     .flat_map(|n| {
                         let bounds = n.bbox;
+                        let elev = n.style.elevation.unwrap_or(0.0).max(0.0);
                         let (start, end, sides) = if horizontal {
                             let header_end = if n.label.is_empty() {
                                 bounds.y
@@ -1355,11 +1359,18 @@ fn clear_frame_tracks(
                             };
                             (
                                 bounds.x,
-                                bounds.right(),
-                                [fixed.clamp(bounds.y, header_end), bounds.bottom()],
+                                bounds.right() + elev,
+                                [
+                                    fixed.clamp(bounds.y, header_end),
+                                    fixed.clamp(bounds.bottom(), bounds.bottom() + elev),
+                                ],
                             )
                         } else {
-                            (bounds.y, bounds.bottom(), [bounds.x, bounds.right()])
+                            (
+                                bounds.y,
+                                bounds.bottom() + elev,
+                                [bounds.x, fixed.clamp(bounds.right(), bounds.right() + elev)],
+                            )
                         };
                         sides
                             .into_iter()
@@ -1371,6 +1382,11 @@ fn clear_frame_tracks(
             if clearance(*first_bend, *second_bend) >= 8.0 {
                 continue;
             }
+            let max_elev = nodes
+                .iter()
+                .filter(|n| n.is_container)
+                .filter_map(|n| n.style.elevation)
+                .fold(0.0_f64, f64::max);
             let (obstacles, prior) = context.get_or_insert_with(|| {
                 let obstacles =
                     collect_edge_obstacles(nodes, parents, &src.id, &dst.id, src.bbox, dst.bbox);
@@ -1389,8 +1405,16 @@ fn clear_frame_tracks(
             });
             let cost =
                 eval_polyline_cost(&[*start, *first_bend, *second_bend, *end], obstacles, prior);
+            let mut deltas = vec![-12.0, 12.0, -20.0, 20.0];
+            if max_elev > 0.5 {
+                for extra in [12.0, 20.0] {
+                    let step = max_elev + extra;
+                    deltas.push(-step);
+                    deltas.push(step);
+                }
+            }
             let mut best = None;
-            for delta in [-12.0, 12.0, -20.0, 20.0] {
+            for delta in deltas {
                 let (mut shifted_start, mut shifted_end) = (*first_bend, *second_bend);
                 let (lead, trail) = if horizontal {
                     shifted_start.y += delta;
@@ -1605,7 +1629,7 @@ pub(crate) fn collect_edge_obstacles(
             let encloses_either = is_ancestor_or_same(parent_of, src_id, n.id.as_str())
                 || is_ancestor_or_same(parent_of, dst_id, n.id.as_str());
             if !encloses_either {
-                obstacles.push(n.bbox);
+                obstacles.push(super::elevated_bbox(n));
             } else if let Some(hdr) = container_header_obstacle(n)
                 && !hdr.overlaps_with_margin(src_bbox, -1.0)
                 && !hdr.overlaps_with_margin(dst_bbox, -1.0)
@@ -2057,11 +2081,17 @@ fn try_border_port_route(
     let cur_score = measure_route_defects(&primary, obstacles, prior_segments);
 
     let mut outer_obstacles = obstacles.to_vec();
+    let cont_obstacle = |cid: &str, fallback: Rect| {
+        node_map
+            .get(cid)
+            .and_then(|&i| nodes.get(i))
+            .map_or(fallback, super::elevated_bbox)
+    };
     if let Some(sb) = &bp.src_border {
-        outer_obstacles.push(sb.container_bbox);
+        outer_obstacles.push(cont_obstacle(&sb.container_id, sb.container_bbox));
     }
     if let Some(db) = &bp.dst_border {
-        outer_obstacles.push(db.container_bbox);
+        outer_obstacles.push(cont_obstacle(&db.container_id, db.container_bbox));
     }
 
     let sb_active = bp

@@ -1,0 +1,25 @@
+# The root clippy.toml, plus a ban on platform math: this crate's numbers pick layouts.
+too-many-lines-threshold = 150
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+disallowed-methods = [
+    { path = "f64::sin", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::cos", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::sin_cos", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::tan", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::asin", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::acos", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::atan", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::atan2", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::exp", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::exp2", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::ln", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::log", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::log2", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::log10", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::powf", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::hypot", reason = "differs between platforms; use `num::Portable`" },
+    { path = "f64::cbrt", reason = "differs between platforms; use `num::Portable`" },
+]

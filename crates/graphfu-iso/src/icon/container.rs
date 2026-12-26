@@ -1,6 +1,5 @@
 //! Open containers for software packages and source code.
-use crate::icon::{ArtDefs, IconError, shade, validate_svg};
-use base64::{Engine as _, engine::general_purpose::STANDARD};
+use crate::icon::{ArtDefs, IconError, InlineSvgOpts, inline_svg_element, shade};
 use std::fmt::Write as _;
 
 /// Container shapes available on the shelf.
@@ -117,14 +116,23 @@ pub(crate) fn plan(
     shape: Container,
     color: [u8; 3],
     artwork: Option<&str>,
+    prefix: &str,
 ) -> Result<String, IconError> {
+    let scope = format!("{prefix}cplan-art");
     let artwork_markup = artwork
         .map(|art| {
-            validate_svg(art)?;
-            Ok::<_, IconError>(format!(
-                r#"<image x="29" y="29" width="72" height="72" xlink:href="data:image/svg+xml;base64,{}"/>"#,
-                STANDARD.encode(art)
-            ))
+            inline_svg_element(
+                art,
+                &InlineSvgOpts {
+                    id: None,
+                    xy: Some(("29", "29")),
+                    width: "72",
+                    height: "72",
+                    aspect: None,
+                    scope: &scope,
+                    mark_art: false,
+                },
+            )
         })
         .transpose()?;
     Ok(render_plan(shape, color, artwork_markup.as_deref()))
@@ -139,7 +147,9 @@ pub(crate) fn plan_dedup(
     let artwork_markup = artwork
         .map(|art| {
             let id = defs.intern_svg(art, "72", "72", None)?;
-            Ok::<_, IconError>(format!(r##"<use x="29" y="29" xlink:href="#{id}"/>"##))
+            Ok::<_, IconError>(format!(
+                r##"<use x="29" y="29" width="72" height="72" xlink:href="#{id}"/>"##
+            ))
         })
         .transpose()?;
     Ok(render_plan(shape, color, artwork_markup.as_deref()))
@@ -181,13 +191,22 @@ pub(super) fn contents(
     shape: Container,
     color: [u8; 3],
     artwork: Option<&str>,
+    prefix: &str,
 ) -> Result<String, IconError> {
+    let scope = format!("{prefix}cbody-art");
     let mark = if let Some(source) = artwork {
-        validate_svg(source)?;
-        format!(
-            r#"<image x="26" y="15" width="62" height="59" xlink:href="data:image/svg+xml;base64,{}"/>"#,
-            STANDARD.encode(source)
-        )
+        inline_svg_element(
+            source,
+            &InlineSvgOpts {
+                id: None,
+                xy: Some(("26", "15")),
+                width: "62",
+                height: "59",
+                aspect: None,
+                scope: &scope,
+                mark_art: false,
+            },
+        )?
     } else {
         mark(shape).into()
     };
@@ -202,7 +221,7 @@ pub(super) fn contents_dedup(
 ) -> Result<String, IconError> {
     let mark = if let Some(source) = artwork {
         let id = defs.intern_svg(source, "62", "59", None)?;
-        format!(r##"<use x="26" y="15" xlink:href="#{id}"/>"##)
+        format!(r##"<use x="26" y="15" width="62" height="59" xlink:href="#{id}"/>"##)
     } else {
         mark(shape).into()
     };
@@ -300,7 +319,7 @@ pub(crate) fn containers<S: AsRef<str>>(
     prefix: &str,
 ) -> Result<String, IconError> {
     if sources.len() <= 1 {
-        let body = contents(shape, color, sources.first().map(AsRef::as_ref))?;
+        let body = contents(shape, color, sources.first().map(AsRef::as_ref), prefix)?;
         let title = super::escape_title(title);
         let viewport = if shape == Container::Cargo {
             "-16 -32 288 288"
@@ -339,7 +358,8 @@ mod tests {
             let doc = Document::parse(&shelf).unwrap();
             assert_eq!(
                 doc.descendants()
-                    .filter(|n| n.has_tag_name("image"))
+                    .filter(|n| n.parent().is_some_and(|p| p.has_tag_name("defs"))
+                        && n.has_tag_name("svg"))
                     .count(),
                 1
             );
@@ -359,7 +379,8 @@ mod tests {
             assert_eq!(
                 distinct_doc
                     .descendants()
-                    .filter(|n| n.has_tag_name("image"))
+                    .filter(|n| n.parent().is_some_and(|p| p.has_tag_name("defs"))
+                        && n.has_tag_name("svg"))
                     .count(),
                 2
             );

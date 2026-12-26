@@ -1,9 +1,11 @@
 # graphfu
 
-Lays out D2 diagrams with `graphfu-engine`. The crate has two front ends:
+Lays out compound graphs with `graphfu-engine` — reading D2, Mermaid, Kubernetes manifests, Helm
+charts, CloudFormation templates, and CDK stacks. The crate has two front ends:
 
-- **Native CLI** (`graphfu layout`): turns D2 into SVG or geometry JSON. The same binary also
-  draws icons (`graphfu icon`) and runs the evaluation tools (`corpus`, `analyze`, `benchmark`, …).
+- **Native CLI** (`graphfu layout`): turns any supported input into SVG, PNG/APNG, or geometry JSON.
+  The same binary also draws icons (`graphfu icon`), diffs graphs (`graphfu diff`), and runs the
+  evaluation tools (`corpus`, `analyze`, `benchmark`, …).
 - **WebAssembly module**: the same layout, imported from JavaScript or TypeScript.
 
 Both call the same library functions in `src/lib.rs`: `layout_svg` and `layout_geometry`.

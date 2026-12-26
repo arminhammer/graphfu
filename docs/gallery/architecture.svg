@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphfu-engine" viewBox="0 0 1232.40 997.60" width="1232.40" height="997.60" font-family="Inter, ui-sans-serif, system-ui, sans-serif">
+  <defs>
+    <marker id="gl-arrow-0" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="10.00" markerHeight="10.00" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 12 6 L 0 10.5 z" fill="#475569" />
+    </marker>
+  </defs>
+  <rect width="1232.40" height="997.60" fill="#ffffff" />
+  <g data-container-id="inputs">
+    <rect x="45.00" y="24.00" width="1142.40" height="178.80" rx="6.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="57.00" y="44.00" font-size="13" font-weight="600" fill="#0f172a">1. Input Parsers -&gt; Compound GraphDocument IR</text>
+  </g>
+  <g data-container-id="experts">
+    <rect x="194.80" y="238.00" width="842.80" height="140.80" rx="6.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="206.80" y="258.00" font-size="13" font-weight="600" fill="#0f172a">2. Placement Experts (rayon parallel)</text>
+  </g>
+  <g data-container-id="outputs">
+    <rect x="24.00" y="794.80" width="1184.40" height="178.80" rx="6.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="36.00" y="814.80" font-size="13" font-weight="600" fill="#0f172a">7. Rendering &amp; Export Formats</text>
+  </g>
+  <g data-edge-id="e0" data-edge-src="inputs" data-edge-dst="experts" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 616.20 202.80 L 616.20 238.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e1" data-edge-src="experts" data-edge-dst="route" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 616.20 378.80 L 616.20 414.00" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e2" data-edge-src="route" data-edge-dst="score" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 616.20 474.00 L 616.20 509.20" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e3" data-edge-src="score" data-edge-dst="compact" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 616.20 569.20 L 616.20 604.40" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e4" data-edge-src="compact" data-edge-dst="polish" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 616.20 664.40 L 616.20 699.60" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-edge-id="e5" data-edge-src="polish" data-edge-dst="outputs" data-edge-directed="true" data-edge-hops="0" color="#475569">
+    <path d="M 616.20 759.60 L 616.20 794.80" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#gl-arrow-0)" />
+  </g>
+  <g data-node-id="route">
+    <rect x="364.00" y="414.00" width="504.40" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="616.20" y="439.14" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="616.20" dy="0.0">3. Orthogonal Routing &amp; Shared Cache</tspan><tspan x="616.20" dy="17.4">A* visibility grid, WueOrtho nudging, metro bus ordering</tspan></text>
+  </g>
+  <g data-node-id="score">
+    <rect x="410.20" y="509.20" width="412.00" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="616.20" y="534.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="616.20" dy="0.0">4. Multi-Objective Scorer &amp; Defect Gate</tspan><tspan x="616.20" dy="17.4">16 RankTerms + placement pruning (&gt;40 leaves)</tspan></text>
+  </g>
+  <g data-node-id="compact">
+    <rect x="418.60" y="604.40" width="395.20" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="616.20" y="629.54" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="616.20" dy="0.0">5. Klau-Mutzel Compaction (rayon finalists)</tspan><tspan x="616.20" dy="17.4">Visibility DAG + L1-median wire shortening</tspan></text>
+  </g>
+  <g data-node-id="polish">
+    <rect x="380.80" y="699.60" width="470.80" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="616.20" y="724.74" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="616.20" dy="0.0">6. Final Polish</tspan><tspan x="616.20" dy="17.4">End centering, pendant leaves, optional --octolinear</tspan></text>
+  </g>
+  <g data-node-id="inputs.rust">
+    <rect x="67.40" y="90.20" width="143.20" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="139.00" y="115.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="139.00" dy="0.0">Rust IR</tspan><tspan x="139.00" dy="17.4">GraphDocument</tspan></text>
+  </g>
+  <g data-node-id="inputs.d2">
+    <rect x="234.60" y="90.20" width="118.00" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="293.60" y="115.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="293.60" dy="0.0">D2</tspan><tspan x="293.60" dy="17.4">format::d2</tspan></text>
+  </g>
+  <g data-node-id="inputs.mermaid">
+    <rect x="376.60" y="90.20" width="151.60" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="452.40" y="115.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="452.40" dy="0.0">Mermaid</tspan><tspan x="452.40" dy="17.4">input::mermaid</tspan></text>
+  </g>
+  <g data-node-id="inputs.k8s">
+    <rect x="552.20" y="71.20" width="286.00" height="98.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="695.20" y="97.98" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="695.20" dy="0.0">Kubernetes / Helm</tspan><tspan x="695.20" dy="17.4">input::k8s</tspan><tspan x="695.20" dy="17.4">--group-by component|namespace</tspan><tspan x="695.20" dy="17.4">-f, --set, --release</tspan></text>
+  </g>
+  <g data-node-id="inputs.cfn">
+    <rect x="862.20" y="80.70" width="302.80" height="79.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="1013.60" y="106.66" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="1013.60" dy="0.0">CloudFormation / CDK</tspan><tspan x="1013.60" dy="17.4">input::cfn</tspan><tspan x="1013.60" dy="17.4">--stack-group-by construct|stack</tspan></text>
+  </g>
+  <g data-node-id="experts.layered">
+    <rect x="217.20" y="285.20" width="143.20" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="288.80" y="310.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="288.80" dy="0.0">Layered</tspan><tspan x="288.80" dy="17.4">Sugiyama + BK</tspan></text>
+  </g>
+  <g data-node-id="experts.tree">
+    <rect x="384.40" y="285.20" width="168.40" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="468.60" y="310.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="468.60" dy="0.0">OrthoTree</tspan><tspan x="468.60" dy="17.4">Reingold-Tilford</tspan></text>
+  </g>
+  <g data-node-id="experts.grid">
+    <rect x="576.80" y="285.20" width="104.00" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="628.80" y="310.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="628.80" dy="0.0">GridPack</tspan><tspan x="628.80" dy="17.4">AR-aware</tspan></text>
+  </g>
+  <g data-node-id="experts.stress">
+    <rect x="704.80" y="285.20" width="176.80" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="793.20" y="310.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="793.20" dy="0.0">ConstrainedStress</tspan><tspan x="793.20" dy="17.4">VPSC + ACA</tspan></text>
+  </g>
+  <g data-node-id="experts.hola">
+    <rect x="905.60" y="285.20" width="109.60" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="960.40" y="310.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="960.40" dy="0.0">HolaArcol</tspan><tspan x="960.40" dy="17.4">HOLA peel</tspan></text>
+  </g>
+  <g data-node-id="outputs.svg">
+    <rect x="46.40" y="861.00" width="218.80" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="155.80" y="886.14" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="155.80" dy="0.0">Flat SVG</tspan><tspan x="155.80" dy="17.4">hops, outline fit, CSS</tspan></text>
+  </g>
+  <g data-node-id="outputs.iso">
+    <rect x="289.20" y="842.00" width="319.60" height="98.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="449.00" y="868.78" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="449.00" dy="0.0">Isometric / Plan</tspan><tspan x="449.00" dy="17.4">--projection isometric|plan|switch</tspan><tspan x="449.00" dy="17.4">--profile spatial</tspan><tspan x="449.00" dy="17.4">--icon-pack, --kinds, --footprint</tspan></text>
+  </g>
+  <g data-node-id="outputs.png">
+    <rect x="632.80" y="861.00" width="168.40" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="717.00" y="886.14" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="717.00" dy="0.0">PNG / APNG</tspan><tspan x="717.00" dy="17.4">still &amp; animated</tspan></text>
+  </g>
+  <g data-node-id="outputs.json">
+    <rect x="825.20" y="861.00" width="176.80" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="913.60" y="886.14" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="913.60" dy="0.0">Geometry JSON</tspan><tspan x="913.60" dy="17.4">boxes &amp; polylines</tspan></text>
+  </g>
+  <g data-node-id="outputs.wasm">
+    <rect x="1026.00" y="861.00" width="160.00" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="1106.00" y="886.14" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="1106.00" dy="0.0">WebAssembly</tspan><tspan x="1106.00" dy="17.4">JS / TS library</tspan></text>
+  </g>
+  <g data-label-owner-edge="e0">
+    <text x="674.00" y="224.40" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">variant matrix</text>
+  </g>
+  <g data-label-owner-edge="e1">
+    <text x="674.00" y="400.40" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">OnceLock dedup</text>
+  </g>
+  <g data-label-owner-edge="e3">
+    <text x="670.55" y="590.80" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">top finalists</text>
+  </g>
+  <g data-label-owner-edge="e4">
+    <text x="674.00" y="686.00" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="#334155">winning layout</text>
+  </g>
+</svg>
