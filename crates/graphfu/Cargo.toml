@@ -23,6 +23,8 @@ default = ["artwork"]
 artwork = ["graphfu-iso/artwork"]
 
 [dependencies]
+d2-rs-core.workspace = true
+d2-rs-language.workspace = true
 graphfu-engine.workspace = true
 graphfu-iso.workspace = true
 serde.workspace = true

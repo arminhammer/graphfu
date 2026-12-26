@@ -104,3 +104,20 @@ pub fn parse_stacks(text: &str) -> Result<Vec<Stack>, TemplateError> {
 pub fn templates_to_graph(text: &str, options: &GraphOptions) -> Result<Graph, TemplateError> {
     Ok(to_document(&Model::new(parse_stacks(text)?), options))
 }
+
+#[cfg(test)]
+mod key_order_tests {
+    use super::*;
+
+    // `preserve_order` is on for `serde_json` (`d2-rs` enables it), so the reader sorts.
+    #[test]
+    fn the_order_of_a_templates_keys_does_not_change_the_drawing() {
+        let queue = r#""Queue":{"Type":"AWS::SQS::Queue"}"#;
+        let topic = r#""Topic":{"Type":"AWS::SNS::Topic"}"#;
+        let draw = |first: &str, second: &str| {
+            let text = format!(r#"{{"Resources":{{{first},{second}}}}}"#);
+            templates_to_graph(&text, &GraphOptions::default()).unwrap()
+        };
+        assert_eq!(draw(queue, topic), draw(topic, queue));
+    }
+}

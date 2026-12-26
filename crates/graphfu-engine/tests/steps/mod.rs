@@ -2828,21 +2828,21 @@ fn assert_multi_obstacle_metro_route(world: &mut TestWorld) {
 #[given("two side-by-side containers with three inverted cross-container edges")]
 fn two_containers_inverted(world: &mut TestWorld) {
     let source = "direction: right
-left: {
+west: {
   grid-columns: 1
   a1
   a2
   a3
 }
-right: {
+east: {
   grid-columns: 1
   b1
   b2
   b3
 }
-left.a1 -> right.b3
-left.a2 -> right.b2
-left.a3 -> right.b1
+west.a1 -> east.b3
+west.a2 -> east.b2
+west.a3 -> east.b1
 ";
     world.synthetic_doc = Some(d2_to_document(source).unwrap());
 }
@@ -2850,16 +2850,16 @@ left.a3 -> right.b1
 #[given("two side-by-side containers with vertically offset children and a direct container edge")]
 fn two_containers_offset(world: &mut TestWorld) {
     let source = "direction: right
-left: {
+west: {
   direction: down
   top_a -> mid_a -> low_a
 }
-right: {
+east: {
   direction: down
   top_b -> mid_b -> bot_b
 }
-left.top_a -> right.bot_b
-left -> right
+west.top_a -> east.bot_b
+west -> east
 ";
     world.synthetic_doc = Some(d2_to_document(source).unwrap());
 }

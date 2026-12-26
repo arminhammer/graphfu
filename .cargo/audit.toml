@@ -3,4 +3,10 @@ ignore = [
     # humantime is unmaintained. Reached only through the `cucumber` dev-dependency.
     # Remove once a cucumber release drops it (still present in 0.23.0).
     "RUSTSEC-2026-0542",
+    # `d2-rs-math` pins quick-xml 0.36.2 (denial of service in SVG parsing). graphfu only
+    # compiles D2 graphs and renders no math. Remove once `d2-rs` updates it.
+    "RUSTSEC-2026-0194",
+    "RUSTSEC-2026-0195",
+    # ttf-parser, under `d2-rs`, is unmaintained with no safe upgrade.
+    "RUSTSEC-2026-0192",
 ]

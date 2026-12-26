@@ -1,916 +1,368 @@
-//! Lowering from parsed D2 statements into [`GraphDocument`].
+//! Builds a [`GraphDocument`] from D2's compiled graph.
 
-use std::collections::{BTreeMap, BTreeSet};
-
-use crate::input::d2::lexer::{AstStmt, AstValue, EdgeOp};
 use graphfu_engine::num::Cast as _;
 use graphfu_engine::{
     ContainerSpec, EdgeSpec, EdgeVisualStyle, EndpointRef, FlowDirection, GraphDocument, GridSpec,
     NodeShape, NodeSpec, PinnedPosition, PortSide, PortSpec, VisualStyle,
 };
+use serde_json::Value;
 
-#[derive(Debug, Clone, Default)]
-struct DraftProps {
-    label: Option<String>,
-    raw_value: Option<String>,
-    value_is_block_string: bool,
-    constraint: Option<String>,
-    shape: Option<NodeShape>,
-    width: Option<f64>,
-    height: Option<f64>,
-    left: Option<f64>,
-    top: Option<f64>,
-    direction: Option<FlowDirection>,
-    grid: Option<GridSpec>,
-    style: VisualStyle,
-    near: Option<String>,
-    classes: Vec<String>,
-    explicit: bool,
+use super::compile::{Compiled, Extras, key};
+
+/// The non-empty string at `pointer`.
+fn text<'a>(value: &'a Value, pointer: &str) -> Option<&'a str> {
+    value
+        .pointer(pointer)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
 }
 
-#[derive(Debug, Clone, Default)]
-struct DraftScope {
-    id: String,
-    props: DraftProps,
-    child_order: Vec<String>,
-    children: BTreeMap<String, Self>,
+fn list<'a>(value: &'a Value, pointer: &str) -> &'a [Value] {
+    value
+        .pointer(pointer)
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
 }
 
-impl DraftScope {
-    fn new(id: String) -> Self {
-        Self {
-            id,
-            ..Self::default()
-        }
-    }
-
-    fn child_mut(&mut self, key: &str) -> &mut Self {
-        if !self.children.contains_key(key) {
-            self.child_order.push(key.to_owned());
-            self.children
-                .insert(key.to_owned(), Self::new(key.to_owned()));
-        }
-        self.children
-            .entry(key.to_owned())
-            .or_insert_with(|| Self::new(key.to_owned()))
-    }
-
-    fn lookup_path(&self, path: &[String]) -> Option<&Self> {
-        let mut cur = self;
-        for seg in path {
-            cur = cur.children.get(seg.as_str())?;
-        }
-        Some(cur)
-    }
-
-    fn materialize_path(&mut self, path: &[String]) {
-        let mut cur = self;
-        for seg in path {
-            cur = cur.child_mut(seg);
-        }
-    }
+fn index(value: &Value, name: &str) -> Option<usize> {
+    usize::try_from(value.get(name)?.as_u64()?).ok()
 }
 
-#[derive(Debug, Clone)]
-struct DraftEdge {
-    scope_path: Vec<String>,
-    src_path: Vec<String>,
-    dst_path: Vec<String>,
-    op: EdgeOp,
-    label: Option<String>,
-    block: Option<Vec<AstStmt>>,
+fn number(attributes: &Value, name: &str) -> Option<f64> {
+    text(attributes, &format!("/{name}/value"))?.parse().ok()
 }
 
-#[derive(Default)]
-struct LowerCtx {
-    vars: BTreeMap<String, String>,
-    classes: BTreeMap<String, DraftProps>,
-    edges: Vec<DraftEdge>,
+fn count(attributes: &Value, name: &str) -> Option<usize> {
+    number(attributes, name)
+        .filter(|n| *n >= 1.0)
+        .map(|n| n.round().to_usize())
 }
 
-/// Convert parsed top-level D2 statements into a normalized [`GraphDocument`].
-#[must_use]
-pub(super) fn lower_statements(stmts: &[AstStmt]) -> GraphDocument {
-    let mut ctx = LowerCtx::default();
-    let mut root = DraftScope::new(String::new());
-    let mut scope_path = Vec::new();
-    eval_block(&mut ctx, &mut root, stmts, &mut scope_path);
-
-    let classes = ctx.classes.clone();
-    let vars = ctx.vars.clone();
-    apply_classes_recursive(&mut root, &classes, &vars);
-
-    let resolved_edges = build_edges(&ctx, &mut root);
-
-    let mut containers = Vec::new();
-    let mut root_nodes = Vec::new();
-    for key in &root.child_order {
-        if let Some(child) = root.children.get(key) {
-            match lower_scope(child, None) {
-                LoweredItem::Node(n) => root_nodes.push(n),
-                LoweredItem::Container(c) => containers.push(c),
-            }
-        }
+fn icon(attributes: &Value) -> Option<String> {
+    let url = attributes.get("icon").filter(|v| !v.is_null())?;
+    let part = |name: &str| text(url, &format!("/{name}")).unwrap_or_default();
+    let (scheme, host, path) = (part("Scheme"), part("Host"), part("Path"));
+    let query = part("RawQuery");
+    let mut link = match (scheme.is_empty(), part("Opaque")) {
+        (true, _) => format!("{host}{path}"),
+        (false, "") => format!("{scheme}://{host}{path}"),
+        (false, opaque) => format!("{scheme}:{opaque}"),
+    };
+    if !query.is_empty() {
+        link = format!("{link}?{query}");
     }
-
-    let title = root
-        .props
-        .label
-        .clone()
-        .or_else(|| find_title_node_label(&root_nodes));
-
-    GraphDocument {
-        title,
-        direction: root.props.direction.unwrap_or_default(),
-        root_nodes,
-        containers,
-        edges: resolved_edges,
-    }
+    Some(link)
 }
 
-fn find_title_node_label(nodes: &[NodeSpec]) -> Option<String> {
-    nodes
+#[expect(
+    clippy::field_reassign_with_default,
+    reason = "`VisualStyle` is non-exhaustive, so it has no literal form here"
+)]
+fn style(attributes: &Value) -> VisualStyle {
+    let word = |name: &str| text(attributes, &format!("/style/{name}/value")).map(str::to_owned);
+    let real = |name: &str| word(name).and_then(|v| v.parse().ok());
+    let flag = |name: &str| word(name).is_some_and(|v| v.eq_ignore_ascii_case("true"));
+    let mut style = VisualStyle::default();
+    style.fill = word("fill");
+    style.stroke = word("stroke");
+    style.font_color = word("fontColor");
+    style.stroke_width = real("strokeWidth");
+    style.stroke_dash = real("strokeDash");
+    style.border_radius = real("borderRadius");
+    style.font_size = real("fontSize");
+    style.opacity = real("opacity");
+    style.bold = flag("bold");
+    style.italic = flag("italic");
+    style.double_border = flag("doubleBorder");
+    style.three_d = flag("3d");
+    style.animated = flag("animated");
+    style.icon = icon(attributes);
+    style
+}
+
+/// Column or member lines of a table or class, and a table's ports.
+fn rows(object: &Value, public: &[String]) -> (Vec<String>, Vec<PortSpec>) {
+    let (mut lines, mut ports) = (Vec::new(), Vec::new());
+    for (order, column) in list(object, "/sql_table/columns").iter().enumerate() {
+        let name = text(column, "/name/label").unwrap_or_default();
+        let kind = text(column, "/type/label").unwrap_or("any");
+        let constraints: Vec<&str> = list(column, "/constraint")
+            .iter()
+            .filter_map(Value::as_str)
+            // D2 hyphenates the two keys; show them as D2 sources write them.
+            .map(|c| match c {
+                "primary-key" => "primary_key",
+                "foreign-key" => "foreign_key",
+                other => other,
+            })
+            .collect();
+        let line = if constraints.is_empty() {
+            format!("{name}: {kind}")
+        } else {
+            format!("{name}: {kind} [{}]", constraints.join(", "))
+        };
+        lines.push(line.clone());
+        ports.push(PortSpec {
+            id: name.to_owned(),
+            label: line,
+            side: if order.is_multiple_of(2) {
+                PortSide::Right
+            } else {
+                PortSide::Left
+            },
+            order,
+        });
+    }
+    let members = list(object, "/class/fields")
         .iter()
-        .find(|n| n.id == "title" && n.shape == NodeShape::Text)
-        .map(|n| n.label.clone())
+        .chain(list(object, "/class/methods"));
+    for member in members {
+        let name = text(member, "/name").unwrap_or_default();
+        let mark = match text(member, "/visibility") {
+            Some("private") => "-",
+            Some("protected") => "#",
+            _ if public.iter().any(|p| p == name) => "+",
+            _ => "",
+        };
+        match text(member, "/type").or_else(|| text(member, "/return")) {
+            Some(kind) => lines.push(format!("{mark}{name}: {kind}")),
+            None => lines.push(format!("{mark}{name}")),
+        }
+    }
+    (lines, ports)
 }
 
-enum LoweredItem {
+enum Item {
     Node(NodeSpec),
     Container(ContainerSpec),
 }
 
-fn eval_block(
-    ctx: &mut LowerCtx,
-    scope: &mut DraftScope,
-    stmts: &[AstStmt],
-    scope_path: &mut Vec<String>,
-) {
-    for stmt in stmts {
-        match stmt {
-            AstStmt::Glob { .. } => {}
-            AstStmt::Assign {
-                path, value, block, ..
-            } => {
-                eval_assign(
-                    ctx,
-                    scope,
-                    path,
-                    value.as_ref(),
-                    block.as_deref(),
-                    scope_path,
-                );
-            }
-            AstStmt::Edge {
-                chain,
-                label,
-                block,
-                ..
-            } => {
-                for pair in chain.windows(2) {
-                    if let (Some(src), Some(dst)) = (pair.first(), pair.get(1)) {
-                        ctx.edges.push(DraftEdge {
-                            scope_path: scope_path.clone(),
-                            src_path: src.path.clone(),
-                            dst_path: dst.path.clone(),
-                            op: dst.op_from_prev.unwrap_or(EdgeOp::Forward),
-                            label: label.as_deref().map(|s| substitute_vars(&ctx.vars, s)),
-                            block: block.clone(),
-                        });
-                    }
-                }
-            }
-        }
-    }
+struct Boxes<'a> {
+    compiled: &'a Compiled,
+    /// D2's absolute IDs, quoted and escaped where the name needs it.
+    ids: Vec<String>,
+    /// The same paths spelled by bare names, as the extensions are keyed.
+    paths: Vec<String>,
+    children: Vec<Vec<usize>>,
 }
 
-fn eval_assign(
-    ctx: &mut LowerCtx,
-    scope: &mut DraftScope,
-    path: &[String],
-    value: Option<&AstValue>,
-    block: Option<&[AstStmt]>,
-    scope_path: &mut Vec<String>,
-) {
-    let Some(first) = path.first() else {
-        return;
-    };
-    let lower_first = first.to_ascii_lowercase();
-
-    if lower_first == "vars" {
-        if let Some(stmts) = block {
-            collect_vars(&[], stmts, &mut ctx.vars);
-        } else if let Some(rest) = path.get(1..)
-            && let Some(AstValue::Scalar { text, .. }) = value
-        {
-            ctx.vars.insert(rest.join("."), text.clone());
-        }
-        return;
+impl Boxes<'_> {
+    fn object(&self, at: usize) -> &Value {
+        list(&self.compiled.source, "/objects")
+            .get(at)
+            .unwrap_or(&Value::Null)
     }
 
-    if lower_first == "classes" {
-        collect_classes(ctx, path.get(1..).unwrap_or(&[]), value, block);
-        return;
+    fn id(&self, at: usize) -> String {
+        self.ids.get(at).cloned().unwrap_or_default()
     }
 
-    if is_ignored_meta_key(&lower_first) {
-        return;
-    }
-
-    if is_property_key(&lower_first) {
-        apply_property(&ctx.vars, &mut scope.props, path, value, block);
-        return;
-    }
-
-    scope_path.push(first.clone());
-    let child = scope.child_mut(first);
-    if path.len() == 1 {
-        child.props.explicit = true;
-        if let Some(val) = value {
-            apply_direct_value(&ctx.vars, &mut child.props, val);
-        }
-        if let Some(stmts) = block {
-            eval_block(ctx, child, stmts, scope_path);
-        }
-    } else if let Some(rest) = path.get(1..) {
-        eval_assign(ctx, child, rest, value, block, scope_path);
-    }
-    scope_path.pop();
-}
-
-fn collect_vars(prefix: &[String], stmts: &[AstStmt], out: &mut BTreeMap<String, String>) {
-    for stmt in stmts {
-        if let AstStmt::Assign {
-            path, value, block, ..
-        } = stmt
-        {
-            let mut full = prefix.to_vec();
-            full.extend(path.iter().cloned());
-            if let Some(AstValue::Scalar { text, .. }) = value {
-                out.insert(full.join("."), text.clone());
-            }
-            if let Some(inner) = block {
-                collect_vars(&full, inner, out);
-            }
-        }
-    }
-}
-
-fn collect_classes(
-    ctx: &mut LowerCtx,
-    tail: &[String],
-    value: Option<&AstValue>,
-    block: Option<&[AstStmt]>,
-) {
-    if tail.is_empty() {
-        let Some(stmts) = block else {
-            return;
-        };
-        for stmt in stmts {
-            if let AstStmt::Assign {
-                path, value, block, ..
-            } = stmt
-            {
-                collect_classes(ctx, path, value.as_ref(), block.as_deref());
-            }
-        }
-        return;
-    }
-
-    let Some(class_name) = tail.first() else {
-        return;
-    };
-    let entry = ctx.classes.entry(class_name.clone()).or_default();
-    if let Some(prop_path) = tail.get(1..)
-        && !prop_path.is_empty()
-    {
-        apply_property(&ctx.vars, entry, prop_path, value, block);
-        return;
-    }
-    if let Some(stmts) = block {
-        apply_block_props(&ctx.vars, entry, stmts);
-    }
-}
-
-fn apply_block_props(vars: &BTreeMap<String, String>, props: &mut DraftProps, stmts: &[AstStmt]) {
-    for stmt in stmts {
-        if let AstStmt::Assign {
-            path, value, block, ..
-        } = stmt
-        {
-            apply_property(vars, props, path, value.as_ref(), block.as_deref());
-        }
-    }
-}
-
-fn is_ignored_meta_key(key: &str) -> bool {
-    matches!(
-        key,
-        "d2-config" | "explanation" | "layers" | "scenarios" | "steps"
-    )
-}
-
-fn is_property_key(key: &str) -> bool {
-    matches!(
-        key,
-        "label"
-            | "shape"
-            | "style"
-            | "width"
-            | "height"
-            | "top"
-            | "left"
-            | "direction"
-            | "grid-columns"
-            | "grid-rows"
-            | "grid-gap"
-            | "near"
-            | "icon"
-            | "tooltip"
-            | "link"
-            | "class"
-            | "constraint"
-            | "source-arrowhead"
-            | "target-arrowhead"
-    )
-}
-
-fn substitute_vars(vars: &BTreeMap<String, String>, text: &str) -> String {
-    if vars.is_empty() || !text.contains("${") {
-        return text.to_owned();
-    }
-    let mut out = text.to_owned();
-    for (k, v) in vars {
-        let needle = format!("${{{k}}}");
-        if out.contains(&needle) {
-            out = out.replace(&needle, v);
-        }
-    }
-    out
-}
-
-fn scalar_text(vars: &BTreeMap<String, String>, val: Option<&AstValue>) -> Option<String> {
-    match val {
-        Some(AstValue::Scalar { text, .. }) => Some(substitute_vars(vars, text)),
-        Some(AstValue::Array(items)) => Some(
-            items
-                .iter()
-                .map(|i| substitute_vars(vars, i))
-                .collect::<Vec<_>>()
-                .join(", "),
-        ),
-        None => None,
-    }
-}
-
-fn parse_number(val: Option<&AstValue>) -> Option<f64> {
-    let AstValue::Scalar { text, .. } = val? else {
-        return None;
-    };
-    let trimmed = text.trim();
-    let stripped = trimmed.strip_suffix("px").unwrap_or(trimmed).trim();
-    if stripped.eq_ignore_ascii_case("auto") {
-        return None;
-    }
-    stripped.parse::<f64>().ok().filter(|v| v.is_finite())
-}
-
-/// Status light colors: an array (`[green; red]`) or whitespace-separated scalar.
-fn led_colors(vars: &BTreeMap<String, String>, val: Option<&AstValue>) -> Vec<String> {
-    match val {
-        Some(AstValue::Scalar { text, .. }) => substitute_vars(vars, text)
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect(),
-        Some(AstValue::Array(items)) => items
+    /// Members written with a `+` in the box or its classes.
+    fn public_marks(&self, path: &str, attributes: &Value) -> Vec<String> {
+        list(attributes, "/classes")
             .iter()
-            .map(|i| substitute_vars(vars, i).trim().to_owned())
-            .filter(|c| !c.is_empty())
-            .collect(),
-        None => Vec::new(),
-    }
-}
-
-fn parse_bool(val: Option<&AstValue>) -> Option<bool> {
-    let AstValue::Scalar { text, .. } = val? else {
-        return None;
-    };
-    match text.trim().to_ascii_lowercase().as_str() {
-        "true" | "1" | "yes" => Some(true),
-        "false" | "0" | "no" => Some(false),
-        _ => None,
-    }
-}
-
-fn apply_direct_value(vars: &BTreeMap<String, String>, props: &mut DraftProps, val: &AstValue) {
-    match val {
-        AstValue::Scalar {
-            text,
-            is_block_string,
-        } => {
-            let expanded = substitute_vars(vars, text);
-            props.raw_value = Some(expanded.clone());
-            if *is_block_string {
-                props.value_is_block_string = true;
-            }
-            if props.label.is_none() {
-                props.label = Some(expanded);
-            }
-        }
-        AstValue::Array(items) => {
-            let joined = items
-                .iter()
-                .map(|i| substitute_vars(vars, i))
-                .collect::<Vec<_>>()
-                .join(", ");
-            props.raw_value = Some(joined.clone());
-            if props.label.is_none() {
-                props.label = Some(joined);
-            }
-        }
-    }
-}
-
-fn apply_property(
-    vars: &BTreeMap<String, String>,
-    props: &mut DraftProps,
-    path: &[String],
-    value: Option<&AstValue>,
-    block: Option<&[AstStmt]>,
-) {
-    let Some(first) = path.first() else {
-        return;
-    };
-    let key = first.to_ascii_lowercase();
-    match key.as_str() {
-        "label" if path.len() == 1 => {
-            if let Some(text) = scalar_text(vars, value) {
-                props.label = Some(text);
-            }
-        }
-        "shape" => {
-            if let Some(text) = scalar_text(vars, value) {
-                props.shape = Some(NodeShape::from_d2_name(&text));
-            }
-        }
-        "width" => props.width = parse_number(value),
-        "height" => props.height = parse_number(value),
-        "left" => props.left = parse_number(value),
-        "top" => props.top = parse_number(value),
-        "near" if path.len() == 1 => {
-            if let Some(text) = scalar_text(vars, value) {
-                props.near = Some(text);
-            }
-        }
-        "direction" => {
-            if let Some(text) = scalar_text(vars, value) {
-                props.direction = FlowDirection::from_keyword(&text);
-            }
-        }
-        "grid-columns" => {
-            if let Some(n) = parse_number(value).filter(|v| *v >= 1.0) {
-                let cols = n.round().to_usize();
-                props.grid.get_or_insert_with(GridSpec::default).columns = Some(cols);
-            }
-        }
-        "grid-rows" => {
-            if let Some(n) = parse_number(value).filter(|v| *v >= 1.0) {
-                let rows = n.round().to_usize();
-                props.grid.get_or_insert_with(GridSpec::default).rows = Some(rows);
-            }
-        }
-        "grid-gap" => {
-            if let Some(gap) = parse_number(value).filter(|v| *v >= 0.0) {
-                props.grid.get_or_insert_with(GridSpec::default).gap = gap;
-            }
-        }
-        "class" => match value {
-            Some(AstValue::Scalar { text, .. }) => {
-                props.classes.push(substitute_vars(vars, text));
-            }
-            Some(AstValue::Array(items)) => {
-                for item in items {
-                    props.classes.push(substitute_vars(vars, item));
-                }
-            }
-            None => {}
-        },
-        "constraint" => {
-            props.constraint = scalar_text(vars, value);
-        }
-        "icon" if path.len() == 1 => props.style.icon = scalar_text(vars, value),
-        "style" => apply_style_path(
-            vars,
-            &mut props.style,
-            path.get(1..).unwrap_or(&[]),
-            value,
-            block,
-        ),
-        _ => {}
-    }
-}
-
-fn apply_style_path(
-    vars: &BTreeMap<String, String>,
-    style: &mut VisualStyle,
-    tail: &[String],
-    value: Option<&AstValue>,
-    block: Option<&[AstStmt]>,
-) {
-    if tail.is_empty() {
-        if let Some(stmts) = block {
-            for stmt in stmts {
-                if let AstStmt::Assign {
-                    path, value, block, ..
-                } = stmt
-                {
-                    apply_style_path(vars, style, path, value.as_ref(), block.as_deref());
-                }
-            }
-        }
-        return;
+            .filter_map(Value::as_str)
+            .map(|class| key(&format!("classes.{class}")))
+            .chain([key(path)])
+            .filter_map(|name| self.compiled.extras.get(&name))
+            .flat_map(|extras| extras.public.iter().cloned())
+            .collect()
     }
 
-    let Some(prop) = tail.first() else {
-        return;
-    };
-    match prop.to_ascii_lowercase().as_str() {
-        "fill" => style.fill = scalar_text(vars, value),
-        "stroke" => style.stroke = scalar_text(vars, value),
-        "font-color" => style.font_color = scalar_text(vars, value),
-        "stroke-width" => style.stroke_width = parse_number(value),
-        "stroke-dash" => style.stroke_dash = parse_number(value),
-        "border-radius" => style.border_radius = parse_number(value),
-        "font-size" => style.font_size = parse_number(value),
-        "opacity" => style.opacity = parse_number(value),
-        "bold" => {
-            if let Some(b) = parse_bool(value) {
-                style.bold = b;
-            }
-        }
-        "italic" => {
-            if let Some(b) = parse_bool(value) {
-                style.italic = b;
-            }
-        }
-        "double-border" => {
-            if let Some(b) = parse_bool(value) {
-                style.double_border = b;
-            }
-        }
-        "3d" => {
-            if let Some(b) = parse_bool(value) {
-                style.three_d = b;
-            }
-        }
-        "elevation" => style.elevation = parse_number(value),
-        "animated" => {
-            if let Some(b) = parse_bool(value) {
-                style.animated = b;
-            }
-        }
-        "led" => style.led = led_colors(vars, value),
-        _ => {}
-    }
-}
-
-fn apply_classes_recursive(
-    scope: &mut DraftScope,
-    classes: &BTreeMap<String, DraftProps>,
-    vars: &BTreeMap<String, String>,
-) {
-    if !scope.props.classes.is_empty() {
-        let mut merged = DraftProps::default();
-        for class_name in &scope.props.classes {
-            if let Some(template) = classes.get(class_name.as_str()) {
-                merge_props_overlay(&mut merged, template);
-            }
-        }
-        merge_props_overlay(&mut merged, &scope.props);
-        merged.classes.clone_from(&scope.props.classes);
-        scope.props = merged;
-    }
-    if scope.props.shape.is_none() && scope.props.value_is_block_string {
-        scope.props.shape = Some(NodeShape::Text);
-    }
-    let _ = vars;
-    for child in scope.children.values_mut() {
-        apply_classes_recursive(child, classes, vars);
-    }
-}
-
-fn merge_props_overlay(dst: &mut DraftProps, src: &DraftProps) {
-    if src.label.is_some() {
-        dst.label.clone_from(&src.label);
-    }
-    if src.raw_value.is_some() {
-        dst.raw_value.clone_from(&src.raw_value);
-    }
-    dst.value_is_block_string |= src.value_is_block_string;
-    if src.constraint.is_some() {
-        dst.constraint.clone_from(&src.constraint);
-    }
-    if src.shape.is_some() {
-        dst.shape = src.shape;
-    }
-    if src.width.is_some() {
-        dst.width = src.width;
-    }
-    if src.height.is_some() {
-        dst.height = src.height;
-    }
-    if src.left.is_some() {
-        dst.left = src.left;
-    }
-    if src.top.is_some() {
-        dst.top = src.top;
-    }
-    if src.direction.is_some() {
-        dst.direction = src.direction;
-    }
-    if src.grid.is_some() {
-        dst.grid = src.grid;
-    }
-    if src.near.is_some() {
-        dst.near.clone_from(&src.near);
-    }
-    dst.explicit |= src.explicit;
-    merge_style(&mut dst.style, &src.style);
-}
-
-fn merge_style(dst: &mut VisualStyle, src: &VisualStyle) {
-    if src.fill.is_some() {
-        dst.fill.clone_from(&src.fill);
-    }
-    if src.stroke.is_some() {
-        dst.stroke.clone_from(&src.stroke);
-    }
-    if src.font_color.is_some() {
-        dst.font_color.clone_from(&src.font_color);
-    }
-    if src.stroke_width.is_some() {
-        dst.stroke_width = src.stroke_width;
-    }
-    if src.stroke_dash.is_some() {
-        dst.stroke_dash = src.stroke_dash;
-    }
-    if src.border_radius.is_some() {
-        dst.border_radius = src.border_radius;
-    }
-    if src.font_size.is_some() {
-        dst.font_size = src.font_size;
-    }
-    if src.opacity.is_some() {
-        dst.opacity = src.opacity;
-    }
-    dst.bold |= src.bold;
-    dst.italic |= src.italic;
-    dst.double_border |= src.double_border;
-    dst.three_d |= src.three_d;
-    if src.icon.is_some() {
-        dst.icon.clone_from(&src.icon);
-    }
-    if src.elevation.is_some() {
-        dst.elevation = src.elevation;
-    }
-    dst.animated |= src.animated;
-    if !src.led.is_empty() {
-        dst.led.clone_from(&src.led);
-    }
-}
-
-fn build_edges(ctx: &LowerCtx, root: &mut DraftScope) -> Vec<EdgeSpec> {
-    let mut out = Vec::with_capacity(ctx.edges.len());
-    for (idx, draft) in ctx.edges.iter().enumerate() {
-        let mut src_ref = resolve_endpoint(root, &draft.scope_path, &draft.src_path);
-        let mut dst_ref = resolve_endpoint(root, &draft.scope_path, &draft.dst_path);
-
-        let (directed, bidirectional) = match draft.op {
-            EdgeOp::Forward => (true, false),
-            EdgeOp::Backward => {
-                std::mem::swap(&mut src_ref, &mut dst_ref);
-                (true, false)
-            }
-            EdgeOp::Both => (true, true),
-            EdgeOp::Undirected => (false, false),
-        };
-
-        let mut style = EdgeVisualStyle::default();
-        if let Some(stmts) = draft.block.as_deref() {
-            extract_edge_style(&ctx.vars, stmts, &mut style);
-        }
-
-        out.push(EdgeSpec {
-            id: format!("e{idx}"),
-            source: src_ref,
-            target: dst_ref,
-            label: draft.label.clone(),
-            directed,
-            bidirectional,
-            style,
-        });
-    }
-    out
-}
-
-fn resolve_endpoint(
-    root: &mut DraftScope,
-    scope_path: &[String],
-    endpoint: &[String],
-) -> EndpointRef {
-    for prefix_len in (0..=scope_path.len()).rev() {
-        let prefix = scope_path.get(..prefix_len).unwrap_or(&[]);
-        let mut candidate = prefix.to_vec();
-        candidate.extend(endpoint.iter().cloned());
-
-        if candidate.len() >= 2
-            && let Some(parent_path) = candidate.get(..candidate.len().saturating_sub(1))
-            && let Some(col_name) = candidate.last()
-            && let Some(parent) = root.lookup_path(parent_path)
-            && parent.props.shape == Some(NodeShape::SqlTable)
-        {
-            return EndpointRef::port(parent_path.join("."), col_name.clone());
-        }
-
-        if root.lookup_path(&candidate).is_some() {
-            return EndpointRef::node(candidate.join("."));
-        }
-    }
-
-    let mut target_path = scope_path.to_vec();
-    target_path.extend(endpoint.iter().cloned());
-    root.materialize_path(&target_path);
-    EndpointRef::node(target_path.join("."))
-}
-
-fn extract_edge_style(
-    vars: &BTreeMap<String, String>,
-    stmts: &[AstStmt],
-    style: &mut EdgeVisualStyle,
-) {
-    let mut temp = VisualStyle::default();
-    for stmt in stmts {
-        if let AstStmt::Assign {
-            path, value, block, ..
-        } = stmt
-            && path
-                .first()
-                .is_some_and(|p| p.eq_ignore_ascii_case("style"))
-        {
-            apply_style_path(
-                vars,
-                &mut temp,
-                path.get(1..).unwrap_or(&[]),
-                value.as_ref(),
-                block.as_deref(),
-            );
-        }
-    }
-    style.animated |= temp.animated;
-    style.stroke = temp.stroke;
-    style.font_color = temp.font_color;
-    style.stroke_width = temp.stroke_width;
-    style.stroke_dash = temp.stroke_dash;
-}
-
-fn lower_scope(scope: &DraftScope, parent_id: Option<&str>) -> LoweredItem {
-    let full_id = parent_id.map_or_else(
-        || scope.id.clone(),
-        |prefix| format!("{prefix}.{}", scope.id),
-    );
-    let label = scope
-        .props
-        .label
-        .clone()
-        .unwrap_or_else(|| scope.id.clone());
-    let pinned = if scope.props.left.is_some() || scope.props.top.is_some() {
-        Some(PinnedPosition {
-            left: scope.props.left,
-            top: scope.props.top,
-        })
-    } else {
-        None
-    };
-
-    let shape = scope.props.shape.unwrap_or(NodeShape::Rectangle);
-    if shape == NodeShape::SqlTable {
-        return LoweredItem::Node(lower_sql_table(&full_id, label, pinned, scope));
-    }
-    if shape == NodeShape::Class {
-        return LoweredItem::Node(lower_class_node(&full_id, label, pinned, scope));
-    }
-
-    if !scope.child_order.is_empty() {
-        let mut nodes = Vec::new();
-        let mut containers = Vec::new();
-        let mut seen = BTreeSet::new();
-        for key in &scope.child_order {
-            if !seen.insert(key.as_str()) {
+    /// The box's style, with the extensions of its classes and then its own.
+    fn style(&self, path: &str, attributes: &Value) -> VisualStyle {
+        let mut style = style(attributes);
+        let classes = list(attributes, "/classes")
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|class| key(&format!("classes.{class}")));
+        for name in classes.chain([key(path)]) {
+            let Some(Extras { led, elevation, .. }) = self.compiled.extras.get(&name) else {
                 continue;
+            };
+            if !led.is_empty() {
+                style.led.clone_from(led);
             }
-            if let Some(child) = scope.children.get(key) {
-                match lower_scope(child, Some(&full_id)) {
-                    LoweredItem::Node(n) => nodes.push(n),
-                    LoweredItem::Container(c) => containers.push(c),
-                }
-            }
+            style.elevation = elevation.or(style.elevation);
         }
-        return LoweredItem::Container(ContainerSpec {
-            id: full_id,
-            label,
-            direction: scope.props.direction,
-            grid: scope.props.grid,
-            near: scope.props.near.clone(),
-            pinned,
-            style: scope.props.style.clone(),
-            nodes,
-            containers,
-        });
+        style
     }
 
-    LoweredItem::Node(NodeSpec {
-        id: full_id,
-        label,
-        shape,
-        width: scope.props.width,
-        height: scope.props.height,
-        near: scope.props.near.clone(),
-        pinned,
-        ports: Vec::new(),
-        detail_lines: Vec::new(),
-        style: scope.props.style.clone(),
-    })
-}
+    fn item(&self, at: usize) -> Item {
+        let object = self.object(at);
+        let attributes = object.get("attributes").unwrap_or(&Value::Null);
+        let id = self.id(at);
+        let label = text(attributes, "/label/value")
+            .unwrap_or_default()
+            .to_owned();
+        let shape = NodeShape::from_d2_name(text(attributes, "/shape/value").unwrap_or_default());
+        let (left, top) = (number(attributes, "left"), number(attributes, "top"));
+        let pinned = (left.is_some() || top.is_some()).then_some(PinnedPosition { left, top });
+        let near: Vec<&str> = list(attributes, "/near_key/path")
+            .iter()
+            .filter_map(|part| part.as_object()?.values().next())
+            .filter_map(|part| text(part, "/value/0/string"))
+            .collect();
+        let near = (!near.is_empty()).then(|| near.join("."));
+        let path = self.paths.get(at).map_or("", String::as_str);
+        let style = self.style(path, attributes);
+        let children = self.children.get(at).map_or(&[][..], Vec::as_slice);
+        let tabular = matches!(shape, NodeShape::SqlTable | NodeShape::Class);
 
-fn lower_sql_table(
-    full_id: &str,
-    label: String,
-    pinned: Option<PinnedPosition>,
-    scope: &DraftScope,
-) -> NodeSpec {
-    let mut ports = Vec::new();
-    let mut detail_lines = Vec::new();
-    for (idx, col_key) in scope.child_order.iter().enumerate() {
-        if let Some(col) = scope.children.get(col_key) {
-            let col_type = col.props.raw_value.as_deref().unwrap_or("any");
-            let line = col.props.constraint.as_deref().map_or_else(
-                || format!("{col_key}: {col_type}"),
-                |c| format!("{col_key}: {col_type} [{c}]"),
-            );
-            detail_lines.push(line.clone());
-            ports.push(PortSpec {
-                id: col_key.clone(),
-                label: line,
-                side: if idx % 2 == 0 {
-                    PortSide::Right
-                } else {
-                    PortSide::Left
-                },
-                order: idx,
+        if !tabular && !children.is_empty() {
+            let columns = count(attributes, "gridColumns");
+            let grid_rows = count(attributes, "gridRows");
+            let gap = number(attributes, "gridGap").filter(|g| *g >= 0.0);
+            let grid = (columns.is_some() || grid_rows.is_some() || gap.is_some()).then(|| {
+                let mut grid = GridSpec::default();
+                grid.columns = columns;
+                grid.rows = grid_rows;
+                grid.gap = gap.unwrap_or(grid.gap);
+                grid
+            });
+            let (mut nodes, mut containers) = (Vec::new(), Vec::new());
+            for &child in children {
+                match self.item(child) {
+                    Item::Node(node) => nodes.push(node),
+                    Item::Container(container) => containers.push(container),
+                }
+            }
+            let direction =
+                text(attributes, "/direction/value").and_then(FlowDirection::from_keyword);
+            return Item::Container(ContainerSpec {
+                id,
+                label,
+                direction,
+                grid,
+                near,
+                pinned,
+                style,
+                nodes,
+                containers,
             });
         }
+
+        let (detail_lines, ports) = rows(object, &self.public_marks(path, attributes));
+        Item::Node(NodeSpec {
+            id,
+            label,
+            shape,
+            width: number(attributes, "width"),
+            height: number(attributes, "height"),
+            near,
+            pinned,
+            ports,
+            detail_lines,
+            style,
+        })
     }
-    NodeSpec {
-        id: full_id.to_owned(),
-        label,
-        shape: NodeShape::SqlTable,
-        width: scope.props.width,
-        height: scope.props.height,
-        near: scope.props.near.clone(),
-        pinned,
-        ports,
-        detail_lines,
-        style: scope.props.style.clone(),
+
+    fn edge(&self, at: usize, edge: &Value) -> Option<EdgeSpec> {
+        let graph = &self.compiled.graph;
+        let columns = list(graph, "/edge_table_columns").get(at);
+        let end = |name: &str| {
+            let node = index(edge, name)?;
+            let port = columns.and_then(|c| index(c, name)).and_then(|column| {
+                text(
+                    self.object(node),
+                    &format!("/sql_table/columns/{column}/name/label"),
+                )
+            });
+            let id = self.ids.get(node)?.clone();
+            Some(match port {
+                Some(port) => EndpointRef::port(id, port),
+                None => EndpointRef::node(id),
+            })
+        };
+        let (mut source, mut target) = (end("source")?, end("target")?);
+        let arrows = list(graph, "/edge_arrows").get(at);
+        let arrow = |name: &str| arrows.and_then(|a| a.get(name)) == Some(&Value::Bool(true));
+        let (at_source, at_target) = (arrow("source"), arrow("target"));
+        if at_source && !at_target {
+            std::mem::swap(&mut source, &mut target);
+        }
+        let attributes = list(&self.compiled.source, "/edges")
+            .get(at)
+            .and_then(|e| e.get("attributes"))
+            .unwrap_or(&Value::Null);
+        let drawn = style(attributes);
+        let look = EdgeVisualStyle {
+            stroke: drawn.stroke,
+            font_color: drawn.font_color,
+            stroke_width: drawn.stroke_width,
+            stroke_dash: drawn.stroke_dash,
+            animated: drawn.animated,
+            ..EdgeVisualStyle::default()
+        };
+        Some(EdgeSpec {
+            id: format!("e{at}"),
+            source,
+            target,
+            label: text(attributes, "/label/value").map(str::to_owned),
+            directed: at_source || at_target,
+            bidirectional: at_source && at_target,
+            style: look,
+        })
     }
 }
 
-fn lower_class_node(
-    full_id: &str,
-    label: String,
-    pinned: Option<PinnedPosition>,
-    scope: &DraftScope,
-) -> NodeSpec {
-    let mut detail_lines = Vec::new();
-    for member_key in &scope.child_order {
-        if let Some(member) = scope.children.get(member_key) {
-            match member.props.raw_value.as_deref() {
-                Some(ty) if !ty.is_empty() => {
-                    detail_lines.push(format!("{member_key}: {ty}"));
-                }
-                _ => detail_lines.push(member_key.clone()),
-            }
+pub(super) fn lower(compiled: &Compiled) -> GraphDocument {
+    let nodes = list(&compiled.graph, "/nodes");
+    let objects = list(&compiled.source, "/objects");
+    let ids: Vec<String> = nodes
+        .iter()
+        .map(|n| text(n, "/external_id").unwrap_or_default().to_owned())
+        .collect();
+    let mut paths: Vec<String> = Vec::with_capacity(nodes.len());
+    let mut children = vec![Vec::new(); nodes.len()];
+    let mut roots = Vec::new();
+    // Parents come before their children.
+    for (at, node) in nodes.iter().enumerate() {
+        let name = objects
+            .get(at)
+            .and_then(|o| text(o, "/id_val"))
+            .unwrap_or_default();
+        let parent = index(node, "parent");
+        paths.push(
+            parent
+                .and_then(|p| paths.get(p))
+                .map_or_else(|| name.to_owned(), |parent| format!("{parent}.{name}")),
+        );
+        match parent.and_then(|p| children.get_mut(p)) {
+            Some(siblings) => siblings.push(at),
+            None => roots.push(at),
         }
     }
-    NodeSpec {
-        id: full_id.to_owned(),
-        label,
-        shape: NodeShape::Class,
-        width: scope.props.width,
-        height: scope.props.height,
-        near: scope.props.near.clone(),
-        pinned,
-        ports: Vec::new(),
-        detail_lines,
-        style: scope.props.style.clone(),
+    let boxes = Boxes {
+        compiled,
+        ids,
+        paths,
+        children,
+    };
+    let mut doc = GraphDocument::default();
+    for at in roots {
+        match boxes.item(at) {
+            Item::Node(node) => doc.root_nodes.push(node),
+            Item::Container(container) => doc.containers.push(container),
+        }
     }
+    doc.edges = list(&compiled.graph, "/edges")
+        .iter()
+        .enumerate()
+        .filter_map(|(at, edge)| boxes.edge(at, edge))
+        .collect();
+    let root = compiled
+        .source
+        .pointer("/root/attributes")
+        .unwrap_or(&Value::Null);
+    doc.direction = text(root, "/direction/value")
+        .and_then(FlowDirection::from_keyword)
+        .unwrap_or_default();
+    doc.title = text(root, "/label/value").map(str::to_owned).or_else(|| {
+        doc.root_nodes
+            .iter()
+            .find(|n| n.id == "title" && n.shape == NodeShape::Text)
+            .map(|n| n.label.clone())
+    });
+    doc
 }

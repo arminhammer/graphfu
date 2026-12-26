@@ -222,8 +222,10 @@ pub fn parse_manifests(
 ) -> Result<Vec<Resource>, ManifestError> {
     let mut objects = Vec::new();
     for (index, document) in serde_norway::Deserializer::from_str(text).enumerate() {
-        let value =
+        let mut value =
             Value::deserialize(document).map_err(|source| ManifestError::yaml(index, source))?;
+        // Sorted: `preserve_order` is on for `serde_json` in this build.
+        value.sort_all_objects();
         flatten(value, index, &mut objects)?;
     }
     let cluster_crds: BTreeSet<String> = objects

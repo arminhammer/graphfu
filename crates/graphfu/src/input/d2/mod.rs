@@ -1,6 +1,9 @@
 //! D2 reader: turns a [D2](https://d2lang.com) diagram into a [`GraphDocument`].
 //!
-//! It covers a subset of D2, not the whole language.
+//! D2's own compiler, ported to Rust as [`d2-rs`](https://github.com/nelsonjchen/d2-rs), reads the
+//! source, so names, variables, globs, classes and errors follow D2. `style.led` and
+//! `style.elevation` are accepted on top. Only the root board is drawn, and imports are not
+//! resolved.
 //!
 //! ```
 //! use graphfu::input::d2::d2_to_document;
@@ -10,7 +13,7 @@
 //! # Ok::<(), graphfu::input::d2::D2Error>(())
 //! ```
 
-mod lexer;
+mod compile;
 mod lower;
 
 use std::backtrace::Backtrace;
@@ -19,7 +22,7 @@ use std::fmt;
 
 use graphfu_engine::GraphDocument;
 
-/// The D2 text is not valid syntax.
+/// D2 rejects the source.
 #[derive(Debug)]
 pub struct D2Error {
     line: usize,
@@ -58,7 +61,7 @@ impl D2Error {
 
 impl fmt::Display for D2Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "parse error at line {}: {}", self.line, self.message)
+        write!(f, "D2 error at line {}: {}", self.line, self.message)
     }
 }
 
@@ -68,10 +71,9 @@ impl Error for D2Error {}
 ///
 /// # Errors
 ///
-/// Returns [`D2Error`] on syntax errors.
+/// Returns [`D2Error`] when D2 rejects the source: bad syntax or an invalid attribute.
 pub fn d2_to_document(source: &str) -> Result<GraphDocument, D2Error> {
-    let stmts = lexer::parse_statements(source)?;
-    Ok(lower::lower_statements(&stmts))
+    Ok(lower::lower(&compile::compile(source)?))
 }
 
 #[cfg(test)]
@@ -90,7 +92,7 @@ mod tests {
     fn parser_rejects_unterminated_pipe_block() {
         let src = "note: |md\n  unterminated markdown";
         let err = d2_to_document(src).unwrap_err();
-        assert!(err.message().contains("pipe"));
+        assert!(err.message().contains("block string"), "{}", err.message());
     }
 
     #[test]
@@ -142,5 +144,109 @@ worker -> db: {style: {animated: true}}
         assert_eq!(node("worker").style.led, ["#22c55e", "#ef4444"]);
         assert!(!node("db").style.animated && node("db").style.led.is_empty());
         assert!(doc.edges.iter().all(|e| e.style.animated));
+    }
+
+    fn ids(source: &str) -> (Vec<String>, Vec<(String, String)>) {
+        fn walk(c: &graphfu_engine::ContainerSpec, out: &mut Vec<String>) {
+            out.push(c.id.clone());
+            out.extend(c.nodes.iter().map(|n| n.id.clone()));
+            c.containers.iter().for_each(|c| walk(c, out));
+        }
+        let doc = d2_to_document(source).unwrap();
+        let mut nodes: Vec<String> = doc.root_nodes.iter().map(|n| n.id.clone()).collect();
+        doc.containers.iter().for_each(|c| walk(c, &mut nodes));
+        nodes.sort();
+        let edges = doc.edges.into_iter();
+        (
+            nodes,
+            edges
+                .map(|e| (e.source.node_id, e.target.node_id))
+                .collect(),
+        )
+    }
+
+    fn pair(from: &str, to: &str) -> (String, String) {
+        (from.to_owned(), to.to_owned())
+    }
+
+    #[test]
+    fn a_name_in_a_container_is_local_even_if_it_exists_outside() {
+        let (_, edges) = ids("x\nb: {\n  c: {\n    x -> y\n  }\n}\n");
+        assert_eq!(edges, [pair("b.c.x", "b.c.y")]);
+    }
+
+    #[test]
+    fn an_underscore_names_the_enclosing_container() {
+        let (nodes, edges) = ids("x\nb: {\n  k -> _.x\n}\n");
+        assert_eq!(edges, [pair("b.k", "x")]);
+        assert_eq!(nodes, ["b", "b.k", "x"]);
+    }
+
+    #[test]
+    fn a_spread_variable_adds_its_boxes_where_it_is_written() {
+        let (nodes, _) = ids("vars: {\n  g: {\n    p\n  }\n}\nb: {\n  ...${g}\n}\n");
+        assert_eq!(nodes, ["b", "b.p"]);
+    }
+
+    #[test]
+    fn status_lights_and_elevation_come_from_classes_and_globs() {
+        let src = "classes: {\n  up: {style.led: \"#111\"; style.elevation: 8}\n}\n\
+                   a: {class: up}\nb: {class: up; style.led: \"#222\"}\n\
+                   c: {\n  d\n  *.style.led: \"#333\"\n}\n";
+        let doc = d2_to_document(src).unwrap();
+        let node = |id: &str| doc.root_nodes.iter().find(|n| n.id == id).unwrap();
+        assert_eq!(node("a").style.led, ["#111"]);
+        assert_eq!(node("a").style.elevation, Some(8.0));
+        assert_eq!(node("b").style.led, ["#222"]);
+        assert_eq!(doc.containers[0].nodes[0].style.led, ["#333"]);
+    }
+
+    #[test]
+    fn an_invalid_keyword_is_reported_on_its_line() {
+        let err = d2_to_document("a\nb: {style.wobble: 1}\n").unwrap_err();
+        assert_eq!(err.line(), 2);
+        assert!(err.message().contains("wobble"), "{}", err.message());
+    }
+
+    #[test]
+    fn each_box_keeps_its_own_label_shape_and_edges_when_nesting_reorders_them() {
+        let src = "direction: right\nb: Bee\nz: Zed {shape: oval}\nb.c: Cee {shape: diamond}\n\
+                   z -> b.c: go {style.stroke: red}\n";
+        let doc = d2_to_document(src).unwrap();
+        let container = &doc.containers[0];
+        let child = &container.nodes[0];
+        assert_eq!(
+            (container.id.as_str(), container.label.as_str()),
+            ("b", "Bee")
+        );
+        assert_eq!((child.id.as_str(), child.label.as_str()), ("b.c", "Cee"));
+        assert_eq!(child.shape, NodeShape::Diamond);
+        assert_eq!(doc.root_nodes[0].label, "Zed");
+        assert_eq!(doc.root_nodes[0].shape, NodeShape::Oval);
+        assert_eq!(doc.edges[0].label.as_deref(), Some("go"));
+        assert_eq!(doc.edges[0].style.stroke.as_deref(), Some("red"));
+        assert_eq!(doc.direction, graphfu_engine::FlowDirection::Right);
+    }
+
+    #[test]
+    fn a_tables_key_constraints_keep_their_underscores() {
+        let src = "t: {\n  shape: sql_table\n  id: int {constraint: primary_key}\n  u: int {constraint: [foreign_key; unique]}\n}\n";
+        let doc = d2_to_document(src).unwrap();
+        let lines = &doc.root_nodes[0].detail_lines;
+        assert_eq!(
+            lines,
+            &["id: int [primary_key]", "u: int [foreign_key, unique]"]
+        );
+    }
+
+    #[test]
+    fn class_members_keep_the_visibility_marks_they_were_written_with() {
+        let src = "c: {\n  shape: class\n  -repo: Store\n  \\#seed: int\n  +run(): bool\n  name: string\n}\n";
+        let doc = d2_to_document(src).unwrap();
+        let lines = &doc.root_nodes[0].detail_lines;
+        assert_eq!(
+            lines,
+            &["-repo: Store", "#seed: int", "name: string", "+run(): bool"]
+        );
     }
 }

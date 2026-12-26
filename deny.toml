@@ -7,6 +7,9 @@ unmaintained = "all"
 ignore = [
     # Dev-only through cucumber; keep in step with audit.toml.
     { id = "RUSTSEC-2026-0542", reason = "no cucumber release without humantime yet" },
+    { id = "RUSTSEC-2026-0194", reason = "`d2-rs-math` pins quick-xml 0.36.2; graphfu compiles D2 graphs and renders no math" },
+    { id = "RUSTSEC-2026-0195", reason = "`d2-rs-math` pins quick-xml 0.36.2; graphfu compiles D2 graphs and renders no math" },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser, under `d2-rs`, is unmaintained with no safe upgrade" },
 ]
 
 [licenses]
@@ -19,6 +22,16 @@ allow = [
     "BSD-3-Clause",
     "Unicode-3.0",
     "Zlib",
+]
+
+# d2-rs, the D2 compiler `graphfu` reads D2 with. MPL-2.0 is accepted for these crates only.
+exceptions = [
+    { crate = "d2-rs-core", allow = ["MPL-2.0"] },
+    { crate = "d2-rs-fontface", allow = ["MPL-2.0"] },
+    { crate = "d2-rs-goflate", allow = ["MPL-2.0"] },
+    { crate = "d2-rs-language", allow = ["MPL-2.0"] },
+    { crate = "d2-rs-math", allow = ["MPL-2.0"] },
+    { crate = "d2-rs-text", allow = ["MPL-2.0"] },
 ]
 
 [licenses.private]

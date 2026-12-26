@@ -438,11 +438,14 @@ fn layout_with_candidates(
         },
     )?;
     write_result.context("writing a candidate drawing")?;
+    let count = records.len();
+    let mut records = serde_json::Value::Array(records);
+    records.sort_all_objects();
     std::fs::write(
         dir.join("candidates.json"),
         serde_json::to_vec_pretty(&records)?,
     )?;
-    eprintln!("saved {} candidates to {}", records.len(), dir.display());
+    eprintln!("saved {count} candidates to {}", dir.display());
     Ok(match format {
         OutputFormat::Json => serde_json::to_string_pretty(&winner)?,
         OutputFormat::Svg | OutputFormat::Png | OutputFormat::Apng => render_svg(&winner, &render),
@@ -490,7 +493,8 @@ pub(crate) fn run_diff(args: &DiffArgs) -> Result<()> {
     eprint!("{}", diff.summary());
     let scene = diff.view(args.show);
     if matches!(layout.format, OutputFormat::Json) {
-        let json = serde_json::json!({ "layout": scene.layout, "changes": diff.entries });
+        let mut json = serde_json::json!({ "layout": scene.layout, "changes": diff.entries });
+        json.sort_all_objects();
         return write_output(
             layout.output.as_ref(),
             &serde_json::to_string_pretty(&json)?,

@@ -454,4 +454,8 @@ third-party artwork.
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE).
+Licensed under the [Apache License 2.0](LICENSE), with these exceptions under MPL-2.0:
+
+- The `graphfu` tool and WebAssembly module read D2 with [`d2-rs`](https://github.com/nelsonjchen/d2-rs),
+  a Rust port of D2's compiler. `graphfu-engine` does not depend on it.
+- The test fixtures in [tests/fixtures/d2-suite](tests/fixtures/d2-suite/README.md), taken from D2.

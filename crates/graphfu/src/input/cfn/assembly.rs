@@ -151,7 +151,9 @@ pub fn read_dir(dir: &Path) -> Result<String, AssemblyError> {
     let mut stacks: Vec<(String, PathBuf)> = Vec::new();
     let manifest = dir.join("manifest.json");
     if manifest.is_file() {
-        let manifest: Value = serde_json::from_str(&read(&manifest)?).unwrap_or(Value::Null);
+        let mut manifest: Value = serde_json::from_str(&read(&manifest)?).unwrap_or(Value::Null);
+        // Sorted: `preserve_order` is on for `serde_json` in this build.
+        manifest.sort_all_objects();
         if let Some(artifacts) = manifest.get("artifacts").and_then(Value::as_object) {
             for (name, artifact) in artifacts {
                 if artifact.get("type").and_then(Value::as_str) != Some("aws:cloudformation:stack")
@@ -180,7 +182,9 @@ pub fn read_dir(dir: &Path) -> Result<String, AssemblyError> {
         let text = read(file)?;
         writeln!(out, "--- {name}\n{}", text.trim_end()).unwrap_or_default();
         // Each nested stack is named after the construct that deploys it.
-        if let Ok(Value::Object(root)) = serde_json::from_str::<Value>(&text)
+        let mut template = serde_json::from_str::<Value>(&text).unwrap_or_default();
+        template.sort_all_objects();
+        if let Value::Object(root) = template
             && let Some(Value::Object(resources)) = root.get("Resources")
         {
             for resource in resources.values() {

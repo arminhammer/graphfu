@@ -172,13 +172,16 @@ impl Template {
     ///
     /// Returns [`TemplateError`] when `text` is not a template.
     pub fn parse(text: &str) -> Result<Self, TemplateError> {
-        let root = if text.trim_start().starts_with('{') {
+        let mut root = if text.trim_start().starts_with('{') {
             serde_json::from_str::<Value>(text).map_err(|e| TemplateError::syntax(e.to_string()))?
         } else {
             let yaml = serde_norway::from_str::<serde_norway::Value>(text)
                 .map_err(|e| TemplateError::syntax(e.to_string()))?;
             from_yaml(yaml)
         };
+        // Sorted, so that key order never changes a drawing: `d2-rs` turns on `serde_json`'s
+        // `preserve_order` for the whole build.
+        root.sort_all_objects();
         let resources = root
             .get("Resources")
             .and_then(Value::as_object)

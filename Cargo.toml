@@ -14,6 +14,9 @@ anyhow = "1.0.105"
 base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive"] }
 cucumber = "0.23.0"
+# Pinned: pre-1.0, and the adapter reads its serialized graph.
+d2-rs-core = "=0.1.14"
+d2-rs-language = "=0.1.14"
 graphfu = { path = "crates/graphfu", default-features = false }
 graphfu-engine = { path = "crates/graphfu-engine" }
 graphfu-eval = { path = "crates/graphfu-eval" }
