@@ -14,8 +14,8 @@ use std::fmt::Write as _;
 use serde::{Deserialize, Serialize};
 
 use crate::hops::Hop;
-use crate::ir::{Change, EdgeMarker, NodeShape, Point, Rect};
-use crate::layout::sizing::clean_display_text;
+use crate::ir::{Change, EdgeMarker, NodeShape, Point, Rect, VisualStyle};
+use crate::layout::sizing::{ICON_INSET, ICON_SIDE, clean_display_text, is_picture};
 use crate::layout::{EdgeLayout, LayoutResult, NodeLayout, PortLayout};
 
 /// Options controlling SVG styling and metadata emission.
@@ -31,6 +31,9 @@ pub struct SvgRenderOptions {
     pub font_family: String,
     /// Render port anchor dots along node borders.
     pub render_ports: bool,
+    /// Style of the whole diagram: its border is drawn around the canvas.
+    #[serde(default)]
+    pub frame: Option<VisualStyle>,
     /// Optional corner fillet radius (`px`) applied to orthogonal edge bends (`0.0` = sharp corners).
     #[serde(default)]
     pub edge_corner_radius: f64,
@@ -70,6 +73,7 @@ impl Default for SvgRenderOptions {
             background: "#ffffff".to_owned(),
             font_family: "Inter, ui-sans-serif, system-ui, sans-serif".to_owned(),
             render_ports: true,
+            frame: None,
             edge_corner_radius: 0.0,
             edge_hops: default_edge_hops(),
             edge_hop_radius: default_edge_hop_radius(),
@@ -137,6 +141,27 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
         Vec::new()
     };
     let no_hops: Vec<Vec<Hop>> = Vec::new();
+    // Behind the edges, so a stacked copy never hides an arrowhead.
+    for node in layout
+        .nodes
+        .iter()
+        .filter(|n| !n.is_container && paints_shape(n))
+    {
+        let fill = node.style.fill.as_deref().unwrap_or("#ffffff");
+        let stroke = node.style.stroke.as_deref().unwrap_or("#334155");
+        let sw = node.style.stroke_width.unwrap_or(1.5);
+        let rx = node_radius(node);
+        emit_depth(
+            &mut out,
+            &node.style,
+            node.shape,
+            node.bbox,
+            rx,
+            fill,
+            stroke,
+            sw,
+        );
+    }
     for (idx, edge) in painted_edges.iter().enumerate() {
         let flow = motion.edge(edge, edge.style.stroke_width.unwrap_or(1.6));
         let ends = arrow_styles(edge)
@@ -173,6 +198,9 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
             emit_edge_label(&mut out, edge);
             emit_end_labels(&mut out, edge);
         }
+    }
+    if let Some(frame) = &options.frame {
+        emit_frame(&mut out, frame, w, h);
     }
     if legend {
         diff::emit_legend(&mut out, layout, Point::new(0.0, layout.canvas.height));
@@ -340,6 +368,16 @@ fn emit_container(out: &mut String, container: &NodeLayout) {
         diff::container_attrs(container.style.change)
     )
     .unwrap_or_default();
+    emit_depth(
+        out,
+        &container.style,
+        NodeShape::Rectangle,
+        b,
+        rx,
+        fill,
+        stroke,
+        sw,
+    );
     writeln!(
         out,
         r#"    <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="{rx:.1}" fill="{}" stroke="{}" stroke-width="{sw:.1}"{dash_attr} />"#,
@@ -350,6 +388,18 @@ fn emit_container(out: &mut String, container: &NodeLayout) {
         escape_xml(fill),
         escape_xml(stroke)
     ).unwrap_or_default();
+    if container.style.double_border {
+        emit_inner_outline(out, NodeShape::Rectangle, b, rx, stroke, sw, &dash_attr);
+    }
+    if let Some(icon) = container.style.icon.as_deref().filter(|i| is_picture(i)) {
+        let corner = Rect::new(
+            b.right() - ICON_SIDE - ICON_INSET,
+            b.y + ICON_INSET,
+            ICON_SIDE,
+            ICON_SIDE,
+        );
+        emit_picture(out, icon, corner);
+    }
     if !container.label.is_empty() {
         let display = clean_display_text(NodeShape::Text, &container.label);
         let lines: Vec<&str> = display.lines().collect();
@@ -443,7 +493,19 @@ fn emit_node(
     if node_motion.pulse {
         emit_pulse(out, node, stroke, &motion.pulse_attrs(node_motion));
     }
-    if paints_shape(node) {
+    let picture = node.style.icon.as_deref().filter(|i| is_picture(i));
+    let image = node.shape == NodeShape::Image && picture.is_some();
+    if paints_shape(node) && !image {
+        emit_depth(
+            out,
+            &node.style,
+            node.shape,
+            b,
+            node_radius(node),
+            fill,
+            stroke,
+            sw,
+        );
         emit_node_shape(
             out,
             node.shape,
@@ -455,21 +517,26 @@ fn emit_node(
             &dash_attr,
         );
         if node.style.double_border {
-            // The second outline, inside the first and without a fill of its own.
-            let inner = b.expand(-DOUBLE_BORDER_GAP);
-            if inner.width > 0.0 && inner.height > 0.0 {
-                emit_node_shape(
-                    out,
-                    node.shape,
-                    inner,
-                    (node_radius(node) - DOUBLE_BORDER_GAP).max(0.0),
-                    "none",
-                    stroke,
-                    sw,
-                    &dash_attr,
-                );
-            }
+            emit_inner_outline(
+                out,
+                node.shape,
+                b,
+                node_radius(node),
+                stroke,
+                sw,
+                &dash_attr,
+            );
         }
+    }
+    if let Some(icon) = picture {
+        let place = if image {
+            let below =
+                leaf_caption(node).line_height() * node.label.lines().count().max(1).to_f64();
+            Rect::new(b.x, b.y, b.width, b.height - below)
+        } else {
+            Rect::new(b.x + ICON_INSET, b.y + ICON_INSET, ICON_SIDE, ICON_SIDE)
+        };
+        emit_picture(out, icon, place);
     }
 
     if matches!(node.shape, NodeShape::SqlTable | NodeShape::Class) && !node.detail_lines.is_empty()
@@ -491,6 +558,134 @@ fn emit_node(
     }
     diff::emit_badge(out, Point::new(b.right(), b.y), node.style.change);
     out.push_str("  </g>\n");
+}
+
+/// How far a stacked copy or a raised face stands off its shape.
+const DEPTH: f64 = 10.0;
+
+/// Whatever lies behind a shape: its shadow, the rest of its stack, or its raised faces.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the same paint as `emit_node_shape`"
+)]
+fn emit_depth(
+    out: &mut String,
+    style: &VisualStyle,
+    shape: NodeShape,
+    b: Rect,
+    rx: f64,
+    fill: &str,
+    stroke: &str,
+    sw: f64,
+) {
+    let behind = Rect::new(b.x + DEPTH, b.y - DEPTH, b.width, b.height);
+    if style.shadow {
+        out.push_str("    <g data-shadow=\"\" opacity=\"0.18\">\n");
+        let cast = Rect::new(b.x + 4.0, b.y + 5.0, b.width, b.height);
+        emit_node_shape(out, shape, cast, rx, "#000000", "none", 0.0, "");
+        out.push_str("    </g>\n");
+    }
+    if style.multiple {
+        emit_node_shape(out, shape, behind, rx, fill, stroke, sw, "");
+    }
+    if style.three_d {
+        if matches!(shape, NodeShape::Rectangle | NodeShape::Square) {
+            let (right, bottom, d) = (b.right(), b.bottom(), DEPTH);
+            let top = format!(
+                "{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {right:.2},{:.2}",
+                b.x,
+                b.y,
+                b.x + d,
+                b.y - d,
+                right + d,
+                b.y - d,
+                b.y
+            );
+            let side = format!(
+                "{right:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {right:.2},{bottom:.2}",
+                b.y,
+                right + d,
+                b.y - d,
+                right + d,
+                bottom - d
+            );
+            for face in [top, side] {
+                writeln!(
+                    out,
+                    r#"    <polygon data-face="" points="{face}" fill="{}" stroke="{}" stroke-width="{sw:.1}" stroke-linejoin="round" />"#,
+                    escape_xml(fill),
+                    escape_xml(stroke)
+                )
+                .unwrap_or_default();
+                writeln!(
+                    out,
+                    r##"    <polygon points="{face}" fill="#000000" opacity="0.12" />"##
+                )
+                .unwrap_or_default();
+            }
+        } else {
+            emit_node_shape(out, shape, behind, rx, fill, stroke, sw, "");
+        }
+    }
+}
+
+/// The second outline of a double border, inside the first and without a fill of its own.
+fn emit_inner_outline(
+    out: &mut String,
+    shape: NodeShape,
+    b: Rect,
+    rx: f64,
+    stroke: &str,
+    sw: f64,
+    dash_attr: &str,
+) {
+    let inner = b.expand(-DOUBLE_BORDER_GAP);
+    if inner.width > 0.0 && inner.height > 0.0 {
+        let rx = (rx - DOUBLE_BORDER_GAP).max(0.0);
+        emit_node_shape(out, shape, inner, rx, "none", stroke, sw, dash_attr);
+    }
+}
+
+fn emit_picture(out: &mut String, href: &str, place: Rect) {
+    writeln!(
+        out,
+        r#"    <image href="{}" x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" preserveAspectRatio="xMidYMid meet" />"#,
+        escape_xml(href),
+        place.x,
+        place.y,
+        place.width,
+        place.height
+    )
+    .unwrap_or_default();
+}
+
+/// The border of the diagram as a whole, just inside the canvas.
+fn emit_frame(out: &mut String, frame: &VisualStyle, width: f64, height: f64) {
+    let Some(stroke) = frame
+        .stroke
+        .as_deref()
+        .or(frame.stroke_width.map(|_| "#334155"))
+    else {
+        return;
+    };
+    let sw = frame.stroke_width.unwrap_or(1.5);
+    let dash = frame
+        .stroke_dash
+        .map_or_else(String::new, |d| format!(r#" stroke-dasharray="{d:.1}""#));
+    let rx = frame.border_radius.unwrap_or(0.0);
+    let b = Rect::new(0.0, 0.0, width, height).expand(-(sw * 0.5 + 1.0));
+    emit_node_shape(out, NodeShape::Rectangle, b, rx, "none", stroke, sw, &dash);
+    if frame.double_border {
+        emit_inner_outline(
+            out,
+            NodeShape::Rectangle,
+            b.expand(-sw),
+            rx,
+            stroke,
+            sw,
+            &dash,
+        );
+    }
 }
 
 /// The outline a pulsing node swells and fades from (invisible in a still drawing).
@@ -788,6 +983,7 @@ fn build_special_shape_path(shape: NodeShape, b: Rect) -> Option<String> {
         | NodeShape::Parallelogram
         | NodeShape::Text
         | NodeShape::SqlTable
+        | NodeShape::Image
         | NodeShape::Class => None,
     }
 }
@@ -884,7 +1080,12 @@ pub(crate) fn leaf_caption(node: &NodeLayout) -> LeafCaption {
     let bold = node.label.contains("**")
         || node.label.trim_start().starts_with('#')
         || (node.shape == NodeShape::Text && font_size >= 18.0);
-    let frame = if node.shape == NodeShape::Person {
+    let frame = if node.shape == NodeShape::Image {
+        // The label sits under the picture.
+        let below =
+            18.0 * (font_size / 14.0).max(0.75) * node.label.lines().count().max(1).to_f64();
+        Rect::new(b.x, b.bottom() - below, b.width, below)
+    } else if node.shape == NodeShape::Person {
         Rect::new(b.x, b.y + b.height * 0.24, b.width, b.height * 0.74)
     } else if node.shape == NodeShape::Cylinder {
         let ry = cylinder_radius(b);
@@ -1553,5 +1754,40 @@ mod tests {
         let svg = render_svg(&layout, &SvgRenderOptions::default());
         assert!(svg.contains(r#"y="32.00" text-anchor="start""#), "{svg}");
         assert!(svg.contains(r#"y="16.00" text-anchor="start""#), "{svg}");
+    }
+
+    #[test]
+    fn stacks_shadows_faces_icons_and_the_frame_are_drawn() {
+        let mut layout = live_layout();
+        layout.nodes[0].style.multiple = true;
+        layout.nodes[0].style.shadow = true;
+        layout.nodes[1].style.three_d = true;
+        layout.nodes[2].style.icon = Some("https://example.com/a.svg".to_owned());
+        let mut frame = VisualStyle::default();
+        frame.stroke = Some("#ff0000".to_owned());
+        let options = SvgRenderOptions {
+            frame: Some(frame),
+            animations: false,
+            ..SvgRenderOptions::default()
+        };
+        let svg = render_svg(&layout, &options);
+        assert!(roxmltree::Document::parse(&svg).is_ok(), "{svg}");
+        assert!(
+            svg.contains(r#"<g data-shadow="" opacity="0.18">"#),
+            "{svg}"
+        );
+        assert!(
+            svg.contains(r#"<rect x="30.00" y="10.00""#),
+            "stacked copy: {svg}"
+        );
+        assert_eq!(svg.matches(r#"<polygon data-face="""#).count(), 2);
+        assert!(svg.contains(r#"<image href="https://example.com/a.svg""#));
+        assert!(svg.contains(r##"stroke="#ff0000""##));
+        layout.nodes[2].shape = NodeShape::Image;
+        let svg = render_svg(&layout, &options);
+        assert!(
+            svg.contains(r#"width="100.00" height="42.64" preserveAspectRatio"#),
+            "{svg}"
+        );
     }
 }

@@ -338,6 +338,7 @@ impl SvgOptions {
                 .unwrap_or(defaults.edge_corner_radius),
             edge_hops: self.edge_hops.unwrap_or(defaults.edge_hops),
             edge_hop_radius: defaults.edge_hop_radius,
+            frame: None,
             animations: self.animations.unwrap_or(defaults.animations),
             clock: None,
         }
@@ -403,6 +404,9 @@ pub struct Scene {
     /// key. They shaped the layout's footprints and take precedence over icon packs.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub icons: BTreeMap<String, IsoIcon>,
+    /// Style of the diagram as a whole (D2's root `style`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<graphfu_engine::VisualStyle>,
     /// Nodes combined into a host block (the pods on a node's shelves), by source ID.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub members: BTreeMap<String, Member>,
@@ -597,7 +601,11 @@ impl LayoutOptions {
 ///
 /// Returns [`ClientError::is_parse`] or [`ClientError::is_layout`] if the source cannot be parsed or laid out.
 pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, ClientError> {
-    layout_document(parse_source(source, options)?, options)
+    let mut scene = layout_document(parse_source(source, options)?, options)?;
+    if options.input == InputFormat::D2 {
+        scene.frame = input::d2::frame(source)?;
+    }
+    Ok(scene)
 }
 
 /// Lay out a parsed document.
@@ -631,6 +639,7 @@ pub(crate) fn layout_document(
             icons: c.icons,
             members: c.members,
             plates: c.plates,
+            frame: None,
         },
         None => Scene {
             play_diff: false,
@@ -639,6 +648,7 @@ pub(crate) fn layout_document(
             icons: BTreeMap::new(),
             members: BTreeMap::new(),
             plates: BTreeMap::new(),
+            frame: None,
         },
     })
 }
@@ -752,6 +762,12 @@ pub fn render_scene_frames(
         },
         plates: scene.plates.clone(),
     };
+    if let Some(frame) = &scene.frame {
+        if let Some(fill) = &frame.fill {
+            iso.base.background.clone_from(fill);
+        }
+        iso.base.frame = Some(frame.clone());
+    }
     let play = scene.play_diff && iso.base.animations;
     clocks
         .iter()

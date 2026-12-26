@@ -194,6 +194,8 @@ pub enum NodeShape {
     SqlTable,
     /// OOP/UML class box with fields and methods.
     Class,
+    /// The icon itself, with the label under it (D2 `shape: image`).
+    Image,
 }
 
 impl NodeShape {
@@ -219,6 +221,7 @@ impl NodeShape {
             "parallelogram" => Self::Parallelogram,
             "text" | "markdown" | "code" => Self::Text,
             "sql_table" | "sql-table" => Self::SqlTable,
+            "image" => Self::Image,
             "class" => Self::Class,
             _ => Self::Rectangle,
         }
@@ -359,6 +362,12 @@ pub struct VisualStyle {
     pub italic: bool,
     /// Render double border outline.
     pub double_border: bool,
+    /// Cast a drop shadow (D2 `style.shadow`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shadow: bool,
+    /// Draw as a stack of the same shape (D2 `style.multiple`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub multiple: bool,
     /// Icon reference (D2 `icon:`): a URL, or a key into an isometric icon pack.
     #[serde(default)]
     pub icon: Option<String>,

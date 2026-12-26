@@ -74,6 +74,8 @@ fn style(attributes: &Value) -> VisualStyle {
     style.bold = flag("bold");
     style.italic = flag("italic");
     style.double_border = flag("doubleBorder");
+    style.shadow = flag("shadow");
+    style.multiple = flag("multiple");
     style.three_d = flag("3d");
     style.animated = flag("animated");
     style.icon = icon(attributes);
@@ -348,6 +350,12 @@ impl Boxes<'_> {
             style: look,
         })
     }
+}
+
+/// The style of the diagram as a whole, when the source gives it one.
+pub(super) fn frame(compiled: &Compiled) -> Option<VisualStyle> {
+    let root = compiled.source.pointer("/root/attributes")?;
+    Some(style(root)).filter(|s| *s != VisualStyle::default())
 }
 
 pub(super) fn lower(compiled: &Compiled) -> GraphDocument {

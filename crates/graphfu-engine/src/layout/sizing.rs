@@ -10,6 +10,17 @@ const H_PADDING: f64 = 34.0;
 const V_PADDING: f64 = 22.0;
 const HEADER_HEIGHT: f64 = 34.0;
 const CAPTION_MARGIN: f64 = 8.0;
+const IMAGE_SIDE: f64 = 128.0;
+/// Side of an icon drawn in a box's corner, and its distance from the edges.
+pub(crate) const ICON_SIDE: f64 = 22.0;
+pub(crate) const ICON_INSET: f64 = 5.0;
+
+/// Whether an `icon:` value is a file or link to draw, not a key into an isometric icon pack.
+pub(crate) fn is_picture(icon: &str) -> bool {
+    let file = icon.split(['?', '#']).next().unwrap_or(icon);
+    let known = [".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"];
+    icon.starts_with("http") || known.iter().any(|end| file.ends_with(end))
+}
 const ROW_HEIGHT: f64 = 22.0;
 const IMPLICIT_PORT_PITCH_PX: f64 = 16.0;
 const MAX_IMPLICIT_FACE_SPAN_PX: f64 = 360.0;
@@ -143,6 +154,15 @@ fn compute_node_size_with_demand(node: &NodeSpec, implicit: [usize; 4]) -> (f64,
     } else if node.shape == NodeShape::Text {
         auto_w = label_w + 20.0;
         auto_h = label_h + 14.0;
+    }
+
+    let pictured = node.style.icon.as_deref().is_some_and(is_picture);
+    if node.shape == NodeShape::Image {
+        auto_w = label_w.max(IMAGE_SIDE);
+        auto_h = IMAGE_SIDE + label_h;
+    } else if pictured {
+        // Room for the icon in the corner, clear of the centred label.
+        auto_w += 2.0 * (ICON_SIDE + ICON_INSET);
     }
 
     let has_explicit =

@@ -20,7 +20,7 @@ use std::backtrace::Backtrace;
 use std::error::Error;
 use std::fmt;
 
-use graphfu_engine::GraphDocument;
+use graphfu_engine::{GraphDocument, VisualStyle};
 
 /// D2 rejects the source.
 #[derive(Debug)]
@@ -66,6 +66,11 @@ impl fmt::Display for D2Error {
 }
 
 impl Error for D2Error {}
+
+/// The style D2 `source` gives the diagram as a whole, if any.
+pub(crate) fn frame(source: &str) -> Result<Option<VisualStyle>, D2Error> {
+    Ok(lower::frame(&compile::compile(source)?))
+}
 
 /// Parse D2 `source` into the document the engine lays out.
 ///
@@ -262,5 +267,20 @@ worker -> db: {style: {animated: true}}
         // `c <- d` runs from d to c, so c's arrowhead is the head.
         assert_eq!(doc.edges[1].target.node_id, "c");
         assert_eq!(doc.edges[1].style.head, EdgeMarker::Circle);
+    }
+
+    #[test]
+    fn stacking_shadows_pictures_and_the_root_style_are_read() {
+        let src = "style.fill: \"#eee\"\nstyle.stroke: red\na: {style.shadow: true; style.multiple: true}\nb: {shape: image; icon: https://example.com/b.svg}\n";
+        let doc = d2_to_document(src).unwrap();
+        let (a, b) = (&doc.root_nodes[0], &doc.root_nodes[1]);
+        assert!(a.style.shadow && a.style.multiple);
+        assert_eq!(b.shape, NodeShape::Image);
+        let root = frame(src).unwrap().unwrap();
+        assert_eq!(
+            (root.fill.as_deref(), root.stroke.as_deref()),
+            (Some("#eee"), Some("red"))
+        );
+        assert_eq!(frame("a").unwrap(), None);
     }
 }
