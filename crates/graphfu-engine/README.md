@@ -6,7 +6,7 @@ external layout service.
 
 ```toml
 [dependencies]
-graphfu-engine = "0.3"
+graphfu-engine = "0.4"
 ```
 
 ```rust

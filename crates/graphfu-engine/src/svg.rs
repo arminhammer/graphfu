@@ -1264,13 +1264,29 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
         diff::attrs(edge.style.change)
     )
     .unwrap_or_default();
+    if let Some(fill) = edge.style.label_fill.as_deref() {
+        let width = crate::layout::scorer::rendered_text_box(&label, 11.5, false, line_h).0 * 1.15;
+        writeln!(
+            out,
+            r#"    <rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" fill="{}" />"#,
+            pos.x - width * 0.5 - 4.0,
+            pos.y - total_h * 0.5 - 2.0,
+            width + 8.0,
+            total_h + 4.0,
+            escape_xml(fill)
+        )
+        .unwrap_or_default();
+    }
+    // A white halo would smother light text on its plate.
+    let halo = edge.style.label_fill.as_deref().unwrap_or("#ffffff");
     if lines.len() == 1 {
         let line = lines.first().copied().unwrap_or("");
         writeln!(
             out,
-            r##"    <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="{}">{}</text>"##,
+            r#"    <text x="{:.2}" y="{:.2}" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="{}" stroke-width="4" stroke-linejoin="round" fill="{}">{}</text>"#,
             pos.x,
             pos.y + 4.0,
+            escape_xml(halo),
             escape_xml(font_color),
             escape_xml(line)
         ).unwrap_or_default();
@@ -1279,8 +1295,9 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
         // last, widening the caption and pulling it half a space off its anchor.
         write!(
             out,
-            r##"    <text x="{:.2}" y="{first_y:.2}" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="{}">"##,
+            r#"    <text x="{:.2}" y="{first_y:.2}" text-anchor="middle" font-size="11.5" font-weight="500" paint-order="stroke" stroke="{}" stroke-width="4" stroke-linejoin="round" fill="{}">"#,
             pos.x,
+            escape_xml(halo),
             escape_xml(font_color)
         ).unwrap_or_default();
         for (idx, line) in lines.into_iter().enumerate() {
@@ -1837,5 +1854,19 @@ mod tests {
         let svg = render_svg(&layout, &SvgRenderOptions::default());
         assert!(svg.contains(r#"data-edge-hops="0""#), "{svg}");
         assert!(!svg.contains(r#"data-edge-hops="1""#), "{svg}");
+    }
+
+    #[test]
+    fn an_edge_label_with_a_fill_is_drawn_on_it() {
+        let mut layout = live_layout();
+        layout.edges[0].label = Some("calls".to_owned());
+        layout.edges[0].label_pos = Some(Point::new(100.0, 100.0));
+        layout.edges[0].style.label_fill = Some("black".to_owned());
+        layout.edges[0].style.font_color = Some("white".to_owned());
+        let svg = render_svg(&layout, &SvgRenderOptions::default());
+        let plate = svg.find(r#"fill="black" />"#).expect(&svg);
+        let text = svg.find(">calls</text>").expect(&svg);
+        assert!(plate < text, "the plate covers the text: {svg}");
+        assert!(svg.contains(r#"stroke="black" stroke-width="4""#), "{svg}");
     }
 }

@@ -461,6 +461,9 @@ pub struct EdgeVisualStyle {
     pub stroke: Option<String>,
     /// Edge label color.
     pub font_color: Option<String>,
+    /// Color of a plate behind the edge label.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_fill: Option<String>,
     /// Stroke width in pixels.
     pub stroke_width: Option<f64>,
     /// Dash length if dashed.

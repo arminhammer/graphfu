@@ -402,6 +402,7 @@ impl Boxes<'_> {
         let look = EdgeVisualStyle {
             stroke: drawn.stroke,
             font_color: drawn.font_color,
+            label_fill: drawn.fill,
             stroke_width: drawn.stroke_width,
             stroke_dash: drawn.stroke_dash,
             animated: drawn.animated,

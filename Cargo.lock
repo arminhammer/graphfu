@@ -840,7 +840,7 @@ dependencies = [
 
 [[package]]
 name = "graphfu"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -867,7 +867,7 @@ dependencies = [
 
 [[package]]
 name = "graphfu-engine"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cucumber",
  "graphfu",
@@ -884,7 +884,7 @@ dependencies = [
 
 [[package]]
 name = "graphfu-eval"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "cucumber",
@@ -901,7 +901,7 @@ dependencies = [
 
 [[package]]
 name = "graphfu-iso"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cucumber",
  "graphfu",
