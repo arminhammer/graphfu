@@ -16,12 +16,13 @@
 mod blocks;
 mod compile;
 mod lower;
+mod sequence;
 
 use std::backtrace::Backtrace;
 use std::error::Error;
 use std::fmt;
 
-use graphfu_engine::{GraphDocument, VisualStyle};
+use graphfu_engine::{GraphDocument, LayoutResult, Rect, StrategyKind, VisualStyle};
 
 /// D2 rejects the source.
 #[derive(Debug)]
@@ -71,6 +72,60 @@ impl Error for D2Error {}
 /// The style D2 `source` gives the diagram as a whole, if any.
 pub(crate) fn frame(source: &str) -> Result<Option<VisualStyle>, D2Error> {
     Ok(lower::frame(&compile::compile(source)?))
+}
+
+/// What `graphfu` draws D2 `source` from.
+pub(crate) enum Plan {
+    /// A sequence diagram, already placed.
+    Placed(LayoutResult),
+    /// A document for the engine, and what to put into its placeholders afterwards.
+    Lay(Box<GraphDocument>, Vec<lower::Framed>),
+}
+
+pub(crate) fn plan(source: &str) -> Result<Plan, D2Error> {
+    Ok(match lower::lower_scene(&compile::compile(source)?) {
+        lower::Lowered::Sequence(drawing) => Plan::Placed(LayoutResult {
+            winning_strategy: StrategyKind::Layered,
+            canvas: Rect::new(0.0, 0.0, drawing.width, drawing.height),
+            nodes: drawing.nodes,
+            ports: Vec::new(),
+            edges: drawing.edges,
+            portfolio_score: 0.0,
+        }),
+        lower::Lowered::Graph(doc, framed) => Plan::Lay(Box::new(doc), framed),
+    })
+}
+
+/// Fill each placeholder of a laid-out diagram with its sequence diagram.
+pub(crate) fn splice(layout: &mut LayoutResult, framed: Vec<lower::Framed>) {
+    for lower::Framed { id, label, drawing } in framed {
+        let Some(frame) = layout.nodes.iter_mut().find(|n| n.id == id) else {
+            continue;
+        };
+        frame.is_container = true;
+        frame.label = label;
+        let (dx, dy) = (
+            frame.bbox.x + (frame.bbox.width - drawing.width) * 0.5,
+            frame.bbox.y + lower::HEADER,
+        );
+        layout
+            .nodes
+            .extend(drawing.nodes.into_iter().map(|mut node| {
+                node.bbox.x += dx;
+                node.bbox.y += dy;
+                node.parent_id.get_or_insert_with(|| id.clone());
+                node
+            }));
+        layout
+            .edges
+            .extend(drawing.edges.into_iter().map(|mut edge| {
+                for p in edge.polyline.iter_mut().chain(edge.label_pos.as_mut()) {
+                    p.x += dx;
+                    p.y += dy;
+                }
+                edge
+            }));
+    }
 }
 
 /// Parse D2 `source` into the document the engine lays out.

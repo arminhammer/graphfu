@@ -601,11 +601,36 @@ impl LayoutOptions {
 ///
 /// Returns [`ClientError::is_parse`] or [`ClientError::is_layout`] if the source cannot be parsed or laid out.
 pub fn layout_scene(source: &str, options: &LayoutOptions) -> Result<Scene, ClientError> {
-    let mut scene = layout_document(parse_source(source, options)?, options)?;
+    let flat = options.layout_profile() != LayoutProfile::Spatial;
+    let mut scene = if options.input == InputFormat::D2 && flat {
+        lay_out_d2(source, options)?
+    } else {
+        layout_document(parse_source(source, options)?, options)?
+    };
     if options.input == InputFormat::D2 {
         scene.frame = input::d2::frame(source)?;
     }
     Ok(scene)
+}
+
+/// A D2 diagram in the flat view, where its sequence diagrams are placed as D2 places them.
+fn lay_out_d2(source: &str, options: &LayoutOptions) -> Result<Scene, ClientError> {
+    Ok(match input::d2::plan(source)? {
+        input::d2::Plan::Placed(layout) => Scene {
+            play_diff: false,
+            profile: options.layout_profile(),
+            layout,
+            icons: BTreeMap::new(),
+            members: BTreeMap::new(),
+            plates: BTreeMap::new(),
+            frame: None,
+        },
+        input::d2::Plan::Lay(doc, framed) => {
+            let mut scene = layout_document(*doc, options)?;
+            input::d2::splice(&mut scene.layout, framed);
+            scene
+        }
+    })
 }
 
 /// Lay out a parsed document.

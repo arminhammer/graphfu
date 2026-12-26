@@ -116,7 +116,7 @@ fn collect_segments(edges: &[EdgeLayout]) -> Vec<Seg> {
     let mut segs = Vec::new();
     for (e_idx, edge) in edges.iter().enumerate() {
         let n = edge.polyline.len();
-        if n < 2 {
+        if n < 2 || edge.style.lifeline {
             continue;
         }
         for (i, w) in edge.polyline.windows(2).enumerate() {

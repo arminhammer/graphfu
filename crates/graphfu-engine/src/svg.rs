@@ -1817,4 +1817,25 @@ mod tests {
             "label clipped at the left: {svg}"
         );
     }
+
+    #[test]
+    fn a_message_stays_on_the_lifeline_and_does_not_hop_it() {
+        let mut layout = live_layout();
+        let mut message = layout.edges[0].clone();
+        message.polyline = vec![Point::new(10.0, 500.0), Point::new(300.0, 500.0)];
+        let mut lifeline = message.clone();
+        lifeline.id = "life".to_owned();
+        lifeline.directed = false;
+        lifeline.style.lifeline = true;
+        lifeline.polyline = vec![Point::new(100.0, 400.0), Point::new(100.0, 600.0)];
+        layout.edges = vec![lifeline, message];
+        let painted = attachments::paint_edges(&layout.nodes, &layout.edges);
+        assert_eq!(
+            painted, layout.edges,
+            "ends away from their boxes must not move"
+        );
+        let svg = render_svg(&layout, &SvgRenderOptions::default());
+        assert!(svg.contains(r#"data-edge-hops="0""#), "{svg}");
+        assert!(!svg.contains(r#"data-edge-hops="1""#), "{svg}");
+    }
 }

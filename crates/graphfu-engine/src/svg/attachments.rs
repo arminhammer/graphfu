@@ -1,6 +1,6 @@
 //! Resolve rectangular routing anchors against the outline that is actually painted.
 use super::{build_special_shape_path, polygon_points};
-use crate::ir::{NodeShape, Point, PortSide};
+use crate::ir::{NodeShape, Point, PortSide, Rect};
 use crate::layout::{EdgeLayout, LayoutResult, NodeLayout, PortLayout};
 use kurbo::{BezPath, Ellipse, Line, ParamCurve, Shape};
 use std::collections::BTreeMap;
@@ -85,6 +85,10 @@ fn reachable_contact(
     })
 }
 
+fn touches(b: Rect, p: Point) -> bool {
+    p.x >= b.x - 1.0 && p.x <= b.right() + 1.0 && p.y >= b.y - 1.0 && p.y <= b.bottom() + 1.0
+}
+
 pub(super) fn resolve(layout: &LayoutResult) -> (Vec<EdgeLayout>, Vec<PortLayout>) {
     let edges = paint_edges(&layout.nodes, &layout.edges);
     // A logical SQL row port may be routed on either face. Paint the dot on
@@ -153,6 +157,11 @@ pub(crate) fn paint_edges(nodes: &[NodeLayout], edges: &[EdgeLayout]) -> Vec<Edg
             let Some((end, adjacent)) = pair else {
                 continue;
             };
+            // An end that stops short of its box, as a sequence message does on a lifeline,
+            // is where it was meant to be.
+            if !touches(n.bbox, *end) {
+                continue;
+            }
             let side = if (end.x - adjacent.x).abs() > (end.y - adjacent.y).abs() {
                 if adjacent.x < end.x {
                     PortSide::Left

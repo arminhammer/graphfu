@@ -1,6 +1,11 @@
 //! Builds a [`GraphDocument`] from D2's compiled graph.
 
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+
 use super::blocks;
+use super::sequence::{self, Drawing, Script, Span, Step};
+use graphfu_engine::layout::sizing::estimate_text_box;
 use graphfu_engine::num::Cast as _;
 use graphfu_engine::{
     ContainerSpec, EdgeMarker, EdgeSpec, EdgeVisualStyle, EndpointRef, FlowDirection,
@@ -8,7 +13,7 @@ use graphfu_engine::{
 };
 use serde_json::Value;
 
-use super::compile::{Compiled, Extras, key};
+use super::compile::{Compiled, Extras, Outline, key};
 
 /// The non-empty string at `pointer`.
 fn text<'a>(value: &'a Value, pointer: &str) -> Option<&'a str> {
@@ -165,6 +170,19 @@ enum Item {
     Container(ContainerSpec),
 }
 
+/// Where D2 was told to put a box.
+fn placement(attributes: &Value) -> (Option<String>, Option<PinnedPosition>) {
+    let (left, top) = (number(attributes, "left"), number(attributes, "top"));
+    let pinned = (left.is_some() || top.is_some()).then_some(PinnedPosition { left, top });
+    let near: Vec<&str> = list(attributes, "/near_key/path")
+        .iter()
+        .filter_map(|part| part.as_object()?.values().next())
+        .filter_map(|part| text(part, "/value/0/string"))
+        .collect();
+    let near = (!near.is_empty()).then(|| near.join("."));
+    (near, pinned)
+}
+
 /// Draw a markdown or LaTeX text block as the typeset picture of itself.
 fn typeset(node: &mut NodeSpec, language: &str) {
     if node.shape != NodeShape::Text {
@@ -187,6 +205,10 @@ struct Boxes<'a> {
     /// The same paths spelled by bare names, as the extensions are keyed.
     paths: Vec<String>,
     children: Vec<Vec<usize>>,
+    roots: Vec<usize>,
+    /// Whether to place sequence diagrams here, rather than leave them to the engine.
+    draw_sequences: bool,
+    sequences: RefCell<Vec<Framed>>,
 }
 
 impl Boxes<'_> {
@@ -239,18 +261,32 @@ impl Boxes<'_> {
             .unwrap_or_default()
             .to_owned();
         let shape = NodeShape::from_d2_name(text(attributes, "/shape/value").unwrap_or_default());
-        let (left, top) = (number(attributes, "left"), number(attributes, "top"));
-        let pinned = (left.is_some() || top.is_some()).then_some(PinnedPosition { left, top });
-        let near: Vec<&str> = list(attributes, "/near_key/path")
-            .iter()
-            .filter_map(|part| part.as_object()?.values().next())
-            .filter_map(|part| text(part, "/value/0/string"))
-            .collect();
-        let near = (!near.is_empty()).then(|| near.join("."));
+        let (near, pinned) = placement(attributes);
         let path = self.paths.get(at).map_or("", String::as_str);
         let style = self.style(path, attributes);
         let children = self.children.get(at).map_or(&[][..], Vec::as_slice);
         let tabular = matches!(shape, NodeShape::SqlTable | NodeShape::Class);
+
+        if self.draw_sequences && is_sequence(attributes) {
+            let drawing = sequence::draw(&self.script(Some(at)));
+            let title = estimate_text_box(&label, 13.0).0 + 24.0;
+            let placeholder = NodeSpec {
+                id: id.clone(),
+                label: String::new(),
+                shape: NodeShape::Rectangle,
+                width: Some(drawing.width.max(title)),
+                height: Some(drawing.height + HEADER),
+                near,
+                pinned,
+                ports: Vec::new(),
+                detail_lines: Vec::new(),
+                style,
+            };
+            self.sequences
+                .borrow_mut()
+                .push(Framed { id, label, drawing });
+            return Item::Node(placeholder);
+        }
 
         if !tabular && !children.is_empty() {
             let columns = count(attributes, "gridColumns");
@@ -285,6 +321,21 @@ impl Boxes<'_> {
             });
         }
 
+        Item::Node(self.leaf(at))
+    }
+
+    /// The box itself, whatever it holds.
+    fn leaf(&self, at: usize) -> NodeSpec {
+        let object = self.object(at);
+        let attributes = object.get("attributes").unwrap_or(&Value::Null);
+        let id = self.id(at);
+        let label = text(attributes, "/label/value")
+            .unwrap_or_default()
+            .to_owned();
+        let shape = NodeShape::from_d2_name(text(attributes, "/shape/value").unwrap_or_default());
+        let (near, pinned) = placement(attributes);
+        let path = self.paths.get(at).map_or("", String::as_str);
+        let style = self.style(path, attributes);
         let (detail_lines, ports) = rows(object, &self.public_marks(path, attributes));
         let mut node = NodeSpec {
             id,
@@ -301,7 +352,7 @@ impl Boxes<'_> {
         if let Some(language) = text(attributes, "/language") {
             typeset(&mut node, language);
         }
-        Item::Node(node)
+        node
     }
 
     fn edge(&self, at: usize, edge: &Value) -> Option<EdgeSpec> {
@@ -379,6 +430,21 @@ pub(super) fn frame(compiled: &Compiled) -> Option<VisualStyle> {
 }
 
 pub(super) fn lower(compiled: &Compiled) -> GraphDocument {
+    let boxes = boxes(compiled, false);
+    document(&boxes)
+}
+
+/// The diagram as `graphfu` draws it, with its sequence diagrams already placed.
+pub(super) fn lower_scene(compiled: &Compiled) -> Lowered {
+    let boxes = boxes(compiled, true);
+    if compiled.graph.pointer("/root_sequence_diagram") == Some(&Value::Bool(true)) {
+        return Lowered::Sequence(sequence::draw(&boxes.script(None)));
+    }
+    let doc = document(&boxes);
+    Lowered::Graph(doc, boxes.sequences.into_inner())
+}
+
+fn boxes(compiled: &Compiled, draw_sequences: bool) -> Boxes<'_> {
     let nodes = list(&compiled.graph, "/nodes");
     let objects = list(&compiled.source, "/objects");
     let ids: Vec<String> = nodes
@@ -405,14 +471,21 @@ pub(super) fn lower(compiled: &Compiled) -> GraphDocument {
             None => roots.push(at),
         }
     }
-    let boxes = Boxes {
+    Boxes {
         compiled,
         ids,
         paths,
         children,
-    };
+        roots,
+        draw_sequences,
+        sequences: RefCell::new(Vec::new()),
+    }
+}
+
+fn document(boxes: &Boxes<'_>) -> GraphDocument {
+    let compiled = boxes.compiled;
     let mut doc = GraphDocument::default();
-    for at in roots {
+    for &at in &boxes.roots {
         match boxes.item(at) {
             Item::Node(node) => doc.root_nodes.push(node),
             Item::Container(container) => doc.containers.push(container),
@@ -421,6 +494,7 @@ pub(super) fn lower(compiled: &Compiled) -> GraphDocument {
     doc.edges = list(&compiled.graph, "/edges")
         .iter()
         .enumerate()
+        .filter(|(_, edge)| !boxes.in_drawn_sequence(edge))
         .filter_map(|(at, edge)| boxes.edge(at, edge))
         .collect();
     let root = compiled
@@ -437,4 +511,252 @@ pub(super) fn lower(compiled: &Compiled) -> GraphDocument {
             .map(|n| n.label.clone())
     });
     doc
+}
+
+/// Height of the title above a sequence diagram inside a larger diagram.
+pub(super) const HEADER: f64 = 30.0;
+
+/// A sequence diagram that is one box of a larger diagram.
+pub(crate) struct Framed {
+    pub(super) id: String,
+    pub(super) label: String,
+    pub(super) drawing: Drawing,
+}
+
+/// A diagram ready to be laid out.
+pub(super) enum Lowered {
+    /// The whole diagram is a sequence diagram, so nothing is left for the engine.
+    Sequence(Drawing),
+    /// What the engine lays out, and the sequence diagrams to put into its placeholders.
+    Graph(GraphDocument, Vec<Framed>),
+}
+
+fn is_sequence(attributes: &Value) -> bool {
+    text(attributes, "/shape/value").is_some_and(|s| s.eq_ignore_ascii_case("sequence_diagram"))
+}
+
+/// One sequence diagram of the graph, while its script is written.
+struct Cast<'a> {
+    boxes: &'a Boxes<'a>,
+    /// Boxes that send or receive a message, and those holding one that does.
+    speaking: BTreeSet<usize>,
+    /// The actors, by box, with their place in the row.
+    actors: BTreeMap<usize, usize>,
+    /// Every actor's name, as groups refer to them.
+    names: BTreeSet<String>,
+    /// Where each message was written, in message order.
+    orders: Vec<u64>,
+}
+
+impl Cast<'_> {
+    fn child(&self, at: Option<usize>, name: &str) -> Option<usize> {
+        let children = match at {
+            Some(at) => self.boxes.children.get(at)?,
+            None => &self.boxes.roots,
+        };
+        children
+            .iter()
+            .copied()
+            .find(|&child| key(&self.boxes.name(child)) == key(name))
+    }
+
+    /// A group is a box that no message touches, holding messages or naming actors.
+    fn is_group(&self, at: usize, written: &Outline) -> bool {
+        !self.speaking.contains(&at)
+            && (!written.edges.is_empty()
+                || written.fields.iter().any(|field| {
+                    self.names.contains(&key(&field.name))
+                        || (!field.edges.is_empty() || !field.fields.is_empty())
+                            && self.is_group(at, field)
+                }))
+    }
+
+    /// The notes written on an actor, or on one of its spans.
+    fn notes(&self, actor: usize, at: usize, written: &Outline, steps: &mut Vec<(u64, Step)>) {
+        for field in &written.fields {
+            let Some(child) = self.child(Some(at), &field.name) else {
+                continue;
+            };
+            if self.speaking.contains(&child) {
+                self.notes(actor, child, field, steps);
+                continue;
+            }
+            let mut note = self.boxes.leaf(child);
+            if note.shape == NodeShape::Rectangle {
+                note.shape = NodeShape::Document;
+            }
+            steps.push((field.order, Step::Note(actor, Box::new(note))));
+        }
+    }
+
+    /// What a map of the diagram or of one of its groups says, in the order written.
+    fn steps(&self, at: Option<usize>, written: &Outline) -> Vec<(u64, Step)> {
+        let mut steps = Vec::new();
+        for order in &written.edges {
+            if let Ok(message) = self.orders.binary_search(order) {
+                steps.push((*order, Step::Message(message)));
+            }
+        }
+        for field in &written.fields {
+            // Inside a group, an actor's name means that actor.
+            let actor = self
+                .actors
+                .iter()
+                .find(|(box_at, _)| key(&self.boxes.name(**box_at)) == key(&field.name));
+            if let Some((&box_at, &actor)) = actor {
+                self.notes(actor, box_at, field, &mut steps);
+                continue;
+            }
+            let Some(group) = self.child(at, &field.name) else {
+                continue;
+            };
+            let leaf = self.boxes.leaf(group);
+            let inner = self.steps(Some(group), field);
+            steps.push((
+                field.order,
+                Step::Group {
+                    id: leaf.id,
+                    label: leaf.label,
+                    style: Box::new(leaf.style),
+                    steps: in_order(inner),
+                },
+            ));
+        }
+        steps
+    }
+}
+
+fn in_order(mut steps: Vec<(u64, Step)>) -> Vec<Step> {
+    steps.sort_by_key(|(order, _)| *order);
+    steps.into_iter().map(|(_, step)| step).collect()
+}
+
+/// Every place an edge was written under `written`.
+fn written_edges(written: &Outline, into: &mut Vec<u64>) {
+    into.extend(&written.edges);
+    for field in &written.fields {
+        written_edges(field, into);
+    }
+}
+
+impl Boxes<'_> {
+    fn name(&self, at: usize) -> String {
+        text(self.object(at), "/id_val")
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    fn parent(&self, at: usize) -> Option<usize> {
+        index(list(&self.compiled.graph, "/nodes").get(at)?, "parent")
+    }
+
+    /// `at` and the boxes around it, innermost first.
+    fn chain(&self, at: usize) -> Vec<usize> {
+        std::iter::successors(Some(at), |&at| self.parent(at)).collect()
+    }
+
+    fn in_drawn_sequence(&self, edge: &Value) -> bool {
+        let Some(source) = index(edge, "source") else {
+            return false;
+        };
+        self.draw_sequences
+            && self
+                .chain(source)
+                .into_iter()
+                .skip(1)
+                .any(|at| is_sequence(self.object(at).get("attributes").unwrap_or(&Value::Null)))
+    }
+
+    /// The script of the sequence diagram `scope`, or of the whole diagram.
+    fn script(&self, scope: Option<usize>) -> Script {
+        let written = scope.map_or(Some(&self.compiled.outline), |at| {
+            let mut chain = self.chain(at);
+            chain.reverse();
+            chain
+                .into_iter()
+                .try_fold(&self.compiled.outline, |map, at| {
+                    let name = key(&self.name(at));
+                    map.fields.iter().find(|field| key(&field.name) == name)
+                })
+        });
+        let empty = Outline::default();
+        let written = written.unwrap_or(&empty);
+        let within = |at: usize| scope.is_none_or(|s| s != at && self.chain(at).contains(&s));
+
+        let mut script = Script::default();
+        let mut endpoints = BTreeSet::new();
+        let edges = list(&self.compiled.graph, "/edges");
+        for (at, edge) in edges.iter().enumerate() {
+            let (Some(source), Some(target)) = (index(edge, "source"), index(edge, "target"))
+            else {
+                continue;
+            };
+            if !within(source) || !within(target) {
+                continue;
+            }
+            if let Some(message) = self.edge(at, edge) {
+                endpoints.extend([source, target]);
+                script.messages.push(message);
+            }
+        }
+        let mut cast = Cast {
+            boxes: self,
+            speaking: endpoints.iter().flat_map(|&at| self.chain(at)).collect(),
+            actors: BTreeMap::new(),
+            names: BTreeSet::new(),
+            orders: Vec::new(),
+        };
+        written_edges(written, &mut cast.orders);
+        cast.orders.sort_unstable();
+
+        let kids = match scope {
+            Some(at) => self.children.get(at).map_or(&[][..], Vec::as_slice),
+            None => &self.roots,
+        };
+        // Names first: a group is told apart by naming them.
+        cast.names = kids.iter().map(|&at| key(&self.name(at))).collect();
+        for &at in kids {
+            let name = key(&self.name(at));
+            let field = written.fields.iter().find(|f| key(&f.name) == name);
+            if field.is_some_and(|f| cast.is_group(at, f)) {
+                continue;
+            }
+            let actor = self.leaf(at);
+            if actor.near.is_some() {
+                script.titles.push(actor);
+                continue;
+            }
+            cast.actors.insert(at, script.actors.len());
+            script.actors.push(actor);
+        }
+        cast.names = cast.actors.keys().map(|&at| key(&self.name(at))).collect();
+
+        for &end in &endpoints {
+            let chain = self.chain(end);
+            let Some(below) = chain.iter().position(|at| cast.actors.contains_key(at)) else {
+                continue;
+            };
+            let Some(&actor) = chain.get(below).and_then(|at| cast.actors.get(at)) else {
+                continue;
+            };
+            for (depth, &at) in chain.iter().take(below).rev().enumerate() {
+                let span = self.leaf(at);
+                script.spans.insert(
+                    span.id,
+                    Span {
+                        actor,
+                        depth: depth.saturating_add(1),
+                        style: span.style,
+                    },
+                );
+            }
+        }
+        let mut steps = cast.steps(scope, written);
+        // A message D2 made without writing it here, as a glob does, goes last.
+        for message in cast.orders.len()..script.messages.len() {
+            steps.push((u64::MAX, Step::Message(message)));
+        }
+        script.steps = in_order(steps);
+        script
+    }
 }

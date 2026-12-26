@@ -454,6 +454,9 @@ pub struct EdgeVisualStyle {
     /// Text beside the source end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tail_label: Option<String>,
+    /// A guide line, such as a sequence diagram's lifeline: others cross it without a hop.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lifeline: bool,
     /// Stroke CSS color.
     pub stroke: Option<String>,
     /// Edge label color.

@@ -29,6 +29,55 @@ pub(super) struct Compiled {
     pub(super) source: Value,
     /// By [`key`] of a box, or `classes.<name>` for a class.
     pub(super) extras: BTreeMap<String, Extras>,
+    pub(super) outline: Outline,
+}
+
+/// The declarations of one map, in the order D2 read them. A sequence diagram runs down the
+/// page in that order, and its groups hold what was written inside them; the graph keeps neither.
+#[derive(Debug, Default)]
+pub(super) struct Outline {
+    pub(super) name: String,
+    pub(super) order: u64,
+    pub(super) fields: Vec<Self>,
+    /// Where each edge of this map was written.
+    pub(super) edges: Vec<u64>,
+}
+
+fn outline(compiler: &Compiler, map: IrId, name: String, order: u64) -> Outline {
+    let mut found = Outline {
+        name,
+        order,
+        ..Outline::default()
+    };
+    let Node::Map(entries) = compiler.arena.node(map) else {
+        return found;
+    };
+    for &id in entries.fields.iter().flatten() {
+        let Node::Field(field) = compiler.arena.node(id) else {
+            continue;
+        };
+        let (name, order) = (field.name.scalar_string(), field.declaration.sequence);
+        found.fields.push(match field.composite {
+            Some(inner) => outline(compiler, inner, name, order),
+            None => Outline {
+                name,
+                order,
+                ..Outline::default()
+            },
+        });
+    }
+    for &id in entries.edges.iter().flatten() {
+        let Node::Edge(edge) = compiler.arena.node(id) else {
+            continue;
+        };
+        let written = edge
+            .references
+            .iter()
+            .flatten()
+            .map(|r| r.read().order.sequence);
+        found.edges.extend(written.min());
+    }
+    found
 }
 
 /// D2 names ignore case, and quoting is not part of them.
@@ -216,6 +265,7 @@ pub(super) fn compile(source: &str) -> Result<Compiled, D2Error> {
     if !compiler.errors.is_empty() {
         return Err(at(&compiler.errors));
     }
+    let outline = outline(&compiler, root, String::new(), 0);
     let mut extras = BTreeMap::new();
     collect(&mut compiler, root, &mut Vec::new(), &mut extras);
     // Only the measured lowering records text and styles. `graphfu` does its own measuring.
@@ -231,5 +281,6 @@ pub(super) fn compile(source: &str) -> Result<Compiled, D2Error> {
         graph,
         source,
         extras,
+        outline,
     })
 }
