@@ -9,6 +9,7 @@ const MIN_NODE_HEIGHT: f64 = 46.0;
 const H_PADDING: f64 = 34.0;
 const V_PADDING: f64 = 22.0;
 const HEADER_HEIGHT: f64 = 34.0;
+const CAPTION_MARGIN: f64 = 8.0;
 const ROW_HEIGHT: f64 = 22.0;
 const IMPLICIT_PORT_PITCH_PX: f64 = 16.0;
 const MAX_IMPLICIT_FACE_SPAN_PX: f64 = 360.0;
@@ -61,6 +62,26 @@ pub fn estimate_text_box(text: &str, font_size: f64) -> (f64, f64) {
     (w, h)
 }
 
+/// [`estimate_text_box`] stops scaling at 2.2 times, but captions are drawn at their full
+/// size, so grow past that only as far as the padded box needs to hold the text.
+fn fitted_label_box(text: &str, font_size: f64) -> (f64, f64) {
+    let (width, height) = estimate_text_box(text, font_size);
+    let drawn = (font_size / 14.0).max(0.75) / (font_size / 14.0).clamp(0.75, 2.2);
+    // Wide glyphs outrun the per-character estimate, which only shows at large sizes.
+    let measured = if font_size > 14.0 {
+        let pitch = 18.0 * (font_size / 14.0);
+        super::scorer::rendered_text_box(text, font_size, false, pitch).0 + CAPTION_MARGIN
+    } else {
+        0.0
+    };
+    (
+        width
+            .max(width * drawn - H_PADDING)
+            .max(measured - H_PADDING),
+        height.max(height * drawn - V_PADDING),
+    )
+}
+
 /// Compute outer `(width, height)` for a leaf [`NodeSpec`], honoring explicit dimensions.
 #[must_use]
 pub fn compute_node_size(node: &NodeSpec) -> (f64, f64) {
@@ -82,7 +103,7 @@ pub fn compute_node_size_for_edges(
 fn compute_node_size_with_demand(node: &NodeSpec, implicit: [usize; 4]) -> (f64, f64) {
     let font_size = node.style.font_size.unwrap_or(14.0);
     let cleaned = clean_display_text(node.shape, &node.label);
-    let (label_w, label_h) = estimate_text_box(&cleaned, font_size);
+    let (label_w, label_h) = fitted_label_box(&cleaned, font_size);
 
     let mut auto_w = label_w + H_PADDING;
     let mut auto_h = label_h + V_PADDING;
@@ -308,5 +329,33 @@ mod tests {
         let right_6 = compute_node_size_for_edges(&hub, &mk_edges(6), FlowDirection::Right);
         assert!((right_6.0 - plain.0).abs() < 1e-6, "got {right_6:?}");
         assert!((right_6.1 - 112.0).abs() < 1e-6, "got {right_6:?}");
+    }
+
+    #[test]
+    fn a_box_holds_its_label_at_any_font_size() {
+        let label = "Cache subsystem\nsecond line";
+        let (w14, h14) = estimate_text_box(label, 14.0);
+        for size in [14.0_f64, 32.0, 50.0, 100.0] {
+            let (w, h) = fitted_label_box(label, size);
+            let scale = size / 14.0;
+            assert!(w + H_PADDING >= w14 * scale - 1e-6, "width {w} at {size}");
+            assert!(h + V_PADDING >= h14 * scale - 1e-6, "height {h} at {size}");
+        }
+        // Wide glyphs are wider than the per-character estimate.
+        let (w, _) = fitted_label_box("SRAM WWW", 50.0);
+        let (drawn, _) = crate::layout::scorer::rendered_text_box("SRAM WWW", 50.0, false, 64.0);
+        assert!(w + H_PADDING >= drawn, "box {w} narrower than text {drawn}");
+        // Labels that already fit keep their size.
+        assert_eq!(
+            fitted_label_box(label, 32.0),
+            estimate_text_box(label, 32.0)
+        );
+        let caption = crate::svg::LeafCaption {
+            text: label.to_owned(),
+            font_size: 50.0,
+            bold: false,
+            frame: crate::ir::Rect::new(0.0, 0.0, 500.0, 200.0),
+        };
+        assert!(caption.line_height() >= 50.0, "lines overlap");
     }
 }

@@ -1384,7 +1384,12 @@ const SANS_DESCENT: f64 = 0.212;
 /// layout estimate ([`super::sizing::estimate_text_box`]) charges every character alike, so it
 /// undersizes captions of wide letters (`webhook`) by an eighth and lets the ranker miss their
 /// collisions.
-fn rendered_text_box(text: &str, font_size: f64, bold: bool, line_gap: f64) -> (f64, f64) {
+pub(super) fn rendered_text_box(
+    text: &str,
+    font_size: f64,
+    bold: bool,
+    line_gap: f64,
+) -> (f64, f64) {
     let table = if bold {
         &SANS_BOLD_ADVANCE
     } else {

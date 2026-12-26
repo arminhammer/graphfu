@@ -818,7 +818,7 @@ pub(crate) struct LeafCaption {
 impl LeafCaption {
     /// Line pitch of the caption's lines, as [`emit_centered_label`] spaces them.
     pub(crate) fn line_height(&self) -> f64 {
-        18.0 * (self.font_size / 14.0).clamp(0.75, 2.2)
+        18.0 * (self.font_size / 14.0).max(0.75)
     }
 
     /// Baseline of the caption's first line.
@@ -867,7 +867,7 @@ fn emit_centered_label(
     if lines.is_empty() {
         return;
     }
-    let scale = (font_size / 14.0).clamp(0.75, 2.2);
+    let scale = (font_size / 14.0).max(0.75);
     let line_h = 18.0 * scale;
     let weight = if bold { "700" } else { "500" };
     let total_h = lines.len().to_f64() * line_h;
