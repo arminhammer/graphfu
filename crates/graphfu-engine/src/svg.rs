@@ -496,16 +496,6 @@ fn emit_node(
     let picture = node.style.icon.as_deref().filter(|i| is_picture(i));
     let image = node.shape == NodeShape::Image && picture.is_some();
     if paints_shape(node) && !image {
-        emit_depth(
-            out,
-            &node.style,
-            node.shape,
-            b,
-            node_radius(node),
-            fill,
-            stroke,
-            sw,
-        );
         emit_node_shape(
             out,
             node.shape,
@@ -1783,6 +1773,11 @@ mod tests {
         assert_eq!(svg.matches(r#"<polygon data-face="""#).count(), 2);
         assert!(svg.contains(r#"<image href="https://example.com/a.svg""#));
         assert!(svg.contains(r##"stroke="#ff0000""##));
+        let drawn = |part: &str| svg.find(part).unwrap_or(0);
+        assert!(
+            drawn("data-face") < drawn("data-edge-id"),
+            "faces over edges: {svg}"
+        );
         layout.nodes[2].shape = NodeShape::Image;
         let svg = render_svg(&layout, &options);
         assert!(
