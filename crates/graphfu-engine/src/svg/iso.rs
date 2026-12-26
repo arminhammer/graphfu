@@ -2262,9 +2262,28 @@ fn emit_badge(
         EdgeMarker::DiamondFilled => format!(
             r#"<path d="M -5.5 0 L 0 -3.8 L 5.5 0 L 0 3.8 z" fill="{color}" stroke="{color}" stroke-width="1.4" stroke-linejoin="round" />"#
         ),
-        EdgeMarker::Circle => {
+        EdgeMarker::Circle | EdgeMarker::One => {
             format!(r##"<circle r="3.8" fill="#ffffff" stroke="{color}" stroke-width="1.4" />"##)
         }
+        EdgeMarker::CircleFilled => {
+            format!(r#"<circle r="3.8" fill="{color}" stroke="{color}" stroke-width="1.4" />"#)
+        }
+        EdgeMarker::Box => format!(
+            r##"<path d="M -3.5 -3.5 H 3.5 V 3.5 H -3.5 z" fill="#ffffff" stroke="{color}" stroke-width="1.4" />"##
+        ),
+        EdgeMarker::BoxFilled => format!(
+            r#"<path d="M -3.5 -3.5 H 3.5 V 3.5 H -3.5 z" fill="{color}" stroke="{color}" stroke-width="1.4" />"#
+        ),
+        EdgeMarker::Cross => format!(
+            r#"<path d="M -3.5 -3.5 L 3.5 3.5 M 3.5 -3.5 L -3.5 3.5" stroke="{color}" stroke-width="1.6" />"#
+        ),
+        EdgeMarker::OneRequired => {
+            format!(r#"<path d="M -2 -4 V 4 M 2 -4 V 4" stroke="{color}" stroke-width="1.4" />"#)
+        }
+        EdgeMarker::Many | EdgeMarker::ManyRequired => format!(
+            r#"<path d="M 4 -4 L -3 0 L 4 4 M -3 0 H 4" fill="none" stroke="{color}" stroke-width="1.4" />"#
+        ),
+        EdgeMarker::Unmarked => String::new(),
     };
     writeln!(
         out,

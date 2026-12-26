@@ -2,8 +2,8 @@
 
 use graphfu_engine::num::Cast as _;
 use graphfu_engine::{
-    ContainerSpec, EdgeSpec, EdgeVisualStyle, EndpointRef, FlowDirection, GraphDocument, GridSpec,
-    NodeShape, NodeSpec, PinnedPosition, PortSide, PortSpec, VisualStyle,
+    ContainerSpec, EdgeMarker, EdgeSpec, EdgeVisualStyle, EndpointRef, FlowDirection,
+    GraphDocument, GridSpec, NodeShape, NodeSpec, PinnedPosition, PortSide, PortSpec, VisualStyle,
 };
 use serde_json::Value;
 
@@ -78,6 +78,31 @@ fn style(attributes: &Value) -> VisualStyle {
     style.animated = flag("animated");
     style.icon = icon(attributes);
     style
+}
+
+/// The mark D2 draws for an arrowhead's `shape` and `style.filled`.
+fn marker(arrowhead: &Value) -> EdgeMarker {
+    let filled = |default: bool| {
+        text(arrowhead, "/style/filled/value").map_or(default, |v| v.eq_ignore_ascii_case("true"))
+    };
+    let pick = |solid: bool, hollow, full| if solid { full } else { hollow };
+    match text(arrowhead, "/shape/value").unwrap_or_default() {
+        "diamond" => pick(
+            filled(false),
+            EdgeMarker::Diamond,
+            EdgeMarker::DiamondFilled,
+        ),
+        "circle" => pick(filled(false), EdgeMarker::Circle, EdgeMarker::CircleFilled),
+        "box" => pick(filled(false), EdgeMarker::Box, EdgeMarker::BoxFilled),
+        "cross" => EdgeMarker::Cross,
+        "cf-one" => EdgeMarker::One,
+        "cf-one-required" => EdgeMarker::OneRequired,
+        "cf-many" => EdgeMarker::Many,
+        "cf-many-required" => EdgeMarker::ManyRequired,
+        "none" => EdgeMarker::Unmarked,
+        "arrow" => EdgeMarker::Arrow,
+        _ => pick(filled(true), EdgeMarker::Triangle, EdgeMarker::Arrow),
+    }
 }
 
 /// Column or member lines of a table or class, and a table's ports.
@@ -278,9 +303,24 @@ impl Boxes<'_> {
         let arrows = list(graph, "/edge_arrows").get(at);
         let arrow = |name: &str| arrows.and_then(|a| a.get(name)) == Some(&Value::Bool(true));
         let (at_source, at_target) = (arrow("source"), arrow("target"));
-        if at_source && !at_target {
+        let reversed = at_source && !at_target;
+        if reversed {
             std::mem::swap(&mut source, &mut target);
         }
+        let record = list(&self.compiled.source, "/edges").get(at);
+        let mut ends = [
+            record.and_then(|e| e.get("srcArrowhead")),
+            record.and_then(|e| e.get("dstArrowhead")),
+        ];
+        if reversed {
+            ends.reverse();
+        }
+        let [tail, head] = ends.map(|end| end.map_or(EdgeMarker::Arrow, marker));
+        let [tail_label, head_label] = ends.map(|end| {
+            end.and_then(|e| text(e, "/label/value"))
+                .filter(|v| !v.is_empty())
+                .map(str::to_owned)
+        });
         let attributes = list(&self.compiled.source, "/edges")
             .get(at)
             .and_then(|e| e.get("attributes"))
@@ -292,6 +332,10 @@ impl Boxes<'_> {
             stroke_width: drawn.stroke_width,
             stroke_dash: drawn.stroke_dash,
             animated: drawn.animated,
+            head,
+            tail: (tail != head).then_some(tail),
+            head_label,
+            tail_label,
             ..EdgeVisualStyle::default()
         };
         Some(EdgeSpec {

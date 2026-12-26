@@ -398,6 +398,24 @@ pub enum EdgeMarker {
     DiamondFilled,
     /// A hollow circle: a lollipop, an interface provided.
     Circle,
+    /// A filled circle.
+    CircleFilled,
+    /// A hollow square.
+    Box,
+    /// A filled square.
+    BoxFilled,
+    /// An X across the line.
+    Cross,
+    /// Crow's foot notation: zero or one.
+    One,
+    /// Crow's foot notation: exactly one.
+    OneRequired,
+    /// Crow's foot notation: zero or more.
+    Many,
+    /// Crow's foot notation: one or more.
+    ManyRequired,
+    /// No mark, on an end that would otherwise carry one.
+    Unmarked,
 }
 
 impl EdgeMarker {
@@ -418,6 +436,15 @@ pub struct EdgeVisualStyle {
     /// Shape of the arrowheads, where the edge has them.
     #[serde(default, skip_serializing_if = "EdgeMarker::is_arrow")]
     pub head: EdgeMarker,
+    /// Shape of the source end's arrowhead, where it differs from `head`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail: Option<EdgeMarker>,
+    /// Text beside the target end, such as a multiplicity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head_label: Option<String>,
+    /// Text beside the source end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail_label: Option<String>,
     /// Stroke CSS color.
     pub stroke: Option<String>,
     /// Edge label color.

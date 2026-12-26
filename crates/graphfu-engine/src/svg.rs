@@ -139,15 +139,14 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
     let no_hops: Vec<Vec<Hop>> = Vec::new();
     for (idx, edge) in painted_edges.iter().enumerate() {
         let flow = motion.edge(edge, edge.style.stroke_width.unwrap_or(1.6));
+        let ends = arrow_styles(edge)
+            .map(|end| palette.iter().position(|style| *style == end).unwrap_or(0));
         emit_edge_path(
             &mut out,
             edge,
             options.edge_corner_radius,
             hop_plan.get(idx).unwrap_or(&no_hops),
-            palette
-                .iter()
-                .position(|style| *style == arrow_style(edge))
-                .unwrap_or(0),
+            ends,
             flow.as_ref(),
         );
     }
@@ -172,6 +171,7 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
     for edge in &layout.edges {
         if edge.style.change != Some(Change::Absent) {
             emit_edge_label(&mut out, edge);
+            emit_end_labels(&mut out, edge);
         }
     }
     if legend {
@@ -189,9 +189,24 @@ fn edge_stroke(edge: &EdgeLayout) -> &str {
     edge.style.stroke.as_deref().unwrap_or(DEFAULT_EDGE_STROKE)
 }
 
-/// Scale the marker only when the available terminal run cannot fit its usual length.
-fn arrow_style(edge: &EdgeLayout) -> (&str, f64, EdgeMarker) {
-    let mut length = 10.0_f64;
+/// Cardinality marks and diamonds are unreadable at the size of a plain arrowhead.
+fn marker_length(marker: EdgeMarker) -> f64 {
+    match marker {
+        EdgeMarker::One | EdgeMarker::OneRequired | EdgeMarker::Many | EdgeMarker::ManyRequired => {
+            14.0
+        }
+        _ => 10.0,
+    }
+}
+
+/// The source and target markers. A marker grows with a thick line, which would otherwise
+/// swallow it, and shrinks only when the terminal run cannot fit its length.
+fn arrow_styles(edge: &EdgeLayout) -> [(&str, f64, EdgeMarker); 2] {
+    let tail = edge.style.tail.unwrap_or(edge.style.head);
+    let thick = edge.style.stroke_width.unwrap_or(1.6) * 3.5;
+    let mut length = marker_length(edge.style.head)
+        .max(marker_length(tail))
+        .max(thick);
     if edge.directed
         && let Some([a, b]) = edge.polyline.last_chunk()
     {
@@ -207,15 +222,17 @@ fn arrow_style(edge: &EdgeLayout) -> (&str, f64, EdgeMarker) {
             available
         });
     }
-    (edge_stroke(edge), length, edge.style.head)
+    [tail, edge.style.head].map(|marker| (edge_stroke(edge), length, marker))
 }
 
 fn arrow_palette(edges: &[EdgeLayout]) -> Vec<(&str, f64, EdgeMarker)> {
     let mut palette = Vec::new();
     for edge in edges {
-        let style = arrow_style(edge);
-        if !palette.contains(&style) {
-            palette.push(style);
+        let [tail, head] = arrow_styles(edge);
+        for (carried, style) in [(edge.directed, head), (edge.bidirectional, tail)] {
+            if carried && style.2 != EdgeMarker::Unmarked && !palette.contains(&style) {
+                palette.push(style);
+            }
         }
     }
     palette
@@ -247,6 +264,31 @@ fn emit_defs(out: &mut String, palette: &[(&str, f64, EdgeMarker)], gradients: &
             EdgeMarker::Circle => format!(
                 r##"<circle cx="6" cy="6" r="5.2" fill="#ffffff" stroke="{color}" stroke-width="1.2" />"##
             ),
+            EdgeMarker::CircleFilled => format!(
+                r#"<circle cx="6" cy="6" r="5.2" fill="{color}" stroke="{color}" stroke-width="1.2" />"#
+            ),
+            EdgeMarker::Box => format!(
+                r##"<path d="M 1 1 H 11.4 V 11 H 1 z" fill="#ffffff" stroke="{color}" stroke-width="1.2" />"##
+            ),
+            EdgeMarker::BoxFilled => format!(
+                r#"<path d="M 1 1 H 11.4 V 11 H 1 z" fill="{color}" stroke="{color}" stroke-width="1.2" />"#
+            ),
+            EdgeMarker::Cross => format!(
+                r#"<path d="M 2 1.5 L 11 10.5 M 11 1.5 L 2 10.5" fill="none" stroke="{color}" stroke-width="1.6" />"#
+            ),
+            EdgeMarker::One => format!(
+                r##"<circle cx="3" cy="6" r="2.6" fill="#ffffff" stroke="{color}" stroke-width="1.1" /><path d="M 8.5 1 V 11" fill="none" stroke="{color}" stroke-width="1.3" />"##
+            ),
+            EdgeMarker::OneRequired => format!(
+                r#"<path d="M 5 1 V 11 M 8.5 1 V 11" fill="none" stroke="{color}" stroke-width="1.3" />"#
+            ),
+            EdgeMarker::Many => format!(
+                r##"<circle cx="2.8" cy="6" r="2.4" fill="#ffffff" stroke="{color}" stroke-width="1.1" /><path d="M 12 0.8 L 5.4 6 L 12 11.2" fill="none" stroke="{color}" stroke-width="1.3" />"##
+            ),
+            EdgeMarker::ManyRequired => format!(
+                r#"<path d="M 2.5 1 V 11 M 12 0.8 L 4 6 L 12 11.2" fill="none" stroke="{color}" stroke-width="1.3" />"#
+            ),
+            EdgeMarker::Unmarked => String::new(),
         };
         writeln!(
             out,
@@ -911,7 +953,7 @@ fn emit_edge_path(
     edge: &EdgeLayout,
     corner_radius: f64,
     hops: &[Vec<Hop>],
-    marker_idx: usize,
+    [tail_idx, head_idx]: [usize; 2],
     flow: Option<&motion::Flow>,
 ) {
     let stroke = edge_stroke(edge);
@@ -920,13 +962,14 @@ fn emit_edge_path(
         .style
         .stroke_dash
         .map_or_else(String::new, |d| format!(r#" stroke-dasharray="{d:.1}""#));
-    let marker_end = if edge.directed {
-        format!(r#" marker-end="url(#gl-arrow-{marker_idx})""#)
+    let [tail, head] = arrow_styles(edge).map(|style| style.2);
+    let marker_end = if edge.directed && head != EdgeMarker::Unmarked {
+        format!(r#" marker-end="url(#gl-arrow-{head_idx})""#)
     } else {
         String::new()
     };
-    let marker_start = if edge.bidirectional {
-        format!(r#" marker-start="url(#gl-arrow-{marker_idx})""#)
+    let marker_start = if edge.bidirectional && tail != EdgeMarker::Unmarked {
+        format!(r#" marker-start="url(#gl-arrow-{tail_idx})""#)
     } else {
         String::new()
     };
@@ -1027,6 +1070,54 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
         out.push_str("</text>\n");
     }
     out.push_str("  </g>\n");
+}
+
+/// The text of each arrowhead, beside its end of the line.
+fn emit_end_labels(out: &mut String, edge: &EdgeLayout) {
+    let ends = [
+        (
+            &edge.style.tail_label,
+            edge.polyline.first_chunk::<2>().copied(),
+        ),
+        (
+            &edge.style.head_label,
+            edge.polyline.last_chunk::<2>().map(|&[a, b]| [b, a]),
+        ),
+    ];
+    for (text, run) in ends {
+        let (Some(text), Some([end, inward])) = (text.as_deref(), run) else {
+            continue;
+        };
+        if text.is_empty() {
+            continue;
+        }
+        // Past the arrowhead and to one side of the line, staying in this end's half.
+        let step = |length: f64, wanted: f64| wanted.min(length.abs() * 0.3);
+        let (x, y, anchor) = if (inward.x - end.x).abs() > (inward.y - end.y).abs() {
+            let along = (inward.x - end.x).signum();
+            let anchor = if along > 0.0 { "start" } else { "end" };
+            (
+                end.x + along * step(inward.x - end.x, 16.0),
+                end.y - 7.0,
+                anchor,
+            )
+        } else {
+            let along = (inward.y - end.y).signum();
+            (
+                end.x + 9.0,
+                end.y + along * step(inward.y - end.y, 18.0) + 4.0,
+                "start",
+            )
+        };
+        writeln!(
+            out,
+            r##"  <text data-end-label="{}" x="{x:.2}" y="{y:.2}" text-anchor="{anchor}" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="{}">{}</text>"##,
+            escape_xml(&edge.id),
+            escape_xml(edge.style.font_color.as_deref().unwrap_or("#334155")),
+            escape_xml(text)
+        )
+        .unwrap_or_default();
+    }
 }
 
 fn emit_port(out: &mut String, port: &PortLayout) {
@@ -1433,5 +1524,29 @@ mod tests {
         assert!(svg.contains(r#"<radialGradient id="gl-grad-1">"#));
         assert!(svg.contains(r#"fill="url(#gl-grad-0)""#));
         assert!(!svg.contains("-gradient("), "{svg}");
+    }
+
+    #[test]
+    fn each_end_of_an_edge_draws_its_own_arrowhead_and_text() {
+        let mut layout = live_layout();
+        layout.edges[0].bidirectional = true;
+        layout.edges[0].style.head = EdgeMarker::Many;
+        layout.edges[0].style.tail = Some(EdgeMarker::OneRequired);
+        layout.edges[0].style.head_label = Some("*".to_owned());
+        layout.edges[0].style.tail_label = Some("1".to_owned());
+        layout.edges[1].style.head = EdgeMarker::Unmarked;
+        layout.edges[1].style.stroke_width = Some(8.0);
+        let svg = render_svg(&layout, &SvgRenderOptions::default());
+        assert!(roxmltree::Document::parse(&svg).is_ok(), "{svg}");
+        assert_eq!(svg.matches("<marker").count(), 2, "{svg}");
+        assert!(
+            svg.contains(r#"marker-start="url(#gl-arrow-1)" marker-end="url(#gl-arrow-0)""#),
+            "{svg}"
+        );
+        assert_eq!(svg.matches("marker-end=").count(), 1);
+        assert!(
+            svg.contains(">*</text>") && svg.contains(">1</text>"),
+            "{svg}"
+        );
     }
 }

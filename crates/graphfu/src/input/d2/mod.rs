@@ -79,7 +79,7 @@ pub fn d2_to_document(source: &str) -> Result<GraphDocument, D2Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use graphfu_engine::NodeShape;
+    use graphfu_engine::{EdgeMarker, NodeShape};
 
     #[test]
     fn parser_rejects_unclosed_brace_with_line_number() {
@@ -248,5 +248,19 @@ worker -> db: {style: {animated: true}}
             lines,
             &["-repo: Store", "#seed: int", "name: string", "+run(): bool"]
         );
+    }
+
+    #[test]
+    fn arrowheads_keep_their_shapes_and_text_at_the_right_end() {
+        let src = "a <-> b: {\n  source-arrowhead: 1 {shape: cf-one-required}\n  target-arrowhead: * {shape: diamond; style.filled: true}\n}\nc <- d: {\n  source-arrowhead: {shape: circle}\n}\n";
+        let doc = d2_to_document(src).unwrap();
+        let first = &doc.edges[0].style;
+        assert_eq!(first.head, EdgeMarker::DiamondFilled);
+        assert_eq!(first.tail, Some(EdgeMarker::OneRequired));
+        assert_eq!(first.head_label.as_deref(), Some("*"));
+        assert_eq!(first.tail_label.as_deref(), Some("1"));
+        // `c <- d` runs from d to c, so c's arrowhead is the head.
+        assert_eq!(doc.edges[1].target.node_id, "c");
+        assert_eq!(doc.edges[1].style.head, EdgeMarker::Circle);
     }
 }
