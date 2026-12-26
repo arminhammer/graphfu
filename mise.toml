@@ -87,6 +87,10 @@ run = "cargo run --release --locked -- icon"
 description = "Generate the 50-diagram corpus and render it with every d2 engine"
 run = "cargo run --release --locked -- corpus --count 50 --timeout-secs 120 --ignore-failures"
 
+[tasks.d2-suite]
+description = "Compare with the vendored D2 corpus (dagre, ELK, TALA) and check the baseline"
+run = "cargo test --release --locked -p graphfu --test d2_suite -- --include-ignored --nocapture"
+
 [tasks.benchmark]
 description = "Compare the engine with the d2 engines on the corpus and TALA presets"
 run = "cargo run --release --locked -- benchmark --manifest examples/manifest.json --presets tests/fixtures/tala-layouts --save-svgs out"
