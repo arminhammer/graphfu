@@ -4,6 +4,7 @@ use crate::num::Cast as _;
 use crate::num::Portable;
 pub(crate) mod attachments;
 pub(crate) mod diff;
+mod gradient;
 pub mod iso;
 pub mod motion;
 
@@ -82,6 +83,7 @@ impl Default for SvgRenderOptions {
 #[must_use]
 pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
     let layout = diff::paint(layout);
+    let (layout, gradients) = gradient::resolve(layout.as_ref());
     let layout = layout.as_ref();
     let legend = diff::has_legend(layout);
     let mut out = String::with_capacity(8192);
@@ -106,7 +108,7 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
             .any(|n| n.id == p.node_id && n.style.change == Some(Change::Absent))
     });
     let palette = arrow_palette(&painted_edges);
-    emit_defs(&mut out, &palette);
+    emit_defs(&mut out, &palette, &gradients);
     let style_at = out.len();
     let mut motion = motion::Motion::new(options.animations, options.clock);
     writeln!(
@@ -219,8 +221,9 @@ fn arrow_palette(edges: &[EdgeLayout]) -> Vec<(&str, f64, EdgeMarker)> {
     palette
 }
 
-fn emit_defs(out: &mut String, palette: &[(&str, f64, EdgeMarker)]) {
+fn emit_defs(out: &mut String, palette: &[(&str, f64, EdgeMarker)], gradients: &str) {
     out.push_str("  <defs>\n");
+    out.push_str(gradients);
     for (i, (color, size, head)) in palette.iter().enumerate() {
         let color = escape_xml(color);
         // Every head is drawn in a 12x12 box with its tip at the right middle, over the line's
@@ -1407,5 +1410,28 @@ mod tests {
         let svg = render_svg(&layout, &SvgRenderOptions::default());
         assert_eq!(svg.matches(" A 6.50 6.50 0 0 1 ").count(), 2, "{svg}");
         assert!(svg.contains(" 133.50 L 218.50 133.50 A "), "{svg}");
+    }
+
+    #[test]
+    fn css_gradients_are_painted_as_gradients() {
+        let mut layout = live_layout();
+        layout.nodes[0].style.fill =
+            Some("linear-gradient(to right, rgb(1, 2, 3), #ffffff 80%)".to_owned());
+        layout.nodes[1].style.fill =
+            Some("radial-gradient(circle, white 0%, blue 100%)".to_owned());
+        layout.edges[0].style.stroke = Some("linear-gradient(red, blue)".to_owned());
+        let svg = render_svg(&layout, &SvgRenderOptions::default());
+        assert!(roxmltree::Document::parse(&svg).is_ok(), "{svg}");
+        assert!(
+            svg.contains(
+                r#"<linearGradient id="gl-grad-0" x1="0.000" y1="0.500" x2="1.000" y2="0.500">"#
+            ),
+            "{svg}"
+        );
+        assert!(svg.contains(r#"<stop offset="0.000" stop-color="rgb(1, 2, 3)" />"#));
+        assert!(svg.contains(r##"<stop offset="0.800" stop-color="#ffffff" />"##));
+        assert!(svg.contains(r#"<radialGradient id="gl-grad-1">"#));
+        assert!(svg.contains(r#"fill="url(#gl-grad-0)""#));
+        assert!(!svg.contains("-gradient("), "{svg}");
     }
 }
