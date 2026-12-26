@@ -1,45 +1,8 @@
-//! Error types returned by [`crate::format`] and [`crate::layout`].
+//! Error types returned by [`crate::layout`].
 
 use std::backtrace::Backtrace;
 use std::error::Error;
 use std::fmt;
-
-/// The source text is not valid syntax.
-#[derive(Debug)]
-pub struct ParseError {
-    line: usize,
-    message: String,
-    captured: Backtrace,
-}
-
-impl ParseError {
-    /// An error at 1-based source `line`.
-    pub(crate) fn new(line: usize, message: impl Into<String>) -> Self {
-        Self {
-            line,
-            message: message.into(),
-            captured: Backtrace::capture(),
-        }
-    }
-
-    /// The 1-based source line where parsing failed.
-    #[must_use]
-    pub const fn line(&self) -> usize {
-        self.line
-    }
-
-    /// What is wrong with the syntax.
-    #[must_use]
-    pub fn message(&self) -> &str {
-        &self.message
-    }
-
-    /// Where the error was created; empty unless `RUST_BACKTRACE` is set.
-    #[must_use]
-    pub const fn backtrace(&self) -> &Backtrace {
-        &self.captured
-    }
-}
 
 /// Layout could not produce valid geometry.
 #[derive(Debug)]
@@ -75,14 +38,6 @@ impl LayoutError {
         &self.captured
     }
 }
-
-impl fmt::Display for ParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "parse error at line {}: {}", self.line, self.message)
-    }
-}
-
-impl Error for ParseError {}
 
 impl fmt::Display for LayoutError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

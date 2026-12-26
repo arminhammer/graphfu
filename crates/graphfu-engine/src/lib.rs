@@ -2,11 +2,36 @@
 //!
 //! ```
 //! use graphfu_engine::{
-//!     LayoutConfig, LayoutEngine, PortfolioEngine, SourceFormat, SvgRenderOptions,
-//!     parse_graph, render_svg,
+//!     EdgeSpec, EdgeVisualStyle, EndpointRef, GraphDocument, LayoutConfig, LayoutEngine, NodeShape,
+//!     NodeSpec, PortfolioEngine, SvgRenderOptions, VisualStyle, render_svg,
 //! };
 //!
-//! let doc = parse_graph(SourceFormat::D2, "a -> b -> c\n")?;
+//! let node = |id: &str| NodeSpec {
+//!     id: id.to_owned(),
+//!     label: id.to_owned(),
+//!     shape: NodeShape::Rectangle,
+//!     width: None,
+//!     height: None,
+//!     near: None,
+//!     pinned: None,
+//!     ports: Vec::new(),
+//!     detail_lines: Vec::new(),
+//!     style: VisualStyle::default(),
+//! };
+//! let edge = |source: &str, target: &str| EdgeSpec {
+//!     id: format!("{source}->{target}"),
+//!     source: EndpointRef::node(source),
+//!     target: EndpointRef::node(target),
+//!     label: None,
+//!     directed: true,
+//!     bidirectional: false,
+//!     style: EdgeVisualStyle::default(),
+//! };
+//! let doc = GraphDocument {
+//!     root_nodes: vec![node("a"), node("b"), node("c")],
+//!     edges: vec![edge("a", "b"), edge("b", "c")],
+//!     ..GraphDocument::default()
+//! };
 //! let layout = PortfolioEngine.layout(&doc, &LayoutConfig::default())?;
 //! let svg = render_svg(&layout, &SvgRenderOptions::default());
 //! assert!(svg.contains("data-layout-engine=\"graphfu-engine\""));
@@ -19,15 +44,13 @@
 struct Readme;
 
 pub mod error;
-pub mod format;
 pub mod hops;
 pub mod ir;
 pub mod layout;
 pub mod num;
 pub mod svg;
 
-pub use crate::error::{LayoutError, ParseError};
-pub use crate::format::{GraphParser, SourceFormat, parse_graph};
+pub use crate::error::LayoutError;
 pub use crate::ir::{
     Change, ContainerSpec, EdgeMarker, EdgeSpec, EdgeVisualStyle, EndpointRef, FlowDirection,
     GraphDocument, GridSpec, NodeShape, NodeSpec, PinnedPosition, Point, PortSide, PortSpec, Rect,

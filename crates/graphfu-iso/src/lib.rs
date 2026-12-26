@@ -6,16 +6,16 @@
 //! with its isometric drawing, its top-down drawing and its exact floor footprint.
 //!
 //! ```
-//! use graphfu_engine::{SourceFormat, parse_graph};
+//! use graphfu::input::d2::d2_to_document;
 //! use graphfu_iso::{Registry, generate_icons, size_leaves};
 //!
-//! let mut doc = parse_graph(SourceFormat::D2, "web: { icon: k8s/pod }\ndb: { icon: k8s/pv }")?;
+//! let mut doc = d2_to_document("web: { icon: k8s/pod }\ndb: { icon: k8s/pv }")?;
 //! let registry = Registry::builtin();
 //! let icons = generate_icons(&doc, &registry);
 //! assert!(icons["k8s/pod"].inline.is_some());
 //! size_leaves(&mut doc, &icons, &registry, 80.0);
 //! assert_eq!(doc.root_nodes[0].width, Some(60.0)); // pods stand at three quarters
-//! # Ok::<(), graphfu_engine::ParseError>(())
+//! # Ok::<(), graphfu::input::d2::D2Error>(())
 //! ```
 
 pub mod icon;
@@ -250,10 +250,10 @@ fn for_each_leaf_mut(doc: &mut GraphDocument, visit: &mut dyn FnMut(&mut NodeSpe
 #[cfg(test)]
 mod tests {
     use super::*;
-    use graphfu_engine::{SourceFormat, parse_graph};
+    use graphfu::input::d2::d2_to_document;
 
     fn doc(source: &str) -> GraphDocument {
-        parse_graph(SourceFormat::D2, source).unwrap()
+        d2_to_document(source).unwrap()
     }
 
     #[test]

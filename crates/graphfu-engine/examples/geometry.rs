@@ -1,11 +1,43 @@
 //! Use the coordinates with your own renderer: `cargo run -p graphfu-engine --example geometry`
 
 use graphfu_engine::{
-    LayoutConfig, LayoutEngine, PortfolioEngine, SourceFormat, StrategyKind, parse_graph,
+    EdgeSpec, EdgeVisualStyle, EndpointRef, GraphDocument, LayoutConfig, LayoutEngine, NodeShape,
+    NodeSpec, PortfolioEngine, StrategyKind, VisualStyle,
 };
 
+fn node(id: &str) -> NodeSpec {
+    NodeSpec {
+        id: id.to_owned(),
+        label: id.to_owned(),
+        shape: NodeShape::Rectangle,
+        width: None,
+        height: None,
+        near: None,
+        pinned: None,
+        ports: Vec::new(),
+        detail_lines: Vec::new(),
+        style: VisualStyle::default(),
+    }
+}
+
+fn edge(source: &str, target: &str) -> EdgeSpec {
+    EdgeSpec {
+        id: format!("{source}->{target}"),
+        source: EndpointRef::node(source),
+        target: EndpointRef::node(target),
+        label: None,
+        directed: true,
+        bidirectional: false,
+        style: EdgeVisualStyle::default(),
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let doc = parse_graph(SourceFormat::D2, "a -> b -> c\na -> c\n")?;
+    let doc = GraphDocument {
+        root_nodes: ["a", "b", "c"].map(node).into(),
+        edges: vec![edge("a", "b"), edge("b", "c"), edge("a", "c")],
+        ..GraphDocument::default()
+    };
 
     // The default, `Auto`, races every strategy and keeps the best drawing.
     let config = LayoutConfig {

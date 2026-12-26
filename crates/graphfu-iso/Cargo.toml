@@ -21,6 +21,7 @@ usvg = { workspace = true, default-features = false, features = ["writer"] }
 
 [dev-dependencies]
 cucumber.workspace = true
+graphfu.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 

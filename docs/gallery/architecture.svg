@@ -6,8 +6,8 @@
   </defs>
   <rect width="1232.40" height="997.60" fill="#ffffff" />
   <g data-container-id="inputs">
-    <rect x="45.00" y="24.00" width="1142.40" height="178.80" rx="6.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
-    <text x="57.00" y="44.00" font-size="13" font-weight="600" fill="#0f172a">1. Input Parsers -&gt; Compound GraphDocument IR</text>
+    <rect x="49.20" y="24.00" width="1134.00" height="178.80" rx="6.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+    <text x="61.20" y="44.00" font-size="13" font-weight="600" fill="#0f172a">1. Input Parsers -&gt; Compound GraphDocument IR</text>
   </g>
   <g data-container-id="experts">
     <rect x="194.80" y="238.00" width="842.80" height="140.80" rx="6.0" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
@@ -52,24 +52,24 @@
     <text x="616.20" y="724.74" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="616.20" dy="0.0">6. Final Polish</tspan><tspan x="616.20" dy="17.4">End centering, pendant leaves, optional --octolinear</tspan></text>
   </g>
   <g data-node-id="inputs.rust">
-    <rect x="67.40" y="90.20" width="143.20" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
-    <text x="139.00" y="115.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="139.00" dy="0.0">Rust IR</tspan><tspan x="139.00" dy="17.4">GraphDocument</tspan></text>
+    <rect x="71.60" y="90.20" width="143.20" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="143.20" y="115.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="143.20" dy="0.0">Rust IR</tspan><tspan x="143.20" dy="17.4">GraphDocument</tspan></text>
   </g>
   <g data-node-id="inputs.d2">
-    <rect x="234.60" y="90.20" width="118.00" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
-    <text x="293.60" y="115.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="293.60" dy="0.0">D2</tspan><tspan x="293.60" dy="17.4">format::d2</tspan></text>
+    <rect x="238.80" y="90.20" width="109.60" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="293.60" y="115.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="293.60" dy="0.0">D2</tspan><tspan x="293.60" dy="17.4">input::d2</tspan></text>
   </g>
   <g data-node-id="inputs.mermaid">
-    <rect x="376.60" y="90.20" width="151.60" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
-    <text x="452.40" y="115.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="452.40" dy="0.0">Mermaid</tspan><tspan x="452.40" dy="17.4">input::mermaid</tspan></text>
+    <rect x="372.40" y="90.20" width="151.60" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="448.20" y="115.34" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="448.20" dy="0.0">Mermaid</tspan><tspan x="448.20" dy="17.4">input::mermaid</tspan></text>
   </g>
   <g data-node-id="inputs.k8s">
-    <rect x="552.20" y="71.20" width="286.00" height="98.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
-    <text x="695.20" y="97.98" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="695.20" dy="0.0">Kubernetes / Helm</tspan><tspan x="695.20" dy="17.4">input::k8s</tspan><tspan x="695.20" dy="17.4">--group-by component|namespace</tspan><tspan x="695.20" dy="17.4">-f, --set, --release</tspan></text>
+    <rect x="548.00" y="71.20" width="286.00" height="98.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="691.00" y="97.98" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="691.00" dy="0.0">Kubernetes / Helm</tspan><tspan x="691.00" dy="17.4">input::k8s</tspan><tspan x="691.00" dy="17.4">--group-by component|namespace</tspan><tspan x="691.00" dy="17.4">-f, --set, --release</tspan></text>
   </g>
   <g data-node-id="inputs.cfn">
-    <rect x="862.20" y="80.70" width="302.80" height="79.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
-    <text x="1013.60" y="106.66" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="1013.60" dy="0.0">CloudFormation / CDK</tspan><tspan x="1013.60" dy="17.4">input::cfn</tspan><tspan x="1013.60" dy="17.4">--stack-group-by construct|stack</tspan></text>
+    <rect x="858.00" y="80.70" width="302.80" height="79.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />
+    <text x="1009.40" y="106.66" text-anchor="middle" font-size="13.5" font-weight="500" fill="#0f172a"><tspan x="1009.40" dy="0.0">CloudFormation / CDK</tspan><tspan x="1009.40" dy="17.4">input::cfn</tspan><tspan x="1009.40" dy="17.4">--stack-group-by construct|stack</tspan></text>
   </g>
   <g data-node-id="experts.layered">
     <rect x="217.20" y="285.20" width="143.20" height="60.00" rx="4.0" fill="#ffffff" stroke="#334155" stroke-width="1.5" />

@@ -765,7 +765,7 @@ impl Context<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use graphfu_engine::{SourceFormat, parse_graph};
+    use graphfu::input::d2::d2_to_document;
 
     const CLUSTER: &str = "
 cluster: {
@@ -789,7 +789,7 @@ ns: { icon: k8s/namespace; a: { icon: k8s/pod } }
 ";
 
     fn composed() -> Composition {
-        let doc = parse_graph(SourceFormat::D2, CLUSTER).unwrap();
+        let doc = d2_to_document(CLUSTER).unwrap();
         prepare(&doc, &Registry::builtin(), 80.0)
     }
 
@@ -874,7 +874,7 @@ ns: { icon: k8s/namespace; a: { icon: k8s/pod } }
     #[test]
     fn edges_are_kept_as_they_are() {
         let c = composed();
-        let source = parse_graph(SourceFormat::D2, CLUSTER).unwrap();
+        let source = d2_to_document(CLUSTER).unwrap();
         assert_eq!(c.doc.edges, source.edges);
     }
 
@@ -889,7 +889,7 @@ c: {
   svc -> n3.cm
 }
 ";
-        let doc = parse_graph(SourceFormat::D2, source).unwrap();
+        let doc = d2_to_document(source).unwrap();
         let c = prepare(&doc, &Registry::builtin(), 80.0);
         let zone = &c.doc.containers[0];
         let levels: Vec<_> = zone.containers.iter().map(|x| x.id.as_str()).collect();
@@ -905,7 +905,7 @@ c: {
     fn hosts_with_nothing_on_them_carry_their_name_on_the_chassis() {
         let source =
             "web: { icon: k8s/pod }\nspare: \"spare node\" { icon: k8s/node }\nweb -> spare\n";
-        let doc = parse_graph(SourceFormat::D2, source).unwrap();
+        let doc = d2_to_document(source).unwrap();
         let c = prepare(&doc, &Registry::builtin(), 80.0);
         let spare = c.doc.root_nodes.iter().find(|n| n.id == "spare").unwrap();
         assert_eq!(spare.style.icon.as_deref(), Some("compose:spare"));
@@ -932,7 +932,7 @@ c: {
 }}"
             )
         };
-        let doc = parse_graph(SourceFormat::D2, &source("")).unwrap();
+        let doc = d2_to_document(&source("")).unwrap();
         let c = prepare(&doc, &Registry::builtin(), 80.0);
         assert_eq!(
             c.copies["c.logs.agent"],
@@ -953,7 +953,7 @@ c: {
         assert_eq!(c.doc.edges, doc.edges);
 
         // An edge to a daemon set becomes one edge per copy.
-        let doc = parse_graph(SourceFormat::D2, &source("logs -> sink")).unwrap();
+        let doc = d2_to_document(&source("logs -> sink")).unwrap();
         let c = prepare(&doc, &Registry::builtin(), 80.0);
         let fanned: Vec<_> = c
             .doc

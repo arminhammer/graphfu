@@ -1,10 +1,10 @@
 //! Lowering from parsed D2 statements into [`GraphDocument`].
 
-use crate::num::Cast as _;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::format::d2::lexer::{AstStmt, AstValue, EdgeOp};
-use crate::ir::{
+use crate::input::d2::lexer::{AstStmt, AstValue, EdgeOp};
+use graphfu_engine::num::Cast as _;
+use graphfu_engine::{
     ContainerSpec, EdgeSpec, EdgeVisualStyle, EndpointRef, FlowDirection, GraphDocument, GridSpec,
     NodeShape, NodeSpec, PinnedPosition, PortSide, PortSpec, VisualStyle,
 };
