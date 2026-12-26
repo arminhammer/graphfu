@@ -13,7 +13,7 @@ use graphfu_engine::{
 };
 use serde_json::Value;
 
-use super::compile::{Compiled, Extras, Outline, key};
+use super::compile::{Compiled, Extras, Outline, Written, key};
 
 /// The non-empty string at `pointer`.
 fn text<'a>(value: &'a Value, pointer: &str) -> Option<&'a str> {
@@ -441,7 +441,9 @@ pub(super) fn lower_scene(compiled: &Compiled) -> Lowered {
         return Lowered::Sequence(sequence::draw(&boxes.script(None)));
     }
     let doc = document(&boxes);
-    Lowered::Graph(doc, boxes.sequences.into_inner())
+    let reaching = boxes.routed().1;
+    let framed = boxes.sequences.into_inner();
+    Lowered::Graph(doc, Sequences { framed, reaching })
 }
 
 fn boxes(compiled: &Compiled, draw_sequences: bool) -> Boxes<'_> {
@@ -491,12 +493,7 @@ fn document(boxes: &Boxes<'_>) -> GraphDocument {
             Item::Container(container) => doc.containers.push(container),
         }
     }
-    doc.edges = list(&compiled.graph, "/edges")
-        .iter()
-        .enumerate()
-        .filter(|(_, edge)| !boxes.in_drawn_sequence(edge))
-        .filter_map(|(at, edge)| boxes.edge(at, edge))
-        .collect();
+    doc.edges = boxes.routed().0;
     let root = compiled
         .source
         .pointer("/root/attributes")
@@ -528,7 +525,20 @@ pub(super) enum Lowered {
     /// The whole diagram is a sequence diagram, so nothing is left for the engine.
     Sequence(Drawing),
     /// What the engine lays out, and the sequence diagrams to put into its placeholders.
-    Graph(GraphDocument, Vec<Framed>),
+    Graph(GraphDocument, Sequences),
+}
+
+/// An edge routed to a sequence diagram's box in place of something inside it.
+pub(crate) struct Reaching {
+    pub(super) edge: String,
+    /// Where it really starts and ends.
+    pub(super) ends: (EndpointRef, EndpointRef),
+}
+
+/// What goes back into a diagram once the engine has laid it out.
+pub(crate) struct Sequences {
+    pub(super) framed: Vec<Framed>,
+    pub(super) reaching: Vec<Reaching>,
 }
 
 fn is_sequence(attributes: &Value) -> bool {
@@ -545,7 +555,7 @@ struct Cast<'a> {
     /// Every actor's name, as groups refer to them.
     names: BTreeSet<String>,
     /// Where each message was written, in message order.
-    orders: Vec<u64>,
+    orders: Vec<Written>,
 }
 
 impl Cast<'_> {
@@ -571,8 +581,20 @@ impl Cast<'_> {
                 }))
     }
 
-    /// The notes written on an actor, or on one of its spans.
+    fn message(&self, written: Written) -> Option<(u64, Step)> {
+        let message = self.orders.binary_search(&written).ok()?;
+        Some((written.0, Step::Message(message)))
+    }
+
+    /// The notes written on an actor, or on one of its spans, and the messages between its
+    /// spans written there as `a.(1 -> 2)`.
     fn notes(&self, actor: usize, at: usize, written: &Outline, steps: &mut Vec<(u64, Step)>) {
+        steps.extend(
+            written
+                .edges
+                .iter()
+                .filter_map(|order| self.message(*order)),
+        );
         for field in &written.fields {
             let Some(child) = self.child(Some(at), &field.name) else {
                 continue;
@@ -592,11 +614,12 @@ impl Cast<'_> {
     /// What a map of the diagram or of one of its groups says, in the order written.
     fn steps(&self, at: Option<usize>, written: &Outline) -> Vec<(u64, Step)> {
         let mut steps = Vec::new();
-        for order in &written.edges {
-            if let Ok(message) = self.orders.binary_search(order) {
-                steps.push((*order, Step::Message(message)));
-            }
-        }
+        steps.extend(
+            written
+                .edges
+                .iter()
+                .filter_map(|order| self.message(*order)),
+        );
         for field in &written.fields {
             // Inside a group, an actor's name means that actor.
             let actor = self
@@ -632,7 +655,7 @@ fn in_order(mut steps: Vec<(u64, Step)>) -> Vec<Step> {
 }
 
 /// Every place an edge was written under `written`.
-fn written_edges(written: &Outline, into: &mut Vec<u64>) {
+fn written_edges(written: &Outline, into: &mut Vec<Written>) {
     into.extend(&written.edges);
     for field in &written.fields {
         written_edges(field, into);
@@ -655,16 +678,52 @@ impl Boxes<'_> {
         std::iter::successors(Some(at), |&at| self.parent(at)).collect()
     }
 
-    fn in_drawn_sequence(&self, edge: &Value) -> bool {
-        let Some(source) = index(edge, "source") else {
-            return false;
-        };
-        self.draw_sequences
-            && self
-                .chain(source)
-                .into_iter()
-                .skip(1)
-                .any(|at| is_sequence(self.object(at).get("attributes").unwrap_or(&Value::Null)))
+    /// The outermost sequence diagram placed here that holds `at`.
+    fn frame_of(&self, at: usize) -> Option<usize> {
+        self.chain(at)
+            .into_iter()
+            .skip(1)
+            .rfind(|&at| is_sequence(self.object(at).get("attributes").unwrap_or(&Value::Null)))
+    }
+
+    /// The edges the engine routes. One drawn by a sequence diagram is not among them, and one
+    /// that reaches into a sequence diagram from outside is routed to its box.
+    fn routed(&self) -> (Vec<EdgeSpec>, Vec<Reaching>) {
+        let (mut edges, mut reaching) = (Vec::new(), Vec::new());
+        for (at, edge) in list(&self.compiled.graph, "/edges").iter().enumerate() {
+            let frame = |end: &str| {
+                index(edge, end)
+                    .filter(|_| self.draw_sequences)
+                    .and_then(|at| self.frame_of(at))
+            };
+            let inside = frame("source");
+            if inside.is_some() && inside == frame("target") {
+                continue;
+            }
+            let Some(mut spec) = self.edge(at, edge) else {
+                continue;
+            };
+            let ends = (spec.source.clone(), spec.target.clone());
+            let mut moved = false;
+            for end in [&mut spec.source, &mut spec.target] {
+                let held = self.ids.iter().position(|id| *id == end.node_id);
+                if let Some(frame) = held
+                    .filter(|_| self.draw_sequences)
+                    .and_then(|at| self.frame_of(at))
+                {
+                    *end = EndpointRef::node(self.id(frame));
+                    moved = true;
+                }
+            }
+            if moved {
+                reaching.push(Reaching {
+                    edge: spec.id.clone(),
+                    ends,
+                });
+            }
+            edges.push(spec);
+        }
+        (edges, reaching)
     }
 
     /// The script of the sequence diagram `scope`, or of the whole diagram.

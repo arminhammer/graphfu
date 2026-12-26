@@ -32,6 +32,9 @@ pub(super) struct Compiled {
     pub(super) outline: Outline,
 }
 
+/// A position in the source, then a serial number.
+pub(super) type Written = (u64, usize);
+
 /// The declarations of one map, in the order D2 read them. A sequence diagram runs down the
 /// page in that order, and its groups hold what was written inside them; the graph keeps neither.
 #[derive(Debug, Default)]
@@ -39,11 +42,12 @@ pub(super) struct Outline {
     pub(super) name: String,
     pub(super) order: u64,
     pub(super) fields: Vec<Self>,
-    /// Where each edge of this map was written.
-    pub(super) edges: Vec<u64>,
+    /// Where each edge of this map was written, and its number among all of them: the links
+    /// of a chain `a -> b -> c` are written in one place.
+    pub(super) edges: Vec<Written>,
 }
 
-fn outline(compiler: &Compiler, map: IrId, name: String, order: u64) -> Outline {
+fn outline(compiler: &Compiler, map: IrId, name: String, order: u64, count: &mut usize) -> Outline {
     let mut found = Outline {
         name,
         order,
@@ -58,7 +62,7 @@ fn outline(compiler: &Compiler, map: IrId, name: String, order: u64) -> Outline 
         };
         let (name, order) = (field.name.scalar_string(), field.declaration.sequence);
         found.fields.push(match field.composite {
-            Some(inner) => outline(compiler, inner, name, order),
+            Some(inner) => outline(compiler, inner, name, order, count),
             None => Outline {
                 name,
                 order,
@@ -70,12 +74,20 @@ fn outline(compiler: &Compiler, map: IrId, name: String, order: u64) -> Outline 
         let Node::Edge(edge) = compiler.arena.node(id) else {
             continue;
         };
-        let written = edge
-            .references
-            .iter()
-            .flatten()
-            .map(|r| r.read().order.sequence);
-        found.edges.extend(written.min());
+        // A glob that styles an edge refers to it too, from wherever the glob is.
+        let written = |by_glob: bool| {
+            edge.references
+                .iter()
+                .flatten()
+                .map(|r| r.read())
+                .filter(|r| by_glob || !(r.due_to_glob || r.due_to_lazy_glob))
+                .map(|r| r.order.sequence)
+                .min()
+        };
+        if let Some(order) = written(false).or_else(|| written(true)) {
+            *count = count.saturating_add(1);
+            found.edges.push((order, *count));
+        }
     }
     found
 }
@@ -265,7 +277,7 @@ pub(super) fn compile(source: &str) -> Result<Compiled, D2Error> {
     if !compiler.errors.is_empty() {
         return Err(at(&compiler.errors));
     }
-    let outline = outline(&compiler, root, String::new(), 0);
+    let outline = outline(&compiler, root, String::new(), 0, &mut 0);
     let mut extras = BTreeMap::new();
     collect(&mut compiler, root, &mut Vec::new(), &mut extras);
     // Only the measured lowering records text and styles. `graphfu` does its own measuring.

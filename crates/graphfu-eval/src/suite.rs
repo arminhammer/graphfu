@@ -132,6 +132,10 @@ impl Drawing {
                 std::mem::swap(&mut source, &mut target);
                 points.reverse();
             }
+            // D2 names a lifeline's far end with a hash of its own.
+            if let Some(at) = target.find("-lifeline-end-") {
+                target.truncate(at.saturating_add("-lifeline-end".len()));
+            }
             drawing.add_edge(&source, &target, points, forward || backward);
         }
         Ok(drawing)

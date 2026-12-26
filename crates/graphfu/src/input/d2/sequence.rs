@@ -556,7 +556,7 @@ mod tests {
     #[test]
     fn a_sequence_diagram_inside_another_diagram_fills_its_own_box() {
         let source = "seq: {\n  shape: sequence_diagram\n  a -> b: hi\n}\nx -> seq\n";
-        let Plan::Lay(doc, framed) = plan(source).unwrap() else {
+        let Plan::Lay(doc, sequences) = plan(source).unwrap() else {
             panic!("the outer diagram is laid out by the engine");
         };
         assert_eq!(doc.edges.len(), 1, "the message is not the engine's");
@@ -579,12 +579,63 @@ mod tests {
             edges: Vec::new(),
             portfolio_score: 0.0,
         };
-        splice(&mut layout, framed);
+        splice(&mut layout, sequences);
         for id in ["seq.a", "seq.b"] {
             assert!(holds(bbox, node(&layout, id).bbox), "{id}");
             assert_eq!(node(&layout, id).parent_id.as_deref(), Some("seq"));
         }
         assert!(node(&layout, "seq").is_container);
         assert!(height(message(&layout, "hi")) < bbox.bottom());
+    }
+
+    #[test]
+    fn messages_between_spans_and_under_a_glob_are_all_kept_in_order() {
+        let layout = placed(
+            "shape: sequence_diagram\n(* -> *)[*].style.stroke: red\na; b\n\
+             a -> b: one\nb.1 -> b.1.2: two\nb.1 -> b.1: three\nb -> a: four\n",
+        );
+        let ys: Vec<f64> = ["one", "two", "three", "four"]
+            .map(|label| height(message(&layout, label)))
+            .to_vec();
+        assert!(ys.is_sorted_by(|a, b| a < b), "{ys:?}");
+    }
+
+    #[test]
+    fn every_link_of_a_chain_is_its_own_message() {
+        let layout = placed("shape: sequence_diagram\na -> b -> c -> a\n");
+        let messages: Vec<(&str, &str, f64)> = layout
+            .edges
+            .iter()
+            .filter(|e| !e.style.lifeline)
+            .map(|e| (&*e.source.node_id, &*e.target.node_id, height(e)))
+            .collect();
+        let ends: Vec<_> = messages.iter().map(|m| (m.0, m.1)).collect();
+        assert_eq!(ends, [("a", "b"), ("b", "c"), ("c", "a")]);
+        assert!(messages.is_sorted_by(|a, b| a.2 < b.2), "{messages:?}");
+    }
+
+    #[test]
+    fn an_edge_from_outside_keeps_its_end_inside_the_sequence_diagram() {
+        let source = "seq: {\n  shape: sequence_diagram\n  a -> b\n}\nx -> seq.b\n";
+        let Plan::Lay(doc, sequences) = plan(source).unwrap() else {
+            panic!("the outer diagram is laid out by the engine");
+        };
+        let routed = doc.edges.first().unwrap();
+        assert_eq!(routed.target.node_id, "seq", "the engine sees only the box");
+        let mut layout = placed("shape: sequence_diagram\nq\n");
+        layout.edges = vec![EdgeLayout {
+            id: routed.id.clone(),
+            source: routed.source.clone(),
+            target: routed.target.clone(),
+            label: None,
+            label_pos: None,
+            directed: true,
+            bidirectional: false,
+            polyline: Vec::new(),
+            style: routed.style.clone(),
+        }];
+        splice(&mut layout, sequences);
+        let edge = layout.edges.iter().find(|e| e.id == routed.id).unwrap();
+        assert_eq!(edge.target.node_id, "seq.b");
     }
 }

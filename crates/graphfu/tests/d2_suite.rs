@@ -55,7 +55,15 @@ fn drawing(scene: &Scene) -> Drawing {
     for edge in &scene.layout.edges {
         let points = edge.polyline.iter().map(|p| Point::new(p.x, p.y)).collect();
         let directed = edge.directed || edge.bidirectional;
-        drawing.add_edge(&edge.source.node_id, &edge.target.node_id, points, directed);
+        let end = &edge.target.node_id;
+        let target = if edge.style.lifeline {
+            // D2 names the far end after the actor alone, without its path.
+            let name = end.rsplit_once('.').map_or(end.as_str(), |(_, name)| name);
+            format!("{name}-lifeline-end")
+        } else {
+            end.clone()
+        };
+        drawing.add_edge(&edge.source.node_id, &target, points, directed);
     }
     drawing
 }

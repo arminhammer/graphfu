@@ -79,7 +79,7 @@ pub(crate) enum Plan {
     /// A sequence diagram, already placed.
     Placed(LayoutResult),
     /// A document for the engine, and what to put into its placeholders afterwards.
-    Lay(Box<GraphDocument>, Vec<lower::Framed>),
+    Lay(Box<GraphDocument>, lower::Sequences),
 }
 
 pub(crate) fn plan(source: &str) -> Result<Plan, D2Error> {
@@ -92,13 +92,18 @@ pub(crate) fn plan(source: &str) -> Result<Plan, D2Error> {
             edges: drawing.edges,
             portfolio_score: 0.0,
         }),
-        lower::Lowered::Graph(doc, framed) => Plan::Lay(Box::new(doc), framed),
+        lower::Lowered::Graph(doc, sequences) => Plan::Lay(Box::new(doc), sequences),
     })
 }
 
 /// Fill each placeholder of a laid-out diagram with its sequence diagram.
-pub(crate) fn splice(layout: &mut LayoutResult, framed: Vec<lower::Framed>) {
-    for lower::Framed { id, label, drawing } in framed {
+pub(crate) fn splice(layout: &mut LayoutResult, sequences: lower::Sequences) {
+    for lower::Reaching { edge, ends } in sequences.reaching {
+        if let Some(found) = layout.edges.iter_mut().find(|e| e.id == edge) {
+            (found.source, found.target) = ends;
+        }
+    }
+    for lower::Framed { id, label, drawing } in sequences.framed {
         let Some(frame) = layout.nodes.iter_mut().find(|n| n.id == id) else {
             continue;
         };

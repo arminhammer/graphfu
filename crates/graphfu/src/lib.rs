@@ -625,9 +625,9 @@ fn lay_out_d2(source: &str, options: &LayoutOptions) -> Result<Scene, ClientErro
             plates: BTreeMap::new(),
             frame: None,
         },
-        input::d2::Plan::Lay(doc, framed) => {
+        input::d2::Plan::Lay(doc, sequences) => {
             let mut scene = layout_document(*doc, options)?;
-            input::d2::splice(&mut scene.layout, framed);
+            input::d2::splice(&mut scene.layout, sequences);
             scene
         }
     })
