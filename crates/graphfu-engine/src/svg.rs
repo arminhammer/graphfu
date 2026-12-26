@@ -1548,5 +1548,10 @@ mod tests {
             svg.contains(">*</text>") && svg.contains(">1</text>"),
             "{svg}"
         );
+        // On a short line each text stays nearer its own end.
+        layout.edges[0].polyline = vec![Point::new(50.0, 0.0), Point::new(50.0, 40.0)];
+        let svg = render_svg(&layout, &SvgRenderOptions::default());
+        assert!(svg.contains(r#"y="32.00" text-anchor="start""#), "{svg}");
+        assert!(svg.contains(r#"y="16.00" text-anchor="start""#), "{svg}");
     }
 }
