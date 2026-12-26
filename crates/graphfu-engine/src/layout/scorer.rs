@@ -1375,7 +1375,7 @@ const SANS_BOLD_ADVANCE: [u16; 95] = [
 
 /// Ascent and descent of that face, in em: a rendered line's box spans this much around its
 /// baseline.
-const SANS_ASCENT: f64 = 0.905;
+pub(crate) const SANS_ASCENT: f64 = 0.905;
 const SANS_DESCENT: f64 = 0.212;
 
 /// Text box as the analyzer measures rendered text: the summed glyph advances of the widest line
@@ -1384,7 +1384,7 @@ const SANS_DESCENT: f64 = 0.212;
 /// layout estimate ([`super::sizing::estimate_text_box`]) charges every character alike, so it
 /// undersizes captions of wide letters (`webhook`) by an eighth and lets the ranker miss their
 /// collisions.
-pub(super) fn rendered_text_box(
+pub(crate) fn rendered_text_box(
     text: &str,
     font_size: f64,
     bold: bool,
@@ -1400,7 +1400,7 @@ pub(super) fn rendered_text_box(
             .checked_sub(0x20)
             .and_then(|i| table.get(usize::try_from(i).ok()?))
             .copied()
-            .unwrap_or(556)
+            .unwrap_or_else(|| if super::sizing::is_wide(c) { 1000 } else { 556 })
     };
     let widest = text
         .lines()
@@ -1719,7 +1719,7 @@ fn container_header_cut(container: &NodeLayout, edge: &EdgeLayout) -> bool {
 }
 
 /// The analyzer's inclusive Liang-Barsky test: whether segment `a`-`b` touches the closed rect.
-fn segment_clips_rect(a: Point, b: Point, r: Rect) -> bool {
+pub(crate) fn segment_clips_rect(a: Point, b: Point, r: Rect) -> bool {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
     for (p, q) in [

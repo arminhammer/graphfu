@@ -8,6 +8,7 @@ mod gradient;
 pub mod iso;
 pub mod motion;
 
+use crate::layout::end_labels::END_LABEL_SIZE;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -93,6 +94,18 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
     let mut out = String::with_capacity(8192);
     let mut w = layout.canvas.width;
     let mut h = layout.canvas.height;
+    // Captions carried outside their boxes may reach past the laid-out canvas.
+    let mut left = 0.0_f64;
+    for node in layout.nodes.iter().filter(|n| !n.is_container) {
+        let frame = leaf_caption(node).frame;
+        if frame.y < node.bbox.bottom() {
+            continue;
+        }
+        left = left.min(frame.x - 4.0);
+        w = w.max(frame.right() + 4.0);
+        h = h.max(frame.bottom() + 4.0);
+    }
+    w -= left;
     if legend {
         w = w.max(diff::LEGEND_WIDTH);
         h += diff::LEGEND_HEIGHT;
@@ -100,7 +113,7 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
 
     writeln!(
         out,
-        r#"<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphfu-engine" viewBox="0 0 {w:.2} {h:.2}" width="{w:.2}" height="{h:.2}" font-family="{}">"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" data-layout-engine="graphfu-engine" viewBox="{left} 0 {w:.2} {h:.2}" width="{w:.2}" height="{h:.2}" font-family="{}">"#,
         escape_xml(&options.font_family)
     ).unwrap_or_default();
     let (mut painted_edges, mut painted_ports) = attachments::resolve(layout);
@@ -117,7 +130,12 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
     let mut motion = motion::Motion::new(options.animations, options.clock);
     writeln!(
         out,
-        r#"  <rect width="{w:.2}" height="{h:.2}" fill="{}" />"#,
+        r#"  <rect{} width="{w:.2}" height="{h:.2}" fill="{}" />"#,
+        if left < 0.0 {
+            format!(r#" x="{left}""#)
+        } else {
+            String::new()
+        },
         escape_xml(&options.background)
     )
     .unwrap_or_default();
@@ -196,9 +214,9 @@ pub fn render_svg(layout: &LayoutResult, options: &SvgRenderOptions) -> String {
     for edge in &layout.edges {
         if edge.style.change != Some(Change::Absent) {
             emit_edge_label(&mut out, edge);
-            emit_end_labels(&mut out, edge);
         }
     }
+    emit_end_labels(&mut out, layout);
     if let Some(frame) = &options.frame {
         emit_frame(&mut out, frame, w, h);
     }
@@ -218,12 +236,14 @@ fn edge_stroke(edge: &EdgeLayout) -> &str {
 }
 
 /// Cardinality marks and diamonds are unreadable at the size of a plain arrowhead.
-fn marker_length(marker: EdgeMarker) -> f64 {
-    match marker {
-        EdgeMarker::One | EdgeMarker::OneRequired | EdgeMarker::Many | EdgeMarker::ManyRequired => {
-            14.0
-        }
-        _ => 10.0,
+const fn marker_length(marker: EdgeMarker) -> f64 {
+    if matches!(
+        marker,
+        EdgeMarker::One | EdgeMarker::OneRequired | EdgeMarker::Many | EdgeMarker::ManyRequired
+    ) {
+        14.0
+    } else {
+        10.0
     }
 }
 
@@ -654,7 +674,7 @@ fn emit_frame(out: &mut String, frame: &VisualStyle, width: f64, height: f64) {
     let Some(stroke) = frame
         .stroke
         .as_deref()
-        .or(frame.stroke_width.map(|_| "#334155"))
+        .or_else(|| frame.stroke_width.map(|_| "#334155"))
     else {
         return;
     };
@@ -1083,8 +1103,25 @@ pub(crate) fn leaf_caption(node: &NodeLayout) -> LeafCaption {
     } else {
         b
     };
+    let text = clean_display_text(node.shape, &node.label);
+    // A box too narrow for its label, as an explicit width can make it, carries it below.
+    let (needs, tall) = crate::layout::scorer::rendered_text_box(
+        &text,
+        font_size,
+        bold,
+        18.0 * (font_size / 14.0).max(0.75),
+    );
+    let outside =
+        !matches!(node.shape, NodeShape::Text | NodeShape::Image) && needs > b.width + 12.0;
+    let frame = if outside {
+        // Spare room: Inter, first in the font stack, runs wider than the measured face.
+        let room = needs * 1.15;
+        Rect::new(b.center().x - room * 0.5, b.bottom() + 4.0, room, tall)
+    } else {
+        frame
+    };
     LeafCaption {
-        text: clean_display_text(node.shape, &node.label),
+        text,
         font_size,
         bold,
         frame,
@@ -1264,48 +1301,24 @@ fn emit_edge_label(out: &mut String, edge: &EdgeLayout) {
 }
 
 /// The text of each arrowhead, beside its end of the line.
-fn emit_end_labels(out: &mut String, edge: &EdgeLayout) {
-    let ends = [
-        (
-            &edge.style.tail_label,
-            edge.polyline.first_chunk::<2>().copied(),
-        ),
-        (
-            &edge.style.head_label,
-            edge.polyline.last_chunk::<2>().map(|&[a, b]| [b, a]),
-        ),
-    ];
-    for (text, run) in ends {
-        let (Some(text), Some([end, inward])) = (text.as_deref(), run) else {
+fn emit_end_labels(out: &mut String, layout: &LayoutResult) {
+    for label in crate::layout::end_labels::place(&layout.nodes, &layout.edges) {
+        let Some(edge) = layout.edges.get(label.edge) else {
             continue;
         };
-        if text.is_empty() {
+        if edge.style.change == Some(Change::Absent) {
             continue;
         }
-        // Past the arrowhead and to one side of the line, staying in this end's half.
-        let step = |length: f64, wanted: f64| wanted.min(length.abs() * 0.3);
-        let (x, y, anchor) = if (inward.x - end.x).abs() > (inward.y - end.y).abs() {
-            let along = (inward.x - end.x).signum();
-            let anchor = if along > 0.0 { "start" } else { "end" };
-            (
-                end.x + along * step(inward.x - end.x, 16.0),
-                end.y - 7.0,
-                anchor,
-            )
-        } else {
-            let along = (inward.y - end.y).signum();
-            (
-                end.x + 9.0,
-                end.y + along * step(inward.y - end.y, 18.0) + 4.0,
-                "start",
-            )
-        };
+        let anchor = if label.end_anchored { "end" } else { "start" };
         writeln!(
             out,
-            r##"  <text data-end-label="{}" x="{x:.2}" y="{y:.2}" text-anchor="{anchor}" font-size="11.5" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="{}">{}</text>"##,
+            r##"  <g data-label-owner-edge="{}"><text data-end-label="{}" x="{:.2}" y="{:.2}" text-anchor="{anchor}" font-size="{END_LABEL_SIZE}" font-weight="500" paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" fill="{}">{}</text></g>"##,
             escape_xml(&edge.id),
+            escape_xml(&edge.id),
+            label.at.x,
+            label.at.y,
             escape_xml(edge.style.font_color.as_deref().unwrap_or("#334155")),
-            escape_xml(text)
+            escape_xml(label.text)
         )
         .unwrap_or_default();
     }
@@ -1753,8 +1766,10 @@ mod tests {
         layout.nodes[0].style.shadow = true;
         layout.nodes[1].style.three_d = true;
         layout.nodes[2].style.icon = Some("https://example.com/a.svg".to_owned());
-        let mut frame = VisualStyle::default();
-        frame.stroke = Some("#ff0000".to_owned());
+        let frame = VisualStyle {
+            stroke: Some("#ff0000".to_owned()),
+            ..VisualStyle::default()
+        };
         let options = SvgRenderOptions {
             frame: Some(frame),
             animations: false,
@@ -1783,6 +1798,18 @@ mod tests {
         assert!(
             svg.contains(r#"width="100.00" height="42.64" preserveAspectRatio"#),
             "{svg}"
+        );
+    }
+
+    #[test]
+    fn a_label_too_wide_for_its_box_goes_below_it_and_stays_on_the_canvas() {
+        let mut layout = live_layout();
+        layout.nodes[0].label = "teamwork: having someone to blame".to_owned();
+        let svg = render_svg(&layout, &SvgRenderOptions::default());
+        assert!(svg.contains(r#"<text x="70.00" y="96."#), "{svg}");
+        assert!(
+            svg.contains(r#"viewBox="-"#),
+            "label clipped at the left: {svg}"
         );
     }
 }

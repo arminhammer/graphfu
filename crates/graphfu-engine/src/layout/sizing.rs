@@ -55,6 +55,14 @@ pub fn clean_display_text(_shape: NodeShape, raw: &str) -> String {
     }
 }
 
+/// Whether a character is drawn a full em wide: East Asian scripts and emoji.
+pub(crate) fn is_wide(c: char) -> bool {
+    matches!(u32::from(c),
+        0x1100..=0x115F | 0x2600..=0x27BF | 0x2E80..=0xA4CF | 0xAC00..=0xD7A3
+        | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFF60 | 0x1F300..=0x1FAFF
+        | 0x2_0000..=0x3_FFFD)
+}
+
 /// Estimate pixel `(width, height)` required to render multiline `text`.
 #[must_use]
 pub fn estimate_text_box(text: &str, font_size: f64) -> (f64, f64) {
@@ -63,7 +71,10 @@ pub fn estimate_text_box(text: &str, font_size: f64) -> (f64, f64) {
     let mut line_count = 0_usize;
     for line in text.lines() {
         line_count = line_count.saturating_add(1);
-        max_chars = max_chars.max(line.chars().count());
+        // In Latin-letter widths, rounded up.
+        let wide = line.chars().filter(|c| is_wide(*c)).count();
+        let extra = wide.saturating_mul(2).div_ceil(3);
+        max_chars = max_chars.max(line.chars().count().saturating_add(extra));
     }
     if line_count == 0 {
         line_count = 1;
@@ -163,6 +174,20 @@ fn compute_node_size_with_demand(node: &NodeSpec, implicit: [usize; 4]) -> (f64,
     } else if pictured {
         // Room for the icon in the corner, clear of the centred label.
         auto_w += 2.0 * (ICON_SIDE + ICON_INSET);
+    }
+
+    // A heavy or doubled border takes its room from the label.
+    let stroke = node.style.stroke_width.unwrap_or(1.5);
+    if stroke > 4.0 {
+        let outlines = if node.style.double_border { 2.0 } else { 1.0 };
+        let inset = outlines * stroke
+            + if node.style.double_border {
+                stroke
+            } else {
+                0.0
+            };
+        auto_w += 2.0 * inset;
+        auto_h += 2.0 * inset;
     }
 
     let has_explicit =
@@ -377,5 +402,31 @@ mod tests {
             frame: crate::ir::Rect::new(0.0, 0.0, 500.0, 200.0),
         };
         assert!(caption.line_height() >= 50.0, "lines overlap");
+    }
+
+    #[test]
+    fn east_asian_text_and_heavy_borders_get_their_room() {
+        let (w, _) = estimate_text_box("ああああああああああ", 14.0);
+        assert!(w >= 140.0, "ten full-width characters in {w}px");
+        let mut node = NodeSpec {
+            id: "a".to_owned(),
+            label: "おやすみなさい".to_owned(),
+            shape: NodeShape::Rectangle,
+            width: None,
+            height: None,
+            near: None,
+            pinned: None,
+            ports: Vec::new(),
+            detail_lines: Vec::new(),
+            style: VisualStyle::default(),
+        };
+        let plain = compute_node_size(&node);
+        node.style.stroke_width = Some(15.0);
+        node.style.double_border = true;
+        let heavy = compute_node_size(&node);
+        assert!(
+            heavy.0 >= plain.0 + 90.0 && heavy.1 >= plain.1 + 70.0,
+            "{heavy:?}"
+        );
     }
 }

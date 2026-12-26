@@ -18,11 +18,11 @@ fn arguments(body: &str) -> Vec<&str> {
     let (mut parts, mut depth, mut start) = (Vec::new(), 0_usize, 0);
     for (at, c) in body.char_indices() {
         match c {
-            '(' => depth += 1,
+            '(' => depth = depth.saturating_add(1),
             ')' => depth = depth.saturating_sub(1),
             ',' if depth == 0 => {
                 parts.push(body.get(start..at).unwrap_or_default().trim());
-                start = at + 1;
+                start = at.saturating_add(1);
             }
             _ => {}
         }
@@ -95,27 +95,29 @@ fn parse(value: &str) -> Option<Gradient> {
 
 fn define(out: &mut String, id: usize, gradient: &Gradient) {
     if gradient.radial {
-        let _ = writeln!(out, r#"    <radialGradient id="gl-grad-{id}">"#);
+        writeln!(out, r#"    <radialGradient id="gl-grad-{id}">"#).unwrap_or_default();
     } else {
         let turn = gradient.angle.to_radians();
         let (sin, cos) = (turn.det_sin(), turn.det_cos());
         // The gradient line through the centre of the box, long enough to reach its corners.
-        let half = (sin.abs() + cos.abs()) * 0.5;
-        let _ = writeln!(
+        let half = f64::midpoint(sin.abs(), cos.abs());
+        writeln!(
             out,
             r#"    <linearGradient id="gl-grad-{id}" x1="{:.3}" y1="{:.3}" x2="{:.3}" y2="{:.3}">"#,
             0.5 - sin * half,
             0.5 + cos * half,
             0.5 + sin * half,
             0.5 - cos * half,
-        );
+        )
+        .unwrap_or_default();
     }
     for (color, offset) in &gradient.stops {
-        let _ = writeln!(
+        writeln!(
             out,
             r#"      <stop offset="{offset:.3}" stop-color="{}" />"#,
             super::escape_xml(color)
-        );
+        )
+        .unwrap_or_default();
     }
     out.push_str(if gradient.radial {
         "    </radialGradient>\n"
@@ -149,7 +151,7 @@ pub(super) fn resolve(layout: &LayoutResult) -> (Cow<'_, LayoutResult>, String) 
             if let Some(gradient) = slot.as_deref().and_then(parse) {
                 define(&mut defs, count, &gradient);
                 *slot = Some(format!("url(#gl-grad-{count})"));
-                count += 1;
+                count = count.saturating_add(1);
             }
         }
     }

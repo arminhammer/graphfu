@@ -5,6 +5,7 @@ use crate::num::Portable;
 mod branches;
 mod centre;
 pub mod compact;
+pub(crate) mod end_labels;
 pub mod grid;
 pub mod hierarchy;
 mod hierarchy_classic;
