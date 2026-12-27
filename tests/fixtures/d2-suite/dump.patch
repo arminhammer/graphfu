@@ -1,0 +1,39 @@
+diff --git a/e2etests/e2e_test.go b/e2etests/e2e_test.go
+index f6a4c1e8f..b5d6dcb82 100644
+--- a/e2etests/e2e_test.go
++++ b/e2etests/e2e_test.go
+@@ -127,6 +127,10 @@ func archiveCases(path string) func(*testing.T) []testCase {
+ }
+ 
+ func runASCIITxtarTest(t *testing.T, tc testCase) {
++	if dir := os.Getenv("DUMP_DIR"); dir != "" {
++		dumpCase(t, dir, tc)
++		return
++	}
+ 	ctx := context.Background()
+ 	ctx = log.With(ctx, testlog.New(t))
+ 	ctx = log.Leveled(ctx, slog.LevelDebug)
+@@ -300,6 +304,10 @@ func serde(t *testing.T, tc testCase, ruler *textmeasure.Ruler) {
+ }
+ 
+ func run(t *testing.T, tc testCase) {
++	if dir := os.Getenv("DUMP_DIR"); dir != "" {
++		dumpCase(t, dir, tc)
++		return
++	}
+ 	ctx := context.Background()
+ 	ctx = log.With(ctx, testlog.New(t))
+ 	ctx = log.Leveled(ctx, slog.LevelDebug)
+@@ -496,3 +504,12 @@ func loadFromFileWithOptions(t *testing.T, name string, options testCase) testCa
+ 	tc.script = loadFromFile(t, name).script
+ 	return tc
+ }
++
++func dumpCase(t *testing.T, dir string, tc testCase) {
++	out := filepath.Join(dir, strings.TrimPrefix(t.Name(), "TestE2E/"))
++	trequire.Nil(t, os.MkdirAll(out, 0o755))
++	trequire.Nil(t, os.WriteFile(filepath.Join(out, "input.d2"), []byte(tc.script), 0o644))
++	if tc.expErr != "" || tc.mtexts != nil {
++		trequire.Nil(t, os.WriteFile(filepath.Join(out, "note"), []byte(fmt.Sprintf("expErr=%q measured=%v", tc.expErr, tc.mtexts != nil)), 0o644))
++	}
++}
