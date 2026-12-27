@@ -9,7 +9,15 @@ Kubernetes manifests, Helm charts, CloudFormation templates, and CDK stacks.
 
 ## Install
 
-The command-line tool, from a clone of this repository (Rust 1.100 or newer):
+The command-line tool, with [Homebrew](https://brew.sh) on macOS or Linux:
+
+```sh
+brew install arminhammer/tap/graphfu
+```
+
+Binaries for both are also on the [releases page](https://github.com/arminhammer/graphfu/releases).
+
+Or build it from a clone of this repository (Rust 1.100 or newer):
 
 ```sh
 cargo install --path crates/graphfu --locked
