@@ -1,0 +1,144 @@
+name: release
+
+# A push to `main` whose workspace version has no GitHub release yet builds the CLI and releases it.
+# Publishing and the Homebrew tap are each switched on by a repository variable.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Check for a new version
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 |
+            jq -r '.packages[] | select(.name == "graphfu") | .version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "v$version is already released"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: version
+    if: needs.version.outputs.release
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          # The oldest Ubuntu runners, so the binaries also run against older glibc.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, platform: linux-amd64 }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, platform: linux-arm64 }
+          - { os: macos-latest, target: x86_64-apple-darwin, platform: macos-amd64 }
+          - { os: macos-latest, target: aarch64-apple-darwin, platform: macos-arm64 }
+    steps:
+      - uses: actions/checkout@v7
+      # rustup installs the toolchain pinned in rust-toolchain.toml.
+      - run: rustup show && rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - run: cargo build --release --locked -p graphfu --target ${{ matrix.target }}
+      - name: Package
+        env:
+          NAME: graphfu-${{ needs.version.outputs.version }}-${{ matrix.platform }}
+        run: |
+          mkdir dist
+          cp target/${{ matrix.target }}/release/graphfu LICENSE README.md dist/
+          tar -czf "$NAME.tar.gz" -C dist graphfu LICENSE README.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: graphfu-${{ matrix.platform }}
+          path: "*.tar.gz"
+          retention-days: 5
+
+  release:
+    name: Create the GitHub release
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.version.outputs.version }}
+        run: |
+          (cd dist && sha256sum graphfu-*.tar.gz > checksums.txt)
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$TAG" --generate-notes
+
+  # A published version cannot be replaced, only yanked. Needs the CARGO_REGISTRY_TOKEN secret.
+  publish:
+    name: Publish to crates.io
+    needs: [version, release]
+    if: vars.PUBLISH_CRATES == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show
+      - env:
+          VERSION: ${{ needs.version.outputs.version }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if curl -sf -A "release workflow (github.com/$GITHUB_REPOSITORY)" \
+              "https://crates.io/api/v1/crates/graphfu-engine/$VERSION" > /dev/null; then
+            echo "graphfu-engine $VERSION is already on crates.io"
+          else
+            cargo publish --locked -p graphfu-engine
+          fi
+
+  # Writes the formula to the tap with the release app's token; GITHUB_TOKEN cannot push to another repository.
+  homebrew:
+    name: Update the Homebrew tap
+    needs: [version, release]
+    if: vars.HOMEBREW_TAP == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: homebrew-tap
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/homebrew-tap
+          token: ${{ steps.app.outputs.token }}
+          path: tap
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh release download "v$VERSION" --pattern checksums.txt
+          mkdir -p tap/Formula
+          scripts/homebrew-formula.sh "$VERSION" checksums.txt > tap/Formula/graphfu.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/graphfu.rb
+          git diff --cached --quiet || { git commit -m "graphfu $VERSION" && git push; }
