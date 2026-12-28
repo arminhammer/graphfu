@@ -427,8 +427,8 @@ through another diagram language):
 
 ## Development
 
-Tasks are defined in [`mise.toml`](mise.toml); the toolchain is pinned in
-[`rust-toolchain.toml`](rust-toolchain.toml).
+Tasks are defined in [`mise.toml`](mise.toml); development tracks stable Rust
+([`rust-toolchain.toml`](rust-toolchain.toml)).
 
 ```sh
 mise tasks          # list tasks
