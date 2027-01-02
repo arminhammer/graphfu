@@ -152,8 +152,8 @@ echo "cncf: $(find "$dest/cncf" -name '*.svg' | wc -l) icons ($(git -C "$work/cn
 
 [tools]
 helm = "4.3.3"
-d2 = "0.11.0"
-cargo-binstall = "1.30.0" # lets `cargo:` tools download a binary instead of compiling
+d2 = "0.12.2"
+cargo-binstall = "1.31.0" # lets `cargo:` tools download a binary instead of compiling
 "aqua:taiki-e/cargo-llvm-cov" = "0.9.4"
 cargo-audit = "0.23.0"
 cargo-deny = "0.22.3"

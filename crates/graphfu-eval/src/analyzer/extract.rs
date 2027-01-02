@@ -1,7 +1,7 @@
 //! SVG dialect detection, `usvg` scene flattening, and semantic/heuristic extraction.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
@@ -15,7 +15,7 @@ use crate::analyzer::geometry::{
 use crate::analyzer::{AnalysisMode, SvgDialect};
 
 struct FontEnv {
-    db: Arc<usvg::fontdb::Database>,
+    resolver: usvg::FontdbResolver,
     default_family: String,
 }
 
@@ -120,7 +120,7 @@ fn font_env() -> &'static FontEnv {
             .unwrap_or_else(|| "sans-serif".to_owned());
 
         FontEnv {
-            db: Arc::new(db),
+            resolver: usvg::FontdbResolver::new(move || db),
             default_family,
         }
     })
@@ -1313,11 +1313,14 @@ pub fn extract_scene(svg: &str, mode: AnalysisMode) -> Result<ExtractedScene, An
 
     let fonts = font_env();
     let options = Options {
-        fontdb: Arc::clone(&fonts.db),
         font_family: fonts.default_family.clone(),
         ..Options::default()
     };
-    let tree = Tree::from_str(&prepared.xml, &options)
+    let resolvers = usvg::Resolvers {
+        font: &fonts.resolver,
+        ..usvg::Resolvers::default()
+    };
+    let tree = Tree::from_str(&prepared.xml, &options, &resolvers)
         .map_err(|err| AnalyzeError::svg_parse(format!("usvg parse error: {err}")))?;
 
     let size = tree.size();

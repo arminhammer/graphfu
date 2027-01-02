@@ -181,7 +181,12 @@ fn flat_logo() -> Option<&'static (String, f32)> {
     static LOGO: OnceLock<Option<(String, f32)>> = OnceLock::new();
     LOGO.get_or_init(|| {
         let art = Artwork::builtin("cncf/argo")?;
-        let tree = usvg::Tree::from_str(&art.svg, &usvg::Options::default()).ok()?;
+        let tree = usvg::Tree::from_str(
+            &art.svg,
+            &usvg::Options::default(),
+            &usvg::Resolvers::default(),
+        )
+        .ok()?;
         let svg = tree.to_string(&usvg::WriteOptions::default());
         let open = svg.find("<svg")?;
         let (_, body) = svg.get(open..)?.split_once('>')?;

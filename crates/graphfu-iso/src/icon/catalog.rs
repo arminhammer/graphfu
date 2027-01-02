@@ -818,7 +818,7 @@ fn ink_glyph(artwork: &str, ink: Rgb) -> String {
 /// An upright inline `<svg>` of `art` centered on the origin, its drawn outline fitting
 /// `width` × `height`.
 fn front_glyph(art: &str, width: f32, height: f32) -> String {
-    let fit = usvg::Tree::from_str(art, &usvg::Options::default())
+    let fit = usvg::Tree::from_str(art, &usvg::Options::default(), &usvg::Resolvers::default())
         .ok()
         .and_then(|tree| {
             let mut points = Vec::new();
@@ -902,7 +902,8 @@ const GLYPH_RADIUS: f32 = 50.0;
 /// carry any point beyond `GLYPH_RADIUS` of the center.
 /// Returns the image's `x`, `y`, `width` and `height` in the rotated frame.
 fn projected_fit(art: &str) -> Option<(f32, f32, f32, f32)> {
-    let tree = usvg::Tree::from_str(art, &usvg::Options::default()).ok()?;
+    let tree =
+        usvg::Tree::from_str(art, &usvg::Options::default(), &usvg::Resolvers::default()).ok()?;
     let mut points = Vec::new();
     outline_points(tree.root(), &mut points);
     // rotate(-90) followed by on_top's matrix: x → (C, −S), y → (C, S).
@@ -1174,7 +1175,8 @@ mod tests {
             let fit = projected_fit(&art);
             assert!(fit.is_some(), "{id}");
             let (x, y, width, _) = fit.unwrap_or_default();
-            let tree = usvg::Tree::from_str(&art, &usvg::Options::default());
+            let tree =
+                usvg::Tree::from_str(&art, &usvg::Options::default(), &usvg::Resolvers::default());
             assert!(tree.is_ok(), "{id}");
             let Ok(tree) = tree else { continue };
             let unit = width / tree.size().width();

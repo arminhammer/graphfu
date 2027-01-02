@@ -340,7 +340,8 @@ fn read_overrides(path: &Path) -> Result<BTreeMap<String, IconOverride>, IconErr
 /// Returns a message if the SVG cannot be parsed or rendered, or draws nothing opaque.
 pub fn measure_svg(data: &[u8]) -> Result<IconGeometry, String> {
     let view_box = view_box(data)?;
-    let tree = usvg::Tree::from_data(data, &usvg::Options::default()).map_err(|e| e.to_string())?;
+    let tree = usvg::Tree::from_data(data, &usvg::Options::default(), &usvg::Resolvers::default())
+        .map_err(|e| e.to_string())?;
     let size = tree.size();
     let scale = f32::from(RASTER_WIDTH) / size.width();
     let height = (size.height() * scale).ceil().to_u32();

@@ -5,7 +5,6 @@
 //! edges flow stays small.
 
 use graphfu_engine::num::Cast as _;
-use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail};
 use resvg::{tiny_skia, usvg};
@@ -30,7 +29,7 @@ const MONO: &[&str] = &[
 
 /// Draws SVG documents with the system's fonts.
 pub(crate) struct Rasterizer {
-    options: usvg::Options<'static>,
+    fonts: usvg::FontdbResolver,
     scale: f32,
 }
 
@@ -66,15 +65,17 @@ impl Rasterizer {
         if let Some(name) = mono {
             db.set_monospace_family(name);
         }
-        let options = usvg::Options {
-            fontdb: Arc::new(db),
-            ..usvg::Options::default()
-        };
-        Ok(Self { options, scale })
+        let fonts = usvg::FontdbResolver::new(move || db);
+        Ok(Self { fonts, scale })
     }
 
     fn draw(&self, svg: &str) -> Result<Image> {
-        let tree = usvg::Tree::from_str(svg, &self.options).context("reading the drawn SVG")?;
+        let resolvers = usvg::Resolvers {
+            font: &self.fonts,
+            ..usvg::Resolvers::default()
+        };
+        let tree = usvg::Tree::from_str(svg, &usvg::Options::default(), &resolvers)
+            .context("reading the drawn SVG")?;
         let size = tree
             .size()
             .to_int_size()

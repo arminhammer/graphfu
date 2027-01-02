@@ -345,11 +345,11 @@ pub struct NodeStyle {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ContainerGrid {
-    /// Fixed number of columns (`grid-columns`), if set.
+    /// Fixed number of columns (`columns`), if set.
     pub columns: Option<u32>,
-    /// Fixed number of rows (`grid-rows`), if set.
+    /// Fixed number of rows (`rows`), if set.
     pub rows: Option<u32>,
-    /// Spacing between grid cells (`grid-gap`).
+    /// Spacing between grid cells (`gap`).
     pub gap: u32,
 }
 
