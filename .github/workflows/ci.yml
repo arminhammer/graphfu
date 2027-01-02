@@ -12,7 +12,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       # The latest stable, with the components and targets in rust-toolchain.toml.
@@ -31,7 +31,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - run: rustup update stable --no-self-update && rustup show
       # The analyzer tests draw with Graphviz and measure text in the Liberation fonts.
       - run: sudo apt-get update && sudo apt-get install -y graphviz fonts-liberation
