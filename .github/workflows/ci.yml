@@ -15,8 +15,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # rustup installs the toolchain pinned in rust-toolchain.toml.
-      - run: rustup show
+      # The latest stable, with the components and targets in rust-toolchain.toml.
+      - run: rustup update stable --no-self-update && rustup show
       # Installs the tools pinned in mise.toml.
       - uses: jdx/mise-action@v5
       - uses: Swatinem/rust-cache@v2
@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: rustup show
+      - run: rustup update stable --no-self-update && rustup show
       # The analyzer tests draw with Graphviz and measure text in the Liberation fonts.
       - run: sudo apt-get update && sudo apt-get install -y graphviz fonts-liberation
       - uses: jdx/mise-action@v5

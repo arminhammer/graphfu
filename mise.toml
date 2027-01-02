@@ -1,5 +1,5 @@
 # Developer tasks: `mise tasks` lists them, `mise run <task>` (or `mise <task>`) runs one.
-# The Rust toolchain itself is pinned in rust-toolchain.toml, which rustup (and cargo) honor.
+# Rust itself tracks stable, as set in rust-toolchain.toml, which rustup (and cargo) honor.
 
 [env]
 CARGO_TERM_COLOR = "always"

@@ -118,7 +118,7 @@ fn keyframed(keys: &[(f64, f64)], t: f64) -> f64 {
             let (&(t0, v0), &(t1, v1)) = (pair.first()?, pair.get(1)?);
             (t0..=t1)
                 .contains(&t)
-                .then(|| v0 + (v1 - v0) * (t - t0) / (t1 - t0))
+                .then_some(v0 + (v1 - v0) * (t - t0) / (t1 - t0))
         })
         .unwrap_or(1.0)
 }

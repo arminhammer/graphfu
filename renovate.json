@@ -18,6 +18,11 @@
     {
       "matchUpdateTypes": ["minor"],
       "groupName": "minor updates"
+    },
+    {
+      "description": "The minimum supported Rust version moves by hand",
+      "matchDepNames": ["rust"],
+      "enabled": false
     }
   ]
 }
