@@ -100,16 +100,24 @@ fn emit_container(out: &mut String, container: &Container, depth: usize) {
     }
 
     if let Some(grid) = container.grid {
+        push_indent(out, inner);
+        out.push_str("layout: grid {\n");
+        let fields = inner.saturating_add(1);
         if let Some(cols) = grid.columns {
-            push_indent(out, inner);
-            push_fmt(out, format_args!("grid-columns: {cols}\n"));
+            push_indent(out, fields);
+            push_fmt(out, format_args!("columns: {cols}\n"));
+            // Match the fill order of D2's legacy grid-columns setting.
+            push_indent(out, fields);
+            out.push_str("flow: column\n");
         }
         if let Some(rows) = grid.rows {
-            push_indent(out, inner);
-            push_fmt(out, format_args!("grid-rows: {rows}\n"));
+            push_indent(out, fields);
+            push_fmt(out, format_args!("rows: {rows}\n"));
         }
+        push_indent(out, fields);
+        push_fmt(out, format_args!("gap: {}\n", grid.gap));
         push_indent(out, inner);
-        push_fmt(out, format_args!("grid-gap: {}\n", grid.gap));
+        out.push_str("}\n");
     }
 
     emit_container_style(out, &container.style, inner);

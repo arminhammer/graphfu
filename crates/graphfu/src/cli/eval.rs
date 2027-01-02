@@ -274,7 +274,7 @@ pub(crate) struct GenerateArgs {
     #[arg(long)]
     no_structured_shapes: bool,
 
-    /// Exclude grid-columns containers.
+    /// Exclude grid containers.
     #[arg(long)]
     no_grid_containers: bool,
 

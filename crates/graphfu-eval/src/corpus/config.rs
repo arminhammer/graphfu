@@ -417,7 +417,7 @@ pub struct GenerateConfig {
     pub formats: Vec<OutputFormat>,
     /// Whether to include `sql-table` and `class` structured nodes.
     pub structured_shapes: FeatureInclusion,
-    /// Whether to include `grid-columns`/`grid-rows` containers.
+    /// Whether to include grid containers.
     pub grid_containers: FeatureInclusion,
     /// Theme selection strategy.
     pub theme_mode: ThemeMode,
