@@ -35,7 +35,7 @@ pub struct LayoutPatterns {
 
 fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
     let (sum, count) = values.fold((0.0, 0.0), |(sum, count), v| (sum + v, count + 1.0));
-    (count > 0.0).then(|| sum / count)
+    (count > 0.0).then_some(sum / count)
 }
 
 fn leaf_char_size(leaves: &[&ExtractedNode]) -> f64 {
@@ -102,7 +102,7 @@ fn reflection_symmetry_score(leaves: &[&ExtractedNode], char_size: f64) -> Optio
             total_checks += 2.0;
         }
     }
-    (total_checks > 0.0).then(|| weighted_sum / total_checks)
+    (total_checks > 0.0).then_some(weighted_sum / total_checks)
 }
 
 fn collect_grid_steps(
@@ -352,7 +352,7 @@ fn channels(scene: &ExtractedScene) -> Option<f64> {
             total += hi - lo;
         }
     }
-    (total > 0.0).then(|| shared / total)
+    (total > 0.0).then_some(shared / total)
 }
 
 fn order_preservation_score(
